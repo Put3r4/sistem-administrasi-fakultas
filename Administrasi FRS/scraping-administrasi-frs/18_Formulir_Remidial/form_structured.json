@@ -1,0 +1,132 @@
+{
+  "title": "Formulir Remedial",
+  "guide": {
+    "title": "PANDUAN DAFTAR REMIDIAL. MOHON BACA DULU SEBELUM SUBMIT....",
+    "instructions": [
+      "Sebelum mendaftar di G-Form ini, Download Formulir: https://docs.google.com/document/d/1PyJEGPSJjz0o2iDULUaytVHzOiNBSVgt/edit?usp=sharing&ouid=114615525516034199006&rtpof=true&sd=tru lalu lakukan pengesahan di Prodi.",
+      "Scan Formulir dan Bukti Pembayaran (digabung). Lalu kunjungi dan diupload ke G-form ini.",
+      "Maksimal 9 SKS.",
+      "Membayar Rp. 75.000,- /SKS dan pembayaran sesuai dengan SKS yang disetujui oleh prodi ke Bank Mandiri nomor : 610007663755 a.n Fakultas Rekayasa Sistem."
+    ]
+  },
+  "steps_count": 2,
+  "sections": [
+    {
+      "step": 1,
+      "name": "Konfirmasi Pemahaman Panduan",
+      "fields": [
+        {
+          "name": "Email",
+          "type": "Email",
+          "required": true
+        },
+        {
+          "name": "Apa sudah paham",
+          "type": "Radio",
+          "options": [
+            "Ya",
+            "Tidak"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "name": "Formulir Isian Remedial",
+      "fields": [
+        {
+          "name": "Nama",
+          "type": "Short Answer",
+          "required": true
+        },
+        {
+          "name": "NIM",
+          "type": "Short Answer",
+          "required": true
+        },
+        {
+          "name": "Program Studi",
+          "type": "Dropdown",
+          "options": [
+            "Informatika",
+            "Teknik Elektro",
+            "Teknik Industri",
+            "Teknik Mesin",
+            "Teknik Sistem Energi"
+          ],
+          "required": true
+        },
+        {
+          "name": "Semester",
+          "type": "Dropdown",
+          "options": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9",
+            "10",
+            "11",
+            "12",
+            "13",
+            "14"
+          ],
+          "required": true
+        },
+        {
+          "name": "Total SKS Remedial",
+          "type": "Dropdown",
+          "options": [
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "9"
+          ],
+          "required": true
+        },
+        {
+          "name": "Mata Kuliah Remedial 1",
+          "type": "Short Answer",
+          "required": true
+        },
+        {
+          "name": "Mata Kuliah Remedial 2",
+          "type": "Short Answer",
+          "required": false
+        },
+        {
+          "name": "Mata Kuliah Remedial 3",
+          "type": "Short Answer",
+          "required": false
+        },
+        {
+          "name": "Mata Kuliah Remedial 4",
+          "type": "Short Answer",
+          "required": false
+        },
+        {
+          "name": "No. WhatsApp",
+          "type": "Short Answer",
+          "required": true
+        },
+        {
+          "name": "Upload Dokumen Formulir Remidial & Bukti Pembayaran (GABUNG)",
+          "type": "FileUpload",
+          "max_size": "10 MB",
+          "description": "format PDF/JPEG",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "title": "Pengelolaan Ruangan FRS",
+  "description": "Formulir reservasi dan manajemen peminjaman fasilitas ruangan FRS UTS.",
+  "items": [
+    {
+      "index": 1,
+      "title": "Email Coorporate",
+      "type_name": "Teks",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 2,
+      "title": "Nama Lengkap",
+      "type_name": "Teks",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 3,
+      "title": "No Kontak/HP",
+      "type_name": "Teks",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 4,
+      "title": "Program Studi",
+      "type_name": "Dropdown",
+      "required": true,
+      "options": [
+        "Silahkan Pilih",
+        "Informatika",
+        "Teknik Industri",
+        "Teknik Mesin",
+        "Teknik Elektro",
+        "Teknik Sistem Energi"
+      ]
+    },
+    {
+      "index": 5,
+      "title": "Ruangan",
+      "type_name": "Dropdown",
+      "required": true,
+      "options": [
+        "Silahkan Pilih",
+        "Ruangan Seminar Dekanat FRS",
+        "Laboratorium Komputer Dasar",
+        "Laboratorium Komputer Lanjut"
+      ]
+    },
+    {
+      "index": 6,
+      "title": "Permintaan Lain / Diperuntukan",
+      "type_name": "Paragraf",
+      "required": false,
+      "options": []
+    }
+  ]
+}

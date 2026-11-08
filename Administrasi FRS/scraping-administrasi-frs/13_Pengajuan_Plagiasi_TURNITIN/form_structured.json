@@ -1,0 +1,100 @@
+{
+  "title": "Pengajuan Plagiasi TURNITIN",
+  "header_title": "PENGAJUAN CEK TURNITIN",
+  "rules": {
+    "title": "Syarat & ketentuan Pengecekan Turnitin (Prosedur Cek Turnitin)",
+    "thresholds": [
+      {
+        "range": "1-25%",
+        "status": "Tidak Terindikasi Plagiat"
+      },
+      {
+        "range": "26-49%",
+        "status": "Revisi Minor, Silahkan konsultasi dengan Dosen Pembimbing"
+      },
+      {
+        "range": "50-74%",
+        "status": "Revisi Mayor, Silahkan konsultasi dengan Dosen Pembimbing"
+      },
+      {
+        "range": "75-100%",
+        "status": "Revisi Total"
+      }
+    ]
+  },
+  "fields": [
+    {
+      "index": 1,
+      "name": "Email",
+      "type": "Email",
+      "required": true
+    },
+    {
+      "index": 2,
+      "name": "Nama",
+      "type": "Short Answer",
+      "required": true
+    },
+    {
+      "index": 3,
+      "name": "NIM",
+      "type": "Short Answer",
+      "required": true
+    },
+    {
+      "index": 4,
+      "name": "No. WhatsApp",
+      "type": "Short Answer",
+      "required": true
+    },
+    {
+      "index": 5,
+      "name": "Program Studi",
+      "type": "Dropdown",
+      "options": [
+        "Informatika",
+        "Teknik Elektro",
+        "Teknik Mesin",
+        "Teknik Industri",
+        "Teknik Sistem energi"
+      ],
+      "required": true
+    },
+    {
+      "index": 6,
+      "name": "Judul Skripsi",
+      "type": "Short Answer / Paragraph",
+      "description": "menggunakan huruf kapital di awal setiap kata",
+      "required": true
+    },
+    {
+      "index": 7,
+      "name": "Surat Persetujuan Pembimbing TA",
+      "type": "FileUpload",
+      "max_size": "10 MB",
+      "required": true
+    },
+    {
+      "index": 8,
+      "name": "Bukti KRS",
+      "type": "FileUpload",
+      "max_size": "10 MB",
+      "required": true
+    },
+    {
+      "index": 9,
+      "name": "Bukti Bayar Tugas Akhir",
+      "type": "FileUpload",
+      "max_size": "10 MB",
+      "required": true
+    },
+    {
+      "index": 10,
+      "name": "Naskah Skripsi FULL",
+      "type": "FileUpload",
+      "max_size": "10 MB",
+      "description": "Bab 1 - Bab 4 format DOC (lengkap dengan Cover sampai daftar pustaka), Penamaan file: (Nama_NIM_Prodi)",
+      "required": true
+    }
+  ]
+}

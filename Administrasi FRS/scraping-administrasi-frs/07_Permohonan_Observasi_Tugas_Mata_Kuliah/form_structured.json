@@ -1,0 +1,336 @@
+{
+  "title": "Surat Observasi (Tugas Mata Kuliah)",
+  "description": "Nama Dosen tertaut pada link berikut : https://docs.google.com/spreadsheets/d/19Ty2Rftd_b2vzcGJF6qVWLL0VPB3b97T/edit?usp=sharing&ouid=114615525516034199006&rtpof=true&sd=true",
+  "items": [
+    {
+      "index": 1,
+      "title": "Tanggal Pengajuan Surat",
+      "description": "",
+      "type_code": 9,
+      "type_name": "Tanggal (Date)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 2,
+      "title": "No WA",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": false,
+      "options": []
+    },
+    {
+      "index": 3,
+      "title": "Jenis Pengajuan",
+      "description": "",
+      "type_code": 2,
+      "type_name": "Pilihan Ganda (Multiple Choice)",
+      "required": true,
+      "options": [
+        "Mandiri",
+        "Kelompok"
+      ]
+    },
+    {
+      "index": 4,
+      "title": "Formulir Data Kelompok",
+      "description": "",
+      "type_code": 8,
+      "type_name": "Header Bagian / Pemisah Halaman",
+      "required": false,
+      "options": []
+    },
+    {
+      "index": 5,
+      "title": "Prodi (Kelompok)",
+      "description": "",
+      "type_code": 2,
+      "type_name": "Pilihan Ganda (Multiple Choice)",
+      "required": true,
+      "options": [
+        "Informatika",
+        "Teknik Elektro",
+        "Teknik Mesin",
+        "Teknik Industri",
+        "Teknik Sistem Energi"
+      ]
+    },
+    {
+      "index": 6,
+      "title": "Tujuan Surat (Kelompok)",
+      "description": "Contoh : Kepala Dinas Koperasi dan UMKM Kab. Sumbawa",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 7,
+      "title": "Alamat Lengkap Kantor/Perusahaan (Kelompok)",
+      "description": "",
+      "type_code": 1,
+      "type_name": "Paragraf (Paragraph)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 8,
+      "title": "Periode Observasi (Kelompok)",
+      "description": "Contoh : 20 - 25 Maret 2026",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 9,
+      "title": "Judul Tugas (Kelompok)",
+      "description": "",
+      "type_code": 1,
+      "type_name": "Paragraf (Paragraph)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 10,
+      "title": "Uraikan data apa saja yang akan dihimpun (Kelompok)",
+      "description": "",
+      "type_code": 1,
+      "type_name": "Paragraf (Paragraph)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 11,
+      "title": "Dosen Pengampuh (Kelompok)",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 12,
+      "title": "Ketua",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 13,
+      "title": "NIM Ketua",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 14,
+      "title": "Nomor HP PJ",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 15,
+      "title": "Nama Anggota 1",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": false,
+      "options": []
+    },
+    {
+      "index": 16,
+      "title": "NIM Anggota 1",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": false,
+      "options": []
+    },
+    {
+      "index": 17,
+      "title": "Nama Anggota 2",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": false,
+      "options": []
+    },
+    {
+      "index": 18,
+      "title": "NIM Anggota 2",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": false,
+      "options": []
+    },
+    {
+      "index": 19,
+      "title": "Nama Anggota 3",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": false,
+      "options": []
+    },
+    {
+      "index": 20,
+      "title": "NIM Anggota 3",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": false,
+      "options": []
+    },
+    {
+      "index": 21,
+      "title": "Nama Anggota 4",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": false,
+      "options": []
+    },
+    {
+      "index": 22,
+      "title": "NIM Anggota 4",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": false,
+      "options": []
+    },
+    {
+      "index": 23,
+      "title": "Nama Anggota 5",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": false,
+      "options": []
+    },
+    {
+      "index": 24,
+      "title": "NIM Anggota 5",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": false,
+      "options": []
+    },
+    {
+      "index": 25,
+      "title": "Formulir Data Mandiri",
+      "description": "",
+      "type_code": 8,
+      "type_name": "Header Bagian / Pemisah Halaman",
+      "required": false,
+      "options": []
+    },
+    {
+      "index": 26,
+      "title": "Program Studi",
+      "description": "",
+      "type_code": 3,
+      "type_name": "Dropdown",
+      "required": true,
+      "options": [
+        "Informatika",
+        "Teknik Elektro",
+        "Teknik Industri",
+        "Teknik Mesin",
+        "Teknik Sistem Energi"
+      ]
+    },
+    {
+      "index": 27,
+      "title": "Nama",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 28,
+      "title": "NIM",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 29,
+      "title": "Periode Observasi",
+      "description": "Contoh : 20 - 25 Maret 2026",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 30,
+      "title": "Tujuan Surat",
+      "description": "Contoh : Kepala Dinas Koperasi dan UMKM Kab. Sumbawa",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 31,
+      "title": "Alamat Lengkap Kantor/Perusahaan",
+      "description": "",
+      "type_code": 1,
+      "type_name": "Paragraf (Paragraph)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 32,
+      "title": "Judul Tugas",
+      "description": "",
+      "type_code": 1,
+      "type_name": "Paragraf (Paragraph)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 33,
+      "title": "Dosen Pengampuh ",
+      "description": "",
+      "type_code": 1,
+      "type_name": "Paragraf (Paragraph)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 34,
+      "title": "Uraikan data apa saja yang akan dihimpun",
+      "description": "",
+      "type_code": 1,
+      "type_name": "Paragraf (Paragraph)",
+      "required": true,
+      "options": []
+    },
+    {
+      "index": 35,
+      "title": "Nomor HP",
+      "description": "",
+      "type_code": 0,
+      "type_name": "Teks Singkat (Short Answer)",
+      "required": true,
+      "options": []
+    }
+  ]
+}

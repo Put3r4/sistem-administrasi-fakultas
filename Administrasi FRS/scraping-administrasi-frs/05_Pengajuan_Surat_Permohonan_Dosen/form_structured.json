@@ -1,0 +1,692 @@
+{
+  "title": "Pengajuan Surat Permohonan (Dosen)",
+  "description": "Formulir Pengajuan Surat Permohonan Layanan Administrasi FRS UTS untuk Mahasiswa, Dosen, dan Program Studi.",
+  "platform": "Google Form (Internal SSO @uts.ac.id)",
+  "branching": true,
+  "common_fields": [
+    {
+      "name": "Email",
+      "type": "Email",
+      "required": true
+    }
+  ],
+  "role_selector": {
+    "question": "Apakah Anda Mahasiswa atau Dosen?",
+    "options": [
+      "Mahasiswa",
+      "Dosen",
+      "Program Studi"
+    ]
+  },
+  "branches": {
+    "Mahasiswa": {
+      "selector_question": "Surat yang akan diajukan :",
+      "options": [
+        "Surat Keterangan Aktif Kuliah",
+        "Surat Pengantar Magang/PKL",
+        "Surat Permohonan Penelitian",
+        "Surat Permohonan Data Penelitian",
+        "Surat Izin Kunjungan Industri/Lapangan",
+        "Surat Peminjaman Gedung",
+        "Surat Permohonan Semester Pendek",
+        "Surat Rekomendasi Program Studi",
+        "Surat Peminjaman Inventaris & Fasilitas Fakultas",
+        "SK BEM/DPM/Himpunan",
+        "Surat Tugas"
+      ],
+      "subforms": {
+        "Surat Keterangan Aktif Kuliah": [
+          {
+            "title": "Nama Lengkap",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "NIM",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Tempat, Tanggal Lahir",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Program Studi",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Semester yang ditempuh",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "email",
+            "type": "Email",
+            "required": true
+          }
+        ],
+        "Surat Pengantar Magang/PKL": [
+          {
+            "title": "Nama Mahasiswa",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "NIM",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Program Studi",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Tempat Magang (Deskripsi Lengkap)",
+            "type": "Paragraph",
+            "required": true
+          },
+          {
+            "title": "Alamat Instansi",
+            "type": "Paragraph",
+            "required": true
+          },
+          {
+            "title": "Lama Magang – Mulai Magang",
+            "type": "Date",
+            "required": true
+          },
+          {
+            "title": "Lama Magang – Selesai Magang",
+            "type": "Date",
+            "required": true
+          },
+          {
+            "title": "Tema Magang (diisi jika diperlukan)",
+            "type": "Short Answer",
+            "required": false
+          },
+          {
+            "title": "Lampiran bukti diberikan izin magang oleh Prodi (Wajib bagi seluruh Prodi)",
+            "type": "FileUpload",
+            "max_size": "10 MB",
+            "required": true
+          },
+          {
+            "title": "email",
+            "type": "Email",
+            "required": true
+          }
+        ],
+        "Surat Permohonan Penelitian": [
+          {
+            "title": "Nama Mahasiswa",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "NIM",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Program Studi",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Judul Penelitian",
+            "type": "Paragraph",
+            "required": true
+          },
+          {
+            "title": "Tujuan Penelitian (misal : Pimpinan PT. Rekayasa Sistem/Kepala Dinas Rekayasa Sistem atau lainnya.)",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Alamat Tujuan Penelitian",
+            "type": "Paragraph",
+            "required": true
+          },
+          {
+            "title": "Lama Penelitian (Mulai – Akhir)",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Email",
+            "type": "Email",
+            "required": true
+          }
+        ],
+        "Surat Permohonan Data Penelitian": [
+          {
+            "title": "Nama Mahasiswa",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "NIM",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Program Studi",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Judul Penelitian",
+            "type": "Paragraph",
+            "required": true
+          },
+          {
+            "title": "Tujuan Penelitian (misal : Pimpinan PT. Rekayasa Sistem/Kepala Dinas Rekayasa Sistem atau lainnya.)",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Alamat Tujuan Penelitian",
+            "type": "Paragraph",
+            "required": true
+          },
+          {
+            "title": "Data yang dibutuhkan",
+            "type": "Paragraph",
+            "required": true
+          },
+          {
+            "title": "email",
+            "type": "Email",
+            "required": true
+          }
+        ],
+        "Surat Izin Kunjungan Industri/Lapangan": [
+          {
+            "title": "Nama Lengkap",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "NIM",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Tempat, Tanggal Lahir",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Program Studi",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Semester yang ditempuh",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "email",
+            "type": "Email",
+            "required": true
+          }
+        ],
+        "Surat Peminjaman Gedung": [
+          {
+            "title": "Nama Penanggung Jawab Peminjaman Gedung (NAMA/NIM/PRODI/NO TELEPON)",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Gedung yang akan digunakan",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Ruangan – Ruangan yang akan digunakan",
+            "type": "Paragraph",
+            "required": true
+          },
+          {
+            "title": "Tanggal dan Waktu mulai penggunaan Gedung",
+            "type": "Date",
+            "required": true
+          },
+          {
+            "title": "Tanggal dan Waktu berakhir penggunaan Gedung",
+            "type": "Date",
+            "required": true
+          },
+          {
+            "title": "Keperluan Peminjaman Gedung (Agenda)",
+            "type": "Paragraph",
+            "required": true
+          },
+          {
+            "title": "Surat Pengantar Peminjaman Gedung",
+            "type": "FileUpload",
+            "max_size": "10 MB",
+            "required": true
+          },
+          {
+            "title": "email",
+            "type": "Email",
+            "required": true
+          }
+        ],
+        "Surat Permohonan Semester Pendek": [
+          {
+            "title": "Nama Lengkap",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "NIM",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Tempat, Tanggal Lahir",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Program Studi",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Semester yang ditempuh",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "email",
+            "type": "Email",
+            "required": true
+          }
+        ],
+        "Surat Rekomendasi Program Studi": [
+          {
+            "title": "Nama Lengkap",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "NIM",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Tempat, Tanggal Lahir",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Program Studi",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Semester yang ditempuh",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "email",
+            "type": "Email",
+            "required": true
+          }
+        ],
+        "Surat Peminjaman Inventaris & Fasilitas Fakultas": [
+          {
+            "title": "Nama Penanggung Jawab Peminjaman Inventaris & Fasilitas Fakultas (NAMA/NIM/PRODI/NO TELEPON)",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Jumlah Inventaris yang dipinjam",
+            "type": "Paragraph",
+            "required": true
+          },
+          {
+            "title": "Lama Peminjaman (Sertakan tanggal/bulan/tahun peminjaman)",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Keperluan Peminjaman Inventari (Agenda)",
+            "type": "Paragraph",
+            "required": true
+          },
+          {
+            "title": "Surat Pengantar Peminjaman Inventaris",
+            "type": "FileUpload",
+            "max_size": "10 MB",
+            "required": true
+          }
+        ],
+        "SK BEM/DPM/Himpunan": [
+          {
+            "title": "Nama Penganggung Jawab",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "ADRT BEM/DPM/Himpunan",
+            "type": "FileUpload",
+            "max_size": "10 MB",
+            "required": true
+          },
+          {
+            "title": "Struktur Organisasi",
+            "type": "FileUpload",
+            "max_size": "10 MB",
+            "required": true
+          },
+          {
+            "title": "LPJ",
+            "type": "FileUpload",
+            "max_size": "10 MB",
+            "required": true
+          },
+          {
+            "title": "Hasil Rapat Mubes",
+            "type": "FileUpload",
+            "max_size": "10 MB",
+            "required": true
+          }
+        ],
+        "Surat Tugas": [
+          {
+            "title": "Nama Lengkap",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "NIM",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Tempat, Tanggal Lahir",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Program Studi",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Semester yang ditempuh",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Penugasan Sebagai",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Agenda Kegiatan",
+            "type": "Paragraph",
+            "required": true
+          },
+          {
+            "title": "Penyelenggara Kegiatan",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Waktu Kegiatan",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Tempat Kegiatan",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Surat Pengatar atau Bukti Kegiatan (Poster, undangan, dll)",
+            "type": "FileUpload",
+            "max_size": "10 MB",
+            "required": true
+          },
+          {
+            "title": "Email",
+            "type": "Email",
+            "required": true
+          }
+        ]
+      }
+    },
+    "Dosen": {
+      "selector_question": "Surat yang diajukan:",
+      "options": [
+        "Surat Tugas",
+        "Surat Pengantar Izin Penelitian",
+        "Surat Pengantar Izin Pengabdian"
+      ],
+      "subforms": {
+        "Surat Tugas": [
+          {
+            "title": "Nama Dosen",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "No. WA",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "NIDN",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Program Studi",
+            "type": "Dropdown",
+            "options": [
+              "Informatika",
+              "Teknik Elektro",
+              "Teknik Mesin",
+              "Teknik Industri",
+              "Teknik Sistem energi"
+            ],
+            "required": true
+          },
+          {
+            "title": "Penugasan Sebagai",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Agenda Kegiatan",
+            "type": "Paragraph",
+            "required": true
+          },
+          {
+            "title": "Penyelenggara Kegiatan",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Waktu Kegiatan",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Tempat Kegiatan",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Surat Pengantar Program Studi atau Bukti Kegiatan (poster, undangan, dll)",
+            "type": "FileUpload",
+            "max_size": "10 MB",
+            "required": true
+          },
+          {
+            "title": "email",
+            "type": "Email",
+            "required": true
+          }
+        ],
+        "Surat Pengantar Izin Penelitian": [
+          {
+            "title": "Nama Dosen",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "No. WA",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "NIDN",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Program Studi",
+            "type": "Dropdown",
+            "options": [
+              "Informatika",
+              "Teknik Elektro",
+              "Teknik Mesin",
+              "Teknik Industri",
+              "Teknik Sistem energi"
+            ],
+            "required": true
+          },
+          {
+            "title": "Penugasan Sebagai",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Agenda Kegiatan",
+            "type": "Paragraph",
+            "required": true
+          },
+          {
+            "title": "Penyelenggara Kegiatan",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Waktu Kegiatan",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Tempat Kegiatan",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Surat Pengantar Program Studi atau Bukti Kegiatan (poster, undangan, dll)",
+            "type": "FileUpload",
+            "max_size": "10 MB",
+            "required": true
+          },
+          {
+            "title": "email",
+            "type": "Email",
+            "required": true
+          }
+        ],
+        "Surat Pengantar Izin Pengabdian": [
+          {
+            "title": "Nama Dosen",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "No. WA",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "NIDN",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Program Studi",
+            "type": "Dropdown",
+            "options": [
+              "Informatika",
+              "Teknik Elektro",
+              "Teknik Mesin",
+              "Teknik Industri",
+              "Teknik Sistem energi"
+            ],
+            "required": true
+          },
+          {
+            "title": "Penugasan Sebagai",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Agenda Kegiatan",
+            "type": "Paragraph",
+            "required": true
+          },
+          {
+            "title": "Penyelenggara Kegiatan",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Waktu Kegiatan",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Tempat Kegiatan",
+            "type": "Short Answer",
+            "required": true
+          },
+          {
+            "title": "Surat Pengantar Program Studi atau Bukti Kegiatan (poster, undangan, dll)",
+            "type": "FileUpload",
+            "max_size": "10 MB",
+            "required": true
+          },
+          {
+            "title": "Email",
+            "type": "Email",
+            "required": true
+          }
+        ]
+      }
+    },
+    "Program Studi": {
+      "selector_question": "Surat yang akan diajukan",
+      "options": [
+        "Surat Keterangan Aktif Kuliah",
+        "Surat Pengantar Magang/PKL",
+        "Surat Permohonan Penelitian",
+        "Surat Permohonan Data Penelitian",
+        "Surat Izin Kunjungan Industri/Lapangan",
+        "Surat Peminjaman Gedung",
+        "Surat Permohonan Semester Pendek",
+        "Surat Rekomendasi Program Studi",
+        "Surat Peminjaman Inventaris & Fasilitas Fakultas",
+        "SK BEM/DPM/Himpunan",
+        "Surat Tugas"
+      ]
+    }
+  }
+}

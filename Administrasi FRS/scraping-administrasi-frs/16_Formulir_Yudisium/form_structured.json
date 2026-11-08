@@ -1,0 +1,150 @@
+{
+  "title": "Formulir Yudisium",
+  "steps_count": 4,
+  "sections": [
+    {
+      "step": 1,
+      "name": "Halaman Awal (Email)",
+      "fields": [
+        {
+          "name": "Email",
+          "type": "Email",
+          "required": true
+        }
+      ]
+    },
+    {
+      "step": 2,
+      "name": "Biodata Diri",
+      "fields": [
+        {
+          "name": "Nama",
+          "type": "Short Answer",
+          "required": true
+        },
+        {
+          "name": "NIM",
+          "type": "Short Answer",
+          "required": true
+        },
+        {
+          "name": "Program Studi",
+          "type": "Dropdown",
+          "options": [
+            "Informatika",
+            "Teknik Elektro",
+            "Teknik Mesin",
+            "Teknik Industri",
+            "Teknik Sistem Energi"
+          ],
+          "required": true
+        }
+      ]
+    },
+    {
+      "step": 3,
+      "name": "Data Skripsi & Ujian Akhir",
+      "fields": [
+        {
+          "name": "Judul Skripsi",
+          "type": "Short Answer / Paragraph",
+          "required": true
+        },
+        {
+          "name": "Judul Skripsi (bahasa Inggris, US)",
+          "type": "Short Answer / Paragraph",
+          "required": true
+        },
+        {
+          "name": "Pembimbing",
+          "type": "Short Answer",
+          "required": true
+        },
+        {
+          "name": "Penguji 1",
+          "type": "Short Answer",
+          "required": true
+        },
+        {
+          "name": "Penguji 2",
+          "type": "Short Answer",
+          "required": true
+        },
+        {
+          "name": "Nilai Tugas Akhir",
+          "type": "Dropdown",
+          "options": [
+            "A",
+            "A-",
+            "B+",
+            "B",
+            "B-",
+            "C+",
+            "C",
+            "D",
+            "E"
+          ],
+          "required": true
+        },
+        {
+          "name": "Dokumen Skripsi",
+          "type": "FileUpload",
+          "max_size": "10 MB",
+          "description": "File gabung dalam bentuk PDF",
+          "required": true
+        }
+      ]
+    },
+    {
+      "step": 4,
+      "name": "Berkas Persyaratan Kelulusan & Wisuda",
+      "fields": [
+        {
+          "name": "a) Berita Acara & Bukti Bayar Yudisium",
+          "type": "FileUpload",
+          "max_size": "10 MB",
+          "description": "Kumpulkan dalam bentuk 1 file PDF",
+          "required": true
+        },
+        {
+          "name": "b) Ijazah Terakhir, KTP, dan Kartu Keluarga",
+          "type": "FileUpload",
+          "max_size": "10 MB",
+          "description": "kumpulkan dalam bentuk 1 file PDF",
+          "required": true
+        },
+        {
+          "name": "c) Pas Foto Formal",
+          "type": "FileUpload",
+          "max_size": "10 MB",
+          "description": "Latar Foto Merah",
+          "required": true
+        },
+        {
+          "name": "d) No. Handphone",
+          "type": "Short Answer",
+          "required": true
+        },
+        {
+          "name": "e) Ukuran Baju",
+          "type": "Dropdown / Radio",
+          "options": [
+            "S",
+            "L",
+            "M",
+            "XL",
+            "XXL",
+            "XXXL",
+            "XXXXL"
+          ],
+          "required": true
+        },
+        {
+          "name": "f) Pesan & Kesan",
+          "type": "Paragraph",
+          "required": false
+        }
+      ]
+    }
+  ]
+}
