@@ -25,6 +25,7 @@ _ide_helper.php
 
 # Bahan kerja lokal: template, arsip, rancangan, prompt, dan rekap.
 /bahan-kerja/
+credentials.json
 
 # Cadangan sementara draw.io
 *.drawio.bkp
