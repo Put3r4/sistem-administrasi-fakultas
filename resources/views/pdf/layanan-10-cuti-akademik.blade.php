@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
+    <title>{{ $judul_dokumen ?? 'Formulir Cuti Akademik FRS UTS' }}</title>
+    <style>
+        @page {
+            size: 210mm 297mm; /* A4 Portrait */
+            margin: 12mm 20mm 15mm 20mm;
+        }
+
+        body {
+            font-family: 'Times-Roman', Times, 'Times New Roman', serif;
+            font-size: 10.5pt;
+            line-height: 1.3;
+            color: #191919;
+            margin: 0;
+            padding: 0;
+        }
+
+        .kop-surat {
+            width: 100%;
+            text-align: center;
+            margin-bottom: 6px;
+        }
+
+        .kop-surat img {
+            width: 100%;
+            height: auto;
+            display: block;
+            margin: 0 auto;
+        }
+
+        .watermark-pratinjau {
+            position: fixed;
+            top: 35%;
+            left: 5%;
+            width: 90%;
+            text-align: center;
+            font-size: 60pt;
+            font-weight: bold;
+            color: rgba(220, 38, 38, 0.14);
+            transform: rotate(-35deg);
+            z-index: -1000;
+            text-transform: uppercase;
+            letter-spacing: 5px;
+            font-family: Helvetica, Arial, sans-serif;
+        }
+
+        .judul-dokumen {
+            text-align: center;
+            margin-top: 6px;
+            margin-bottom: 12px;
+        }
+
+        .judul-dokumen h1 {
+            font-size: 12pt;
+            font-weight: bold;
+            text-decoration: underline;
+            margin: 0;
+            padding: 0;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .judul-dokumen .nomor-dokumen {
+            font-size: 10.5pt;
+            margin-top: 2px;
+        }
+
+        .tujuan-surat {
+            margin-bottom: 10px;
+            font-size: 10.5pt;
+        }
+
+        p {
+            margin: 0 0 6px 0;
+            text-align: justify;
+        }
+
+        table.tabel-rincian {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 4px 0 8px 0;
+            font-size: 10pt;
+        }
+
+        table.tabel-rincian td {
+            padding: 2px 0;
+            vertical-align: top;
+        }
+
+        table.tabel-rincian td.label {
+            width: 160px;
+        }
+
+        table.tabel-rincian td.titik-dua {
+            width: 15px;
+            text-align: center;
+        }
+
+        .kotak-alasan {
+            background-color: #fafafa;
+            border: 1px solid #e0e0e0;
+            padding: 5px 8px;
+            margin: 4px 0 8px 0;
+            font-style: italic;
+        }
+
+        .lampiran-list {
+            margin: 4px 0 8px 20px;
+            padding: 0;
+            font-size: 9.5pt;
+        }
+
+        .lampiran-list li {
+            margin-bottom: 2px;
+        }
+
+        .catatan-biaya {
+            font-size: 9pt;
+            font-style: italic;
+            color: #333333;
+            margin-top: 4px;
+            margin-bottom: 8px;
+        }
+
+        .titimangsa {
+            text-align: right;
+            margin-top: 6px;
+            margin-bottom: 8px;
+            font-size: 10.5pt;
+        }
+
+        table.tabel-ttd {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 6px;
+            page-break-inside: avoid;
+        }
+
+        table.tabel-ttd td {
+            width: 33.33%;
+            vertical-align: top;
+            text-align: center;
+            font-size: 10pt;
+        }
+
+        .qr-box {
+            height: 65px;
+            margin: 4px auto;
+        }
+
+        .qr-box img {
+            width: 60px;
+            height: 60px;
+            display: inline-block;
+        }
+
+        .ruang-ttd-basah {
+            height: 60px;
+        }
+
+        .nama-pejabat {
+            font-weight: bold;
+            text-decoration: underline;
+            margin-top: 2px;
+        }
+
+        .tembusan {
+            margin-top: 10px;
+            font-size: 8.5pt;
+            border-top: 1px dashed #cccccc;
+            padding-top: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    @if(!empty($isPratinjau))
+        <div class="watermark-pratinjau">{{ $watermark_teks ?? 'DRAF PRATINJAU' }}</div>
+    @endif
+
+    <!-- KOP SURAT FRS UTS -->
+    <div class="kop-surat">
+        <img src="{{ public_path('images/kop-surat-header.png') }}" alt="Kop Surat Fakultas Rekayasa Sistem UTS">
+    </div>
+
+    <!-- JUDUL DOKUMEN -->
+    <div class="judul-dokumen">
+        <h1>FORMULIR CUTI AKADEMIK</h1>
+        <div class="nomor-dokumen">Nomor: {{ $nomor_surat ?? '-' }}</div>
+    </div>
+
+    <!-- TUJUAN FORMULIR -->
+    <div class="tujuan-surat">
+        Kepada Yth : <strong>Direktur Akademik</strong><br>
+        Universitas Teknologi Sumbawa<br>
+        di - Tempat
+    </div>
+
+    <p>Yang bertanda tangan di bawah ini :</p>
+
+    <table class="tabel-rincian">
+        <tr>
+            <td class="label">Nama Mahasiswa</td>
+            <td class="titik-dua">:</td>
+            <td class="nilai"><strong>{{ $nama_mahasiswa ?? $pemohon['nama'] ?? '-' }}</strong></td>
+        </tr>
+        <tr>
+            <td class="label">NIM</td>
+            <td class="titik-dua">:</td>
+            <td class="nilai font-mono">{{ $nim ?? $pemohon['nim'] ?? '-' }}</td>
+        </tr>
+        <tr>
+            <td class="label">Fakultas / Program Studi</td>
+            <td class="titik-dua">:</td>
+            <td class="nilai">Fakultas Rekayasa Sistem / {{ $prodi ?? $pemohon['prodi'] ?? '-' }}</td>
+        </tr>
+        <tr>
+            <td class="label">Alamat / No. HP</td>
+            <td class="titik-dua">:</td>
+            <td class="nilai">{{ $pemohon['alamat'] ?? ($data_form['alamat'] ?? 'Sumbawa') }} / {{ $kontak_cetak ?? ($pemohon['kontak_cetak'] ?? '-') }}</td>
+        </tr>
+        <tr>
+            <td class="label">Semester / Tahun Akademik</td>
+            <td class="titik-dua">:</td>
+            <td class="nilai">{{ $semester ?? $pemohon['semester'] ?? '-' }} / {{ $tahun_akademik ?? $pemohon['tahun_akademik'] ?? '-' }}</td>
+        </tr>
+        <tr>
+            <td class="label">Jumlah SKS Lulus / IPK</td>
+            <td class="titik-dua">:</td>
+            <td class="nilai">{{ $data_form['sks_lulus'] ?? '0' }} SKS / IPK: {{ $data_form['ipk'] ?? '0.00' }}</td>
+        </tr>
+    </table>
+
+    <p>
+        Dengan ini mengajukan permohonan Cuti Akademik selama <strong>{{ $data_form['durasi_semester'] ?? '1 Semester' }}</strong>, 
+        terhitung mulai semester <strong>{{ $data_form['semester_mulai'] ?? 'Ganjil' }}</strong> 
+        Tahun Akademik <strong>{{ $data_form['tahun_akademik_mulai'] ?? ($pemohon['tahun_akademik'] ?? '2026/2027') }}</strong>, 
+        dengan alasan:
+    </p>
+
+    <div class="kotak-alasan">
+        "{{ $data_form['alasan_cuti'] ?? 'Kendala studi / urusan keluarga' }}"
+    </div>
+
+    <p style="margin-bottom: 2px;">Sebagai bahan pertimbangan, bersama ini dilampirkan berkas persyaratan:</p>
+    <ol class="lampiran-list">
+        <li>Fotocopy Kartu Tanda Mahasiswa (KTM) Aktif</li>
+        <li>Transkrip Nilai Sementara / KHS Terakhir</li>
+        <li>Surat Keterangan Riwayat Cuti dari Fakultas</li>
+        <li>Bukti Bebas Keuangan dari BAUK</li>
+        <li>Bukti Bebas Peminjaman Pustaka dari Perpustakaan Pusat</li>
+        <li>Formulir permohonan bertanda tangan Orang Tua / Wali</li>
+    </ol>
+
+    <div class="catatan-biaya">
+        *) Catatan: Membayar Biaya Registrasi Cuti sebesar 25% dari tarif SPP yang berlaku.
+    </div>
+
+    <div class="titimangsa">
+        Sumbawa, {{ $tanggal_terbit ?? date('d F Y') }}
+    </div>
+
+    <!-- PENGESAHAN 3 PIHAK -->
+    <table class="tabel-ttd">
+        <tr>
+            <td>
+                Disetujui :<br>
+                <strong>Dekan FRS</strong>
+                <div class="qr-box">
+                    @if(!empty($qr_base64))
+                        <img src="{{ $qr_base64 }}" alt="QR Verifikasi Digital">
+                    @else
+                        <div style="height: 60px;"></div>
+                    @endif
+                </div>
+                <div class="nama-pejabat">{{ $nama_pejabat ?? 'Muhamad Hidayat, Ph.D' }}</div>
+                <div>NIDN. {{ $nidn_pejabat ?? '0803097102' }}</div>
+            </td>
+            <td>
+                Mengetahui :<br>
+                <strong>Orang Tua / Wali Mahasiswa</strong>
+                <div class="ruang-ttd-basah"></div>
+                <div class="nama-pejabat">( ............................................ )</div>
+                <div>Tanda Tangan & Nama Terang</div>
+            </td>
+            <td>
+                Hormat saya :<br>
+                <strong>Pemohon,</strong>
+                <div class="ruang-ttd-basah"></div>
+                <div class="nama-pejabat">{{ $nama_mahasiswa ?? $pemohon['nama'] ?? '-' }}</div>
+                <div>NIM. {{ $nim ?? $pemohon['nim'] ?? '-' }}</div>
+            </td>
+        </tr>
+    </table>
+
+    <!-- TEMBUSAN -->
+    <div class="tembusan">
+        <strong>Tembusan :</strong><br>
+        1. Yth. Ketua Program Studi {{ $prodi ?? $pemohon['prodi'] ?? '-' }}<br>
+        2. Yth. Dosen Pembimbing Akademik Mahasiswa
+    </div>
+
+</body>
+</html>

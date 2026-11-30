@@ -1,0 +1,278 @@
+<x-layouts.app>
+    <x-slot:title>Detail Pendaftar - Super Admin FRS</x-slot:title>
+
+    <x-slot:breadcrumbs>
+        [
+            ['label' => 'Dasbor', 'url' => route('dasbor')],
+            ['label' => 'Verifikasi Akun', 'url' => route('dasbor.super-admin.verifikasi-akun')],
+            ['label' => 'Detail Pendaftar']
+        ]
+    </x-slot:breadcrumbs>
+
+    @php
+        $peranKode = $pendaftar->perans->first()?->kode ?? 'mahasiswa';
+        $peranNama = $pendaftar->perans->first()?->nama ?? 'Mahasiswa';
+
+        $nomorIndukLabel = 'Nomor Induk';
+        $nomorInduk = '-';
+        $prodiNama = '-';
+        $noWa = '-';
+        $alamat = '-';
+
+        if ($pendaftar->profilMahasiswa) {
+            $nomorIndukLabel = 'Nomor Induk Mahasiswa (NIM)';
+            $nomorInduk = $pendaftar->profilMahasiswa->nim;
+            $prodiNama = $pendaftar->profilMahasiswa->prodi?->nama ?? '-';
+            $noWa = $pendaftar->profilMahasiswa->no_wa;
+            $alamat = $pendaftar->profilMahasiswa->alamat;
+        } elseif ($pendaftar->profilDosen) {
+            $nomorIndukLabel = 'Nomor Induk Dosen Nasional (NIDN)';
+            $nomorInduk = $pendaftar->profilDosen->nidn;
+            $prodiNama = $pendaftar->profilDosen->prodi?->nama ?? '-';
+            $noWa = $pendaftar->profilDosen->no_wa;
+        } elseif ($pendaftar->profilPejabat) {
+            $nomorIndukLabel = 'NIP atau NIDN Pejabat';
+            $nomorInduk = $pendaftar->profilPejabat->nip_nidn;
+            $prodiNama = $pendaftar->profilPejabat->jabatan_struktural;
+            $noWa = $pendaftar->profilPejabat->no_wa;
+        }
+    @endphp
+
+    <div 
+        x-data="{
+            modalTolak: false,
+            alasanPenolakan: ''
+        }"
+        class="space-y-6"
+    >
+        <x-judul-halaman 
+            judul="Pemeriksaan Berkas & Data Pendaftar" 
+            deskripsi="Tinjau kesesuaian identitas resmi sivitas akademika sebelum menyetujui aktivasi akun."
+        />
+
+        @if(session('status'))
+            <div class="p-4 rounded-2xl bg-[#EAF5EA] border border-[#A3D9A5] text-xs text-[#1E6B37] font-semibold flex items-center gap-2">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                <span>{{ session('status') }}</span>
+            </div>
+        @endif
+
+        @if($errors->any())
+            <div class="p-4 rounded-2xl bg-[#FDE8E8] border border-[#F8B4B4] text-xs text-[#BB080B] space-y-1">
+                <div class="font-bold">Peringatan Validasi:</div>
+                <ul class="list-disc list-inside">
+                    @foreach($errors->all() as $err)
+                        <li>{{ $err }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Kolom Kiri: Rincian Data Diri -->
+            <div class="lg:col-span-2 space-y-6">
+                <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-6">
+                    <div class="flex items-center justify-between border-b border-[#C9C5BE] pb-4">
+                        <div>
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-[#945B00] block">Status: Menunggu Verifikasi</span>
+                            <h2 class="text-lg font-extrabold text-[#191919] mt-0.5">{{ $pendaftar->nama }}</h2>
+                            <p class="text-xs text-neutral-500">{{ $pendaftar->email ?: ($pendaftar->profilMahasiswa ? 'NIM ' . $pendaftar->profilMahasiswa->nim : '-') }}</p>
+                        </div>
+                        <span class="px-3 py-1 rounded-full text-xs font-bold bg-[#E8E5DF] text-[#191919]">
+                            {{ $peranNama }}
+                        </span>
+                    </div>
+
+                    <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                        <div class="p-3.5 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE]/50">
+                            <dt class="font-bold text-neutral-500 text-[10px] uppercase tracking-wider">{{ $nomorIndukLabel }}</dt>
+                            <dd class="mt-1 font-bold text-[#191919] text-sm font-mono tabular-nums">{{ $nomorInduk }}</dd>
+                        </div>
+
+                        <div class="p-3.5 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE]/50">
+                            <dt class="font-bold text-neutral-500 text-[10px] uppercase tracking-wider">Program Studi / Jabatan</dt>
+                            <dd class="mt-1 font-bold text-[#191919] text-sm">{{ $prodiNama }}</dd>
+                        </div>
+
+                        <div class="p-3.5 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE]/50">
+                            <dt class="font-bold text-neutral-500 text-[10px] uppercase tracking-wider">Nomor WhatsApp</dt>
+                            <dd class="mt-1 font-bold text-[#191919] text-sm font-mono tabular-nums">{{ $noWa }}</dd>
+                        </div>
+
+                        <div class="p-3.5 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE]/50">
+                            <dt class="font-bold text-neutral-500 text-[10px] uppercase tracking-wider">Waktu Registrasi</dt>
+                            <dd class="mt-1 font-semibold text-neutral-700 font-mono">{{ $pendaftar->created_at->format('d/m/Y · H.i') }} WITA</dd>
+                        </div>
+
+                        @if($pendaftar->profilMahasiswa)
+                            <div class="p-3.5 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE]/50">
+                                <dt class="font-bold text-neutral-500 text-[10px] uppercase tracking-wider">Angkatan Masuk</dt>
+                                <dd class="mt-1 font-bold text-[#191919] text-sm tabular-nums">{{ $pendaftar->profilMahasiswa->angkatan }}</dd>
+                            </div>
+
+                            <div class="p-3.5 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE]/50">
+                                <dt class="font-bold text-neutral-500 text-[10px] uppercase tracking-wider">Tempat, Tanggal Lahir</dt>
+                                <dd class="mt-1 font-medium text-neutral-700">
+                                    {{ $pendaftar->profilMahasiswa->tempat_lahir }}, {{ $pendaftar->profilMahasiswa->tanggal_lahir ? $pendaftar->profilMahasiswa->tanggal_lahir->format('d/m/Y') : '-' }}
+                                </dd>
+                            </div>
+
+                            <div class="p-3.5 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE]/50 sm:col-span-2">
+                                <dt class="font-bold text-neutral-500 text-[10px] uppercase tracking-wider">Alamat Domisili</dt>
+                                <dd class="mt-1 font-medium text-neutral-700 leading-relaxed">{{ $alamat }}</dd>
+                            </div>
+
+                            @if($pendaftar->profilMahasiswa->dosenPaSementara)
+                                <div class="p-3.5 rounded-2xl bg-[#FEF7E8] border border-[#F7DCB0] sm:col-span-2">
+                                    <dt class="font-bold text-[#945B00] text-[10px] uppercase tracking-wider">Pilihan Dosen PA yang Diajukan Mahasiswa</dt>
+                                    <dd class="mt-1 font-extrabold text-[#191919] text-sm">
+                                        {{ $pendaftar->profilMahasiswa->dosenPaSementara->nama }}
+                                        <span class="text-xs font-normal text-neutral-600">(Relasi PA akan otomatis terkirim saat disetujui)</span>
+                                    </dd>
+                                </div>
+                            @endif
+                        @elseif($pendaftar->profilDosen && $pendaftar->profilDosen->gelar)
+                            <div class="p-3.5 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE]/50 sm:col-span-2">
+                                <dt class="font-bold text-neutral-500 text-[10px] uppercase tracking-wider">Gelar Akademik</dt>
+                                <dd class="mt-1 font-bold text-[#191919] text-sm">{{ $pendaftar->profilDosen->gelar }}</dd>
+                            </div>
+                        @endif
+                    </dl>
+
+                    <!-- Tombol Aksi Verifikasi -->
+                    <div class="pt-4 border-t border-[#C9C5BE] flex items-center justify-between gap-3">
+                        <a 
+                            href="{{ route('dasbor.super-admin.verifikasi-akun') }}" 
+                            class="px-4 py-2.5 rounded-xl border border-[#C9C5BE] text-neutral-700 hover:bg-[#E8E5DF] text-xs font-semibold"
+                        >
+                            &larr; Kembali ke Daftar
+                        </a>
+
+                        <div class="flex items-center gap-2">
+                            <button 
+                                type="button" 
+                                @click="modalTolak = true" 
+                                class="px-5 py-2.5 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-all shadow-xs"
+                            >
+                                Tolak Pendaftaran
+                            </button>
+
+                            <form action="{{ route('dasbor.super-admin.verifikasi-setujui', $pendaftar->id) }}" method="POST" class="inline">
+                                @csrf
+                                <button 
+                                    type="submit" 
+                                    onclick="return confirm('Apakah Anda yakin ingin menyetujui pendaftaran akun ini? Akun akan langsung aktif.');"
+                                    class="px-6 py-2.5 rounded-xl bg-[#1E6B37] hover:bg-[#16522A] text-white text-xs font-semibold transition-all shadow-xs"
+                                >
+                                    Setujui & Aktifkan Akun
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Kolom Kanan: Pratinjau Berkas Identitas Resmi -->
+            <div class="space-y-6">
+                <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
+                    <div class="border-b border-[#C9C5BE] pb-3">
+                        <h3 class="font-bold text-sm text-[#191919]">Berkas Bukti Identitas</h3>
+                        <p class="text-xs text-neutral-500 mt-0.5">Disimpan di disk privat dengan rute aman (BerkasPolicy).</p>
+                    </div>
+
+                    @forelse($berkasList as $berkas)
+                        <div class="p-4 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE] space-y-3 text-xs">
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <span class="font-bold text-[10px] uppercase tracking-wider text-[#BB080B] block">
+                                        {{ $berkas->jenis->label() }}
+                                    </span>
+                                    <h4 class="font-bold text-[#191919] mt-0.5 truncate max-w-xs">{{ $berkas->nama_asli }}</h4>
+                                    <p class="text-[11px] text-neutral-500">
+                                        {{ number_format($berkas->ukuran / 1024, 1) }} KB &bull; {{ $berkas->mime }}
+                                    </p>
+                                </div>
+                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-[#E8E5DF] text-neutral-700">
+                                    v{{ $berkas->versi }}
+                                </span>
+                            </div>
+
+                            <div class="pt-2 border-t border-[#C9C5BE]/60">
+                                <a 
+                                    href="{{ route('berkas.lihat', $berkas->id) }}" 
+                                    target="_blank" 
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#191919] text-white font-semibold text-xs hover:bg-neutral-800 transition-all"
+                                >
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                    <span>Buka Dokumen Resmi</span>
+                                </a>
+                            </div>
+                        </div>
+                    @empty
+                        <div class="p-4 rounded-2xl bg-[#FEF7E8] border border-[#F7DCB0] text-xs text-[#945B00]">
+                            Tidak ada berkas bukti identitas yang dilampirkan oleh pendaftar.
+                        </div>
+                    @endforelse
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal Konfirmasi Penolakan dengan Alasan Wajib -->
+        <div 
+            x-show="modalTolak" 
+            x-transition 
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs" 
+            style="display: none;"
+        >
+            <div 
+                @click.away="modalTolak = false" 
+                class="w-full max-w-lg bg-white rounded-3xl border border-[#C9C5BE] shadow-xl p-6 space-y-4 text-xs"
+            >
+                <div class="flex items-center justify-between border-b border-[#C9C5BE] pb-3">
+                    <h3 class="font-extrabold text-sm text-[#BB080B]">Tolak Pendaftaran Akun</h3>
+                    <button type="button" @click="modalTolak = false" class="text-neutral-400 hover:text-neutral-600">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                    </button>
+                </div>
+
+                <p class="text-neutral-600 leading-relaxed">
+                    Catat alasan penolakan untuk pendaftar <span class="font-bold text-[#191919]">{{ $pendaftar->nama }}</span>. Alasan ini akan tampil di halaman status akun pendaftar.
+                </p>
+
+                <form action="{{ route('dasbor.super-admin.verifikasi-tolak', $pendaftar->id) }}" method="POST" class="space-y-4">
+                    @csrf
+                    <div>
+                        <label class="block font-bold text-[#191919] mb-1">
+                            Alasan Penolakan <span class="text-[#BB080B]">* Wajib</span>
+                        </label>
+                        <textarea 
+                            name="alasan_penolakan" 
+                            x-model="alasanPenolakan" 
+                            required 
+                            rows="3" 
+                            placeholder="Tuliskan alasan penolakan secara jelas..."
+                            class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
+                        ></textarea>
+                    </div>
+
+                    <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
+                        <button 
+                            type="button" 
+                            @click="modalTolak = false" 
+                            class="px-4 py-2 rounded-xl border border-[#C9C5BE] text-neutral-700 hover:bg-[#E8E5DF] font-medium"
+                        >
+                            Batal
+                        </button>
+                        <button 
+                            type="submit" 
+                            :disabled="!alasanPenolakan || alasanPenolakan.length < 5"
+                            class="px-5 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] disabled:opacity-50 text-white font-bold transition-all shadow-xs"
+                        >
+                            Konfirmasi Tolak
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</x-layouts.app>

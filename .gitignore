@@ -22,6 +22,22 @@
 /storage/pail
 /vendor
 _ide_helper.php
+
+# Bahan kerja lokal: template, arsip, rancangan, prompt, dan rekap.
+/bahan-kerja/
+
+# Cadangan sementara draw.io
+*.drawio.bkp
+*.drawio.dtmp
+
+# Skill agen desain yang hanya dipakai di mesin lokal
+/.agents/skills/banner-design/
+/.agents/skills/brand/
+/.agents/skills/design/
+/.agents/skills/design-system/
+/.agents/skills/slides/
+/.agents/skills/ui-styling/
+/.agents/skills/ui-ux-pro-max/
 Homestead.json
 Homestead.yaml
 Thumbs.db

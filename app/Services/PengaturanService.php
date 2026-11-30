@@ -1,0 +1,249 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\PengaturanSistem;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Schema;
+
+class PengaturanService
+{
+    /**
+     * Cache memori per-permintaan (request-scoped in-memory cache).
+     *
+     * @var array<string, mixed>
+     */
+    protected static array $inMemoryCache = [];
+
+    /**
+     * Nilai default sistem jika belum disetel di basis data.
+     *
+     * @var array<string, string>
+     */
+    protected static array $defaultValues = [
+        'instansi_nama_fakultas' => 'Fakultas Rekayasa Sistem',
+        'instansi_nama_universitas' => 'Universitas Teknologi Sumbawa',
+        'kontak_whatsapp_tu' => '6281353840363',
+        'kontak_email_tu' => 'frs@uts.ac.id',
+        'kontak_alamat' => 'Jl. Raya Olat Maras Batu Alang, Moyo Hulu, Sumbawa, NTB 84371',
+        'kontak_peta_lat' => '-8.570304281531843',
+        'kontak_peta_lng' => '117.43166316314387',
+        'kontak_peta_tautan' => 'https://maps.app.goo.gl/WHgEa5Gvd6cE2tDf7',
+        'footer_teks' => 'Dokumen ini diterbitkan secara sah melalui Sistem Informasi Administrasi Terpadu FRS UTS.',
+        'bantuan_jam_layanan' => '08.00 - 16.00 WITA',
+    ];
+
+    /**
+     * Dapatkan nilai pengaturan berdasarkan kunci.
+     */
+    public function get(string $kunci, mixed $default = null): mixed
+    {
+        if (array_key_exists($kunci, static::$inMemoryCache)) {
+            return static::$inMemoryCache[$kunci];
+        }
+
+        if (! Schema::hasTable('pengaturan_sistem')) {
+            $defaultFinal = $default ?? (static::$defaultValues[$kunci] ?? null);
+            static::$inMemoryCache[$kunci] = $defaultFinal;
+
+            return $defaultFinal;
+        }
+
+        $data = Cache::rememberForever("pengaturan_sistem_entry_{$kunci}", function () use ($kunci) {
+            $row = PengaturanSistem::where('kunci', $kunci)->first(['nilai']);
+
+            if (! $row) {
+                return ['exists' => false, 'nilai' => null];
+            }
+
+            return ['exists' => true, 'nilai' => $row->nilai];
+        });
+
+        if (is_array($data) && ($data['exists'] ?? false)) {
+            $nilai = $data['nilai'];
+            static::$inMemoryCache[$kunci] = $nilai;
+
+            return $nilai;
+        }
+
+        $defaultFinal = $default ?? (static::$defaultValues[$kunci] ?? null);
+        static::$inMemoryCache[$kunci] = $defaultFinal;
+
+        return $defaultFinal;
+    }
+
+    /**
+     * Simpan atau perbarui nilai pengaturan berdasarkan kunci.
+     */
+    public function set(string $kunci, mixed $nilai, ?int $userId = null): void
+    {
+        if (! Schema::hasTable('pengaturan_sistem')) {
+            return;
+        }
+
+        $pengaturan = PengaturanSistem::where('kunci', $kunci)->first();
+
+        if ($pengaturan) {
+            $pengaturan->update([
+                'nilai' => $nilai,
+                'updated_by' => $userId ?? auth()->id(),
+            ]);
+        } else {
+            PengaturanSistem::create([
+                'kunci' => $kunci,
+                'nilai' => $nilai,
+                'updated_by' => $userId ?? auth()->id(),
+            ]);
+        }
+
+        $this->forget($kunci);
+    }
+
+    /**
+     * Hapus kunci tertentu dari cache memori dan cache persistent.
+     */
+    public function forget(string $kunci): void
+    {
+        unset(static::$inMemoryCache[$kunci]);
+        Cache::forget("pengaturan_sistem_{$kunci}");
+        Cache::forget("pengaturan_sistem_rec_{$kunci}");
+        Cache::forget("pengaturan_sistem_entry_{$kunci}");
+        Cache::forget('pengaturan_sistem_all');
+    }
+
+    /**
+     * Bersihkan seluruh cache pengaturan.
+     */
+    public function clearCache(): void
+    {
+        static::$inMemoryCache = [];
+        Cache::forget('pengaturan_sistem_all');
+
+        if (Schema::hasTable('pengaturan_sistem')) {
+            $kuncis = PengaturanSistem::pluck('kunci');
+            foreach ($kuncis as $k) {
+                Cache::forget("pengaturan_sistem_{$k}");
+                Cache::forget("pengaturan_sistem_rec_{$k}");
+                Cache::forget("pengaturan_sistem_entry_{$k}");
+            }
+        }
+    }
+
+    /**
+     * Ambil seluruh pengaturan dalam bentuk array asosiatif [kunci => nilai].
+     *
+     * @return array<string, mixed>
+     */
+    public function all(): array
+    {
+        if (! Schema::hasTable('pengaturan_sistem')) {
+            return [];
+        }
+
+        return Cache::rememberForever('pengaturan_sistem_all', function () {
+            return PengaturanSistem::pluck('nilai', 'kunci')->toArray();
+        });
+    }
+
+    /**
+     * URL tautan langsung ke obrolan WhatsApp Tata Usaha.
+     */
+    public function whatsappUrl(?string $pesan = null): ?string
+    {
+        $nomor = $this->get('kontak_whatsapp_tu');
+
+        if (! $nomor) {
+            return null;
+        }
+
+        $digits = preg_replace('/[^0-9]/', '', (string) $nomor);
+
+        if (empty($digits)) {
+            return null;
+        }
+
+        if (str_starts_with($digits, '0')) {
+            $digits = '62'.substr($digits, 1);
+        } elseif (! str_starts_with($digits, '62')) {
+            $digits = '62'.$digits;
+        }
+
+        $baseUrl = "https://wa.me/{$digits}";
+
+        if ($pesan) {
+            $baseUrl .= '?text='.urlencode($pesan);
+        }
+
+        return $baseUrl;
+    }
+
+    /**
+     * Format tampilan nomor WhatsApp rapi (+62 813-5384-0363).
+     */
+    public function whatsappLabel(): ?string
+    {
+        $nomor = $this->get('kontak_whatsapp_tu');
+
+        if (! $nomor) {
+            return null;
+        }
+
+        $digits = preg_replace('/[^0-9]/', '', (string) $nomor);
+
+        if (empty($digits)) {
+            return null;
+        }
+
+        if (str_starts_with($digits, '0')) {
+            $digits = '62'.substr($digits, 1);
+        }
+
+        // Format 6281353840363 -> +62 813-5384-0363
+        if (str_starts_with($digits, '62') && strlen($digits) >= 11) {
+            $prefix = '+62';
+            $sisa = substr($digits, 2);
+            $part1 = substr($sisa, 0, 3);
+            $part2 = substr($sisa, 3, 4);
+            $part3 = substr($sisa, 7);
+
+            return "{$prefix} {$part1}-{$part2}".($part3 ? "-{$part3}" : '');
+        }
+
+        return "+{$digits}";
+    }
+
+    /**
+     * URL iframe sematan Google Maps dari koordinat lintang & bujur.
+     * Tanpa kunci API, format: https://www.google.com/maps?q=LAT,LNG&z=17&output=embed
+     */
+    public function googleMapsEmbedUrl(): ?string
+    {
+        $lat = $this->get('kontak_peta_lat');
+        $lng = $this->get('kontak_peta_lng');
+
+        if ($lat === null || $lng === null || $lat === '' || $lng === '') {
+            return null;
+        }
+
+        return "https://www.google.com/maps?q={$lat},{$lng}&z=17&output=embed";
+    }
+
+    /**
+     * Tautan buka Google Maps langsung.
+     */
+    public function googleMapsTautan(): ?string
+    {
+        $tautan = $this->get('kontak_peta_tautan');
+
+        if (! $tautan) {
+            return null;
+        }
+
+        // Pastikan hanya menuju maps.app.goo.gl atau google.com/maps
+        if (str_contains($tautan, 'maps.app.goo.gl') || str_contains($tautan, 'google.com/maps')) {
+            return $tautan;
+        }
+
+        return null;
+    }
+}
