@@ -1,5 +1,0 @@
-Milano Red: HEX #BB080B, RGB 187, 8, 11   
-Cararra: HEX #F0EDE8, RGB 240, 237, 232   
-Chalk: HEX #E8E5DF, RGB 232, 229, 223   
-Slate: HEX #C9C5BE, RGB 201, 197, 190   
-Carbon Black: HEX #191919, RGB 25, 25, 25  

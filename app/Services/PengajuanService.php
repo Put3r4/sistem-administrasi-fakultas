@@ -1,0 +1,657 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\JenisRelasi;
+use App\Enums\KelasBerkas;
+use App\Enums\PeranKode;
+use App\Enums\StatusPengajuan;
+use App\Enums\StatusPersyaratan;
+use App\Enums\TipeKolom;
+use App\Models\AnggotaKelompok;
+use App\Models\AuditLog;
+use App\Models\Layanan;
+use App\Models\LinimasaPengajuan;
+use App\Models\Pengajuan;
+use App\Models\PeriodeAkademik;
+use App\Models\RelasiAkademik;
+use App\Models\StatusPersyaratanPengajuan;
+use App\Models\User;
+use App\Notifications\NotifikasiTurnitinMahasiswa;
+use App\Notifications\PengajuanDiajukan;
+use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class PengajuanService
+{
+    public function __construct(
+        protected NormalisasiService $normalisasiService
+    ) {}
+
+    /**
+     * Simpan formulir pengajuan sebagai Draf (tanpa mengalokasikan nomor tiket).
+     */
+    public function simpanDraf(User $pemohon, Layanan $layanan, array $dataForm, ?Pengajuan $pengajuan = null): Pengajuan
+    {
+        if (! $pemohon->aksesAktif()) {
+            throw ValidationException::withMessages([
+                'pemohon' => 'Akun Anda tidak memiliki akses aktif untuk mengajukan permohonan layanan.',
+            ]);
+        }
+
+        if (! $layanan->aktif) {
+            throw ValidationException::withMessages([
+                'layanan' => 'Layanan ini sedang dinonaktifkan atau ditutup untuk permohonan baru.',
+            ]);
+        }
+
+        $periode = PeriodeAkademik::aktif();
+
+        if ($layanan->butuh_periode && ! $layanan->apakahTerbuka($periode)) {
+            throw ValidationException::withMessages([
+                'layanan' => 'Layanan ini sedang berada di luar rentang jadwal operasional periode akademik aktif.',
+            ]);
+        }
+
+        if ($pengajuan) {
+            if ($pengajuan->user_id !== $pemohon->id) {
+                abort(403, 'Anda tidak memiliki hak untuk mengubah draf pengajuan ini.');
+            }
+
+            if (! in_array($pengajuan->status, [StatusPengajuan::Draf, StatusPengajuan::PerluRevisi], true)) {
+                throw ValidationException::withMessages([
+                    'status' => 'Pengajuan yang sudah diproses tidak dapat disimpan ulang sebagai draf.',
+                ]);
+            }
+
+            $currentSnapshot = $pengajuan->snapshot_data ?? [];
+            $currentSnapshot['data_form'] = array_merge($currentSnapshot['data_form'] ?? [], $dataForm);
+            $currentSnapshot['is_draf'] = true;
+            $currentSnapshot['diperbarui_pada'] = now()->toIso8601String();
+
+            $pengajuan->snapshot_data = $currentSnapshot;
+            $pengajuan->save();
+
+            return $pengajuan;
+        }
+
+        // Buat pengajuan draf baru
+        return Pengajuan::create([
+            'user_id' => $pemohon->id,
+            'layanan_id' => $layanan->id,
+            'periode_id' => $periode?->id,
+            'status' => StatusPengajuan::Draf,
+            'nomor_tiket' => null,
+            'langkah_saat_ini' => 'form',
+            'snapshot_data' => [
+                'data_form' => $dataForm,
+                'is_draf' => true,
+                'disimpan_pada' => now()->toIso8601String(),
+            ],
+        ]);
+    }
+
+    /**
+     * Ajukan permohonan resmi dalam transaksi basis data:
+     * Validasi kolom & berkas wajib, alokasi nomor tiket atomik, bekukan snapshot,
+     * inisialisasi status persyaratan, catat linimasa & audit_log, serta kirim notifikasi lonceng.
+     */
+    public function ajukan(Pengajuan $pengajuan, array $dataFormTambahan = []): Pengajuan
+    {
+        return DB::transaction(function () use ($pengajuan, $dataFormTambahan) {
+            $pengajuan->load(['user.profilMahasiswa.prodi', 'user.profilDosen', 'layanan.kolom', 'layanan.persyaratan', 'berkas']);
+
+            $pemohon = $pengajuan->user;
+            $layanan = $pengajuan->layanan;
+
+            if (! $pemohon || ! $pemohon->aksesAktif()) {
+                throw ValidationException::withMessages([
+                    'pemohon' => 'Akun Anda tidak aktif atau sedang dalam peninjauan verifikasi.',
+                ]);
+            }
+
+            if (! $layanan || ! $layanan->aktif) {
+                throw ValidationException::withMessages([
+                    'layanan' => 'Layanan ini sedang ditutup dan tidak menerima pengajuan baru.',
+                ]);
+            }
+
+            $periodePeriksa = $pengajuan->periode ?? PeriodeAkademik::aktif();
+            if ($layanan->butuh_periode && ! $layanan->apakahTerbuka($periodePeriksa)) {
+                throw ValidationException::withMessages([
+                    'layanan' => 'Layanan ini sedang di luar rentang jadwal operasional yang ditentukan fakultas.',
+                ]);
+            }
+
+            // Gabungkan data form yang tersimpan di draf dengan isian tambahan saat submit
+            $draftDataForm = $pengajuan->snapshot_data['data_form'] ?? [];
+            $dataForm = array_merge($draftDataForm, $dataFormTambahan);
+
+            $errors = [];
+
+            // Validasi Rentang Tanggal Mulai dan Selesai secara umum
+            if (isset($dataForm['tanggal_mulai'], $dataForm['tanggal_selesai']) && ! empty($dataForm['tanggal_mulai']) && ! empty($dataForm['tanggal_selesai'])) {
+                $dtMulai = Carbon::parse($dataForm['tanggal_mulai']);
+                $dtSelesai = Carbon::parse($dataForm['tanggal_selesai']);
+                if ($dtSelesai->lt($dtMulai)) {
+                    $errors['tanggal_selesai'] = 'Tanggal selesai tidak boleh sebelum tanggal mulai.';
+                }
+            }
+
+            // Pra-perhitungan Remedial: Hitung total_sks otomatis jika ada mata_kuliah
+            if ($layanan->kode === '17_18' || $layanan->slug === 'remedial') {
+                $mataKuliahList = $dataForm['mata_kuliah'] ?? $dataForm['daftar_mata_kuliah'] ?? [];
+                if (is_string($mataKuliahList)) {
+                    $decoded = json_decode($mataKuliahList, true);
+                    if (is_array($decoded)) {
+                        $mataKuliahList = $decoded;
+                    }
+                }
+                if (! empty($mataKuliahList) && is_array($mataKuliahList) && empty($dataForm['total_sks'])) {
+                    $sumSks = 0;
+                    foreach ($mataKuliahList as $mk) {
+                        $sumSks += (int) ($mk['sks'] ?? 0);
+                    }
+                    if ($sumSks > 0) {
+                        $dataForm['total_sks'] = $sumSks;
+                    }
+                }
+            }
+
+            // 1. Validasi Kolom Layanan Dinamis
+            foreach ($layanan->kolom as $kolom) {
+                if (! $kolom->apakahAktif($dataForm)) {
+                    continue;
+                }
+
+                $field = $kolom->nama_kolom;
+                $val = $dataForm[$field] ?? null;
+
+                // Tangani kolom otomatis_dari_akun
+                if ($kolom->tipe_kolom === TipeKolom::OtomatisDariAkun) {
+                    $val = match ($field) {
+                        'nama' => $pemohon->profilDosen ? ($pemohon->name.($pemohon->profilDosen->gelar ? ', '.$pemohon->profilDosen->gelar : '')) : $pemohon->name,
+                        'nim' => $pemohon->profilMahasiswa?->nim ?? '',
+                        'nidn' => $pemohon->profilDosen?->nidn ?? '',
+                        'prodi' => $pemohon->profilMahasiswa?->prodi?->nama ?? $pemohon->profilDosen?->prodi?->nama ?? '',
+                        'semester' => (string) ($pemohon->profilMahasiswa?->semester_berjalan ?? 1),
+                        'tahun_akademik' => $this->normalisasiService->formatTahunAkademik(),
+                        'tempat_lahir' => $pemohon->profilMahasiswa?->tempat_lahir ?? '',
+                        'tanggal_lahir' => $pemohon->profilMahasiswa?->tanggal_lahir?->format('d/m/Y') ?? '',
+                        'no_hp', 'kontak', 'no_wa' => $pemohon->profilMahasiswa?->no_hp ?? $pemohon->profilMahasiswa?->no_wa ?? $pemohon->profilDosen?->no_wa ?? '',
+                        default => $val ?? '',
+                    };
+                    $dataForm[$field] = $val;
+                }
+
+                // Cek kewajiban kolom
+                if ($kolom->wajib && (is_null($val) || $val === '')) {
+                    $errors[$field] = "Bidang '{$kolom->label}' wajib diisi.";
+
+                    continue;
+                }
+
+                if (! is_null($val) && $val !== '') {
+                    // Validasi tipe kolom
+                    if ($kolom->tipe_kolom === TipeKolom::Angka && ! is_numeric($val)) {
+                        $errors[$field] = "Bidang '{$kolom->label}' harus berupa angka.";
+                    }
+
+                    if ($kolom->tipe_kolom === TipeKolom::RentangTanggal) {
+                        $mulai = $dataForm[$field.'_mulai'] ?? $dataForm['tanggal_mulai'] ?? null;
+                        $selesai = $dataForm[$field.'_selesai'] ?? $dataForm['tanggal_selesai'] ?? null;
+
+                        if ($kolom->wajib && (! $mulai || ! $selesai)) {
+                            $errors[$field] = "Tanggal mulai dan selesai untuk '{$kolom->label}' wajib diisi.";
+                        } elseif ($mulai && $selesai) {
+                            $dtMulai = Carbon::parse($mulai);
+                            $dtSelesai = Carbon::parse($selesai);
+                            if ($dtSelesai->lt($dtMulai)) {
+                                $errors[$field] = 'Tanggal selesai tidak boleh sebelum tanggal mulai.';
+                            }
+                        }
+                    }
+
+                    if ($kolom->tipe_kolom === TipeKolom::AnggotaKelompok) {
+                        $anggotaList = is_array($val) ? $val : json_decode((string) $val, true);
+                        if (! is_array($anggotaList)) {
+                            $errors[$field] = 'Daftar anggota kelompok wajib diisi.';
+                        } else {
+                            try {
+                                AnggotaKelompok::validasiBatasDanKeunikan($layanan, $anggotaList);
+                            } catch (\DomainException $e) {
+                                $errors[$field] = $e->getMessage();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Validasi khusus pengajuan bertipe Kelompok
+            if (($dataForm['jenis_pengajuan'] ?? '') === 'Kelompok') {
+                $anggotaList = $dataForm['anggota_kelompok'] ?? null;
+                if (empty($anggotaList) || ! is_array($anggotaList)) {
+                    $errors['anggota_kelompok'] = 'Daftar anggota kelompok wajib diisi untuk pengajuan kelompok.';
+                } else {
+                    try {
+                        AnggotaKelompok::validasiBatasDanKeunikan($layanan, $anggotaList);
+                    } catch (\DomainException $e) {
+                        $errors['anggota_kelompok'] = $e->getMessage();
+                    }
+                }
+            }
+
+            // Validasi khusus Layanan 07 (Observasi): Dosen Pengampu wajib ada (pilih dari akun atau input teks)
+            if ($layanan->kode === '07' || $layanan->slug === 'observasi-mata-kuliah') {
+                if (empty($dataForm['dosen_pengampu_id']) && empty($dataForm['dosen_pengampu'])) {
+                    $errors['dosen_pengampu'] = 'Dosen Pengampu wajib dipilih dari daftar atau diisi secara manual.';
+                }
+            }
+
+            // Validasi K1: Akumulasi Cuti Akademik Maksimal 2 Semester (Layanan 10)
+            if ($layanan->kode === '10' || $layanan->slug === 'cuti-akademik') {
+                $batasMaksimalCuti = config('frs.akademik.batas_maksimal_semester_cuti', 2);
+                if ($batasMaksimalCuti !== null) {
+                    $durasiDiminta = (int) ($dataForm['durasi_semester'] ?? 1);
+                    if ($durasiDiminta < 1) {
+                        $durasiDiminta = 1;
+                    }
+
+                    $pengajuanCutiLama = Pengajuan::where('user_id', $pemohon->id)
+                        ->where('layanan_id', $layanan->id)
+                        ->where('id', '!=', $pengajuan->id)
+                        ->whereIn('status', [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan])
+                        ->get();
+
+                    $totalCutiSebelumnya = 0;
+                    foreach ($pengajuanCutiLama as $pc) {
+                        $dur = (int) ($pc->snapshot_data['data_form']['durasi_semester'] ?? 1);
+                        $totalCutiSebelumnya += max($dur, 1);
+                    }
+
+                    if (($totalCutiSebelumnya + $durasiDiminta) > $batasMaksimalCuti) {
+                        $errors['durasi_semester'] = "Akumulasi cuti akademik maksimal adalah {$batasMaksimalCuti} semester. Riwayat cuti Anda sebelumnya telah mencapai {$totalCutiSebelumnya} semester.";
+                    }
+                }
+            }
+
+            // Validasi Khusus Remedial (Layanan 17_18 / slug: remedial)
+            if ($layanan->kode === '17_18' || $layanan->slug === 'remedial') {
+                $mataKuliahList = $dataForm['mata_kuliah'] ?? $dataForm['daftar_mata_kuliah'] ?? [];
+                if (is_string($mataKuliahList)) {
+                    $decoded = json_decode($mataKuliahList, true);
+                    if (is_array($decoded)) {
+                        $mataKuliahList = $decoded;
+                    }
+                }
+
+                $nilaiLamaDiizinkan = ['B-', 'C+', 'C', 'D', 'E'];
+                $totalSksHitung = 0;
+
+                if (! empty($mataKuliahList) && is_array($mataKuliahList)) {
+                    if (count($mataKuliahList) > 4) {
+                        $errors['mata_kuliah'] = 'Pendaftaran ujian remedial maksimal 4 mata kuliah.';
+                    }
+
+                    foreach ($mataKuliahList as $idx => $mk) {
+                        $sks = (int) ($mk['sks'] ?? 0);
+                        $nilaiLama = strtoupper(trim((string) ($mk['nilai_lama'] ?? '')));
+
+                        if (! in_array($nilaiLama, $nilaiLamaDiizinkan, true)) {
+                            $namaMk = $mk['nama_mk'] ?? 'Mata Kuliah '.($idx + 1);
+                            $errors["mata_kuliah_{$idx}_nilai"] = "Nilai lama {$namaMk} ({$nilaiLama}) tidak memenuhi syarat remedial. Hanya nilai B-, C+, C, D, dan E yang diizinkan.";
+                        }
+
+                        $totalSksHitung += $sks;
+                    }
+                }
+
+                $totalSks = (int) ($dataForm['total_sks'] ?? $totalSksHitung);
+                if ($totalSksHitung > 0) {
+                    $totalSks = $totalSksHitung;
+                }
+
+                if ($totalSks <= 0) {
+                    $errors['total_sks'] = 'Total SKS remedial wajib lebih besar dari 0.';
+                } elseif ($totalSks > 9) {
+                    $errors['total_sks'] = 'Total SKS remedial tidak boleh melebihi batas kumulatif 9 SKS.';
+                }
+
+                $tarifPerSks = 75000;
+                $nominalBayar = $totalSks * $tarifPerSks;
+                $dataForm['total_sks'] = $totalSks;
+                $dataForm['nominal_bayar'] = $nominalBayar;
+                $dataForm['biaya_per_sks'] = $tarifPerSks;
+                $dataForm['rekening_tujuan'] = 'Bank Mandiri 610007663755 a.n. FRS UTS';
+            }
+
+            // 2. Validasi Berkas Persyaratan Wajib (dengan evaluasi kondisi)
+            foreach ($layanan->persyaratan as $syarat) {
+                if ($syarat->kelas_berkas === KelasBerkas::Admin) {
+                    continue;
+                }
+
+                if (! $syarat->apakahWajib($dataForm)) {
+                    continue;
+                }
+
+                // Pengecualian K3: Jika aktif_surat_cuti dan cuti sebelumnya tertaut otomatis oleh sistem
+                if ($syarat->kode_slot === 'aktif_surat_cuti') {
+                    $cutiSebelumnyaAda = ! empty($pengajuan->pengajuan_sebelumnya_id) || Pengajuan::where('user_id', $pemohon->id)
+                        ->whereHas('layanan', fn ($q) => $q->where('kode', '10'))
+                        ->whereIn('status', [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan])
+                        ->exists();
+
+                    if ($cutiSebelumnyaAda) {
+                        continue;
+                    }
+                }
+
+                $adaBerkas = $pengajuan->berkas()
+                    ->where('persyaratan_id', $syarat->id)
+                    ->where('aktif', true)
+                    ->exists();
+
+                if (! $adaBerkas) {
+                    $errors['berkas_'.$syarat->kode_slot] = "Persyaratan berkas '{$syarat->nama_persyaratan}' wajib diunggah.";
+                }
+            }
+
+            if (! empty($errors)) {
+                throw ValidationException::withMessages($errors);
+            }
+
+            // 3. Normalisasi Isian Data Formulir
+            $dataFormNormalized = [];
+            foreach ($dataForm as $key => $v) {
+                if (is_string($v)) {
+                    if (in_array($key, ['nama', 'nama_mahasiswa', 'nama_ketua', 'nama_wali'], true)) {
+                        $dataFormNormalized[$key] = $this->normalisasiService->kapitalisasiNama($v);
+                    } elseif (in_array($key, ['keperluan', 'alasan', 'catatan'], true)) {
+                        $dataFormNormalized[$key] = $this->normalisasiService->bersihkanSpasi($v);
+                    } elseif (in_array($key, ['tujuan_surat', 'instansi', 'judul_penelitian', 'judul_kegiatan'], true)) {
+                        $dataFormNormalized[$key] = $this->normalisasiService->kapitalisasiJudul($v);
+                    } elseif ($key === 'semester') {
+                        $dataFormNormalized[$key] = $this->normalisasiService->formatSemester($v);
+                    } elseif (in_array($key, ['no_hp', 'kontak', 'whatsapp'], true)) {
+                        $dataFormNormalized[$key] = $this->normalisasiService->formatWhatsAppSimpan($v);
+                        $dataFormNormalized[$key.'_cetak'] = $this->normalisasiService->formatWhatsAppCetak($v);
+                    } else {
+                        $dataFormNormalized[$key] = $this->normalisasiService->bersihkanSpasi($v);
+                    }
+                } else {
+                    $dataFormNormalized[$key] = $v;
+                }
+            }
+
+            // 4. Susun dan Bekukan Snapshot Data Akun & Permohonan
+            $snapshotData = [
+                'pemohon' => [
+                    'id' => $pemohon->id,
+                    'nama' => $pemohon->profilDosen ? ($pemohon->name.($pemohon->profilDosen->gelar ? ', '.$pemohon->profilDosen->gelar : '')) : $this->normalisasiService->kapitalisasiNama($pemohon->name),
+                    'nim' => $pemohon->profilMahasiswa?->nim ?? '',
+                    'nidn' => $pemohon->profilDosen?->nidn ?? '',
+                    'prodi' => $pemohon->profilMahasiswa?->prodi?->nama ?? $pemohon->profilDosen?->prodi?->nama ?? '',
+                    'prodi_id' => $pemohon->profilMahasiswa?->prodi_id ?? $pemohon->profilDosen?->prodi_id,
+                    'jenjang' => $pemohon->profilMahasiswa?->prodi?->jenjang ?? $pemohon->profilDosen?->prodi?->jenjang ?? 'S1',
+                    'semester' => $this->normalisasiService->formatSemester($dataForm['semester'] ?? $pemohon->profilMahasiswa?->semester_berjalan ?? 1),
+                    'tahun_akademik' => $this->normalisasiService->formatTahunAkademik(),
+                    'tempat_lahir' => $this->normalisasiService->kapitalisasiNama($pemohon->profilMahasiswa?->tempat_lahir ?? ''),
+                    'tanggal_lahir' => $pemohon->profilMahasiswa?->tanggal_lahir?->format('d/m/Y') ?? '',
+                    'email' => $pemohon->email,
+                    'kontak_simpan' => $this->normalisasiService->formatWhatsAppSimpan($pemohon->profilMahasiswa?->no_hp ?? $pemohon->profilDosen?->no_wa ?? ''),
+                    'kontak_cetak' => $this->normalisasiService->formatWhatsAppCetak($pemohon->profilMahasiswa?->no_hp ?? $pemohon->profilDosen?->no_wa ?? ''),
+                ],
+                'layanan' => [
+                    'id' => $layanan->id,
+                    'kode' => $layanan->kode,
+                    'slug' => $layanan->slug,
+                    'nama' => $layanan->nama,
+                    'kode_surat' => $layanan->kode_surat_bawaan?->value,
+                    'kerangka_pdf' => $layanan->kerangka_pdf,
+                ],
+                'persyaratan' => $layanan->persyaratan->map(function ($s) {
+                    return [
+                        'id' => $s->id,
+                        'kode_slot' => $s->kode_slot,
+                        'nama_persyaratan' => $s->nama_persyaratan,
+                        'deskripsi' => $s->deskripsi,
+                        'wajib' => (bool) $s->wajib,
+                        'format_diizinkan' => $s->format_diizinkan,
+                        'kelas_berkas' => $s->kelas_berkas instanceof \BackedEnum ? $s->kelas_berkas->value : $s->kelas_berkas,
+                        'ukuran_maks_mb' => (int) $s->ukuran_maks_mb,
+                        'urutan' => (int) $s->urutan,
+                        'kondisi_kolom' => $s->kondisi_kolom,
+                        'kondisi_nilai' => $s->kondisi_nilai,
+                        'kondisi_operator' => $s->kondisi_operator,
+                    ];
+                })->toArray(),
+                'data_form' => $dataFormNormalized,
+                'anggota_kelompok' => [],
+                'dibekukan_pada' => now()->toIso8601String(),
+            ];
+
+            // 5. Simpan Anggota Kelompok jika ada
+            if (! empty($dataForm['anggota_kelompok']) && is_array($dataForm['anggota_kelompok'])) {
+                $pengajuan->anggotaKelompok()->delete();
+                $urutan = 1;
+                foreach ($dataForm['anggota_kelompok'] as $anggota) {
+                    if (empty($anggota['nama']) || empty($anggota['nim'])) {
+                        continue;
+                    }
+                    $namaNorm = $this->normalisasiService->kapitalisasiNama($anggota['nama']);
+                    $nimNorm = trim($anggota['nim']);
+                    $prodiId = $anggota['prodi_id'] ?? null;
+                    $kontakNorm = isset($anggota['kontak']) ? $this->normalisasiService->formatWhatsAppSimpan($anggota['kontak']) : null;
+                    $isKetua = (bool) ($anggota['is_ketua'] ?? ($urutan === 1));
+
+                    $pengajuan->anggotaKelompok()->create([
+                        'nama' => $namaNorm,
+                        'nim' => $nimNorm,
+                        'prodi_id' => $prodiId,
+                        'kontak' => $kontakNorm,
+                        'urutan' => $urutan,
+                        'is_ketua' => $isKetua,
+                    ]);
+
+                    $snapshotData['anggota_kelompok'][] = [
+                        'urutan' => $urutan,
+                        'nama' => $namaNorm,
+                        'nim' => $nimNorm,
+                        'is_ketua' => $isKetua,
+                    ];
+                    $urutan++;
+                }
+            }
+
+            // Kirim permohonan relasi pembimbing secara otomatis jika belum ada
+            if (! empty($dataForm['pembimbing_1_id'])) {
+                $dosen1 = User::find($dataForm['pembimbing_1_id']);
+                if ($dosen1) {
+                    $relasiAda = RelasiAkademik::where('mahasiswa_id', $pemohon->id)
+                        ->where('dosen_id', $dosen1->id)
+                        ->where('jenis', JenisRelasi::Pembimbing1->value)
+                        ->exists();
+
+                    if (! $relasiAda) {
+                        try {
+                            app(RelasiAkademikService::class)->ajukan($pemohon, $dosen1, JenisRelasi::Pembimbing1);
+                        } catch (\Throwable) {
+                            // Abaikan duplikasi atau status menunggu
+                        }
+                    }
+                }
+            }
+
+            if (! empty($dataForm['pembimbing_2_id'])) {
+                $dosen2 = User::find($dataForm['pembimbing_2_id']);
+                if ($dosen2) {
+                    $relasiAda2 = RelasiAkademik::where('mahasiswa_id', $pemohon->id)
+                        ->where('dosen_id', $dosen2->id)
+                        ->where('jenis', JenisRelasi::Pembimbing2->value)
+                        ->exists();
+
+                    if (! $relasiAda2) {
+                        try {
+                            app(RelasiAkademikService::class)->ajukan($pemohon, $dosen2, JenisRelasi::Pembimbing2);
+                        } catch (\Throwable) {
+                            // Abaikan
+                        }
+                    }
+                }
+            }
+
+            // Deteksi dan tautkan pengajuan cuti sebelumnya secara otomatis untuk Layanan 11 (Aktif Kuliah Kembali)
+            if ($layanan->kode === '11') {
+                $cutiSebelumnya = Pengajuan::where('user_id', $pemohon->id)
+                    ->whereHas('layanan', fn ($q) => $q->where('kode', '10'))
+                    ->whereIn('status', [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan])
+                    ->latest()
+                    ->first();
+
+                if ($cutiSebelumnya && empty($pengajuan->pengajuan_sebelumnya_id)) {
+                    $pengajuan->pengajuan_sebelumnya_id = $cutiSebelumnya->id;
+                }
+            }
+
+            // 6. Alokasi Nomor Tiket Atomik (FRS-{tahun}-{urut 6 digit})
+            if (empty($pengajuan->nomor_tiket)) {
+                $pengajuan->nomor_tiket = app(PenomoranService::class)->alokasiNomorTiket();
+            }
+
+            // 7. Update Model Pengajuan
+            $pengajuan->snapshot_data = $snapshotData;
+            $pengajuan->status = StatusPengajuan::Diajukan;
+            $pengajuan->langkah_saat_ini = 'verifikasi_admin';
+            $pengajuan->save();
+
+            // 8. Inisialisasi Status Persyaratan Pengajuan
+            foreach ($layanan->persyaratan as $syarat) {
+                StatusPersyaratanPengajuan::firstOrCreate(
+                    [
+                        'pengajuan_id' => $pengajuan->id,
+                        'persyaratan_id' => $syarat->id,
+                    ],
+                    [
+                        'status' => StatusPersyaratan::Menunggu,
+                    ]
+                );
+            }
+
+            // 9. Catat Linimasa Pengajuan
+            LinimasaPengajuan::create([
+                'pengajuan_id' => $pengajuan->id,
+                'status_dari' => null,
+                'status_ke' => StatusPengajuan::Diajukan->value,
+                'pelaku_id' => $pemohon->id,
+                'peran_pelaku' => 'mahasiswa',
+                'aksi' => 'Pengajuan Diserahkan',
+                'catatan' => "Pengajuan permohonan {$layanan->nama} dengan nomor tiket {$pengajuan->nomor_tiket} telah resmi diserahkan pemohon dan menunggu verifikasi Admin Fakultas.",
+                'created_at' => now(),
+            ]);
+
+            // 10. Catat Audit Log
+            AuditLog::catat(
+                'pengajuan_diajukan',
+                'pengajuan',
+                (string) $pengajuan->id,
+                [
+                    'nomor_tiket' => $pengajuan->nomor_tiket,
+                    'layanan_kode' => $layanan->kode,
+                    'layanan_nama' => $layanan->nama,
+                ],
+                $pemohon
+            );
+
+            // 11. Kirim Notifikasi Lonceng ke Admin Fakultas
+            $admins = User::whereHas('perans', function ($q) {
+                $q->where('kode', PeranKode::AdminFakultas->value);
+            })->get();
+
+            foreach ($admins as $admin) {
+                $admin->notify(new PengajuanDiajukan($pengajuan));
+            }
+
+            // Jika Layanan 13 (Turnitin), kirim notifikasi lonceng ke mahasiswa pemohon
+            if ($layanan->kode === '13') {
+                $pemohon->notify(new NotifikasiTurnitinMahasiswa($pengajuan, 'diajukan'));
+            }
+
+            return $pengajuan;
+        });
+    }
+
+    /**
+     * Kalkulasi otomatis nominal biaya remedial (Rp 75.000 / SKS).
+     */
+    public static function hitungBiayaRemedial(int $totalSks): int
+    {
+        return $totalSks * 75000;
+    }
+
+    /**
+     * Batalkan pengajuan oleh pemohon (jika masih Draf atau Diajukan).
+     */
+    public function batalkanPengajuan(Pengajuan $pengajuan, User $pelaku, string $alasan = ''): bool
+    {
+        if ($pengajuan->user_id !== $pelaku->id && ! $pelaku->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas])) {
+            abort(403, 'Anda tidak berwenang membatalkan pengajuan ini.');
+        }
+
+        if (in_array($pengajuan->status, [StatusPengajuan::Draf, StatusPengajuan::Diajukan], true)) {
+            $statusAwal = $pengajuan->status->value;
+            $pengajuan->status = StatusPengajuan::Dibatalkan;
+            $pengajuan->alasan_penolakan = $alasan ?: 'Dibatalkan oleh pemohon sebelum diverifikasi.';
+            $pengajuan->save();
+
+            LinimasaPengajuan::create([
+                'pengajuan_id' => $pengajuan->id,
+                'status_dari' => $statusAwal,
+                'status_ke' => StatusPengajuan::Dibatalkan->value,
+                'pelaku_id' => $pelaku->id,
+                'peran_pelaku' => $pelaku->perans->first()?->kode ?? 'pemohon',
+                'aksi' => 'Pengajuan Dibatalkan',
+                'catatan' => 'Permohonan dibatalkan oleh '.($pelaku->id === $pengajuan->user_id ? 'pemohon' : 'admin').': '.($alasan ?: 'Tanpa keterangan tambahan.'),
+                'created_at' => now(),
+            ]);
+
+            AuditLog::catat(
+                'pengajuan_dibatalkan',
+                'pengajuan',
+                (string) $pengajuan->id,
+                [
+                    'nomor_tiket' => $pengajuan->nomor_tiket,
+                    'alasan' => $alasan,
+                ],
+                $pelaku
+            );
+
+            return true;
+        }
+
+        if ($pengajuan->status === StatusPengajuan::DalamVerifikasi) {
+            // Jika sudah dalam proses verifikasi admin, tandai permohonan batal
+            $pengajuan->permohonan_batal = true;
+            $pengajuan->alasan_permohonan_batal = $alasan ?: 'Pemohon mengajukan permohonan pembatalan saat proses verifikasi.';
+            $pengajuan->save();
+
+            LinimasaPengajuan::create([
+                'pengajuan_id' => $pengajuan->id,
+                'status_dari' => $pengajuan->status->value,
+                'status_ke' => $pengajuan->status->value,
+                'pelaku_id' => $pelaku->id,
+                'peran_pelaku' => 'mahasiswa',
+                'aksi' => 'Permintaan Pembatalan Diajukan',
+                'catatan' => 'Pemohon meminta pembatalan pengajuan. Menunggu konfirmasi verifikator.',
+                'created_at' => now(),
+            ]);
+
+            return true;
+        }
+
+        throw ValidationException::withMessages([
+            'status' => 'Pengajuan yang sudah disetujui, ditolak, atau diterbitkan tidak dapat dibatalkan melalui antarmuka pemohon.',
+        ]);
+    }
+}

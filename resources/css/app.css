@@ -1,9 +1,196 @@
 @import 'tailwindcss';
 
+@import '@fontsource/plus-jakarta-sans/latin-400.css';
+@import '@fontsource/plus-jakarta-sans/latin-500.css';
+@import '@fontsource/plus-jakarta-sans/latin-600.css';
+@import '@fontsource/plus-jakarta-sans/latin-700.css';
+
+@import 'flatpickr/dist/flatpickr.min.css';
+
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
+@source '../views/**/*.blade.php';
+@source '../js/**/*.js';
 
 @theme {
-    --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
-        'Segoe UI Symbol', 'Noto Color Emoji';
+  --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+
+  /* Brand Utama (Milano Red) */
+  --color-milano: #BB080B;
+  --color-milano-hover: #990609;
+  --color-milano-subtle: #FDE8E8;
+
+  /* Permukaan & Latar Belakang (Carrara, Chalk, White) */
+  --color-carrara: #F0EDE8;
+  --color-chalk: #E8E5DF;
+  --color-surface: #FFFFFF;
+
+  /* Batas & Pemisah Struktural (Slate Warm) */
+  --color-slate-warm: #C9C5BE;
+  --color-slate-subtle: #E2DFD9;
+
+  /* Tipografi Tinta / Carbon Black */
+  --color-carbon: #191919;
+  --color-carbon-body: #403E3B;
+  --color-carbon-muted: #66625C;
+
+  /* Satu Aksen Akademik */
+  --color-academic-gold: #A16207;
+  --color-academic-gold-bg: #FEF9C3;
+
+  /* Warna Status Fungsional */
+  --color-status-success: #1E6B37;
+  --color-status-success-bg: #EAF5ED;
+  --color-status-success-border: #B6DFCA;
+
+  --color-status-warning: #945B00;
+  --color-status-warning-bg: #FEF7E8;
+  --color-status-warning-border: #F7DCB0;
+
+  --color-status-info: #1B4D89;
+  --color-status-info-bg: #EBF3FC;
+  --color-status-info-border: #BCD8FA;
+
+  --color-status-danger: #BB080B;
+  --color-status-danger-bg: #FDE8E8;
+  --color-status-danger-border: #F8B4B4;
+
+  /* Radius Terkontrol */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+
+  /* Elevasi Bayangan Alami */
+  --shadow-xs: 0 1px 2px rgba(25, 25, 25, 0.04);
+  --shadow-sm: 0 2px 4px rgba(25, 25, 25, 0.06);
+  --shadow-md: 0 4px 12px rgba(25, 25, 25, 0.08);
+  --shadow-lg: 0 12px 24px -4px rgba(25, 25, 25, 0.12);
+}
+
+@layer base {
+  html, body {
+    overflow-x: clip;
+    max-width: 100vw;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--color-carrara);
+    color: var(--color-carbon);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Aksesibilitas: Fokus Keyboard Tegas */
+  :focus-visible {
+    outline: 2px solid var(--color-milano);
+    outline-offset: 2px;
+  }
+}
+
+/* Kustomisasi Flatpickr agar senada dengan tema Milano Red & Carrara */
+.flatpickr-calendar {
+  background: #FFFFFF !important;
+  border: 1px solid var(--color-slate-warm) !important;
+  border-radius: 0.75rem !important;
+  box-shadow: 0 4px 12px rgba(25, 25, 25, 0.08) !important;
+  font-family: inherit !important;
+}
+
+.flatpickr-day.selected,
+.flatpickr-day.startRange,
+.flatpickr-day.endRange,
+.flatpickr-day.selected.inRange,
+.flatpickr-day.startRange.inRange,
+.flatpickr-day.endRange.inRange,
+.flatpickr-day.selected:focus,
+.flatpickr-day.startRange:focus,
+.flatpickr-day.endRange:focus,
+.flatpickr-day.selected:hover,
+.flatpickr-day.startRange:hover,
+.flatpickr-day.endRange:hover,
+.flatpickr-day.selected.prevMonthDay,
+.flatpickr-day.selected.nextMonthDay,
+.flatpickr-day.startRange.prevMonthDay,
+.flatpickr-day.startRange.nextMonthDay,
+.flatpickr-day.endRange.prevMonthDay,
+.flatpickr-day.endRange.nextMonthDay {
+  background: var(--color-milano) !important;
+  border-color: var(--color-milano) !important;
+  color: #FFFFFF !important;
+  font-weight: 600;
+}
+
+.flatpickr-day.inRange {
+  background: #FDE8E8 !important;
+  border-color: #FDE8E8 !important;
+  color: var(--color-milano) !important;
+}
+
+.flatpickr-day.today {
+  border-color: var(--color-milano) !important;
+}
+
+.flatpickr-months .flatpickr-month {
+  background: var(--color-chalk) !important;
+  color: var(--color-carbon) !important;
+  border-top-left-radius: 0.75rem;
+  border-top-right-radius: 0.75rem;
+}
+
+.flatpickr-current-month .numInputWrapper span.arrowUp:after {
+  border-bottom-color: var(--color-carbon) !important;
+}
+
+.flatpickr-current-month .numInputWrapper span.arrowDown:after {
+  border-top-color: var(--color-carbon) !important;
+}
+
+/* Utilitas Alpine Cloak */
+[x-cloak] {
+  display: none !important;
+}
+
+/* Utilitas Scrollbar Khusus Halus */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: #C9C5BE;
+  border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #8C877D;
+}
+
+/* Utilitas Scrollbar Khusus Halus - Versi Gelap untuk Sidebar */
+.custom-scrollbar-dark::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.custom-scrollbar-dark::-webkit-scrollbar-track {
+  background: transparent;
+}
+.custom-scrollbar-dark::-webkit-scrollbar-thumb {
+  background: #333333;
+  border-radius: 9999px;
+}
+.custom-scrollbar-dark::-webkit-scrollbar-thumb:hover {
+  background: #555555;
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

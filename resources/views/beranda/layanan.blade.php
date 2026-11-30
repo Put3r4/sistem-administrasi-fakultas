@@ -1,0 +1,290 @@
+<x-layouts.publik>
+    <x-slot:title>Katalog 13 Layanan Terpadu Fakultas Rekayasa Sistem UTS</x-slot:title>
+
+    @php
+        $daftarLayananData = $layananList ?? \App\Models\Layanan::with(['persyaratan', 'jadwal' => fn($q) => $q->where('is_active', true)])->where('is_active', true)->orderBy('urutan')->get();
+        $isUserLoggedIn = Auth::check();
+        $user = Auth::user();
+        $isDosen = $user && method_exists($user, 'punyaPeran') ? $user->punyaPeran(\App\Enums\PeranKode::Dosen) : false;
+    @endphp
+
+    <div 
+        x-data="{
+            pencarian: '{{ $kataKunci ?? '' }}',
+            kategoriAktif: '{{ $kelompokDipilih ?? 'semua' }}',
+            items: {{ Js::from($daftarLayananData->map(function($l) {
+                return [
+                    'id' => $l->id,
+                    'kode' => $l->kode,
+                    'slug' => $l->slug,
+                    'nama' => strtolower($l->nama),
+                    'nama_asli' => $l->nama,
+                    'deskripsi' => strtolower($l->deskripsi ?? ''),
+                    'kelompok' => $l->kelompok,
+                    'aktif' => (bool) $l->aktif,
+                ];
+            })) }},
+            cekTampil(id) {
+                const item = this.items.find(i => i.id === id);
+                if (!item) return false;
+                const matchKategori = (this.kategoriAktif === 'semua') || (item.kelompok === this.kategoriAktif);
+                const query = this.pencarian.toLowerCase().trim();
+                const matchCari = !query || 
+                    item.nama.includes(query) || 
+                    item.deskripsi.includes(query) || 
+                    item.kode.includes(query);
+                return matchKategori && matchCari;
+            },
+            get jumlahTampil() {
+                return this.items.filter(i => {
+                    const matchKategori = (this.kategoriAktif === 'semua') || (i.kelompok === this.kategoriAktif);
+                    const query = this.pencarian.toLowerCase().trim();
+                    const matchCari = !query || 
+                        i.nama.includes(query) || 
+                        i.deskripsi.includes(query) || 
+                        i.kode.includes(query);
+                    return matchKategori && matchCari;
+                }).length;
+            }
+        }"
+        class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 lg:py-16 space-y-6 sm:space-y-8"
+    >
+        <!-- Header Katalog -->
+        <div class="border-b border-[#C9C5BE] pb-6">
+            <span class="text-xs font-bold tracking-wider uppercase text-[#BB080B]">Portal Pelayanan Publik FRS</span>
+            <h1 class="text-2xl sm:text-3xl font-extrabold text-[#191919] tracking-tight mt-1">
+                Katalog 13 Layanan Administrasi Terpadu
+            </h1>
+            <p class="text-xs sm:text-sm text-[#403E3B] mt-1 max-w-2xl">
+                Temukan layanan administrasi akademik, persuratan dinas, dan fasilitas resmi Fakultas Rekayasa Sistem UTS.
+                @if($periodeAktif ?? null)
+                    <span class="font-medium text-[#191919] block mt-1">Periode Aktif: {{ $periodeAktif->nama }}</span>
+                @endif
+            </p>
+        </div>
+
+        <!-- Bar Kontrol: Kolom Cari & Filter Kategori -->
+        <div class="bg-white rounded-2xl border border-[#C9C5BE] p-4 sm:p-5 shadow-xs space-y-4">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <!-- Input Pencarian (Min 44px) -->
+                <div class="relative flex-1 max-w-md">
+                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#66625C]">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+                    </div>
+                    <input 
+                        type="text" 
+                        x-model="pencarian"
+                        placeholder="Cari nama layanan atau permohonan..." 
+                        class="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl border border-[#C9C5BE] text-xs sm:text-sm text-[#191919] placeholder:text-[#66625C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:border-[#BB080B] transition-all bg-[#F0EDE8]/40"
+                    >
+                </div>
+
+                <!-- Info Jumlah Hasil -->
+                <div class="text-xs text-[#66625C] font-medium">
+                    Menampilkan <span class="font-bold text-[#191919]" x-text="jumlahTampil">13</span> dari {{ $daftarLayananData->count() }} layanan
+                </div>
+            </div>
+
+            <!-- Tombol Filter Kelompok (Min 44px Touch Target) -->
+            <div class="flex flex-wrap items-center gap-2 pt-2 border-t border-[#C9C5BE]">
+                <button 
+                    type="button" 
+                    @click="kategoriAktif = 'semua'"
+                    :class="kategoriAktif === 'semua' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-[#F0EDE8] text-[#191919] hover:bg-[#E8E5DF]'"
+                    class="min-h-[44px] px-3.5 py-2 rounded-xl text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                >
+                    Semua Layanan ({{ $daftarLayananData->count() }})
+                </button>
+                <button 
+                    type="button" 
+                    @click="kategoriAktif = 'akademik'"
+                    :class="kategoriAktif === 'akademik' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-[#F0EDE8] text-[#191919] hover:bg-[#E8E5DF]'"
+                    class="min-h-[44px] px-3.5 py-2 rounded-xl text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                >
+                    Layanan Akademik
+                </button>
+                <button 
+                    type="button" 
+                    @click="kategoriAktif = 'tugas-akhir'"
+                    :class="kategoriAktif === 'tugas-akhir' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-[#F0EDE8] text-[#191919] hover:bg-[#E8E5DF]'"
+                    class="min-h-[44px] px-3.5 py-2 rounded-xl text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                >
+                    Tugas Akhir & Kelulusan
+                </button>
+                <button 
+                    type="button" 
+                    @click="kategoriAktif = 'kemahasiswaan'"
+                    :class="kategoriAktif === 'kemahasiswaan' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-[#F0EDE8] text-[#191919] hover:bg-[#E8E5DF]'"
+                    class="min-h-[44px] px-3.5 py-2 rounded-xl text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                >
+                    Kemahasiswaan & Ormawa
+                </button>
+                <button 
+                    type="button" 
+                    @click="kategoriAktif = 'fasilitas'"
+                    :class="kategoriAktif === 'fasilitas' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-[#F0EDE8] text-[#191919] hover:bg-[#E8E5DF]'"
+                    class="min-h-[44px] px-3.5 py-2 rounded-xl text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                >
+                    Sarana & Prasarana
+                </button>
+                <button 
+                    type="button" 
+                    @click="kategoriAktif = 'dosen'"
+                    :class="kategoriAktif === 'dosen' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-[#F0EDE8] text-[#191919] hover:bg-[#E8E5DF]'"
+                    class="min-h-[44px] px-3.5 py-2 rounded-xl text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                >
+                    Khusus Dosen
+                </button>
+            </div>
+        </div>
+
+        <!-- Grid / Flex Kartu Layanan (Center-aligned baris terakhir) -->
+        <div class="flex flex-wrap justify-center gap-5 sm:gap-6">
+            @foreach($daftarLayananData as $item)
+                @php
+                    $terbuka = method_exists($item, 'apakahTerbuka') ? $item->apakahTerbuka($periodeAktif) : ($item->aktif ?? true);
+                    $ketJadwal = method_exists($item, 'keteranganJadwal') ? $item->keteranganJadwal($periodeAktif) : null;
+                @endphp
+                <div 
+                    x-show="cekTampil({{ $item->id }})"
+                    x-transition
+                    class="w-full md:w-[calc(50%-12px)] lg:w-[calc(33.333%-16px)] bg-white rounded-2xl border {{ $terbuka ? 'border-[#C9C5BE] hover:border-[#BB080B]' : 'border-neutral-200 opacity-90' }} p-5 sm:p-6 shadow-2xs hover:shadow-xs transition-all flex flex-col justify-between"
+                >
+                    <div class="space-y-4">
+                        <!-- Header Kartu: Kategori & Status Dibuka/Ditutup -->
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-bold text-[#BB080B] uppercase tracking-wider">
+                                {{ strtoupper(str_replace('-', ' ', $item->kelompok)) }}
+                            </span>
+                            @if($terbuka)
+                                <x-badge status="sukses" label="Dibuka" ukuran="sm" />
+                            @else
+                                <x-badge status="netral" label="Ditutup" ukuran="sm" />
+                            @endif
+                        </div>
+
+                        <!-- Nama & Deskripsi -->
+                        <div>
+                            <h3 class="text-sm sm:text-base font-bold text-[#191919] leading-snug">
+                                {{ $item->nama }}
+                            </h3>
+                            <p class="text-xs text-[#403E3B] mt-2 leading-relaxed">
+                                {{ $item->deskripsi }}
+                            </p>
+                        </div>
+
+                        <!-- Metadata Singkat -->
+                        <div class="bg-[#F0EDE8]/50 rounded-xl p-3 border border-[#C9C5BE] text-xs space-y-1.5">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[#66625C]">Target Penerbitan:</span>
+                                <span class="font-semibold text-[#191919]">{{ $item->kode_surat_bawaan?->value ? 'Surat '.$item->kode_surat_bawaan->value : 'Dokumen / SK' }}</span>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <span class="text-[#66625C]">Persyaratan Berkas:</span>
+                                <span class="font-medium text-[#191919]">
+                                    {{ $item->persyaratan->count() > 0 ? $item->persyaratan->count().' Berkas Wajib/Kondisional' : 'Tanpa Unggahan Berkas' }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Syarat Ringkas -->
+                        <div class="space-y-1">
+                            <span class="text-[11px] font-bold text-[#191919] block">Persyaratan:</span>
+                            @if($item->persyaratan->count() > 0)
+                                <ul class="text-[11px] text-[#403E3B] space-y-1 pl-4 list-disc">
+                                    @foreach($item->persyaratan->take(3) as $syarat)
+                                        <li>{{ $syarat->nama_persyaratan }}</li>
+                                    @endforeach
+                                    @if($item->persyaratan->count() > 3)
+                                        <li class="text-[#66625C] italic">+ {{ $item->persyaratan->count() - 3 }} berkas lainnya</li>
+                                    @endif
+                                </ul>
+                            @else
+                                <p class="text-[11px] text-[#66625C] italic">
+                                    Verifikasi biodata akademik mahasiswa otomatis tersinkronisasi dari basis data fakultas.
+                                </p>
+                            @endif
+                        </div>
+                    </div>
+
+                    <!-- Tombol Aksi Bawah (Min 44px) -->
+                    <div class="pt-4 mt-5 border-t border-[#C9C5BE]">
+                        @php
+                            $punyaTemplate = !empty($item->template_pdf) || (method_exists($item, 'getKey') && app(\App\Services\PdfRegistry::class)->punyaView($item));
+                        @endphp
+                        @if($punyaTemplate)
+                            <a 
+                                href="{{ route('layanan.pratinjau-template', $item->slug) }}" 
+                                target="_blank"
+                                class="w-full mb-2.5 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-xl border border-[#C9C5BE] bg-white text-[#191919] hover:bg-[#F0EDE8] hover:border-[#BB080B] transition-all shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                title="Lihat pratinjau format surat resmi yang akan diterbitkan"
+                            >
+                                <svg class="w-4 h-4 text-[#BB080B]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                <span>Pratinjau Format Dokumen</span>
+                            </a>
+                        @endif
+
+                        @if(! $isUserLoggedIn)
+                            <a 
+                                href="{{ route('login') }}" 
+                                class="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl bg-[#BB080B] text-white hover:bg-[#990609] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] shadow-2xs"
+                            >
+                                <span>Masuk untuk mengajukan</span>
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                            </a>
+                        @elseif($terbuka)
+                            @php
+                                if ($isDosen) {
+                                    $rutePengajuan = ($item->slug === 'peminjaman-ruangan' || $item->kelompok === 'fasilitas')
+                                        ? route('dasbor.dosen.peminjaman-ruangan')
+                                        : route('dasbor.dosen.ajukan.buat', $item->slug);
+                                } else {
+                                    $rutePengajuan = ($item->slug === 'peminjaman-ruangan' || $item->kelompok === 'fasilitas')
+                                        ? route('dasbor.mahasiswa.peminjaman-ruangan')
+                                        : route('dasbor.mahasiswa.ajukan.buat', $item->slug);
+                                }
+                            @endphp
+                            <a 
+                                href="{{ $rutePengajuan }}" 
+                                class="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl bg-[#BB080B] text-white hover:bg-[#990609] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] shadow-2xs"
+                            >
+                                <span>Ajukan Sekarang</span>
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                            </a>
+                        @else
+                            <button 
+                                type="button" 
+                                disabled
+                                class="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium rounded-xl bg-neutral-200 text-neutral-500 cursor-not-allowed"
+                            >
+                                <span>{{ $ketJadwal ?? 'Layanan Ditutup' }}</span>
+                            </button>
+                        @endif
+                    </div>
+                </div>
+            @endforeach
+        </div>
+
+        <!-- Tampilan Keadaan Kosong (Bila Hasil Pencarian Tidak Ada) -->
+        <div 
+            x-show="jumlahTampil === 0" 
+            x-cloak
+            class="bg-white rounded-2xl border border-[#C9C5BE] p-8 sm:p-12 text-center max-w-lg mx-auto space-y-3"
+        >
+            <div class="w-12 h-12 rounded-xl bg-[#E8E5DF] text-[#BB080B] flex items-center justify-center mx-auto">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+            </div>
+            <h3 class="text-base font-bold text-[#191919]">Layanan Tidak Ditemukan</h3>
+            <p class="text-xs text-[#66625C]">
+                Tidak ada layanan yang sesuai dengan kata kunci &ldquo;<span x-text="pencarian" class="font-medium text-[#191919]"></span>&rdquo;. Silakan coba istilah lain atau hubungi Tata Usaha Fakultas.
+            </p>
+            <button 
+                type="button" 
+                @click="pencarian = ''; kategoriAktif = 'semua'"
+                class="min-h-[44px] mt-2 inline-flex items-center px-4 py-2 rounded-xl border border-[#C9C5BE] text-xs font-medium text-[#191919] hover:bg-[#E8E5DF] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+            >
+                Atur Ulang Pencarian
+            </button>
+        </div>
+    </div>
+</x-layouts.publik>

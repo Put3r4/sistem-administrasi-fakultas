@@ -1,0 +1,169 @@
+<x-layouts.app>
+    <x-slot:title>Detail Dokumen Resmi - FRS UTS</x-slot:title>
+
+    <x-slot:breadcrumbs>
+        [
+            ['label' => 'Dasbor', 'url' => route('dasbor')],
+            ['label' => 'Arsip Dokumen'],
+            ['label' => $dokumen->nomor_surat]
+        ]
+    </x-slot:breadcrumbs>
+
+    @php
+        $user = Auth::user();
+        $bolehBatalkan = $user->punyaPeran([\App\Enums\PeranKode::AdminFakultas, \App\Enums\PeranKode::Dekan, \App\Enums\PeranKode::SuperAdmin]);
+    @endphp
+
+    <div class="space-y-6 max-w-5xl mx-auto" x-data="{
+        bukaModalBatal: false
+    }">
+        <!-- Header Aksi & Informasi Dokumen -->
+        <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="space-y-1.5">
+                <div class="flex items-center gap-2">
+                    <span class="font-mono text-xs font-bold text-[#BB080B]">{{ $dokumen->nomor_surat }}</span>
+                    <x-badge :status="$dokumen->status->value" ukuran="sm" />
+                </div>
+                <h1 class="text-lg sm:text-xl font-extrabold text-[#191919] tracking-tight">
+                    {{ $dokumen->pengajuan?->layanan?->nama ?? 'Surat Dinas Resmi FRS' }}
+                </h1>
+                <p class="text-xs text-neutral-500">
+                    Diterbitkan pada: <strong class="text-[#191919] tabular-nums">{{ $dokumen->diterbitkan_pada ? $dokumen->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-' }}</strong> oleh {{ $dokumen->diterbitkanOleh?->name ?? 'Admin FRS' }}
+                </p>
+            </div>
+
+            <!-- Tombol Aksi -->
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <a 
+                    href="{{ url('/verifikasi/' . $dokumen->token_qr) }}" 
+                    target="_blank"
+                    class="px-3.5 py-2 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#E8E5DF] text-xs font-semibold text-[#191919] transition-colors flex items-center gap-1.5 shadow-2xs"
+                >
+                    <svg class="w-4 h-4 text-neutral-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                    <span>Laman Verifikasi QR</span>
+                </a>
+
+                @if($dokumen->berkas)
+                    <a 
+                        href="{{ route('berkas.lihat', $dokumen->berkas->id) }}" 
+                        target="_blank"
+                        class="px-3.5 py-2 rounded-xl bg-[#1B4D89] text-white hover:bg-[#153D6D] text-xs font-bold transition-colors flex items-center gap-1.5 shadow-2xs"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                        <span>Unduh PDF</span>
+                    </a>
+                @endif
+
+                @if($dokumen->isSah() && $bolehBatalkan)
+                    <button 
+                        type="button" 
+                        @click="bukaModalBatal = true"
+                        class="px-3.5 py-2 rounded-xl border border-[#BB080B] text-[#BB080B] hover:bg-red-50 text-xs font-semibold transition-colors flex items-center gap-1.5"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                        <span>Batalkan Dokumen</span>
+                    </button>
+                @endif
+            </div>
+        </div>
+
+        @if($dokumen->isDibatalkan())
+            <div class="p-5 rounded-2xl bg-red-50 border-2 border-red-300 space-y-2 text-xs">
+                <div class="flex items-center gap-2 text-red-700 font-bold">
+                    <svg class="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    <span>DOKUMEN INI TELAH RESMI DIBATALKAN / DICABUT</span>
+                </div>
+                <p class="text-red-900 leading-relaxed pl-7">
+                    <strong>Alasan Pembatalan:</strong> {{ $dokumen->alasan_pembatalan ?? 'Tidak ada keterangan tambahan.' }}
+                </p>
+                <div class="text-[11px] text-neutral-500 pl-7">
+                    Dibatalkan oleh: <strong>{{ $dokumen->dibatalkanOleh?->name ?? 'Pimpinan' }}</strong> pada {{ $dokumen->dibatalkan_pada ? $dokumen->dibatalkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-' }}
+                </div>
+            </div>
+        @endif
+
+        <!-- Grid Metadata & Informasi Integritas -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Sisi Kiri: Metadata Dokumen -->
+            <div class="p-6 rounded-2xl bg-white border border-[#C9C5BE] shadow-xs space-y-4 text-xs">
+                <h3 class="font-bold text-sm text-[#191919] uppercase tracking-wider border-b border-[#C9C5BE]/60 pb-2">
+                    Metadata Dokumen
+                </h3>
+                <dl class="space-y-3">
+                    <div>
+                        <dt class="text-neutral-500 text-[11px]">Nomor Surat:</dt>
+                        <dd class="font-mono font-bold text-sm text-[#191919]">{{ $dokumen->nomor_surat }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-neutral-500 text-[11px]">Kode Klasifikasi:</dt>
+                        <dd class="font-mono font-semibold text-[#191919]">{{ $dokumen->kode_surat->value ?? $dokumen->kode_surat }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-neutral-500 text-[11px]">Pemohon:</dt>
+                        <dd class="font-semibold text-[#191919]">{{ $dokumen->pengajuan?->user?->name ?? '-' }} ({{ $dokumen->pengajuan?->user?->profilMahasiswa?->nim ?? '-' }})</dd>
+                    </div>
+                    <div>
+                        <dt class="text-neutral-500 text-[11px]">Program Studi:</dt>
+                        <dd class="text-neutral-800">{{ $dokumen->pengajuan?->user?->profilMahasiswa?->prodi?->nama ?? '-' }}</dd>
+                    </div>
+                </dl>
+            </div>
+
+            <!-- Sisi Kanan: Integritas Digital & Kriptografi -->
+            <div class="p-6 rounded-2xl bg-white border border-[#C9C5BE] shadow-xs space-y-4 text-xs">
+                <h3 class="font-bold text-sm text-[#191919] uppercase tracking-wider border-b border-[#C9C5BE]/60 pb-2">
+                    Integritas Digital &amp; QR
+                </h3>
+                <dl class="space-y-3">
+                    <div>
+                        <dt class="text-neutral-500 text-[11px]">Token QR (32 Karakter):</dt>
+                        <dd class="font-mono font-bold text-xs text-[#1B4D89] break-all bg-[#F0EDE8] p-2 rounded-lg border border-[#C9C5BE]/60">{{ $dokumen->token_qr }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-neutral-500 text-[11px]">Sidik Jari SHA-256 File PDF:</dt>
+                        <dd class="font-mono text-[10px] text-neutral-700 break-all bg-[#F0EDE8] p-2 rounded-lg border border-[#C9C5BE]/60">{{ $dokumen->hash_sha256 }}</dd>
+                    </div>
+                    <div>
+                        <dt class="text-neutral-500 text-[11px]">Penandatangan Digital:</dt>
+                        <dd class="font-semibold text-[#191919]">{{ $dokumen->penandatangan_snapshot['nama'] ?? 'Dekan FRS UTS' }}</dd>
+                    </div>
+                </dl>
+            </div>
+        </div>
+
+        <!-- Modal Konfirmasi Pembatalan -->
+        @if($dokumen->isSah() && $bolehBatalkan)
+            <div 
+                x-show="bukaModalBatal" 
+                x-cloak 
+                class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs"
+            >
+                <div class="bg-white rounded-3xl p-6 lg:p-8 max-w-lg w-full shadow-2xl border-2 border-[#BB080B] space-y-4" @click.away="bukaModalBatal = false">
+                    <h3 class="text-base font-extrabold text-[#191919]">Konfirmasi Pencabutan Dokumen Resmi</h3>
+                    <p class="text-xs text-neutral-500">Tindakan ini tidak dapat dibatalkan. Berkas akan dikunci dari pemohon dan status publik menjadi Dibatalkan.</p>
+
+                    <form action="{{ route('dokumen.batalkan', $dokumen->id) }}" method="POST" class="space-y-4">
+                        @csrf
+                        <div>
+                            <label class="block text-xs font-bold text-[#191919] uppercase tracking-wider mb-1">
+                                Alasan Pembatalan <span class="text-red-600">*</span>
+                            </label>
+                            <textarea 
+                                name="alasan_pembatalan" 
+                                rows="3" 
+                                required 
+                                placeholder="Jelaskan alasan pencabutan dokumen ini..."
+                                class="w-full p-3 rounded-xl border border-[#C9C5BE] text-xs text-[#191919]"
+                            ></textarea>
+                        </div>
+
+                        <div class="flex items-center justify-end gap-2 pt-2">
+                            <button type="button" @click="bukaModalBatal = false" class="px-4 py-2 rounded-xl border border-[#C9C5BE] text-xs font-semibold">Batal</button>
+                            <button type="submit" class="px-5 py-2 rounded-xl bg-[#BB080B] text-white text-xs font-bold">Cabut Dokumen</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        @endif
+    </div>
+</x-layouts.app>

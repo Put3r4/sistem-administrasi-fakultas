@@ -1,0 +1,2999 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Enums\KelasBerkas;
+use App\Enums\KodeSurat;
+use App\Enums\ModePenandatanganan;
+use App\Enums\TipeKolom;
+use App\Enums\TipeLangkah;
+use App\Models\JadwalLayanan;
+use App\Models\KolomLayanan;
+use App\Models\LangkahLayanan;
+use App\Models\Layanan;
+use App\Models\PenghitungNomorSurat;
+use App\Models\PenghitungNomorTiket;
+use App\Models\PeriodeAkademik;
+use App\Models\PersyaratanLayanan;
+use Illuminate\Database\Seeder;
+
+class LayananKatalogSeeder extends Seeder
+{
+    /**
+     * Jalankan seeder katalog layanan, persyaratan, definisi kolom, dan counter penomoran.
+     */
+    public function run(): void
+    {
+        // 1. Periode Akademik Aktif Bawaan (pastikan hanya tepat 1 periode aktif)
+        $periode = PeriodeAkademik::updateOrCreate(
+            ['nama' => 'Ganjil 2026/2027'],
+            [
+                'tahun_mulai' => 2026,
+                'tahun_selesai' => 2027,
+                'semester' => 'ganjil',
+                'tanggal_mulai' => '2026-09-01',
+                'tanggal_selesai' => '2027-01-31',
+                'is_active' => true,
+            ]
+        );
+        PeriodeAkademik::where('id', '!=', $periode->id)->update(['is_active' => false]);
+
+        // 2. Katalog 13 Layanan Terpadu FRS UTS
+        $katalog = [
+            [
+                'kode' => '05',
+                'slug' => 'surat-permohonan',
+                'nama' => 'Surat Permohonan (Dosen & Mahasiswa)',
+                'kelompok' => 'surat',
+                'deskripsi' => 'Pengajuan surat permohonan resmi dari mahasiswa, dosen, maupun program studi kepada Dekanat (Dipecah menjadi kartu mandiri di katalog Pola 2).',
+                'is_active' => false, // Dipecah menjadi kartu mandiri di katalog
+                'kode_surat_bawaan' => KodeSurat::SPP,
+                'kerangka_pdf' => 'kerangka_1',
+                'mode_penandatanganan' => ModePenandatanganan::AtasNama,
+                'butuh_periode' => false,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'urutan' => 1,
+            ],
+            [
+                'kode' => '05_data_penelitian',
+                'slug' => 'surat-permohonan-data-penelitian',
+                'nama' => 'Surat Permohonan Data Penelitian',
+                'kelompok' => 'kemahasiswaan',
+                'sub_kategori' => 'surat_mahasiswa',
+                'deskripsi' => 'Surat permohonan resmi izin pengambilan data penelitian dan survei pada instansi/lembaga terkait.',
+                'is_active' => true,
+                'kode_surat_bawaan' => KodeSurat::SPP,
+                'kerangka_pdf' => 'kerangka_1',
+                'mode_penandatanganan' => ModePenandatanganan::AtasNama,
+                'butuh_periode' => false,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'urutan' => 101,
+            ],
+            [
+                'kode' => '05_kunjungan_industri',
+                'slug' => 'surat-izin-kunjungan-industri',
+                'nama' => 'Surat Izin Kunjungan Industri / Lapangan',
+                'kelompok' => 'kemahasiswaan',
+                'sub_kategori' => 'surat_mahasiswa',
+                'deskripsi' => 'Surat permohonan izin kunjungan industri, studi ekskursi, atau observasi lapangan ke perusahaan/mitra.',
+                'is_active' => true,
+                'kode_surat_bawaan' => KodeSurat::SPP,
+                'kerangka_pdf' => 'kerangka_1',
+                'mode_penandatanganan' => ModePenandatanganan::AtasNama,
+                'butuh_periode' => false,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'urutan' => 102,
+            ],
+            [
+                'kode' => '05_rekomendasi_prodi',
+                'slug' => 'surat-rekomendasi-prodi',
+                'nama' => 'Surat Rekomendasi Program Studi',
+                'kelompok' => 'kemahasiswaan',
+                'sub_kategori' => 'surat_mahasiswa',
+                'deskripsi' => 'Surat rekomendasi resmi program studi untuk beasiswa, lomba, atau kegiatan eksternal.',
+                'is_active' => true,
+                'kode_surat_bawaan' => KodeSurat::SPP,
+                'kerangka_pdf' => 'kerangka_1',
+                'mode_penandatanganan' => ModePenandatanganan::AtasNama,
+                'butuh_periode' => false,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'urutan' => 103,
+            ],
+            [
+                'kode' => '06',
+                'slug' => 'penelitian-tugas-akhir',
+                'nama' => 'Permohonan Penelitian Tugas Akhir',
+                'kelompok' => 'tugas-akhir',
+                'deskripsi' => 'Penerbitan surat izin pengambilan data dan riset lapangan pada instansi/perusahaan tempat skripsi.',
+                'is_active' => true, // AKTIF M5-3
+                'kode_surat_bawaan' => KodeSurat::SPP,
+                'kerangka_pdf' => 'kerangka_1',
+                'mode_penandatanganan' => ModePenandatanganan::AtasNama,
+                'butuh_periode' => false,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'template_pdf' => 'pdf.layanan-06-penelitian-ta',
+                'urutan' => 2,
+            ],
+            [
+                'kode' => '07',
+                'slug' => 'observasi-mata-kuliah',
+                'nama' => 'Permohonan Observasi Tugas Mata Kuliah',
+                'kelompok' => 'surat',
+                'deskripsi' => 'Surat izin melakukan observasi, wawancara, atau pengambilan data perorangan maupun kelompok untuk mata kuliah tertentu.',
+                'is_active' => true,
+                'kode_surat_bawaan' => KodeSurat::OB,
+                'kerangka_pdf' => 'kerangka_1',
+                'mode_penandatanganan' => ModePenandatanganan::AtasNama,
+                'butuh_periode' => true,
+                'bisa_kelompok' => true,
+                'min_anggota' => 2,
+                'max_anggota' => 6,
+                'template_pdf' => 'pdf.layanan-observasi',
+                'urutan' => 3,
+            ],
+            [
+                'kode' => '08',
+                'slug' => 'magang-mbkm',
+                'nama' => 'Permohonan Magang / PKL / MBKM Mandiri',
+                'kelompok' => 'akademik',
+                'deskripsi' => 'Surat pengantar resmi pendaftaran magang kerja industri atau praktik kerja lapangan MBKM Mandiri.',
+                'is_active' => true, // AKTIF M5-3
+                'kode_surat_bawaan' => KodeSurat::SPP,
+                'kerangka_pdf' => 'kerangka_1',
+                'mode_penandatanganan' => ModePenandatanganan::AtasNama,
+                'butuh_periode' => false,
+                'bisa_kelompok' => true,
+                'min_anggota' => 2,
+                'max_anggota' => 6,
+                'template_pdf' => 'pdf.layanan-08-magang',
+                'urutan' => 4,
+            ],
+            [
+                'kode' => '09',
+                'slug' => 'aktif-kuliah',
+                'nama' => 'Surat Keterangan Aktif Kuliah',
+                'kelompok' => 'surat',
+                'deskripsi' => 'Penerbitan surat keterangan sah bahwa mahasiswa terdaftar dan aktif berkuliah pada semester berjalan.',
+                'is_active' => true, // PILOT M3
+                'kode_surat_bawaan' => KodeSurat::SPP,
+                'kerangka_pdf' => 'kerangka_1',
+                'mode_penandatanganan' => ModePenandatanganan::AtasNama,
+                'butuh_periode' => false,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'template_pdf' => 'pdf.layanan-09-aktif-kuliah',
+                'urutan' => 5,
+            ],
+            [
+                'kode' => '10',
+                'slug' => 'cuti-akademik',
+                'nama' => 'Permohonan Cuti Akademik',
+                'kelompok' => 'akademik',
+                'deskripsi' => 'Pengajuan penghentian studi sementara secara sah tanpa kehilangan hak status kemahasiswaan.',
+                'is_active' => true, // M5-4
+                'kode_surat_bawaan' => KodeSurat::FCA,
+                'kerangka_pdf' => 'kerangka_2',
+                'mode_penandatanganan' => ModePenandatanganan::PejabatLangsung,
+                'butuh_periode' => true,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'template_pdf' => 'pdf.layanan-10-cuti-akademik',
+                'urutan' => 6,
+            ],
+            [
+                'kode' => '11',
+                'slug' => 'aktif-kuliah-kembali',
+                'nama' => 'Permohonan Aktif Kuliah Kembali',
+                'kelompok' => 'akademik',
+                'deskripsi' => 'Permohonan pengaktifan kembali status perkuliahan setelah masa cuti akademik atau non-aktif.',
+                'is_active' => true, // M5-4
+                'kode_surat_bawaan' => KodeSurat::FAK,
+                'kerangka_pdf' => 'kerangka_2',
+                'mode_penandatanganan' => ModePenandatanganan::PejabatLangsung,
+                'butuh_periode' => true,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'template_pdf' => 'pdf.layanan-11-aktif-kembali',
+                'urutan' => 7,
+            ],
+            [
+                'kode' => '12',
+                'slug' => 'pindah-universitas',
+                'nama' => 'Permohonan Pindah Universitas',
+                'kelompok' => 'akademik',
+                'deskripsi' => 'Penerbitan surat pelepasan dan transkrip akademik resmi untuk mutasi ke perguruan tinggi lain.',
+                'is_active' => true, // M5-4
+                'kode_surat_bawaan' => KodeSurat::SPP,
+                'kerangka_pdf' => 'kerangka_2',
+                'mode_penandatanganan' => ModePenandatanganan::PejabatLangsung,
+                'butuh_periode' => false,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'template_pdf' => 'pdf.layanan-12-pindah-universitas',
+                'urutan' => 8,
+            ],
+            [
+                'kode' => '13',
+                'slug' => 'cek-turnitin',
+                'nama' => 'Cek Plagiasi Turnitin',
+                'kelompok' => 'tugas-akhir',
+                'deskripsi' => 'Pengecekan indeks kesamaan naskah skripsi Bab 1-4 untuk memenuhi ambang batas kelayakan sidang.',
+                'is_active' => true, // M5-5
+                'kode_surat_bawaan' => KodeSurat::SKT,
+                'kerangka_pdf' => 'kerangka_1',
+                'mode_penandatanganan' => ModePenandatanganan::AtasNama,
+                'butuh_periode' => false,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'template_pdf' => 'pdf.layanan-13-turnitin',
+                'urutan' => 9,
+            ],
+            [
+                'kode' => '14',
+                'slug' => 'peminjaman-ruangan',
+                'nama' => 'Peminjaman Ruangan & Fasilitas',
+                'kelompok' => 'fasilitas',
+                'deskripsi' => 'Reservasi Seminar Fakultas, Laboratorium Dasar, dan Laboratorium Lanjut.',
+                'is_active' => false, // Dikelola melalui portal sirkulasi sarpras khusus
+                'kode_surat_bawaan' => KodeSurat::DISP,
+                'kerangka_pdf' => 'kerangka_3',
+                'mode_penandatanganan' => ModePenandatanganan::AtasNama,
+                'butuh_periode' => false,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'urutan' => 10,
+            ],
+            [
+                'kode' => '15_16',
+                'slug' => 'yudisium',
+                'nama' => 'Pendaftaran & Syarat Yudisium',
+                'kelompok' => 'tugas-akhir',
+                'deskripsi' => 'Validasi berkas persyaratan yudisium fakultas, verifikasi Dosen PA Form 06, dan penetapan kelulusan sarjana teknik.',
+                'is_active' => true,
+                'kode_surat_bawaan' => KodeSurat::SKL,
+                'kerangka_pdf' => 'kerangka_1',
+                'mode_penandatanganan' => ModePenandatanganan::AtasNama,
+                'butuh_periode' => false,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'template_pdf' => 'pdf.layanan-skl',
+                'urutan' => 11,
+            ],
+            [
+                'kode' => '17_18',
+                'slug' => 'remedial',
+                'nama' => 'Pendaftaran Ujian Remedial',
+                'kelompok' => 'akademik',
+                'deskripsi' => 'Pendaftaran perbaikan nilai ujian mata kuliah bagi mahasiswa yang memenuhi syarat evaluasi.',
+                'is_active' => true,
+                'kode_surat_bawaan' => null,
+                'kerangka_pdf' => 'tanpa_dokumen',
+                'urutan' => 12,
+            ],
+            [
+                'kode' => '19',
+                'slug' => 'prestasi-mahasiswa',
+                'nama' => 'Pendataan Prestasi Mahasiswa',
+                'kelompok' => 'prestasi',
+                'deskripsi' => 'Pencatatan rekam jejak juara lomba akademik maupun non-akademik tingkat wilayah, nasional, dan internasional.',
+                'is_active' => false, // Dikelola melalui portal sirkulasi sarpras khusus
+                'kode_surat_bawaan' => null,
+                'kerangka_pdf' => 'tanpa_dokumen',
+                'urutan' => 13,
+            ],
+            [
+                'kode' => 'sk-ormawa',
+                'slug' => 'sk-ormawa',
+                'nama' => 'Pengajuan Legalitas SK Pengurus Ormawa (BEM / DPM / Himpunan)',
+                'kelompok' => 'kemahasiswaan',
+                'sub_kategori' => 'ormawa',
+                'deskripsi' => 'Pengajuan legalitas pengurus Organisasi Kemahasiswaan (BEM, DPM, atau Himpunan Mahasiswa Program Studi) Fakultas Rekayasa Sistem.',
+                'is_active' => true,
+                'kode_surat_bawaan' => null,
+                'kerangka_pdf' => 'tanpa_dokumen',
+                'mode_penandatanganan' => ModePenandatanganan::AtasNama,
+                'butuh_periode' => false,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'urutan' => 104,
+            ],
+            [
+                'kode' => '05_surat_tugas_dosen',
+                'slug' => 'surat-tugas-dosen',
+                'nama' => 'Surat Tugas Dosen',
+                'kelompok' => 'dosen',
+                'sub_kategori' => 'surat_dosen',
+                'deskripsi' => 'Surat tugas dinas resmi Dekanat bagi dosen dalam rangka pelaksanaan kegiatan Tri Dharma Perguruan Tinggi.',
+                'is_active' => true,
+                'kode_surat_bawaan' => KodeSurat::STD,
+                'kerangka_pdf' => 'kerangka_1',
+                'mode_penandatanganan' => ModePenandatanganan::AtasNama,
+                'butuh_periode' => false,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'template_pdf' => 'pdf.layanan-surat-tugas-dosen',
+                'urutan' => 105,
+            ],
+            [
+                'kode' => '05_peminjaman_gedung',
+                'slug' => 'peminjaman-gedung',
+                'nama' => 'Permohonan Peminjaman Gedung & Izin Kegiatan',
+                'kelompok' => 'kemahasiswaan',
+                'sub_kategori' => 'gedung',
+                'deskripsi' => 'Layanan permohonan peminjaman gedung universitas (PP) dan penerbitan izin kegiatan dekanat (PIK).',
+                'is_active' => true,
+                'kode_surat_bawaan' => KodeSurat::PP,
+                'kerangka_pdf' => 'kerangka_1',
+                'mode_penandatanganan' => ModePenandatanganan::AtasNama,
+                'butuh_periode' => false,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'template_pdf' => 'pdf.gedung-permohonan-peminjaman',
+                'urutan' => 106,
+            ],
+        ];
+
+        $layananModelMap = [];
+        foreach ($katalog as $item) {
+            $model = Layanan::updateOrCreate(
+                ['kode' => $item['kode']],
+                $item
+            );
+            $layananModelMap[$item['kode']] = $model;
+        }
+
+        // 3. Persyaratan Berkas Sesuai Lampiran A PROMPT-M3.md (Tepat 30 Baris)
+        $persyaratanLampiranA = [
+            // Layanan 05 (Mhs & Dosen)
+            [
+                'layanan_kode' => '05',
+                'kode_slot' => 'gedung_surat_pengantar',
+                'nama_persyaratan' => 'Surat Pengantar Peminjaman Gedung',
+                'deskripsi' => 'Surat pengantar permohonan peminjaman gedung ke universitas',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 1,
+            ],
+            [
+                'layanan_kode' => '05',
+                'kode_slot' => 'ormawa_adrt',
+                'nama_persyaratan' => 'ADRT',
+                'deskripsi' => 'Anggaran Dasar dan Anggaran Rumah Tangga organisasi',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, DOC, DOCX',
+                'kelas_berkas' => KelasBerkas::Naskah,
+                'ukuran_maks_mb' => 10,
+                'urutan' => 2,
+            ],
+            [
+                'layanan_kode' => '05',
+                'kode_slot' => 'ormawa_struktur',
+                'nama_persyaratan' => 'Struktur Organisasi',
+                'deskripsi' => 'Bagan susunan pengurus ormawa',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 3,
+            ],
+            [
+                'layanan_kode' => '05',
+                'kode_slot' => 'ormawa_lpj',
+                'nama_persyaratan' => 'LPJ',
+                'deskripsi' => 'Laporan Pertanggungjawaban periode sebelumnya',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, DOC, DOCX',
+                'kelas_berkas' => KelasBerkas::Naskah,
+                'ukuran_maks_mb' => 10,
+                'urutan' => 4,
+            ],
+            [
+                'layanan_kode' => '05',
+                'kode_slot' => 'ormawa_mubes',
+                'nama_persyaratan' => 'Hasil Rapat Mubes',
+                'deskripsi' => 'Notula atau berita acara hasil musyawarah besar',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, DOC, DOCX',
+                'kelas_berkas' => KelasBerkas::Naskah,
+                'ukuran_maks_mb' => 10,
+                'urutan' => 5,
+            ],
+            [
+                'layanan_kode' => '05',
+                'kode_slot' => 'tugas_bukti_kegiatan',
+                'nama_persyaratan' => 'Surat Pengantar atau Bukti Kegiatan (poster, undangan)',
+                'deskripsi' => 'Bukti pendukung permohonan surat tugas mahasiswa',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 6,
+            ],
+            [
+                'layanan_kode' => '05',
+                'kode_slot' => 'dosen_bukti_kegiatan',
+                'nama_persyaratan' => 'Surat Pengantar Prodi atau Bukti Kegiatan',
+                'deskripsi' => 'Surat pengantar prodi untuk permohonan dinas/penelitian dosen',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 7,
+            ],
+
+            // Layanan 06 (Penelitian Tugas Akhir)
+            [
+                'layanan_kode' => '06',
+                'kode_slot' => 'surat_persetujuan_pembimbing',
+                'nama_persyaratan' => 'Surat Persetujuan Dosen Pembimbing',
+                'deskripsi' => 'Surat rekomendasi atau persetujuan dari dosen pembimbing tugas akhir',
+                'wajib' => false,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 1,
+            ],
+            [
+                'layanan_kode' => '06',
+                'kode_slot' => 'proposal_penelitian',
+                'nama_persyaratan' => 'Proposal / Matriks Penelitian',
+                'deskripsi' => 'Naskah proposal skripsi atau matriks pengumpulan data',
+                'wajib' => false,
+                'format_diizinkan' => 'PDF',
+                'kelas_berkas' => KelasBerkas::Naskah,
+                'ukuran_maks_mb' => 10,
+                'urutan' => 2,
+            ],
+
+            // Layanan 08 (Magang MBKM / Mandiri)
+            [
+                'layanan_kode' => '08',
+                'kode_slot' => 'izin_prodi',
+                'nama_persyaratan' => 'Surat Izin / Rekomendasi Program Studi',
+                'deskripsi' => 'Bukti surat persetujuan atau rekomendasi magang dari program studi',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 1,
+            ],
+            [
+                'layanan_kode' => '08',
+                'kode_slot' => 'proposal_magang',
+                'nama_persyaratan' => 'Proposal Kegiatan Magang',
+                'deskripsi' => 'Naskah rencana kegiatan atau proposal magang di instansi tujuan',
+                'wajib' => false,
+                'format_diizinkan' => 'PDF',
+                'kelas_berkas' => KelasBerkas::Naskah,
+                'ukuran_maks_mb' => 10,
+                'urutan' => 2,
+            ],
+            [
+                'layanan_kode' => '08',
+                'kode_slot' => 'cv_portofolio',
+                'nama_persyaratan' => 'CV / Portofolio Mahasiswa',
+                'deskripsi' => 'Curriculum Vitae atau portofolio pendukung pemohon',
+                'wajib' => false,
+                'format_diizinkan' => 'PDF',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 3,
+            ],
+
+            // Layanan 10 (Cuti Akademik)
+            [
+                'layanan_kode' => '10',
+                'kode_slot' => 'cuti_ktm',
+                'nama_persyaratan' => 'Fotokopi KTM',
+                'deskripsi' => 'Kartu Tanda Mahasiswa aktif',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 1,
+            ],
+            [
+                'layanan_kode' => '10',
+                'kode_slot' => 'cuti_transkrip',
+                'nama_persyaratan' => 'Transkrip Nilai',
+                'deskripsi' => 'Transkrip nilai semester berjalan',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 2,
+            ],
+            [
+                'layanan_kode' => '10',
+                'kode_slot' => 'cuti_ket_fakultas',
+                'nama_persyaratan' => 'Surat keterangan cuti dari Fakultas (sudah atau belum pernah cuti)',
+                'deskripsi' => 'Surat keterangan riwayat cuti dari Fakultas',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 3,
+            ],
+            [
+                'layanan_kode' => '10',
+                'kode_slot' => 'cuti_bebas_keuangan',
+                'nama_persyaratan' => 'Bukti bebas keuangan BAUK',
+                'deskripsi' => 'Surat keterangan bebas tunggakan dari BAUK',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 4,
+            ],
+            [
+                'layanan_kode' => '10',
+                'kode_slot' => 'cuti_bebas_pustaka',
+                'nama_persyaratan' => 'Bukti bebas pustaka',
+                'deskripsi' => 'Surat keterangan bebas pinjaman perpustakaan',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 5,
+            ],
+            [
+                'layanan_kode' => '10',
+                'kode_slot' => 'cuti_formulir_ttd',
+                'nama_persyaratan' => 'Formulir cuti bertanda tangan orang tua atau wali (scan)',
+                'deskripsi' => 'Pindaian formulir bermaterai yang telah ditandatangani orang tua',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 6,
+            ],
+            [
+                'layanan_kode' => '10',
+                'kode_slot' => 'cuti_bukti_bayar_25',
+                'nama_persyaratan' => 'Bukti Pembayaran Registrasi Cuti (25% dari SPP)',
+                'deskripsi' => 'Bukti setoran atau kwitansi pembayaran registrasi cuti akademik 25% dari SPP melalui BAUK / bank',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 7,
+            ],
+
+            // Layanan 11 (Aktif Akademik)
+            [
+                'layanan_kode' => '11',
+                'kode_slot' => 'aktif_surat_cuti',
+                'nama_persyaratan' => 'Surat persetujuan cuti semester lalu',
+                'deskripsi' => 'Salinan SK Cuti Akademik periode sebelumnya (wajib untuk Cuti Resmi)',
+                'wajib' => true,
+                'kondisi_kolom' => 'jenis_cuti',
+                'kondisi_nilai' => 'Cuti Resmi',
+                'kondisi_operator' => '=',
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 1,
+            ],
+            [
+                'layanan_kode' => '11',
+                'kode_slot' => 'aktif_ket_kaprodi',
+                'nama_persyaratan' => 'Surat keterangan Kaprodi (cuti karena biaya atau lalai registrasi)',
+                'deskripsi' => 'Surat rekomendasi Kaprodi (wajib untuk Dicutikan Kampus / Kendala Registrasi)',
+                'wajib' => true,
+                'kondisi_kolom' => 'jenis_cuti',
+                'kondisi_nilai' => 'Dicutikan Kampus',
+                'kondisi_operator' => '=',
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 2,
+            ],
+            [
+                'layanan_kode' => '11',
+                'kode_slot' => 'aktif_formulir_ttd',
+                'nama_persyaratan' => 'Formulir bertanda tangan orang tua atau wali (scan)',
+                'deskripsi' => 'Formulir permohonan aktif kembali bertanda tangan orang tua/wali',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 3,
+            ],
+            [
+                'layanan_kode' => '11',
+                'kode_slot' => 'aktif_bukti_bayar_spp',
+                'nama_persyaratan' => 'Bukti Pembayaran SPP Daftar Ulang Semester Baru',
+                'deskripsi' => 'Bukti pelunasan atau kwitansi pembayaran SPP registrasi semester baru dari BAUK / bank',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 4,
+            ],
+
+            // Layanan 12 (Pindah Universitas)
+            [
+                'layanan_kode' => '12',
+                'kode_slot' => 'pindah_transkrip',
+                'nama_persyaratan' => 'Transkrip Nilai',
+                'deskripsi' => 'Transkrip nilai kumulatif resmi',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 1,
+            ],
+            [
+                'layanan_kode' => '12',
+                'kode_slot' => 'pindah_loa',
+                'nama_persyaratan' => 'Surat keterangan diterima di universitas tujuan',
+                'deskripsi' => 'Letter of Acceptance (LoA) dari PT tujuan',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 2,
+            ],
+            [
+                'layanan_kode' => '12',
+                'kode_slot' => 'pindah_formulir_paraf',
+                'nama_persyaratan' => 'Formulir berparaf 4 pejabat (scan)',
+                'deskripsi' => 'Formulir pelepasan berparaf Dosen PA, Perpus, BAUK, dan BAA',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 3,
+            ],
+
+            // Layanan 13 (Turnitin)
+            [
+                'layanan_kode' => '13',
+                'kode_slot' => 'turnitin_persetujuan',
+                'nama_persyaratan' => 'Surat Persetujuan Pembimbing TA',
+                'deskripsi' => 'Lembar persetujuan Dosen Pembimbing untuk cek similaritas skripsi',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 1,
+            ],
+            [
+                'layanan_kode' => '13',
+                'kode_slot' => 'turnitin_krs',
+                'nama_persyaratan' => 'Bukti KRS',
+                'deskripsi' => 'KRS aktif yang memprogram mata kuliah Tugas Akhir/Skripsi',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 2,
+            ],
+            [
+                'layanan_kode' => '13',
+                'kode_slot' => 'turnitin_bayar_ta',
+                'nama_persyaratan' => 'Bukti Bayar Tugas Akhir',
+                'deskripsi' => 'Kuitansi pembayaran administrasi bimbingan Tugas Akhir',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 3,
+            ],
+            [
+                'layanan_kode' => '13',
+                'kode_slot' => 'turnitin_naskah',
+                'nama_persyaratan' => 'Naskah Skripsi (Bab 1 sampai 4)',
+                'deskripsi' => 'Dokumen naskah skripsi lengkap format .docx/.doc/.pdf tanpa cover & lampiran',
+                'wajib' => true,
+                'format_diizinkan' => 'DOC, DOCX, PDF',
+                'kelas_berkas' => KelasBerkas::Naskah,
+                'ukuran_maks_mb' => 10,
+                'urutan' => 4,
+            ],
+            [
+                'layanan_kode' => '13',
+                'kode_slot' => 'turnitin_laporan',
+                'nama_persyaratan' => 'Laporan asli Turnitin (diunggah admin)',
+                'deskripsi' => 'Laporan digital unduhan resmi sistem Turnitin FRS',
+                'wajib' => false,
+                'format_diizinkan' => 'PDF',
+                'kelas_berkas' => KelasBerkas::Admin,
+                'ukuran_maks_mb' => 25,
+                'urutan' => 5,
+            ],
+
+            // Layanan 14 (Peminjaman Inventaris)
+            [
+                'layanan_kode' => '14',
+                'kode_slot' => 'inventaris_surat_pengantar',
+                'nama_persyaratan' => 'Surat Pengantar Peminjaman Inventaris',
+                'deskripsi' => 'Surat pengantar permohonan peminjaman alat lab atau fasilitas',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 1,
+            ],
+
+            // Layanan 17+18 (Remedial)
+            [
+                'layanan_kode' => '17_18',
+                'kode_slot' => 'remedial_formulir',
+                'nama_persyaratan' => 'Formulir Pendaftaran Remedial Bertanda Tangan Kaprodi & Dosen Pengampu',
+                'deskripsi' => 'Formulir pendaftaran remedial resmi yang disahkan Kaprodi & Dosen Pengampu',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, DOC, DOCX',
+                'kelas_berkas' => KelasBerkas::Naskah,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 1,
+            ],
+            [
+                'layanan_kode' => '17_18',
+                'kode_slot' => 'remedial_bukti_bayar',
+                'nama_persyaratan' => 'Bukti Pembayaran Rekening Mandiri',
+                'deskripsi' => 'Bukti transfer pembayaran SKS ujian remedial ke Bank Mandiri 610007663755 FRS UTS (Rp 75.000/SKS)',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 2,
+            ],
+            [
+                'layanan_kode' => '17_18',
+                'kode_slot' => 'remedial_khs',
+                'nama_persyaratan' => 'KHS SIAKAD',
+                'deskripsi' => 'Kartu Hasil Studi mata kuliah yang akan diremedial (Opsional)',
+                'wajib' => false,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 3,
+            ],
+            [
+                'layanan_kode' => '05_rekomendasi_prodi',
+                'kode_slot' => 'rekomendasi_berkas_pendukung',
+                'nama_persyaratan' => 'Berkas Pendukung Rekomendasi (Opsional)',
+                'deskripsi' => 'Brosur lomba, berkas beasiswa, atau informasi kegiatan yang memerlukan rekomendasi',
+                'wajib' => false,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 1,
+            ],
+
+            // Layanan 19 (Prestasi)
+            [
+                'layanan_kode' => '19',
+                'kode_slot' => 'prestasi_sertifikat',
+                'nama_persyaratan' => 'Sertifikat atau piagam',
+                'deskripsi' => 'Pindaian sertifikat atau piagam penghargaan kejuaraan',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 1,
+            ],
+            [
+                'layanan_kode' => '19',
+                'kode_slot' => 'prestasi_dokumentasi',
+                'nama_persyaratan' => 'Bukti dokumentasi kegiatan',
+                'deskripsi' => 'Foto penyerahan medali/piala atau dokumentasi perlombaan',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 2,
+            ],
+
+            // Layanan sk-ormawa (SK BEM / DPM / Himpunan - Input Only)
+            [
+                'layanan_kode' => 'sk-ormawa',
+                'kode_slot' => 'ad_art',
+                'nama_persyaratan' => 'Anggaran Dasar / Anggaran Rumah Tangga (AD/ART) Ormawa',
+                'deskripsi' => 'Salinan AD/ART ormawa yang berlaku',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, DOCX',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 10,
+                'urutan' => 1,
+            ],
+            [
+                'layanan_kode' => 'sk-ormawa',
+                'kode_slot' => 'struktur_organisasi',
+                'nama_persyaratan' => 'Struktur Susunan Pengurus Resmi',
+                'deskripsi' => 'Bagan dan daftar susunan pengurus resmi periode berjalan',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, DOCX, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 10,
+                'urutan' => 2,
+            ],
+            [
+                'layanan_kode' => 'sk-ormawa',
+                'kode_slot' => 'lpj_kegiatan',
+                'nama_persyaratan' => 'Laporan Pertanggungjawaban (LPJ) Periode Sebelumnya',
+                'deskripsi' => 'Laporan pertanggungjawaban kegiatan kepengurusan periode sebelumnya',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, DOCX',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 10,
+                'urutan' => 3,
+            ],
+            [
+                'layanan_kode' => 'sk-ormawa',
+                'kode_slot' => 'notula_mubes',
+                'nama_persyaratan' => 'Berita Acara / Notula Musyawarah Besar (Mubes)',
+                'deskripsi' => 'Berita acara atau notula musyawarah besar pemilihan pengurus',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, DOCX',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 10,
+                'urutan' => 4,
+            ],
+
+            // Layanan 05_surat_tugas_dosen (Surat Tugas Dosen - STD)
+            [
+                'layanan_kode' => '05_surat_tugas_dosen',
+                'kode_slot' => 'poster_kegiatan',
+                'nama_persyaratan' => 'Poster / Brosur Kegiatan',
+                'deskripsi' => 'Salinan poster, pamflet, atau brosur resmi kegiatan',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 1,
+            ],
+            [
+                'layanan_kode' => '05_surat_tugas_dosen',
+                'kode_slot' => 'undangan_kegiatan',
+                'nama_persyaratan' => 'Surat Undangan Resmi Kegiatan',
+                'deskripsi' => 'Surat undangan resmi dari pihak penyelenggara kegiatan',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 2,
+                'urutan' => 2,
+            ],
+
+            // Layanan 15_16 (Pendaftaran & Syarat Yudisium - 11 Berkas Wajib)
+            [
+                'layanan_kode' => '15_16',
+                'kode_slot' => 'form_01_bebas_perpus_prodi',
+                'nama_persyaratan' => 'Form 01 - Bebas Perpustakaan Program Studi',
+                'deskripsi' => 'Pindaian Form 01 bebas perpustakaan prodi yang telah disahkan pengelola',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 5,
+                'urutan' => 1,
+            ],
+            [
+                'layanan_kode' => '15_16',
+                'kode_slot' => 'form_02_tanda_terima_buku_prodi',
+                'nama_persyaratan' => 'Form 02 - Tanda Terima Sumbangan Buku Program Studi',
+                'deskripsi' => 'Pindaian Form 02 tanda terima penyerahan buku sumbangan prodi',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 5,
+                'urutan' => 2,
+            ],
+            [
+                'layanan_kode' => '15_16',
+                'kode_slot' => 'form_03_bebas_lab_prodi',
+                'nama_persyaratan' => 'Form 03 - Bebas Laboratorium Program Studi',
+                'deskripsi' => 'Pindaian Form 03 bebas alat laboratorium dari Kepala Lab program studi',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 5,
+                'urutan' => 3,
+            ],
+            [
+                'layanan_kode' => '15_16',
+                'kode_slot' => 'form_05_serah_terima_skripsi',
+                'nama_persyaratan' => 'Form 05 - Serah Terima Naskah Skripsi/TA Final',
+                'deskripsi' => 'Pindaian Form 05 bukti serah terima berkas naskah skripsi final',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 5,
+                'urutan' => 4,
+            ],
+            [
+                'layanan_kode' => '15_16',
+                'kode_slot' => 'bebas_perpus_universitas',
+                'nama_persyaratan' => 'Surat Keterangan Bebas Perpustakaan Universitas',
+                'deskripsi' => 'Pindaian fisik surat bebas pustaka dari UPT Perpustakaan UTS',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 5,
+                'urutan' => 5,
+            ],
+            [
+                'layanan_kode' => '15_16',
+                'kode_slot' => 'bukti_sumbangan_buku_universitas',
+                'nama_persyaratan' => 'Bukti Sumbangan Buku Perpustakaan Universitas',
+                'deskripsi' => 'Pindaian bukti tanda terima sumbangan buku ke perpustakaan universitas',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 5,
+                'urutan' => 6,
+            ],
+            [
+                'layanan_kode' => '15_16',
+                'kode_slot' => 'bukti_upload_repositori',
+                'nama_persyaratan' => 'Bukti Unggah Mandiri Repositori Perpustakaan UTS',
+                'deskripsi' => 'Tanda bukti pengunggahan mandiri karya ilmiah pada repositori resmi UTS',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 5,
+                'urutan' => 7,
+            ],
+            [
+                'layanan_kode' => '15_16',
+                'kode_slot' => 'bukti_turnitin',
+                'nama_persyaratan' => 'Bukti Upload Turnitin (Lolos Uji Kemiripan)',
+                'deskripsi' => 'Surat keterangan atau bukti hasil uji similaritas Turnitin maksimal 25%',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 5,
+                'urutan' => 8,
+            ],
+            [
+                'layanan_kode' => '15_16',
+                'kode_slot' => 'ijazah_terakhir_legalisir',
+                'nama_persyaratan' => 'Ijazah Terakhir Legalisir',
+                'deskripsi' => 'Pindaian ijazah pendidikan jenjang terakhir yang telah dilegalisir',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 5,
+                'urutan' => 9,
+            ],
+            [
+                'layanan_kode' => '15_16',
+                'kode_slot' => 'transkrip_nilai_sementara',
+                'nama_persyaratan' => 'Transkrip Nilai Sementara',
+                'deskripsi' => 'Transkrip nilai akademik sementara resmi disahkan pimpinan program studi',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 5,
+                'urutan' => 10,
+            ],
+            [
+                'layanan_kode' => '15_16',
+                'kode_slot' => 'pas_foto_wisuda',
+                'nama_persyaratan' => 'Pas Foto Wisuda Standar Ijazah',
+                'deskripsi' => 'Pas foto formal resmi wisuda latar belakang merah berstandar ijazah',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 5,
+                'urutan' => 11,
+            ],
+        ];
+
+        foreach ($persyaratanLampiranA as $row) {
+            $layanan = $layananModelMap[$row['layanan_kode']] ?? null;
+            if ($layanan) {
+                PersyaratanLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layanan->id,
+                        'kode_slot' => $row['kode_slot'],
+                    ],
+                    [
+                        'nama_persyaratan' => $row['nama_persyaratan'],
+                        'deskripsi' => $row['deskripsi'],
+                        'wajib' => $row['wajib'],
+                        'format_diizinkan' => $row['format_diizinkan'],
+                        'kelas_berkas' => $row['kelas_berkas'],
+                        'ukuran_maks_mb' => $row['ukuran_maks_mb'],
+                        'urutan' => $row['urutan'],
+                        'kondisi_kolom' => $row['kondisi_kolom'] ?? null,
+                        'kondisi_nilai' => $row['kondisi_nilai'] ?? null,
+                        'kondisi_operator' => $row['kondisi_operator'] ?? '=',
+                    ]
+                );
+            }
+        }
+
+        // 4. Definisi Kolom Formulir Layanan 09 (Pilot Permohonan Aktif Kuliah)
+        $layanan09 = $layananModelMap['09'];
+        $kolom09 = [
+            [
+                'nama_kolom' => 'nama',
+                'label' => 'Nama Lengkap Mahasiswa',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                'nilai_pilihan' => null,
+                'urutan' => 1,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'nim',
+                'label' => 'Nomor Induk Mahasiswa (NIM)',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                'nilai_pilihan' => null,
+                'urutan' => 2,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'prodi',
+                'label' => 'Program Studi',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:100']),
+                'nilai_pilihan' => null,
+                'urutan' => 3,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'semester',
+                'label' => 'Semester Berjalan',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:30']),
+                'nilai_pilihan' => null,
+                'urutan' => 4,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'tahun_akademik',
+                'label' => 'Tahun Akademik',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:50']),
+                'nilai_pilihan' => null,
+                'urutan' => 5,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'keperluan',
+                'label' => 'Keperluan Surat',
+                'tipe_kolom' => TipeKolom::Teks,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:255']),
+                'nilai_pilihan' => null,
+                'urutan' => 6,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'tujuan_surat',
+                'label' => 'Instansi / Pihak Dituju (Opsional)',
+                'tipe_kolom' => TipeKolom::Teks,
+                'aturan_validasi' => json_encode(['nullable', 'string', 'max:255']),
+                'nilai_pilihan' => null,
+                'urutan' => 7,
+                'wajib' => false,
+            ],
+        ];
+
+        foreach ($kolom09 as $k) {
+            KolomLayanan::updateOrCreate(
+                [
+                    'layanan_id' => $layanan09->id,
+                    'nama_kolom' => $k['nama_kolom'],
+                ],
+                $k
+            );
+        }
+
+        // 5. Langkah Alur Generik Layanan 09
+        $langkah09 = [
+            [
+                'nama_langkah' => 'Pengisian Formulir Permohonan',
+                'tipe_langkah' => TipeLangkah::IsiFormulir,
+                'peran_pelaku' => 'mahasiswa',
+                'urutan' => 1,
+                'is_active' => true,
+            ],
+            [
+                'nama_langkah' => 'Verifikasi Berkas Admin FRS',
+                'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
+                'peran_pelaku' => 'admin_fakultas',
+                'urutan' => 2,
+                'is_active' => true,
+            ],
+            [
+                'nama_langkah' => 'Penerbitan Surat Keterangan Sah',
+                'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
+                'peran_pelaku' => 'admin_fakultas',
+                'urutan' => 3,
+                'is_active' => true,
+            ],
+        ];
+
+        foreach ($langkah09 as $l) {
+            LangkahLayanan::updateOrCreate(
+                [
+                    'layanan_id' => $layanan09->id,
+                    'urutan' => $l['urutan'],
+                ],
+                $l
+            );
+        }
+
+        // 6. Jadwal Buka Layanan 09 pada Periode Berjalan
+        JadwalLayanan::updateOrCreate(
+            [
+                'periode_id' => $periode->id,
+                'layanan_id' => $layanan09->id,
+            ],
+            [
+                'tanggal_buka' => '2026-09-01 00:00:00',
+                'tanggal_tutup' => '2027-01-31 23:59:59',
+                'is_active' => true,
+            ]
+        );
+
+        // 7. Definisi Kolom & Langkah Layanan 06 (Permohonan Penelitian Tugas Akhir)
+        $layanan06 = $layananModelMap['06'];
+        $kolom06 = [
+            [
+                'nama_kolom' => 'nama',
+                'label' => 'Nama Lengkap Mahasiswa',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                'nilai_pilihan' => null,
+                'urutan' => 1,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'nim',
+                'label' => 'Nomor Induk Mahasiswa (NIM)',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                'nilai_pilihan' => null,
+                'urutan' => 2,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'prodi',
+                'label' => 'Program Studi',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:100']),
+                'nilai_pilihan' => null,
+                'urutan' => 3,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'semester',
+                'label' => 'Semester Berjalan',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:30']),
+                'nilai_pilihan' => null,
+                'urutan' => 4,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'judul_penelitian',
+                'label' => 'Judul Skripsi / Penelitian',
+                'tipe_kolom' => TipeKolom::AreaTeks,
+                'aturan_validasi' => json_encode(['required', 'string', 'min:5', 'max:300']),
+                'nilai_pilihan' => null,
+                'urutan' => 5,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'pembimbing_1_id',
+                'label' => 'Dosen Pembimbing 1',
+                'tipe_kolom' => TipeKolom::PilihDosen,
+                'aturan_validasi' => json_encode(['required']),
+                'nilai_pilihan' => null,
+                'urutan' => 6,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'pembimbing_2_id',
+                'label' => 'Dosen Pembimbing 2 (Opsional)',
+                'tipe_kolom' => TipeKolom::PilihDosen,
+                'aturan_validasi' => json_encode(['nullable']),
+                'nilai_pilihan' => null,
+                'urutan' => 7,
+                'wajib' => false,
+            ],
+            [
+                'nama_kolom' => 'jabatan_tujuan',
+                'label' => 'Jabatan Penerima Surat',
+                'tipe_kolom' => TipeKolom::Teks,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                'nilai_pilihan' => null,
+                'urutan' => 8,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'nama_instansi',
+                'label' => 'Nama Instansi / Perusahaan Tujuan',
+                'tipe_kolom' => TipeKolom::Teks,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                'nilai_pilihan' => null,
+                'urutan' => 9,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'alamat_instansi',
+                'label' => 'Alamat Lengkap Instansi',
+                'tipe_kolom' => TipeKolom::AreaTeks,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:255']),
+                'nilai_pilihan' => null,
+                'urutan' => 10,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'tanggal_mulai',
+                'label' => 'Tanggal Mulai Penelitian',
+                'tipe_kolom' => TipeKolom::Tanggal,
+                'aturan_validasi' => json_encode(['required', 'date']),
+                'nilai_pilihan' => null,
+                'urutan' => 11,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'tanggal_selesai',
+                'label' => 'Tanggal Selesai Penelitian',
+                'tipe_kolom' => TipeKolom::Tanggal,
+                'aturan_validasi' => json_encode(['required', 'date']),
+                'nilai_pilihan' => null,
+                'urutan' => 12,
+                'wajib' => true,
+            ],
+        ];
+
+        foreach ($kolom06 as $k) {
+            KolomLayanan::updateOrCreate(
+                [
+                    'layanan_id' => $layanan06->id,
+                    'nama_kolom' => $k['nama_kolom'],
+                ],
+                $k
+            );
+        }
+
+        $langkah06 = [
+            [
+                'nama_langkah' => 'Pengisian Formulir Permohonan',
+                'tipe_langkah' => TipeLangkah::IsiFormulir,
+                'peran_pelaku' => 'mahasiswa',
+                'urutan' => 1,
+                'is_active' => true,
+            ],
+            [
+                'nama_langkah' => 'Verifikasi Berkas Admin FRS',
+                'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
+                'peran_pelaku' => 'admin_fakultas',
+                'urutan' => 2,
+                'is_active' => true,
+            ],
+            [
+                'nama_langkah' => 'Penerbitan Surat Pengantar Penelitian',
+                'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
+                'peran_pelaku' => 'admin_fakultas',
+                'urutan' => 3,
+                'is_active' => true,
+            ],
+        ];
+
+        foreach ($langkah06 as $l) {
+            LangkahLayanan::updateOrCreate(
+                [
+                    'layanan_id' => $layanan06->id,
+                    'urutan' => $l['urutan'],
+                ],
+                $l
+            );
+        }
+
+        JadwalLayanan::updateOrCreate(
+            [
+                'periode_id' => $periode->id,
+                'layanan_id' => $layanan06->id,
+            ],
+            [
+                'tanggal_buka' => '2026-09-01 00:00:00',
+                'tanggal_tutup' => '2027-01-31 23:59:59',
+                'is_active' => true,
+            ]
+        );
+
+        // 8. Definisi Kolom & Langkah Layanan 08 (Permohonan Magang MBKM / Mandiri)
+        $layanan08 = $layananModelMap['08'];
+        $kolom08 = [
+            [
+                'nama_kolom' => 'nama',
+                'label' => 'Nama Lengkap Mahasiswa',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                'nilai_pilihan' => null,
+                'urutan' => 1,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'nim',
+                'label' => 'Nomor Induk Mahasiswa (NIM)',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                'nilai_pilihan' => null,
+                'urutan' => 2,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'prodi',
+                'label' => 'Program Studi',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:100']),
+                'nilai_pilihan' => null,
+                'urutan' => 3,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'semester',
+                'label' => 'Semester Berjalan',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:30']),
+                'nilai_pilihan' => null,
+                'urutan' => 4,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'jenis_pengajuan',
+                'label' => 'Jenis Pengajuan',
+                'tipe_kolom' => TipeKolom::Pilihan,
+                'aturan_validasi' => json_encode(['required', 'in:Personal,Kelompok']),
+                'nilai_pilihan' => ['Personal', 'Kelompok'],
+                'urutan' => 5,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'jumlah_anggota',
+                'label' => 'Jumlah Anggota Tim',
+                'tipe_kolom' => TipeKolom::Angka,
+                'aturan_validasi' => json_encode(['nullable', 'integer', 'min:2', 'max:6']),
+                'nilai_pilihan' => null,
+                'urutan' => 6,
+                'wajib' => true,
+                'kondisi_kolom' => 'jenis_pengajuan',
+                'kondisi_nilai' => 'Kelompok',
+                'kondisi_operator' => '=',
+            ],
+            [
+                'nama_kolom' => 'anggota_kelompok',
+                'label' => 'Daftar Anggota Kelompok',
+                'tipe_kolom' => TipeKolom::AnggotaKelompok,
+                'aturan_validasi' => json_encode(['nullable']),
+                'nilai_pilihan' => null,
+                'urutan' => 7,
+                'wajib' => true,
+                'kondisi_kolom' => 'jenis_pengajuan',
+                'kondisi_nilai' => 'Kelompok',
+                'kondisi_operator' => '=',
+            ],
+            [
+                'nama_kolom' => 'jabatan_tujuan',
+                'label' => 'Jabatan Penerima Surat',
+                'tipe_kolom' => TipeKolom::Teks,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                'nilai_pilihan' => null,
+                'urutan' => 8,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'nama_instansi',
+                'label' => 'Nama Perusahaan / Instansi Tujuan',
+                'tipe_kolom' => TipeKolom::Teks,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                'nilai_pilihan' => null,
+                'urutan' => 9,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'alamat_instansi',
+                'label' => 'Alamat Lengkap Instansi',
+                'tipe_kolom' => TipeKolom::AreaTeks,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:255']),
+                'nilai_pilihan' => null,
+                'urutan' => 10,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'tanggal_mulai',
+                'label' => 'Tanggal Mulai Magang',
+                'tipe_kolom' => TipeKolom::Tanggal,
+                'aturan_validasi' => json_encode(['required', 'date']),
+                'nilai_pilihan' => null,
+                'urutan' => 11,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'tanggal_selesai',
+                'label' => 'Tanggal Selesai Magang',
+                'tipe_kolom' => TipeKolom::Tanggal,
+                'aturan_validasi' => json_encode(['required', 'date']),
+                'nilai_pilihan' => null,
+                'urutan' => 12,
+                'wajib' => true,
+            ],
+        ];
+
+        foreach ($kolom08 as $k) {
+            KolomLayanan::updateOrCreate(
+                [
+                    'layanan_id' => $layanan08->id,
+                    'nama_kolom' => $k['nama_kolom'],
+                ],
+                $k
+            );
+        }
+
+        $langkah08 = [
+            [
+                'nama_langkah' => 'Pengisian Formulir Permohonan',
+                'tipe_langkah' => TipeLangkah::IsiFormulir,
+                'peran_pelaku' => 'mahasiswa',
+                'urutan' => 1,
+                'is_active' => true,
+            ],
+            [
+                'nama_langkah' => 'Verifikasi Berkas Admin FRS',
+                'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
+                'peran_pelaku' => 'admin_fakultas',
+                'urutan' => 2,
+                'is_active' => true,
+            ],
+            [
+                'nama_langkah' => 'Penerbitan Surat Permohonan Magang',
+                'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
+                'peran_pelaku' => 'admin_fakultas',
+                'urutan' => 3,
+                'is_active' => true,
+            ],
+        ];
+
+        foreach ($langkah08 as $l) {
+            LangkahLayanan::updateOrCreate(
+                [
+                    'layanan_id' => $layanan08->id,
+                    'urutan' => $l['urutan'],
+                ],
+                $l
+            );
+        }
+
+        JadwalLayanan::updateOrCreate(
+            [
+                'periode_id' => $periode->id,
+                'layanan_id' => $layanan08->id,
+            ],
+            [
+                'tanggal_buka' => '2026-09-01 00:00:00',
+                'tanggal_tutup' => '2027-01-31 23:59:59',
+                'is_active' => true,
+            ]
+        );
+
+        // 9. Definisi Kolom & Langkah Layanan 10 (Permohonan Cuti Akademik)
+        $layanan10 = $layananModelMap['10'];
+        $kolom10 = [
+            [
+                'nama_kolom' => 'nama',
+                'label' => 'Nama Lengkap Mahasiswa',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                'nilai_pilihan' => null,
+                'urutan' => 1,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'nim',
+                'label' => 'Nomor Induk Mahasiswa (NIM)',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                'nilai_pilihan' => null,
+                'urutan' => 2,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'prodi',
+                'label' => 'Program Studi',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:100']),
+                'nilai_pilihan' => null,
+                'urutan' => 3,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'semester',
+                'label' => 'Semester Berjalan',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:30']),
+                'nilai_pilihan' => null,
+                'urutan' => 4,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'sks_lulus',
+                'label' => 'Jumlah SKS Lulus',
+                'tipe_kolom' => TipeKolom::Angka,
+                'aturan_validasi' => json_encode(['required', 'integer', 'min:0', 'max:160']),
+                'nilai_pilihan' => null,
+                'urutan' => 5,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'ipk',
+                'label' => 'IPK Terakhir',
+                'tipe_kolom' => TipeKolom::Teks,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:10']),
+                'nilai_pilihan' => null,
+                'urutan' => 6,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'durasi_semester',
+                'label' => 'Durasi Cuti',
+                'tipe_kolom' => TipeKolom::Pilihan,
+                'aturan_validasi' => json_encode(['required', 'in:1 Semester,2 Semester']),
+                'nilai_pilihan' => ['1 Semester', '2 Semester'],
+                'urutan' => 7,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'semester_mulai',
+                'label' => 'Semester Mulai Cuti',
+                'tipe_kolom' => TipeKolom::Pilihan,
+                'aturan_validasi' => json_encode(['required', 'in:Ganjil,Genap']),
+                'nilai_pilihan' => ['Ganjil', 'Genap'],
+                'urutan' => 8,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'tahun_akademik_mulai',
+                'label' => 'Tahun Akademik Cuti',
+                'tipe_kolom' => TipeKolom::Teks,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                'nilai_pilihan' => null,
+                'urutan' => 9,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'alasan_cuti',
+                'label' => 'Alasan Pengajuan Cuti',
+                'tipe_kolom' => TipeKolom::AreaTeks,
+                'aturan_validasi' => json_encode(['required', 'string', 'min:5', 'max:500']),
+                'nilai_pilihan' => null,
+                'urutan' => 10,
+                'wajib' => true,
+            ],
+        ];
+
+        foreach ($kolom10 as $k) {
+            KolomLayanan::updateOrCreate(
+                [
+                    'layanan_id' => $layanan10->id,
+                    'nama_kolom' => $k['nama_kolom'],
+                ],
+                $k
+            );
+        }
+
+        $langkah10 = [
+            [
+                'nama_langkah' => 'Pengisian Formulir Permohonan Cuti',
+                'tipe_langkah' => TipeLangkah::IsiFormulir,
+                'peran_pelaku' => 'mahasiswa',
+                'urutan' => 1,
+                'is_active' => true,
+            ],
+            [
+                'nama_langkah' => 'Verifikasi Berkas Admin FRS',
+                'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
+                'peran_pelaku' => 'admin_fakultas',
+                'urutan' => 2,
+                'is_active' => true,
+            ],
+            [
+                'nama_langkah' => 'Pengesahan Dekan FRS',
+                'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
+                'peran_pelaku' => 'dekan',
+                'urutan' => 3,
+                'is_active' => true,
+            ],
+        ];
+
+        foreach ($langkah10 as $l) {
+            LangkahLayanan::updateOrCreate(
+                [
+                    'layanan_id' => $layanan10->id,
+                    'urutan' => $l['urutan'],
+                ],
+                $l
+            );
+        }
+
+        JadwalLayanan::updateOrCreate(
+            [
+                'periode_id' => $periode->id,
+                'layanan_id' => $layanan10->id,
+            ],
+            [
+                'tanggal_buka' => '2026-09-01 00:00:00',
+                'tanggal_tutup' => '2027-01-31 23:59:59',
+                'is_active' => true,
+            ]
+        );
+
+        // 10. Definisi Kolom & Langkah Layanan 11 (Permohonan Aktif Kuliah Kembali)
+        $layanan11 = $layananModelMap['11'];
+        $kolom11 = [
+            [
+                'nama_kolom' => 'nama',
+                'label' => 'Nama Lengkap Mahasiswa',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                'nilai_pilihan' => null,
+                'urutan' => 1,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'nim',
+                'label' => 'Nomor Induk Mahasiswa (NIM)',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                'nilai_pilihan' => null,
+                'urutan' => 2,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'prodi',
+                'label' => 'Program Studi',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:100']),
+                'nilai_pilihan' => null,
+                'urutan' => 3,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'semester',
+                'label' => 'Semester Berjalan',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:30']),
+                'nilai_pilihan' => null,
+                'urutan' => 4,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'kategori_pemohon',
+                'label' => 'Kategori Pemohon',
+                'tipe_kolom' => TipeKolom::Pilihan,
+                'aturan_validasi' => json_encode(['required', 'in:Cuti Resmi,Dicutikan Kampus / Non-Aktif']),
+                'nilai_pilihan' => ['Cuti Resmi', 'Dicutikan Kampus / Non-Aktif'],
+                'urutan' => 5,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'nomor_surat_cuti',
+                'label' => 'Nomor Surat Persetujuan Cuti Lalu',
+                'tipe_kolom' => TipeKolom::Teks,
+                'aturan_validasi' => json_encode(['nullable', 'string', 'max:100']),
+                'nilai_pilihan' => null,
+                'urutan' => 6,
+                'wajib' => false,
+            ],
+            [
+                'nama_kolom' => 'semester_aktif',
+                'label' => 'Semester Kembali Aktif',
+                'tipe_kolom' => TipeKolom::Pilihan,
+                'aturan_validasi' => json_encode(['required', 'in:Ganjil,Genap']),
+                'nilai_pilihan' => ['Ganjil', 'Genap'],
+                'urutan' => 7,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'tahun_akademik_aktif',
+                'label' => 'Tahun Akademik Aktif',
+                'tipe_kolom' => TipeKolom::Teks,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                'nilai_pilihan' => null,
+                'urutan' => 8,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'alasan_pengaktifan',
+                'label' => 'Keterangan Kesiapan Melanjutkan Studi',
+                'tipe_kolom' => TipeKolom::AreaTeks,
+                'aturan_validasi' => json_encode(['required', 'string', 'min:5', 'max:500']),
+                'nilai_pilihan' => null,
+                'urutan' => 9,
+                'wajib' => true,
+            ],
+        ];
+
+        foreach ($kolom11 as $k) {
+            KolomLayanan::updateOrCreate(
+                [
+                    'layanan_id' => $layanan11->id,
+                    'nama_kolom' => $k['nama_kolom'],
+                ],
+                $k
+            );
+        }
+
+        $langkah11 = [
+            [
+                'nama_langkah' => 'Pengisian Formulir Aktif Kembali',
+                'tipe_langkah' => TipeLangkah::IsiFormulir,
+                'peran_pelaku' => 'mahasiswa',
+                'urutan' => 1,
+                'is_active' => true,
+            ],
+            [
+                'nama_langkah' => 'Verifikasi Berkas Admin FRS',
+                'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
+                'peran_pelaku' => 'admin_fakultas',
+                'urutan' => 2,
+                'is_active' => true,
+            ],
+            [
+                'nama_langkah' => 'Pengesahan Dekan FRS',
+                'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
+                'peran_pelaku' => 'dekan',
+                'urutan' => 3,
+                'is_active' => true,
+            ],
+        ];
+
+        foreach ($langkah11 as $l) {
+            LangkahLayanan::updateOrCreate(
+                [
+                    'layanan_id' => $layanan11->id,
+                    'urutan' => $l['urutan'],
+                ],
+                $l
+            );
+        }
+
+        JadwalLayanan::updateOrCreate(
+            [
+                'periode_id' => $periode->id,
+                'layanan_id' => $layanan11->id,
+            ],
+            [
+                'tanggal_buka' => '2026-09-01 00:00:00',
+                'tanggal_tutup' => '2027-01-31 23:59:59',
+                'is_active' => true,
+            ]
+        );
+
+        // 11. Definisi Kolom & Langkah Layanan 12 (Permohonan Pindah Universitas)
+        $layanan12 = $layananModelMap['12'];
+        $kolom12 = [
+            [
+                'nama_kolom' => 'nama',
+                'label' => 'Nama Lengkap Mahasiswa',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                'nilai_pilihan' => null,
+                'urutan' => 1,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'nim',
+                'label' => 'Nomor Induk Mahasiswa (NIM)',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                'nilai_pilihan' => null,
+                'urutan' => 2,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'prodi',
+                'label' => 'Program Studi',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:100']),
+                'nilai_pilihan' => null,
+                'urutan' => 3,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'semester',
+                'label' => 'Semester Berjalan',
+                'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:30']),
+                'nilai_pilihan' => null,
+                'urutan' => 4,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'sks_lulus',
+                'label' => 'Jumlah SKS Lulus',
+                'tipe_kolom' => TipeKolom::Angka,
+                'aturan_validasi' => json_encode(['required', 'integer', 'min:0', 'max:160']),
+                'nilai_pilihan' => null,
+                'urutan' => 5,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'ipk',
+                'label' => 'IPK Kumulatif Terakhir',
+                'tipe_kolom' => TipeKolom::Teks,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:10']),
+                'nilai_pilihan' => null,
+                'urutan' => 6,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'universitas_tujuan',
+                'label' => 'Universitas / Institut Tujuan',
+                'tipe_kolom' => TipeKolom::Teks,
+                'aturan_validasi' => json_encode(['required', 'string', 'min:3', 'max:150']),
+                'nilai_pilihan' => null,
+                'urutan' => 7,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'prodi_tujuan',
+                'label' => 'Program Studi Tujuan',
+                'tipe_kolom' => TipeKolom::Teks,
+                'aturan_validasi' => json_encode(['required', 'string', 'min:3', 'max:150']),
+                'nilai_pilihan' => null,
+                'urutan' => 8,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'semester_pindah',
+                'label' => 'Semester Terhitung Mulai Pindah',
+                'tipe_kolom' => TipeKolom::Pilihan,
+                'aturan_validasi' => json_encode(['required', 'in:Ganjil,Genap']),
+                'nilai_pilihan' => ['Ganjil', 'Genap'],
+                'urutan' => 9,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'tahun_akademik_pindah',
+                'label' => 'Tahun Akademik Pindah',
+                'tipe_kolom' => TipeKolom::Teks,
+                'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                'nilai_pilihan' => null,
+                'urutan' => 10,
+                'wajib' => true,
+            ],
+            [
+                'nama_kolom' => 'alasan_pindah',
+                'label' => 'Alasan Kepindahan',
+                'tipe_kolom' => TipeKolom::AreaTeks,
+                'aturan_validasi' => json_encode(['required', 'string', 'min:5', 'max:500']),
+                'nilai_pilihan' => null,
+                'urutan' => 11,
+                'wajib' => true,
+            ],
+        ];
+
+        foreach ($kolom12 as $k) {
+            KolomLayanan::updateOrCreate(
+                [
+                    'layanan_id' => $layanan12->id,
+                    'nama_kolom' => $k['nama_kolom'],
+                ],
+                $k
+            );
+        }
+
+        $langkah12 = [
+            [
+                'nama_langkah' => 'Pengisian Formulir Pindah Universitas',
+                'tipe_langkah' => TipeLangkah::IsiFormulir,
+                'peran_pelaku' => 'mahasiswa',
+                'urutan' => 1,
+                'is_active' => true,
+            ],
+            [
+                'nama_langkah' => 'Verifikasi Berkas Admin FRS',
+                'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
+                'peran_pelaku' => 'admin_fakultas',
+                'urutan' => 2,
+                'is_active' => true,
+            ],
+            [
+                'nama_langkah' => 'Pengesahan Dekan FRS',
+                'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
+                'peran_pelaku' => 'dekan',
+                'urutan' => 3,
+                'is_active' => true,
+            ],
+        ];
+
+        foreach ($langkah12 as $l) {
+            LangkahLayanan::updateOrCreate(
+                [
+                    'layanan_id' => $layanan12->id,
+                    'urutan' => $l['urutan'],
+                ],
+                $l
+            );
+        }
+
+        JadwalLayanan::updateOrCreate(
+            [
+                'periode_id' => $periode->id,
+                'layanan_id' => $layanan12->id,
+            ],
+            [
+                'tanggal_buka' => '2026-09-01 00:00:00',
+                'tanggal_tutup' => '2027-01-31 23:59:59',
+                'is_active' => true,
+            ]
+        );
+
+        // 11. Konfigurasi Kolom, Langkah, dan Jadwal Layanan 13 (Cek Turnitin)
+        $layanan13 = Layanan::where('kode', '13')->first();
+        if ($layanan13) {
+            $kolom13 = [
+                [
+                    'nama_kolom' => 'judul_skripsi',
+                    'label' => 'Judul Lengkap Skripsi / Tugas Akhir',
+                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'min:10', 'max:300']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 1,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'pembimbing_1_id',
+                    'label' => 'Dosen Pembimbing Utama (Pembimbing 1)',
+                    'tipe_kolom' => TipeKolom::PilihDosen,
+                    'aturan_validasi' => json_encode(['required']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 2,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'pembimbing_2_id',
+                    'label' => 'Dosen Pembimbing Pendamping (Pembimbing 2)',
+                    'tipe_kolom' => TipeKolom::PilihDosen,
+                    'aturan_validasi' => json_encode(['nullable']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 3,
+                    'wajib' => false,
+                ],
+                [
+                    'nama_kolom' => 'pengajuan_ke',
+                    'label' => 'Pemeriksaan Ke-',
+                    'tipe_kolom' => TipeKolom::Angka,
+                    'aturan_validasi' => json_encode(['nullable', 'integer', 'min:1']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 4,
+                    'wajib' => false,
+                ],
+                [
+                    'nama_kolom' => 'pengajuan_sebelumnya_id',
+                    'label' => 'ID Pengajuan Sebelumnya (Jika Revisi)',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['nullable', 'string']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 5,
+                    'wajib' => false,
+                ],
+            ];
+
+            foreach ($kolom13 as $k) {
+                KolomLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layanan13->id,
+                        'nama_kolom' => $k['nama_kolom'],
+                    ],
+                    $k
+                );
+            }
+
+            $langkah13 = [
+                [
+                    'nama_langkah' => 'Pengisian Data Skripsi & Pembimbing',
+                    'tipe_langkah' => TipeLangkah::IsiFormulir,
+                    'peran_pelaku' => 'mahasiswa',
+                    'urutan' => 1,
+                    'is_active' => true,
+                ],
+                [
+                    'nama_langkah' => 'Pemeriksaan Berkas & Uji Turnitin',
+                    'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
+                    'peran_pelaku' => 'admin_fakultas',
+                    'urutan' => 2,
+                    'is_active' => true,
+                ],
+                [
+                    'nama_langkah' => 'Penerbitan Surat Keterangan Turnitin',
+                    'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
+                    'peran_pelaku' => 'admin_fakultas',
+                    'urutan' => 3,
+                    'is_active' => true,
+                ],
+            ];
+
+            foreach ($langkah13 as $l) {
+                LangkahLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layanan13->id,
+                        'urutan' => $l['urutan'],
+                    ],
+                    $l
+                );
+            }
+
+            JadwalLayanan::updateOrCreate(
+                [
+                    'periode_id' => $periode->id,
+                    'layanan_id' => $layanan13->id,
+                ],
+                [
+                    'tanggal_buka' => '2026-09-01 00:00:00',
+                    'tanggal_tutup' => '2027-01-31 23:59:59',
+                    'is_active' => true,
+                ]
+            );
+        }
+
+        // 11b. Konfigurasi Kolom dan Langkah Modul Remedial (17_18)
+        $layanan17 = $layananModelMap['17_18'] ?? null;
+        if ($layanan17) {
+            $kolom17 = [
+                [
+                    'nama_kolom' => 'semester_aktif',
+                    'label' => 'Semester Berjalan',
+                    'tipe_kolom' => TipeKolom::Pilihan,
+                    'aturan_validasi' => json_encode(['required', 'string']),
+                    'nilai_pilihan' => ['1', '2', '3', '4', '5', '6', '7', '8'],
+                    'urutan' => 1,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'total_sks',
+                    'label' => 'Total SKS yang Diajukan',
+                    'tipe_kolom' => TipeKolom::Angka,
+                    'aturan_validasi' => json_encode(['required', 'integer', 'min:1', 'max:9']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 2,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'mata_kuliah',
+                    'label' => 'Rincian Mata Kuliah Remedial',
+                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'aturan_validasi' => json_encode(['nullable']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 3,
+                    'wajib' => false,
+                ],
+            ];
+
+            foreach ($kolom17 as $k) {
+                KolomLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layanan17->id,
+                        'nama_kolom' => $k['nama_kolom'],
+                    ],
+                    $k
+                );
+            }
+
+            $langkah17 = [
+                [
+                    'nama_langkah' => 'Pengisian Formulir Pendaftaran Remedial',
+                    'tipe_langkah' => TipeLangkah::IsiFormulir,
+                    'peran_pelaku' => 'mahasiswa',
+                    'urutan' => 1,
+                    'is_active' => true,
+                ],
+                [
+                    'nama_langkah' => 'Verifikasi Pembayaran & Berkas Remedial',
+                    'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
+                    'peran_pelaku' => 'admin_fakultas',
+                    'urutan' => 2,
+                    'is_active' => true,
+                ],
+            ];
+
+            foreach ($langkah17 as $l) {
+                LangkahLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layanan17->id,
+                        'urutan' => $l['urutan'],
+                    ],
+                    $l
+                );
+            }
+        }
+
+        // 11c. Konfigurasi Kartu Mandiri Mahasiswa (05_data_penelitian, 05_kunjungan_industri, 05_rekomendasi_prodi)
+        $layananDataPenelitian = $layananModelMap['05_data_penelitian'] ?? null;
+        if ($layananDataPenelitian) {
+            $kolomDataPenelitian = [
+                [
+                    'nama_kolom' => 'judul_penelitian',
+                    'label' => 'Judul Penelitian / Skripsi',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:255']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 1,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'instansi_tujuan',
+                    'label' => 'Instansi / Lembaga Dituju',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:255']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 2,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'alamat_instansi',
+                    'label' => 'Alamat Lengkap Instansi',
+                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'aturan_validasi' => json_encode(['required', 'string']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 3,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'rincian_data',
+                    'label' => 'Rincian Data yang Dibutuhkan',
+                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'aturan_validasi' => json_encode(['required', 'string']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 4,
+                    'wajib' => true,
+                ],
+            ];
+
+            foreach ($kolomDataPenelitian as $k) {
+                KolomLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layananDataPenelitian->id,
+                        'nama_kolom' => $k['nama_kolom'],
+                    ],
+                    $k
+                );
+            }
+
+            $langkahDataPenelitian = [
+                [
+                    'nama_langkah' => 'Pengisian Permohonan Data Penelitian',
+                    'tipe_langkah' => TipeLangkah::IsiFormulir,
+                    'peran_pelaku' => 'mahasiswa',
+                    'urutan' => 1,
+                    'is_active' => true,
+                ],
+                [
+                    'nama_langkah' => 'Verifikasi dan Penerbitan Surat',
+                    'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
+                    'peran_pelaku' => 'admin_fakultas',
+                    'urutan' => 2,
+                    'is_active' => true,
+                ],
+            ];
+
+            foreach ($langkahDataPenelitian as $l) {
+                LangkahLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layananDataPenelitian->id,
+                        'urutan' => $l['urutan'],
+                    ],
+                    $l
+                );
+            }
+        }
+
+        $layananKunjungan = $layananModelMap['05_kunjungan_industri'] ?? null;
+        if ($layananKunjungan) {
+            $kolomKunjungan = [
+                [
+                    'nama_kolom' => 'tempat_kunjungan',
+                    'label' => 'Perusahaan / Tempat Kunjungan',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:255']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 1,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'alamat_perusahaan',
+                    'label' => 'Alamat Lengkap Perusahaan',
+                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'aturan_validasi' => json_encode(['required', 'string']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 2,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'tujuan_kunjungan',
+                    'label' => 'Keperluan / Tujuan Kunjungan',
+                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'aturan_validasi' => json_encode(['required', 'string']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 3,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'tanggal_kunjungan',
+                    'label' => 'Tanggal Pelaksanaan Kunjungan',
+                    'tipe_kolom' => TipeKolom::Tanggal,
+                    'aturan_validasi' => json_encode(['required', 'date']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 4,
+                    'wajib' => true,
+                ],
+            ];
+
+            foreach ($kolomKunjungan as $k) {
+                KolomLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layananKunjungan->id,
+                        'nama_kolom' => $k['nama_kolom'],
+                    ],
+                    $k
+                );
+            }
+
+            $langkahKunjungan = [
+                [
+                    'nama_langkah' => 'Pengisian Permohonan Kunjungan Industri',
+                    'tipe_langkah' => TipeLangkah::IsiFormulir,
+                    'peran_pelaku' => 'mahasiswa',
+                    'urutan' => 1,
+                    'is_active' => true,
+                ],
+                [
+                    'nama_langkah' => 'Verifikasi dan Penerbitan Surat',
+                    'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
+                    'peran_pelaku' => 'admin_fakultas',
+                    'urutan' => 2,
+                    'is_active' => true,
+                ],
+            ];
+
+            foreach ($langkahKunjungan as $l) {
+                LangkahLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layananKunjungan->id,
+                        'urutan' => $l['urutan'],
+                    ],
+                    $l
+                );
+            }
+        }
+
+        $layananRekomendasi = $layananModelMap['05_rekomendasi_prodi'] ?? null;
+        if ($layananRekomendasi) {
+            $kolomRekomendasi = [
+                [
+                    'nama_kolom' => 'instansi_tujuan',
+                    'label' => 'Instansi / Lembaga yang Dituju',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:255']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 1,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'keperluan_rekomendasi',
+                    'label' => 'Keperluan Surat Rekomendasi',
+                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'aturan_validasi' => json_encode(['required', 'string']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 2,
+                    'wajib' => true,
+                ],
+            ];
+
+            foreach ($kolomRekomendasi as $k) {
+                KolomLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layananRekomendasi->id,
+                        'nama_kolom' => $k['nama_kolom'],
+                    ],
+                    $k
+                );
+            }
+
+            $langkahRekomendasi = [
+                [
+                    'nama_langkah' => 'Pengisian Permohonan Surat Rekomendasi',
+                    'tipe_langkah' => TipeLangkah::IsiFormulir,
+                    'peran_pelaku' => 'mahasiswa',
+                    'urutan' => 1,
+                    'is_active' => true,
+                ],
+                [
+                    'nama_langkah' => 'Verifikasi dan Penerbitan Rekomendasi',
+                    'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
+                    'peran_pelaku' => 'admin_fakultas',
+                    'urutan' => 2,
+                    'is_active' => true,
+                ],
+            ];
+
+            foreach ($langkahRekomendasi as $l) {
+                LangkahLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layananRekomendasi->id,
+                        'urutan' => $l['urutan'],
+                    ],
+                    $l
+                );
+            }
+        }
+
+        // 11d. Konfigurasi Kolom dan Langkah Layanan SK Ormawa (sk-ormawa)
+        $layananOrmawa = $layananModelMap['sk-ormawa'] ?? null;
+        if ($layananOrmawa) {
+            $kolomOrmawa = [
+                [
+                    'nama_kolom' => 'nama',
+                    'label' => 'Nama Penanggung Jawab',
+                    'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 1,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'nim',
+                    'label' => 'NIM Penanggung Jawab',
+                    'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 2,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'prodi',
+                    'label' => 'Program Studi',
+                    'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:100']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 3,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'nama_ormawa',
+                    'label' => 'Nama Organisasi Mahasiswa',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 4,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'periode_kepengurusan',
+                    'label' => 'Periode Kepengurusan',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:50']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 5,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'catatan',
+                    'label' => 'Catatan Permohonan',
+                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'aturan_validasi' => json_encode(['nullable', 'string']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 6,
+                    'wajib' => false,
+                ],
+            ];
+
+            foreach ($kolomOrmawa as $k) {
+                KolomLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layananOrmawa->id,
+                        'nama_kolom' => $k['nama_kolom'],
+                    ],
+                    $k
+                );
+            }
+
+            $langkahOrmawa = [
+                [
+                    'nama_langkah' => 'Pengisian Formulir Legalitas Ormawa',
+                    'tipe_langkah' => TipeLangkah::IsiFormulir,
+                    'peran_pelaku' => 'mahasiswa',
+                    'urutan' => 1,
+                    'is_active' => true,
+                ],
+                [
+                    'nama_langkah' => 'Unggah Berkas Legalitas Ormawa',
+                    'tipe_langkah' => TipeLangkah::UnggahBerkas,
+                    'peran_pelaku' => 'mahasiswa',
+                    'urutan' => 2,
+                    'is_active' => true,
+                ],
+                [
+                    'nama_langkah' => 'Verifikasi & Validasi Dokumen Legalitas oleh Admin FRS',
+                    'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
+                    'peran_pelaku' => 'admin_fakultas',
+                    'urutan' => 3,
+                    'is_active' => true,
+                ],
+            ];
+
+            foreach ($langkahOrmawa as $l) {
+                LangkahLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layananOrmawa->id,
+                        'urutan' => $l['urutan'],
+                    ],
+                    $l
+                );
+            }
+        }
+
+        // 11e. Konfigurasi Kolom dan Langkah Layanan Surat Tugas Dosen (05_surat_tugas_dosen)
+        $layananStd = $layananModelMap['05_surat_tugas_dosen'] ?? null;
+        if ($layananStd) {
+            $kolomStd = [
+                [
+                    'nama_kolom' => 'nama',
+                    'label' => 'Nama Lengkap & Gelar',
+                    'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 1,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'nidn',
+                    'label' => 'NIDN Dosen',
+                    'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 2,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'prodi',
+                    'label' => 'Program Studi',
+                    'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:100']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 3,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'no_hp',
+                    'label' => 'Nomor WhatsApp Aktif',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:25']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 4,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'penugasan_sebagai',
+                    'label' => 'Penugasan Sebagai',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:100']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 5,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'penyelenggara',
+                    'label' => 'Penyelenggara Kegiatan',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 6,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'tempat',
+                    'label' => 'Tempat Kegiatan',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 7,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'agenda',
+                    'label' => 'Agenda / Nama Kegiatan',
+                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'aturan_validasi' => json_encode(['required', 'string']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 8,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'tanggal_mulai',
+                    'label' => 'Tanggal Mulai Kegiatan',
+                    'tipe_kolom' => TipeKolom::Tanggal,
+                    'aturan_validasi' => json_encode(['required', 'date']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 9,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'tanggal_selesai',
+                    'label' => 'Tanggal Selesai Kegiatan',
+                    'tipe_kolom' => TipeKolom::Tanggal,
+                    'aturan_validasi' => json_encode(['required', 'date']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 10,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'waktu',
+                    'label' => 'Waktu / Jam Kegiatan WITA',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:50']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 11,
+                    'wajib' => true,
+                ],
+            ];
+
+            foreach ($kolomStd as $k) {
+                KolomLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layananStd->id,
+                        'nama_kolom' => $k['nama_kolom'],
+                    ],
+                    $k
+                );
+            }
+
+            $langkahStd = [
+                [
+                    'nama_langkah' => 'Pengisian Formulir Surat Tugas Dosen',
+                    'tipe_langkah' => TipeLangkah::IsiFormulir,
+                    'peran_pelaku' => 'dosen',
+                    'urutan' => 1,
+                    'is_active' => true,
+                ],
+                [
+                    'nama_langkah' => 'Unggah Bukti Undangan & Brosur Kegiatan',
+                    'tipe_langkah' => TipeLangkah::UnggahBerkas,
+                    'peran_pelaku' => 'dosen',
+                    'urutan' => 2,
+                    'is_active' => true,
+                ],
+                [
+                    'nama_langkah' => 'Verifikasi dan Penerbitan Surat Tugas (STD)',
+                    'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
+                    'peran_pelaku' => 'admin_fakultas',
+                    'urutan' => 3,
+                    'is_active' => true,
+                ],
+            ];
+
+            foreach ($langkahStd as $l) {
+                LangkahLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layananStd->id,
+                        'urutan' => $l['urutan'],
+                    ],
+                    $l
+                );
+            }
+        }
+
+        // 11f. Konfigurasi Kolom dan Langkah Layanan Peminjaman Gedung (05_peminjaman_gedung)
+        $layananGedung = $layananModelMap['05_peminjaman_gedung'] ?? null;
+        if ($layananGedung) {
+            $kolomGedung = [
+                [
+                    'nama_kolom' => 'jenis_pemohon',
+                    'label' => 'Kategori Pemohon',
+                    'tipe_kolom' => TipeKolom::Pilihan,
+                    'aturan_validasi' => json_encode(['required', 'string']),
+                    'nilai_pilihan' => ['perorangan', 'ormawa'],
+                    'urutan' => 1,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'nama_ormawa',
+                    'label' => 'Nama Organisasi Mahasiswa',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['nullable', 'string', 'max:150']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 2,
+                    'wajib' => false,
+                ],
+                [
+                    'nama_kolom' => 'nama',
+                    'label' => 'Nama Penanggung Jawab',
+                    'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 3,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'nim',
+                    'label' => 'NIM / NIDN Penanggung Jawab',
+                    'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 4,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'prodi',
+                    'label' => 'Program Studi',
+                    'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:100']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 5,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'no_hp',
+                    'label' => 'Nomor WhatsApp Aktif',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:25']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 6,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'nama_gedung',
+                    'label' => 'Nama Gedung yang Dipinjam',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 7,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'ruangan_digunakan',
+                    'label' => 'Ruangan yang Digunakan',
+                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'aturan_validasi' => json_encode(['required', 'string']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 8,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'agenda_kegiatan',
+                    'label' => 'Agenda / Keperluan Kegiatan',
+                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'aturan_validasi' => json_encode(['required', 'string']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 9,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'tanggal_mulai',
+                    'label' => 'Tanggal Mulai Penggunaan',
+                    'tipe_kolom' => TipeKolom::Tanggal,
+                    'aturan_validasi' => json_encode(['required', 'date']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 10,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'waktu_mulai',
+                    'label' => 'Jam Mulai (WITA)',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 11,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'tanggal_selesai',
+                    'label' => 'Tanggal Selesai Penggunaan',
+                    'tipe_kolom' => TipeKolom::Tanggal,
+                    'aturan_validasi' => json_encode(['required', 'date']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 12,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'waktu_selesai',
+                    'label' => 'Jam Selesai (WITA)',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 13,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'pejabat_tujuan_nama',
+                    'label' => 'Nama Pejabat / Pihak Pengelola Gedung',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 14,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'pejabat_tujuan_jabatan',
+                    'label' => 'Jabatan Pimpinan Pengelola Gedung',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 15,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'instansi_tujuan_alamat',
+                    'label' => 'Alamat Lengkap Instansi Pengelola',
+                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'aturan_validasi' => json_encode(['required', 'string']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 16,
+                    'wajib' => true,
+                ],
+            ];
+
+            foreach ($kolomGedung as $k) {
+                KolomLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layananGedung->id,
+                        'nama_kolom' => $k['nama_kolom'],
+                    ],
+                    $k
+                );
+            }
+
+            $langkahGedung = [
+                [
+                    'nama_langkah' => 'Pengisian Formulir Peminjaman Gedung & Izin Kegiatan',
+                    'tipe_langkah' => TipeLangkah::IsiFormulir,
+                    'peran_pelaku' => 'mahasiswa',
+                    'urutan' => 1,
+                    'is_active' => true,
+                ],
+                [
+                    'nama_langkah' => 'Verifikasi Substantif & Jadwal Gedung oleh Admin FRS',
+                    'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
+                    'peran_pelaku' => 'admin_fakultas',
+                    'urutan' => 2,
+                    'is_active' => true,
+                ],
+                [
+                    'nama_langkah' => 'Penerbitan Atomik 2 Surat Dinas (Permohonan PP & Izin PIK)',
+                    'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
+                    'peran_pelaku' => 'admin_fakultas',
+                    'urutan' => 3,
+                    'is_active' => true,
+                ],
+            ];
+
+            foreach ($langkahGedung as $l) {
+                LangkahLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layananGedung->id,
+                        'urutan' => $l['urutan'],
+                    ],
+                    $l
+                );
+            }
+        }
+
+        // Definisi Kolom & Langkah Formulir Layanan 15_16 (Pendaftaran & Syarat Yudisium)
+        $layananYudisium = $layananModelMap['15_16'] ?? null;
+        if ($layananYudisium) {
+            $kolomYudisium = [
+                [
+                    'nama_kolom' => 'dosen_pa_id',
+                    'label' => 'Dosen Pembimbing Akademik (Dosen PA)',
+                    'tipe_kolom' => TipeKolom::PilihDosen,
+                    'aturan_validasi' => json_encode(['required', 'exists:users,id']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 1,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'judul_skripsi',
+                    'label' => 'Judul Skripsi (Bahasa Indonesia)',
+                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:500']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 2,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'judul_skripsi_en',
+                    'label' => 'Judul Skripsi (Bahasa Inggris / US)',
+                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:500']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 3,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'pembimbing_nama',
+                    'label' => 'Nama Dosen Pembimbing Skripsi',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 4,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'penguji_1_nama',
+                    'label' => 'Nama Dosen Penguji 1',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 5,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'penguji_2_nama',
+                    'label' => 'Nama Dosen Penguji 2',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 6,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'nilai_ta',
+                    'label' => 'Nilai Tugas Akhir / Skripsi',
+                    'tipe_kolom' => TipeKolom::Pilihan,
+                    'aturan_validasi' => json_encode(['required', 'in:A,A-,B+,B,B-,C+,C']),
+                    'nilai_pilihan' => json_encode(['A', 'A-', 'B+', 'B', 'B-', 'C+', 'C']),
+                    'urutan' => 7,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'ukuran_toga',
+                    'label' => 'Ukuran Baju Toga Wisuda',
+                    'tipe_kolom' => TipeKolom::Pilihan,
+                    'aturan_validasi' => json_encode(['required', 'in:S,M,L,XL,XXL,XXXL,XXXXL']),
+                    'nilai_pilihan' => json_encode(['S', 'M', 'L', 'XL', 'XXL', 'XXXL', 'XXXXL']),
+                    'urutan' => 8,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'no_hp',
+                    'label' => 'Nomor WhatsApp Aktif Mahasiswa',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:25']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 9,
+                    'wajib' => true,
+                ],
+                [
+                    'nama_kolom' => 'pesan_kesan',
+                    'label' => 'Pesan & Kesan Selama Menempuh Studi di FRS',
+                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'aturan_validasi' => json_encode(['nullable', 'string', 'max:1000']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 10,
+                    'wajib' => false,
+                ],
+            ];
+
+            foreach ($kolomYudisium as $k) {
+                KolomLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layananYudisium->id,
+                        'nama_kolom' => $k['nama_kolom'],
+                    ],
+                    $k
+                );
+            }
+
+            $langkahYudisium = [
+                [
+                    'nama_langkah' => 'Pengisian Formulir Yudisium & Unggah 11 Berkas Persyaratan',
+                    'tipe_langkah' => TipeLangkah::IsiFormulir,
+                    'peran_pelaku' => 'mahasiswa',
+                    'urutan' => 1,
+                    'is_active' => true,
+                ],
+                [
+                    'nama_langkah' => 'Verifikasi Form 06 Akademik oleh Dosen PA',
+                    'tipe_langkah' => TipeLangkah::PersetujuanPejabat,
+                    'peran_pelaku' => 'dosen',
+                    'urutan' => 2,
+                    'is_active' => true,
+                ],
+                [
+                    'nama_langkah' => 'Verifikasi Berkas & Input Nilai Kelulusan oleh Admin FRS',
+                    'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
+                    'peran_pelaku' => 'admin_fakultas',
+                    'urutan' => 3,
+                    'is_active' => true,
+                ],
+                [
+                    'nama_langkah' => 'Penerbitan Surat Keterangan Lulus (SKL) Resmi Ber-QR',
+                    'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
+                    'peran_pelaku' => 'admin_fakultas',
+                    'urutan' => 4,
+                    'is_active' => true,
+                ],
+            ];
+
+            foreach ($langkahYudisium as $l) {
+                LangkahLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layananYudisium->id,
+                        'urutan' => $l['urutan'],
+                    ],
+                    $l
+                );
+            }
+        }
+
+        // Pastikan jadwal buka Layanan 07 (Observasi Mata Kuliah) terbuka pada periode berjalan
+        if (isset($layananModelMap['07'])) {
+            JadwalLayanan::updateOrCreate(
+                [
+                    'periode_id' => $periode->id,
+                    'layanan_id' => $layananModelMap['07']->id,
+                ],
+                [
+                    'tanggal_buka' => '2026-09-01 00:00:00',
+                    'tanggal_tutup' => '2027-01-31 23:59:59',
+                    'is_active' => true,
+                ]
+            );
+        }
+
+        // 12. Konfigurasi Counter Penomoran Surat dan Tiket Tahun 2026
+        $tahunSekarang = 2026;
+        $kodeSuratList = [
+            KodeSurat::SPP,
+            KodeSurat::STD,
+            KodeSurat::STM,
+            KodeSurat::PIK,
+            KodeSurat::PP,
+            KodeSurat::DISP,
+            KodeSurat::SKT,
+            KodeSurat::SE,
+            KodeSurat::FCA,
+            KodeSurat::FAK,
+            KodeSurat::SKL,
+            KodeSurat::OB,
+        ];
+
+        foreach ($kodeSuratList as $kode) {
+            PenghitungNomorSurat::updateOrCreate(
+                [
+                    'kode_surat' => $kode,
+                    'tahun' => $tahunSekarang,
+                ],
+                [
+                    'nomor_terakhir' => 0,
+                    'nomor_awal' => 1,
+                ]
+            );
+        }
+
+        PenghitungNomorTiket::updateOrCreate(
+            ['tahun' => $tahunSekarang],
+            ['nomor_terakhir' => 0]
+        );
+    }
+}

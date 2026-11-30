@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <rect width="64" height="64" rx="16" fill="#BB080B"/>
+  <path d="M32 10L14 19v14c0 12 7.5 21 18 25 10.5-4 18-13 18-25V19L32 10z" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linejoin="round"/>
+  <text x="32" y="38" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="14" font-weight="800" fill="#FFFFFF" text-anchor="middle" letter-spacing="1">FRS</text>
+</svg>

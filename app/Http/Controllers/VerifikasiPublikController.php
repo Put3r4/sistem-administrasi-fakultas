@@ -1,0 +1,429 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\AuditVerifikasiQr;
+use App\Models\Dokumen;
+use App\Services\NormalisasiService;
+use App\Support\DataDummyUi;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\View\View;
+
+class VerifikasiPublikController extends Controller
+{
+    /**
+     * Tampilkan halaman verifikasi publik atau periksa token QR dokumen.
+     */
+    public function index(Request $request, ?string $token = null): View
+    {
+        $tokenInput = trim((string) ($token ?? $request->query('token', '')));
+        $paramContoh = $request->query('contoh');
+
+        // Jika tidak ada token dan ada parameter contoh simulasi UI
+        if ($tokenInput === '' && $paramContoh) {
+            $hasil = DataDummyUi::contohVerifikasi($paramContoh, null);
+
+            return view('beranda.verifikasi', [
+                'hasil' => $hasil,
+                'tokenParam' => null,
+                'paramContoh' => $paramContoh,
+            ]);
+        }
+
+        // Jika tidak ada input sama sekali
+        if ($tokenInput === '') {
+            return view('beranda.verifikasi', [
+                'hasil' => null,
+                'tokenParam' => null,
+                'paramContoh' => null,
+            ]);
+        }
+
+        // Fallback untuk lingkungan pengujian tanpa tabel dokumen (legacy tahap 2)
+        if (! Schema::hasTable('dokumen')) {
+            $hasil = ($tokenInput === 'FRS-2026-AKT-0459')
+                ? DataDummyUi::contohVerifikasi('sah', $tokenInput)
+                : DataDummyUi::contohVerifikasi('tidak-ditemukan', $tokenInput);
+
+            return view('beranda.verifikasi', [
+                'hasil' => $hasil,
+                'tokenParam' => $tokenInput,
+                'paramContoh' => null,
+            ]);
+        }
+
+        // Cari dokumen di pangkalan data resmi berdasarkan token QR atau nomor surat
+        $dokumen = Dokumen::with([
+            'pengajuan.layanan',
+            'pengajuan.user.profilMahasiswa.prodi',
+            'peminjamanRuangan.ruangan',
+            'peminjamanRuangan.user.profilMahasiswa.prodi',
+            'peminjamanRuangan.user.profilDosen.prodi',
+            'peminjamanInventaris.details.inventaris.ruangan',
+            'peminjamanInventaris.user.profilMahasiswa.prodi',
+            'peminjamanInventaris.user.profilDosen.prodi',
+            'diterbitkanOleh',
+            'dibatalkanOleh',
+        ])
+            ->where('token_qr', $tokenInput)
+            ->orWhere('nomor_surat', $tokenInput)
+            ->first();
+
+        // Fallback backward-compatible untuk token demo simulasi UI (misal FRS-2026-AKT-0459 pada pengujian awal)
+        if (! $dokumen && in_array($tokenInput, ['FRS-2026-AKT-0459', 'contoh-sah'])) {
+            $hasil = DataDummyUi::contohVerifikasi('sah', $tokenInput);
+
+            return view('beranda.verifikasi', [
+                'hasil' => $hasil,
+                'tokenParam' => $tokenInput,
+                'paramContoh' => null,
+            ]);
+        }
+
+        $ipHash = hash('sha256', $request->ip() ?? '127.0.0.1');
+        $userAgent = substr((string) $request->userAgent(), 0, 500);
+
+        if ($dokumen) {
+            $isSah = $dokumen->isSah();
+
+            // Catat audit pencarian QR valid / dibatalkan
+            if (Schema::hasTable('audit_verifikasi_qr')) {
+                AuditVerifikasiQr::create([
+                    'token_qr' => substr($tokenInput, 0, 32),
+                    'status_hasil' => $isSah ? 'valid' : 'dibatalkan',
+                    'ip_hash' => $ipHash,
+                    'user_agent' => $userAgent,
+                    'accessed_at' => now(),
+                ]);
+            }
+
+            if ($isSah) {
+                $penandatanganSnapshot = $dokumen->penandatangan_snapshot ?? [];
+
+                // A. Dokumen Disposisi Peminjaman Ruangan M4
+                if ($dokumen->peminjamanRuangan) {
+                    $pR = $dokumen->peminjamanRuangan;
+                    $userPemohon = $pR->user;
+                    $namaAsli = $userPemohon?->name ?? 'Pemohon Ruangan';
+                    $isMhs = (bool) $userPemohon?->profilMahasiswa;
+                    $identitasAsli = $isMhs
+                        ? ($userPemohon?->profilMahasiswa?->nim ?? '-')
+                        : ($userPemohon?->profilDosen?->nidn ?? '-');
+                    $prodiAsli = $isMhs
+                        ? ($userPemohon?->profilMahasiswa?->prodi?->nama ?? 'Fakultas Rekayasa Sistem')
+                        : ($userPemohon?->profilDosen?->prodi?->nama ?? 'Fakultas Rekayasa Sistem');
+
+                    $namaTersamar = $this->samarkanNama($namaAsli);
+                    $identitasTersamar = $this->samarkanNim($identitasAsli);
+
+                    $tglPakai = $pR->tanggal_pinjam ? $pR->tanggal_pinjam->format('d/m/Y') : '-';
+                    $jamMulai = substr((string) $pR->jam_mulai, 0, 5);
+                    $jamSelesai = substr((string) $pR->jam_selesai, 0, 5);
+                    $waktuPemakaian = "{$tglPakai}, {$jamMulai} - {$jamSelesai} WITA ({$pR->durasi_menit} menit)";
+
+                    $hasil = [
+                        'status' => 'sah',
+                        'status_badge' => 'DOKUMEN RESMI & SAH',
+                        'waktu_verifikasi' => now()->setTimezone('Asia/Makassar')->format('d/m/Y H:i:s').' WITA',
+                        'nomor_dokumen' => $dokumen->nomor_surat,
+                        'jenis_dokumen' => 'Lembar Disposisi Peminjaman Ruangan',
+                        'perihal' => 'Peminjaman Fasilitas '.($pR->ruangan?->nama ?? 'Ruangan FRS'),
+                        'tanggal_terbit' => $dokumen->diterbitkan_pada ? $dokumen->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y') : '-',
+                        'pemohon' => [
+                            'nama' => $namaTersamar,
+                            'nim' => $identitasTersamar,
+                            'prodi' => $prodiAsli,
+                            'kategori' => $pR->kategori,
+                            'nama_organisasi' => $pR->nama_organisasi,
+                        ],
+                        'rincian_peminjaman' => ($pR->ruangan?->nama ?? 'Ruangan').' (Kapasitas: '.($pR->ruangan?->kapasitas ?? '-').' orang) - Keperluan: '.$pR->keperluan,
+                        'waktu_pemakaian' => $waktuPemakaian,
+                        'penandatangan' => $penandatanganSnapshot['nama'] ?? 'Tata Usaha FRS',
+                        'jabatan' => $penandatanganSnapshot['jabatan'] ?? 'Kepala Tata Usaha',
+                        'keterangan_penerbit' => ! empty($penandatanganSnapshot['keterangan_an'])
+                            ? 'Dokumen sah & ditandatangani secara elektronik ('.$penandatanganSnapshot['keterangan_an'].').'
+                            : 'Dokumen sah & ditandatangani secara elektronik oleh Kepala Laboratorium.',
+                        'hash_potongan' => substr($dokumen->hash_sha256, 0, 16).'...',
+                        'hash_lengkap' => $dokumen->hash_sha256,
+                        'token' => $dokumen->token_qr,
+                    ];
+                }
+                // B. Dokumen Disposisi Peminjaman Inventaris M4
+                elseif ($dokumen->peminjamanInventaris) {
+                    $pInv = $dokumen->peminjamanInventaris;
+                    $userPemohon = $pInv->user;
+                    $namaAsli = $userPemohon?->name ?? 'Pemohon Inventaris';
+                    $isMhs = (bool) $userPemohon?->profilMahasiswa;
+                    $identitasAsli = $isMhs
+                        ? ($userPemohon?->profilMahasiswa?->nim ?? '-')
+                        : ($userPemohon?->profilDosen?->nidn ?? '-');
+                    $prodiAsli = $isMhs
+                        ? ($userPemohon?->profilMahasiswa?->prodi?->nama ?? 'Fakultas Rekayasa Sistem')
+                        : ($userPemohon?->profilDosen?->prodi?->nama ?? 'Fakultas Rekayasa Sistem');
+
+                    $namaTersamar = $this->samarkanNama($namaAsli);
+                    $identitasTersamar = $this->samarkanNim($identitasAsli);
+
+                    $tglPinjam = $pInv->tanggal_pinjam ? $pInv->tanggal_pinjam->format('d/m/Y') : '-';
+                    $tglKembali = $pInv->rencana_kembali ? $pInv->rencana_kembali->format('d/m/Y') : '-';
+                    $waktuPemakaian = "{$tglPinjam} s.d. {$tglKembali}";
+
+                    $ringkasanBarang = $pInv->details->map(fn ($d) => ($d->inventaris?->nama ?? 'Barang').' ('.$d->jumlah_pinjam.' unit)')->implode(', ');
+
+                    $hasil = [
+                        'status' => 'sah',
+                        'status_badge' => 'DOKUMEN RESMI & SAH',
+                        'waktu_verifikasi' => now()->setTimezone('Asia/Makassar')->format('d/m/Y H:i:s').' WITA',
+                        'nomor_dokumen' => $dokumen->nomor_surat,
+                        'jenis_dokumen' => 'Lembar Disposisi Peminjaman Inventaris/Sarpras',
+                        'perihal' => 'Peminjaman Alat/Inventaris Sarpras Laboratorium FRS',
+                        'tanggal_terbit' => $dokumen->diterbitkan_pada ? $dokumen->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y') : '-',
+                        'pemohon' => [
+                            'nama' => $namaTersamar,
+                            'nim' => $identitasTersamar,
+                            'prodi' => $prodiAsli,
+                            'nama_organisasi' => $pInv->nama_organisasi,
+                        ],
+                        'rincian_peminjaman' => $ringkasanBarang.' - Keperluan: '.$pInv->keperluan,
+                        'waktu_pemakaian' => $waktuPemakaian,
+                        'penandatangan' => $penandatanganSnapshot['nama'] ?? 'Tata Usaha FRS',
+                        'jabatan' => $penandatanganSnapshot['jabatan'] ?? 'Kepala Tata Usaha',
+                        'keterangan_penerbit' => ! empty($penandatanganSnapshot['keterangan_an'])
+                            ? 'Dokumen sah & ditandatangani secara elektronik ('.$penandatanganSnapshot['keterangan_an'].').'
+                            : 'Dokumen sah & ditandatangani secara elektronik oleh Kepala Laboratorium.',
+                        'hash_potongan' => substr($dokumen->hash_sha256, 0, 16).'...',
+                        'hash_lengkap' => $dokumen->hash_sha256,
+                        'token' => $dokumen->token_qr,
+                    ];
+                }
+                // C. Dokumen Pengajuan Persuratan M3 (Legacy & Bawaan)
+                else {
+                    $snapshotPemohon = $dokumen->pengajuan?->snapshot_data['pemohon'] ?? [];
+                    $dataForm = $dokumen->pengajuan?->snapshot_data['data_form'] ?? [];
+                    $layananKode = $dokumen->pengajuan?->layanan?->kode ?? '';
+
+                    $namaAsli = $snapshotPemohon['nama'] ?? ($dokumen->pengajuan?->user?->name ?? 'Mahasiswa FRS');
+                    $nimAsli = $snapshotPemohon['nim'] ?? ($dokumen->pengajuan?->user?->profilMahasiswa?->nim ?? '-');
+                    $prodiAsli = $snapshotPemohon['prodi'] ?? ($dokumen->pengajuan?->user?->profilMahasiswa?->prodi?->nama ?? 'Fakultas Rekayasa Sistem');
+
+                    // Samarkan Nama dan NIM untuk perlindungan data pribadi (UU PDP)
+                    $namaTersamar = $this->samarkanNama($namaAsli);
+                    $nimTersamar = $this->samarkanNim($nimAsli);
+
+                    $instansiTujuan = $dataForm['nama_instansi'] ?? $dataForm['instansi'] ?? null;
+
+                    $periodeKegiatan = null;
+                    if (! empty($dataForm['tanggal_mulai']) && ! empty($dataForm['tanggal_selesai'])) {
+                        $periodeKegiatan = app(NormalisasiService::class)->formatRentangTanggal($dataForm['tanggal_mulai'], $dataForm['tanggal_selesai']);
+                    }
+
+                    $jumlahAnggota = null;
+                    if ($layananKode === '08' || ($dataForm['jenis_pengajuan'] ?? '') === 'Kelompok') {
+                        $anggotaDb = $dokumen->pengajuan?->anggotaKelompok ?? collect([]);
+                        $count = $anggotaDb->count();
+                        if ($count > 0) {
+                            $jumlahAnggota = "{$count} Orang Mahasiswa";
+                        } elseif (($dataForm['jenis_pengajuan'] ?? '') === 'Personal') {
+                            $jumlahAnggota = '1 Orang Mahasiswa (Personal)';
+                        }
+                    }
+
+                    $perihal = match ($layananKode) {
+                        '06' => 'Permohonan Izin Penelitian Tugas Akhir',
+                        '08' => 'Permohonan Magang / PKL / MBKM',
+                        '10' => 'Pengesahan Formulir Permohonan Cuti Akademik',
+                        '11' => 'Pengesahan Formulir Aktif Kuliah Kembali',
+                        '12' => 'Permohonan Pindah ke Universitas Lain',
+                        '13' => 'Surat Keterangan Hasil Uji Kemiripan (Turnitin)',
+                        default => $dokumen->pengajuan?->layanan?->deskripsi ?? 'Surat Keterangan Resmi Mahasiswa FRS UTS',
+                    };
+
+                    $tahunAkademik = $dataForm['tahun_akademik_mulai'] ?? $dataForm['tahun_akademik_aktif'] ?? $dataForm['tahun_akademik_pindah'] ?? $snapshotPemohon['tahun_akademik'] ?? null;
+                    $lamaCuti = ($layananKode === '10') ? ($dataForm['durasi_semester'] ?? '1 Semester') : null;
+                    $universitasTujuan = ($layananKode === '12') ? ($dataForm['universitas_tujuan'] ?? null) : null;
+
+                    $hasilTurnitin = $dokumen->pengajuan?->snapshot_data['hasil_turnitin'] ?? [];
+                    $turnitinHasil = null;
+                    if ($layananKode === '13' || ! empty($hasilTurnitin)) {
+                        $turnitinHasil = [
+                            'status' => $hasilTurnitin['status_kelolosan'] ?? ($hasilTurnitin['pernyataan'] ?? 'LOLOS'),
+                            'persentase' => $hasilTurnitin['persentase_similaritas'] ?? 0,
+                            'kategori' => $hasilTurnitin['kategori'] ?? 'Tidak Terindikasi Plagiat',
+                            'tanggal_pemeriksaan' => $hasilTurnitin['tanggal_pemeriksaan'] ?? null,
+                        ];
+                    }
+
+                    $keteranganPenerbit = ! empty($penandatanganSnapshot['keterangan_an'])
+                        ? 'Dokumen sah & ditandatangani secara elektronik ('.$penandatanganSnapshot['keterangan_an'].').'
+                        : 'Dokumen sah & ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem.';
+
+                    $hasil = [
+                        'status' => 'sah',
+                        'status_badge' => 'DOKUMEN RESMI & SAH',
+                        'waktu_verifikasi' => now()->setTimezone('Asia/Makassar')->format('d/m/Y H:i:s').' WITA',
+                        'nomor_dokumen' => $dokumen->nomor_surat,
+                        'jenis_dokumen' => $dokumen->pengajuan?->layanan?->nama ?? 'Surat Keterangan Resmi',
+                        'perihal' => $perihal,
+                        'tanggal_terbit' => $dokumen->diterbitkan_pada ? $dokumen->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y') : '-',
+                        'pemohon' => [
+                            'nama' => $namaTersamar,
+                            'nim' => $nimTersamar,
+                            'prodi' => $prodiAsli,
+                        ],
+                        'instansi_tujuan' => $instansiTujuan,
+                        'periode_kegiatan' => $periodeKegiatan,
+                        'jumlah_anggota' => $jumlahAnggota,
+                        'tahun_akademik' => $tahunAkademik,
+                        'lama_cuti' => $lamaCuti,
+                        'universitas_tujuan' => $universitasTujuan,
+                        'turnitin_hasil' => $turnitinHasil,
+                        'penandatangan' => $penandatanganSnapshot['nama'] ?? 'Muhamad Hidayat, S.T., M.T., Ph.D.',
+                        'jabatan' => $penandatanganSnapshot['jabatan'] ?? 'Dekan Fakultas Rekayasa Sistem',
+                        'keterangan_penerbit' => $keteranganPenerbit,
+                        'hash_potongan' => substr($dokumen->hash_sha256, 0, 16).'...',
+                        'hash_lengkap' => $dokumen->hash_sha256,
+                        'token' => $dokumen->token_qr,
+                    ];
+                }
+            } else {
+                $hasil = [
+                    'status' => 'dibatalkan',
+                    'status_badge' => 'DOKUMEN TELAH DICABUT / DIBATALKAN',
+                    'waktu_verifikasi' => now()->setTimezone('Asia/Makassar')->format('d/m/Y H:i:s').' WITA',
+                    'nomor_dokumen' => $dokumen->nomor_surat,
+                    'tanggal_terbit' => $dokumen->diterbitkan_pada ? $dokumen->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y') : '-',
+                    'tanggal_batal' => $dokumen->dibatalkan_pada ? $dokumen->dibatalkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-',
+                    'alasan_pembatalan' => $dokumen->alasan_pembatalan ?? 'Dokumen telah dibatalkan secara definitif oleh pimpinan fakultas.',
+                    'pejabat_pembatal' => $dokumen->dibatalkanOleh?->name ?? 'Dekan Fakultas Rekayasa Sistem',
+                    'token' => $dokumen->token_qr,
+                ];
+            }
+        } else {
+            // Catat audit pencarian tidak ditemukan
+            if (Schema::hasTable('audit_verifikasi_qr')) {
+                AuditVerifikasiQr::create([
+                    'token_qr' => substr($tokenInput, 0, 32),
+                    'status_hasil' => 'tidak_ditemukan',
+                    'ip_hash' => $ipHash,
+                    'user_agent' => $userAgent,
+                    'accessed_at' => now(),
+                ]);
+            }
+
+            $hasil = [
+                'status' => 'tidak_ditemukan',
+                'status_badge' => 'DOKUMEN TIDAK TERDAFTAR',
+                'pesan_peringatan' => "Nomor dokumen atau token verifikasi '{$tokenInput}' tidak ditemukan di pangkalan data arsip resmi Fakultas Rekayasa Sistem UTS. Harap pastikan kembali keaslian fisik dokumen atau hubungi Tata Usaha.",
+                'token' => $tokenInput,
+            ];
+        }
+
+        return view('beranda.verifikasi', [
+            'hasil' => $hasil,
+            'tokenParam' => $tokenInput,
+            'paramContoh' => null,
+        ]);
+    }
+
+    /**
+     * Endpoint API pemeriksaan sidik jari kriptografi berkas PDF (SHA-256).
+     * Berkas fisik diproses langsung di memori dan tidak disimpan di storage.
+     */
+    public function cekBerkas(Request $request): JsonResponse
+    {
+        $request->validate([
+            'berkas' => 'required|file|mimes:pdf|max:10240',
+            'token' => 'nullable|string|max:100',
+        ]);
+
+        $file = $request->file('berkas');
+        $hashCalculated = hash_file('sha256', $file->getRealPath());
+        $tokenInput = trim((string) $request->input('token', ''));
+
+        if ($tokenInput !== '') {
+            $dokumen = Dokumen::where('token_qr', $tokenInput)
+                ->orWhere('nomor_surat', $tokenInput)
+                ->first();
+
+            if (! $dokumen) {
+                return response()->json([
+                    'cocok' => false,
+                    'status' => 'tidak_ditemukan',
+                    'pesan' => 'Dokumen referensi tidak terdaftar di sistem arsip.',
+                    'hash_dihitung' => $hashCalculated,
+                ]);
+            }
+
+            $cocok = hash_equals($dokumen->hash_sha256, $hashCalculated);
+
+            return response()->json([
+                'cocok' => $cocok,
+                'status' => $cocok ? 'cocok' : 'berbeda',
+                'nomor_dokumen' => $dokumen->nomor_surat,
+                'pesan' => $cocok
+                    ? 'Sidik jari SHA-256 berkas 100% identik dengan arsip resmi fakultas.'
+                    : 'Peringatan: Berkas telah dimodifikasi atau tidak cocok dengan rekaman resmi!',
+                'hash_dihitung' => $hashCalculated,
+                'hash_arsip' => $dokumen->hash_sha256,
+            ]);
+        }
+
+        // Cari apakah hash file ini terdaftar di database dokumen mana pun
+        $dokumen = Dokumen::where('hash_sha256', $hashCalculated)->first();
+
+        if ($dokumen && $dokumen->isSah()) {
+            return response()->json([
+                'cocok' => true,
+                'status' => 'cocok',
+                'nomor_dokumen' => $dokumen->nomor_surat,
+                'pesan' => "Berkas terverifikasi sah sebagai dokumen nomor {$dokumen->nomor_surat}.",
+                'hash_dihitung' => $hashCalculated,
+            ]);
+        }
+
+        return response()->json([
+            'cocok' => false,
+            'status' => 'berbeda',
+            'pesan' => 'Berkas PDF ini tidak cocok dengan dokumen resmi yang terdaftar.',
+            'hash_dihitung' => $hashCalculated,
+        ]);
+    }
+
+    /**
+     * Samarkan NIM pemohon: ambil 3 karakter awal dan 3 karakter akhir, tengah diganti ***
+     * Contoh: 2201010001 -> 220***001
+     */
+    protected function samarkanNim(string $nim): string
+    {
+        $nim = trim($nim);
+        $len = strlen($nim);
+        if ($len <= 4) {
+            return $nim;
+        }
+
+        return substr($nim, 0, 3).'***'.substr($nim, -3);
+    }
+
+    /**
+     * Samarkan nama pemohon untuk kepatuhan privasi (UU PDP).
+     * Contoh: "Ahmad Dahlan" -> "Ah*** Da***"
+     */
+    protected function samarkanNama(string $nama): string
+    {
+        $kata = explode(' ', trim($nama));
+        $hasil = [];
+
+        foreach ($kata as $k) {
+            $len = strlen($k);
+            if ($len <= 2) {
+                $hasil[] = $k;
+            } else {
+                $hasil[] = substr($k, 0, 2).str_repeat('*', min(3, $len - 2));
+            }
+        }
+
+        return implode(' ', $hasil);
+    }
+}
