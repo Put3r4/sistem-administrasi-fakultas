@@ -3,13 +3,17 @@
 namespace App\Policies;
 
 use App\Enums\JenisBerkas;
+use App\Enums\KelasBerkas;
 use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
 use App\Enums\TahapYudisium;
 use App\Models\Berkas;
+use App\Models\OrmawaDokumen;
 use App\Models\PeminjamanInventaris;
+use App\Models\PeminjamanRuangan;
 use App\Models\PermohonanPerubahanData;
 use App\Models\PrestasiMahasiswa;
+use App\Models\TagihanMahasiswa;
 use App\Models\User;
 use App\Services\PerubahanDataService;
 use Illuminate\Support\Facades\Schema;
@@ -30,6 +34,27 @@ class BerkasPolicy
         // 1. Pemilik / pengunggah berkas selalu berhak melihat berkasnya sendiri
         if ((int) $user->id === (int) $berkas->diunggah_oleh) {
             return true;
+        }
+
+        // 1a. Laporan asli Turnitin (slot admin): hanya staf fakultas yang dapat mengakses sebelum pengajuan diterbitkan (Tahap 3)
+        if ($berkas->pengajuan_id && $jenisValue !== JenisBerkas::DokumenTerbit->value) {
+            $berkas->loadMissing(['persyaratan', 'pengajuan.layanan']);
+            $pengajuanLaporan = $berkas->pengajuan;
+            $adalahLaporanTurnitin = $pengajuanLaporan?->adalahLayananTurnitin()
+                && (
+                    $berkas->persyaratan?->kelas_berkas === KelasBerkas::Admin
+                    || $berkas->persyaratan?->kode_slot === 'turnitin_laporan'
+                    || (string) ($pengajuanLaporan->snapshot_data['hasil_turnitin']['laporan_berkas_id'] ?? '') === (string) $berkas->id
+                );
+
+            if ($adalahLaporanTurnitin && ! $pengajuanLaporan->sudahSelesaiTurnitin()) {
+                return $user->punyaPeran([
+                    PeranKode::SuperAdmin,
+                    PeranKode::AdminFakultas,
+                    PeranKode::Dekan,
+                    PeranKode::WakilDekan,
+                ]);
+            }
         }
 
         // 1b. Berkas persyaratan pada pengajuan Draf yudisium dapat dilihat PA/Kaprodi setelah dikirim
@@ -67,16 +92,10 @@ class BerkasPolicy
             return true;
         }
 
-        // 2b. Swafoto peminjaman inventaris: siapa pun yang berhak melihat peminjaman terkait (petugas, Kalab, pimpinan)
-        if ($jenisValue === JenisBerkas::SelfiePeminjaman->value) {
-            $peminjamanInventaris = PeminjamanInventaris::query()
-                ->where('selfie_mulai_berkas_id', $berkas->id)
-                ->orWhere('selfie_selesai_berkas_id', $berkas->id)
-                ->first();
-
-            if ($peminjamanInventaris) {
-                return $user->can('view', $peminjamanInventaris);
-            }
+        // 2b. Berkas peminjaman (swafoto + surat pengantar inventaris/ruangan): ikut hak lihat peminjaman terkait
+        $aksesPeminjaman = $this->bolehLihatBerkasPeminjaman($user, $berkas);
+        if ($aksesPeminjaman !== null) {
+            return $aksesPeminjaman;
         }
 
         // 3. Hak akses khusus untuk berkas pengajuan layanan
@@ -131,7 +150,79 @@ class BerkasPolicy
             }
         }
 
+        // 5. Hak akses untuk dokumen arsip Master Data Ormawa
+        if (Schema::hasTable('ormawa_dokumen') && OrmawaDokumen::where('berkas_id', $berkas->id)->exists()) {
+            return $user->punyaPeran([
+                PeranKode::AdminFakultas,
+                PeranKode::Dekan,
+                PeranKode::WakilDekan,
+                PeranKode::SuperAdmin,
+            ]);
+        }
+
+        // 6. Hak akses untuk berkas pembayaran tagihan mahasiswa (aktif maupun riwayat revisi)
+        if (Schema::hasTable('tagihan_mahasiswa')) {
+            $tagihanMahasiswa = TagihanMahasiswa::where('berkas_krs_id', $berkas->id)
+                ->orWhere('berkas_bukti_transfer_id', $berkas->id)
+                ->orWhere('berkas_bukti_siakad_id', $berkas->id)
+                ->first();
+
+            if (! $tagihanMahasiswa && str_starts_with((string) $berkas->path_privat, 'berkas_privat/tagihan/')) {
+                $tagihanMahasiswaId = (int) ($berkas->metadata['tagihan_mahasiswa_id'] ?? 0);
+                if ($tagihanMahasiswaId > 0) {
+                    $tagihanMahasiswa = TagihanMahasiswa::find($tagihanMahasiswaId);
+                }
+            }
+
+            if ($tagihanMahasiswa) {
+                if ((int) $tagihanMahasiswa->user_id === (int) $user->id) {
+                    return true;
+                }
+
+                if ($user->punyaPeran([
+                    PeranKode::AdminFakultas,
+                    PeranKode::Dekan,
+                    PeranKode::WakilDekan,
+                    PeranKode::SuperAdmin,
+                ])) {
+                    return true;
+                }
+            }
+        }
+
         return false;
+    }
+
+    /**
+     * null = bukan berkas lampiran peminjaman; true/false = keputusan akses.
+     */
+    private function bolehLihatBerkasPeminjaman(User $user, Berkas $berkas): ?bool
+    {
+        $inventaris = PeminjamanInventaris::query()
+            ->where(function ($query) use ($berkas) {
+                $query->where('selfie_mulai_berkas_id', $berkas->id)
+                    ->orWhere('selfie_selesai_berkas_id', $berkas->id)
+                    ->orWhere('surat_pengantar_berkas_id', $berkas->id);
+            })
+            ->first();
+
+        if ($inventaris) {
+            return $user->can('view', $inventaris);
+        }
+
+        $ruangan = PeminjamanRuangan::query()
+            ->where(function ($query) use ($berkas) {
+                $query->where('selfie_mulai_berkas_id', $berkas->id)
+                    ->orWhere('selfie_selesai_berkas_id', $berkas->id)
+                    ->orWhere('surat_pengantar_berkas_id', $berkas->id);
+            })
+            ->first();
+
+        if ($ruangan) {
+            return $user->can('view', $ruangan);
+        }
+
+        return null;
     }
 
     /**

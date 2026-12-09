@@ -7,7 +7,7 @@
             $daftarRuangan = \App\Support\DataDummyUi::ruangan();
             $jadwalMingguan = \App\Support\DataDummyUi::jadwalMingguanRuangan();
         } else {
-            $daftarRuangan = \App\Models\Ruangan::where('aktif', true)->get();
+            $daftarRuangan = \App\Models\Ruangan::query()->untukKalenderUtama()->with('inventaris')->get();
             $jadwalMingguan = [];
         }
     @endphp

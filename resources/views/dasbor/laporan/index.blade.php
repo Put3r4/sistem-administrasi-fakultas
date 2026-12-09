@@ -54,6 +54,31 @@
             />
         </div>
 
+        <!-- Tautan Cepat Ekspor Tagihan Praktikum & Skripsi -->
+        @if(Route::has('dasbor.tagihan.ekspor') && auth()->user()?->can('lihat-rekap-tagihan'))
+            <div class="p-5 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-[#BB080B]">Keuangan &amp; Tagihan</span>
+                    <h2 class="text-sm font-bold text-[#191919] mt-0.5">Ekspor Rekap Tagihan Mahasiswa (Praktikum &amp; Skripsi)</h2>
+                    <p class="text-xs text-neutral-500 mt-0.5">Unduh laporan status Lunas, Belum Lunas, Antrean Verifikasi, dan Tidak Bayar dalam format Excel (.xlsx).</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <a href="{{ route('dasbor.tagihan.ekspor', ['kategori' => 'keduanya']) }}" class="px-3.5 py-2 rounded-xl bg-[#1E6B37] hover:bg-[#165129] text-white text-xs font-bold transition-colors">
+                        Unduh Semua (.xlsx)
+                    </a>
+                    <a href="{{ route('dasbor.tagihan.ekspor', ['kategori' => 'praktikum']) }}" class="px-3.5 py-2 rounded-xl border border-[#C9C5BE] bg-[#FAF8F5] hover:bg-[#F0EDE8] text-[#191919] text-xs font-semibold transition-colors">
+                        Praktikum
+                    </a>
+                    <a href="{{ route('dasbor.tagihan.ekspor', ['kategori' => 'skripsi']) }}" class="px-3.5 py-2 rounded-xl border border-[#C9C5BE] bg-[#FAF8F5] hover:bg-[#F0EDE8] text-[#191919] text-xs font-semibold transition-colors">
+                        Skripsi
+                    </a>
+                    <a href="{{ route('dasbor.tagihan.index') }}" class="px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-[#BB080B] text-xs font-bold hover:underline">
+                        Buka Ringkasan Tagihan
+                    </a>
+                </div>
+            </div>
+        @endif
+
         <!-- 2 Kolom Ringkasan: Sebaran Prodi & Sebaran Kategori Layanan -->
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
             <!-- Distribusi Program Studi -->

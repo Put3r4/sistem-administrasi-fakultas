@@ -15,7 +15,8 @@ class PeminjamanDibatalkan extends Notification
 
     public function __construct(
         public PeminjamanRuangan|PeminjamanInventaris $peminjaman,
-        public ?string $alasan = null
+        public ?string $alasan = null,
+        public string $tautanUntuk = 'admin'
     ) {}
 
     /**
@@ -48,7 +49,7 @@ class PeminjamanDibatalkan extends Notification
             'nomor_peminjaman' => $nomor,
             'jenis' => $jenis,
             'tipe' => 'info',
-            'tautan' => $this->tautanPeminjaman($this->peminjaman, $notifiable, 'admin'),
+            'tautan' => $this->tautanPeminjaman($this->peminjaman, $notifiable, $this->tautanUntuk),
             'waktu' => now()->toIso8601String(),
         ];
     }

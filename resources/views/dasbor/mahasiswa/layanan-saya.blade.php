@@ -138,7 +138,8 @@
                                     {{ $p->created_at ? $p->created_at->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-' }}
                                 </td>
                                 <td class="py-3.5 px-4">
-                                    <x-badge :status="$p->status->value" />
+                                    @php $badgeBaris = $p->badgeStatusTampilan(); @endphp
+                                    <x-badge :status="$p->status->value" :label="$badgeBaris['label']" :varian="$badgeBaris['varian']" />
                                 </td>
                                 <td class="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
                                     @if($p->status->value === 'Draf')

@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Prodi extends Model
 {
@@ -50,5 +51,21 @@ class Prodi extends Model
     public function ruangans(): BelongsToMany
     {
         return $this->belongsToMany(Ruangan::class, 'ruangan_prodi')->withTimestamps();
+    }
+
+    /**
+     * Rekening master penerimaan tagihan praktikum prodi ini.
+     */
+    public function rekeningTagihan(): HasOne
+    {
+        return $this->hasOne(RekeningTagihanProdi::class, 'prodi_id');
+    }
+
+    /**
+     * Katalog master item tarif tagihan prodi ini.
+     */
+    public function masterItemTagihan(): HasMany
+    {
+        return $this->hasMany(MasterItemTagihan::class, 'prodi_id');
     }
 }

@@ -449,11 +449,12 @@ class RevisiSuperAdminTest extends TestCase
         $respPengaturan->assertOk();
         $respPengaturan->assertDontSee('Informatika, Elektro, Mesin, Industri, Energi');
 
-        // 8. Menu Sidebar tidak lagi memiliki lencana angka dummy statis
+        // 8. Config menu tidak memiliki lencana angka dummy statis (lencana dinamis dari LencanaMenu diizinkan)
         foreach (['super_admin', 'admin_fakultas', 'mahasiswa', 'dosen', 'dekan', 'wakil_dekan'] as $peran) {
-            foreach (MenuHelper::menuUntukPeran($peran) as $grup) {
-                foreach ($grup['item'] as $item) {
-                    $this->assertArrayNotHasKey('lencana', $item);
+            $config = config('menu.'.$peran) ?? config('menu.'.str_replace('_', '-', $peran)) ?? [];
+            foreach ($config as $grup) {
+                foreach ($grup['item'] ?? [] as $item) {
+                    $this->assertArrayNotHasKey('lencana', $item, "Config menu {$peran} tidak boleh punya lencana statis");
                 }
             }
         }

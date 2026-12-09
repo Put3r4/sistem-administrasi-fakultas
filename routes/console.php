@@ -40,3 +40,9 @@ Schedule::command('peminjaman:rekonsiliasi-stok --terapkan')
     ->dailyAt('01:00')
     ->timezone('Asia/Makassar')
     ->withoutOverlapping();
+
+// Jadwal harian penutupan otomatis tagihan mahasiswa melewati batas pembayaran (Pukul 00.05 WITA)
+Schedule::command('frs:tutup-tagihan-kedaluwarsa')
+    ->dailyAt('00:05')
+    ->timezone('Asia/Makassar')
+    ->withoutOverlapping();

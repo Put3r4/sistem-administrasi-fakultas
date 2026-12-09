@@ -44,7 +44,7 @@
                 <p class="text-xs sm:text-sm text-neutral-500 mt-0.5">Pengawasan dokumen dinas resmi, tandatangan elektronik, dan hak pencabutan dokumen.</p>
             </div>
             <p class="text-sm font-semibold text-[#191919] tabular-nums sm:text-right shrink-0">
-                {{ $dokumenList->total() }} dokumen{{ request()->anyFilled(['cari', 'status', 'layanan', 'dari', 'sampai']) ? ' cocok dengan saringan ini' : ' dalam arsip' }}
+                {{ $dokumenList->total() }} dokumen{{ request()->anyFilled(['cari', 'kategori', 'status', 'layanan', 'dari', 'sampai']) ? ' cocok dengan saringan ini' : ' dalam arsip' }}
             </p>
         </div>
 
@@ -69,6 +69,7 @@
                             @php
                                 $pemohonDok = $dok->pemohonUtama();
                                 $identitasDok = $pemohonDok?->profilMahasiswa?->nim ?? $pemohonDok?->profilDosen?->nidn ?? '-';
+                                $kategoriDok = $dok->kategoriNomorEfektif();
                             @endphp
                             <tr class="hover:bg-[#F0EDE8]/30 transition-colors">
                                 <td class="py-3 px-4 font-mono font-bold text-[#1B4D89]">
@@ -82,7 +83,19 @@
                                     <span class="text-[11px] text-neutral-500 font-mono">{{ $identitasDok }}</span>
                                 </td>
                                 <td class="py-3 px-4 font-medium">
-                                    {{ $dok->labelJenisDokumen() }}
+                                    <span class="block">{{ $dok->labelJenisDokumen() }}</span>
+                                    @if($kategoriDok)
+                                        @php
+                                            $kelasKategoriDok = match ($kategoriDok) {
+                                                \App\Enums\KategoriNomorSurat::Peminjaman => 'border-[#FEE685] bg-[#FFF8E6] text-[#78350F]',
+                                                \App\Enums\KategoriNomorSurat::Keuangan => 'border-[#B6DFCA] bg-[#EAF5ED] text-[#1E6B37]',
+                                                default => 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1B4D89]',
+                                            };
+                                        @endphp
+                                        <span class="mt-1 inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold {{ $kelasKategoriDok }}">
+                                            {{ $kategoriDok->labelSingkat() }}
+                                        </span>
+                                    @endif
                                 </td>
                                 <td class="py-3 px-4 tabular-nums text-neutral-600">
                                     {{ $dok->diterbitkan_pada ? $dok->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-' }}
@@ -133,7 +146,7 @@
                         @empty
                             <tr>
                                 <td colspan="6" class="py-8 px-4 text-center text-neutral-400 italic">
-                                    @if(request()->anyFilled(['cari', 'status', 'layanan', 'dari', 'sampai']))
+                                    @if(request()->anyFilled(['cari', 'kategori', 'status', 'layanan', 'dari', 'sampai']))
                                         Tidak ada dokumen yang cocok dengan saringan ini.
                                     @else
                                         Tidak ada dokumen terbit yang ditemukan.

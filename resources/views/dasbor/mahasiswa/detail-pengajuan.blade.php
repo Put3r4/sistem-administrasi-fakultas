@@ -61,14 +61,22 @@
     @endphp
 
     <div class="space-y-6 max-w-5xl mx-auto">
+        @php
+            $isTurnitin = $pengajuan->adalahLayananTurnitin();
+            $badgeHeaderMhs = $pengajuan->badgeStatusTampilan();
+        @endphp
         <!-- Bilah Status Utama & Header Pengajuan -->
         <div class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div class="space-y-1">
-                <div class="flex items-center gap-2.5">
+                <div class="flex flex-wrap items-center gap-2.5">
                     <span class="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-[#F0EDE8] text-[#191919]">
                         {{ $pengajuan->nomor_tiket ?? 'DRAF BELUM DIAJUKAN' }}
                     </span>
-                    <x-badge :status="$pengajuan->status->value" />
+                    <x-badge
+                        :status="$pengajuan->status->value"
+                        :label="$badgeHeaderMhs['label']"
+                        :varian="$badgeHeaderMhs['varian']"
+                    />
                 </div>
                 <h1 class="text-xl sm:text-2xl font-extrabold text-[#191919] mt-2">
                     {{ $layanan->nama }}
@@ -109,6 +117,10 @@
                 @endif
             </div>
         </div>
+
+        @if($isTurnitin)
+            <x-stepper-turnitin :pengajuan="$pengajuan" />
+        @endif
 
         <!-- ================= BILAH PENOLAKAN / PERLU PERBAIKAN ================= -->
         @if($isPerluPerbaikan)
@@ -268,15 +280,19 @@
         </div>
 
         <!-- ================= SEKSI 2: PERSYARATAN BERKAS & STATUS VERIFIKASI ================= -->
-        @if($layanan->persyaratan->count() > 0)
+        @php
+            $persyaratanPemohon = $layanan->persyaratan->where('kelas_berkas', '!=', \App\Enums\KelasBerkas::Admin);
+            $laporanTurnitinMhs = $laporanTurnitinAktif ?? null;
+        @endphp
+        @if($persyaratanPemohon->count() > 0)
             <div class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4">
                 <div class="border-b border-[#C9C5BE]/60 pb-3">
                     <h2 class="text-base font-bold text-[#191919]">Status Berkas Persyaratan</h2>
-                    <p class="text-xs text-neutral-500">Hasil verifikasi kelengkapan berkas fisik oleh Admin FRS.</p>
+                    <p class="text-xs text-neutral-500">Hasil verifikasi kelengkapan berkas yang diajukan pemohon oleh Admin FRS.</p>
                 </div>
 
                 <div class="space-y-3">
-                    @foreach($layanan->persyaratan as $syarat)
+                    @foreach($persyaratanPemohon as $syarat)
                         @php
                             $statusItem = $statusPersyaratan[$syarat->id] ?? null;
                             $berkasItem = $berkasAktif[$syarat->id] ?? null;
@@ -293,10 +309,10 @@
                                     Format: {{ $syarat->format_diizinkan }} &bull; Maks: {{ $syarat->ukuran_maks_mb }} MB
                                 </p>
                                 @if($berkasItem)
-                                    <div class="flex items-center gap-3 text-xs text-neutral-600 pt-1">
+                                    <div class="flex flex-wrap items-center gap-3 text-xs text-neutral-600 pt-1">
                                         <span class="font-medium text-[#191919]">{{ $berkasItem->nama_asli }}</span>
-                                        <span>({{ number_format($berkasItem->ukuran_kb / 1024, 2) }} MB)</span>
-                                        <a href="{{ route('berkas.lihat', $berkasItem->id) }}" target="_blank" class="text-[#1B4D89] font-semibold hover:underline">
+                                        <span class="font-mono">({{ $berkasItem->ukuranTerformat() }})</span>
+                                        <a href="{{ route('berkas.lihat', $berkasItem->id) }}" target="_blank" rel="noopener" class="text-[#1B4D89] font-semibold hover:underline">
                                             Lihat Berkas
                                         </a>
                                     </div>
@@ -386,48 +402,69 @@
             </div>
         @endif
 
-        @if($pengajuan->layanan?->kode === '13' && !empty($pengajuan->snapshot_data['hasil_turnitin']))
+        @if($pengajuan->sudahSelesaiTurnitin() && (!empty($pengajuan->snapshot_data['hasil_turnitin']) || $laporanTurnitinMhs !== null))
             @php
-                $hasilTurnitin = $pengajuan->snapshot_data['hasil_turnitin'];
-                $isLolos = ($hasilTurnitin['status_kelolosan'] ?? 'LOLOS') === 'LOLOS';
+                $hasilTurnitin = $pengajuan->snapshot_data['hasil_turnitin'] ?? null;
+                $isLolos = $hasilTurnitin !== null ? (($hasilTurnitin['status_kelolosan'] ?? 'LOLOS') === 'LOLOS') : true;
+                $warnaBatasTurnitin = $hasilTurnitin === null
+                    ? 'border-[#1B4D89]'
+                    : ($isLolos ? 'border-[#1E6B37]' : 'border-[#BB080B]');
+                $warnaTitikTurnitin = $hasilTurnitin === null
+                    ? 'bg-[#1B4D89]'
+                    : ($isLolos ? 'bg-[#1E6B37]' : 'bg-[#BB080B]');
             @endphp
-            <div class="bg-white p-6 rounded-2xl border-2 {{ $isLolos ? 'border-[#1E6B37]' : 'border-[#BB080B]' }} shadow-sm space-y-4">
-                <div class="flex items-center justify-between border-b border-[#C9C5BE]/60 pb-3">
-                    <div class="flex items-center gap-2">
-                        <span class="w-3 h-3 rounded-full {{ $isLolos ? 'bg-[#1E6B37]' : 'bg-[#BB080B]' }}"></span>
-                        <h2 class="text-base font-bold text-[#191919]">Hasil Pemeriksaan Turnitin</h2>
-                        <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {{ $isLolos ? 'bg-[#EBF7EE] text-[#1E7E34] border border-[#28A745]' : 'bg-[#FDE8E8] text-[#BB080B] border border-[#F8B4B4]' }}">
-                            {{ $hasilTurnitin['status_kelolosan'] }} ({{ $hasilTurnitin['persentase_similaritas'] }}%)
-                        </span>
+            <div id="seksi-hasil-turnitin" class="bg-white p-6 rounded-2xl border-2 {{ $warnaBatasTurnitin }} shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-[#C9C5BE]/60 pb-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="w-3 h-3 rounded-full {{ $warnaTitikTurnitin }}"></span>
+                        <h2 class="text-base font-bold text-[#191919]">Hasil Uji Kemiripan (Turnitin)</h2>
+                        @if($hasilTurnitin)
+                            <span class="px-2.5 py-0.5 rounded-full text-xs font-bold {{ $isLolos ? 'bg-[#EBF7EE] text-[#1E7E34] border border-[#28A745]' : 'bg-[#FDE8E8] text-[#BB080B] border border-[#F8B4B4]' }}">
+                                {{ $hasilTurnitin['status_kelolosan'] }} ({{ \App\Models\Pengajuan::bulatkanPersentaseTurnitin($hasilTurnitin['persentase_similaritas'] ?? null) ?? 0 }}%)
+                            </span>
+                        @endif
                     </div>
-                    <span class="text-xs text-neutral-500">{{ $hasilTurnitin['tanggal_pemeriksaan'] ?? '-' }}</span>
+                    @if($hasilTurnitin)
+                        <span class="text-xs text-neutral-500">{{ $hasilTurnitin['tanggal_pemeriksaan'] ?? '-' }}</span>
+                    @endif
                 </div>
 
-                <div class="p-4 rounded-xl bg-[#F0EDE8]/50 border border-[#C9C5BE]/60 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                    <div>
-                        <span class="text-neutral-500 block text-[11px]">Indeks Kesamaan:</span>
-                        <span class="text-base font-bold text-[#191919]">{{ $hasilTurnitin['persentase_similaritas'] }}%</span>
+                @if($hasilTurnitin)
+                    <div class="p-4 rounded-xl bg-[#F0EDE8]/50 border border-[#C9C5BE]/60 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                        <div>
+                            <span class="text-neutral-500 block text-[11px]">Indeks Kesamaan:</span>
+                            <span class="text-base font-bold text-[#191919]">{{ \App\Models\Pengajuan::bulatkanPersentaseTurnitin($hasilTurnitin['persentase_similaritas'] ?? null) ?? 0 }}%</span>
+                        </div>
+                        <div>
+                            <span class="text-neutral-500 block text-[11px]">Kategori:</span>
+                            <span class="font-bold text-[#191919]">{{ $hasilTurnitin['kategori'] ?? '-' }}</span>
+                        </div>
+                        <div>
+                            <span class="text-neutral-500 block text-[11px]">Status Ambang Kelayakan:</span>
+                            <span class="font-bold {{ $isLolos ? 'text-[#1E7E34]' : 'text-[#BB080B]' }}">
+                                {{ $isLolos ? 'Memenuhi Syarat Sidang' : 'Belum Memenuhi Syarat' }}
+                            </span>
+                        </div>
+                        <div class="col-span-1 md:col-span-3 text-neutral-700 pt-1">
+                            <strong>Rekomendasi:</strong> {{ $hasilTurnitin['keterangan_anjuran'] ?? '-' }}
+                        </div>
+                        @if(!empty($hasilTurnitin['catatan']))
+                            <div class="col-span-1 md:col-span-3 text-neutral-600">
+                                <strong>Catatan Tambahan:</strong> {{ $hasilTurnitin['catatan'] }}
+                            </div>
+                        @endif
                     </div>
-                    <div>
-                        <span class="text-neutral-500 block text-[11px]">Kategori:</span>
-                        <span class="font-bold text-[#191919]">{{ $hasilTurnitin['kategori'] ?? '-' }}</span>
-                    </div>
-                    <div>
-                        <span class="text-neutral-500 block text-[11px]">Status Ambang Kelayakan:</span>
-                        <span class="font-bold {{ $isLolos ? 'text-[#1E7E34]' : 'text-[#BB080B]' }}">
-                            {{ $isLolos ? 'Memenuhi Syarat Sidang' : 'Belum Memenuhi Syarat' }}
-                        </span>
-                    </div>
-                    <div class="col-span-1 md:col-span-3 text-neutral-700 pt-1">
-                        <strong>Rekomendasi:</strong> {{ $hasilTurnitin['keterangan_anjuran'] ?? '-' }}
-                    </div>
-                </div>
+                @endif
 
-                @if(! $isLolos)
+                @if($laporanTurnitinMhs)
+                    <x-laporan-turnitin :laporan-aktif="$laporanTurnitinMhs" />
+                @endif
+
+                @if($hasilTurnitin && ! $isLolos)
                     <div class="p-4 rounded-xl bg-[#FDE8E8]/70 border border-[#F8B4B4] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                         <div class="text-xs text-[#BB080B] space-y-0.5">
                             <p class="font-bold">Naskah Belum Memenuhi Syarat Kelolosan (Indeks Kemiripan &gt; Batas Maksimal)</p>
-                            <p class="text-neutral-600">Silakan lakukan revisi/parafrase naskah bersama dosen pembimbing, lalu ajukan pemeriksaan ulang.</p>
+                            <p class="text-neutral-600">Silakan lakukan revisi naskah bersama dosen pembimbing, lalu ajukan pemeriksaan ulang.</p>
                         </div>
                         <form method="POST" action="{{ route($rutePrefix . '.pengajuan.ajukan-ulang', $pengajuan->id) }}">
                             @csrf

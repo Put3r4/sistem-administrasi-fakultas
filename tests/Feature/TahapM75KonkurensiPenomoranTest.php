@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\KategoriNomorSurat;
 use App\Enums\KodeSurat;
 use App\Enums\StatusPeminjamanInventaris;
 use App\Models\DetailPeminjamanInventaris;
@@ -66,10 +67,12 @@ class TahapM75KonkurensiPenomoranTest extends TestCase
         $lanjutan = $this->penomoranService->alokasiNomor(KodeSurat::OB, $tanggal);
         $this->assertSame('0021/UTS/FRS/OB/XI/2026', $lanjutan);
 
-        $counter = PenghitungNomorSurat::where('tahun', 2026)->first();
-        $this->assertNotNull($counter);
-        $this->assertSame(21, (int) $counter->nomor_terakhir);
-        $this->assertSame(1, PenghitungNomorSurat::where('tahun', 2026)->count());
+        $counterPermohonan = PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Permohonan->value)
+            ->where('tahun', 2026)
+            ->first();
+        $this->assertNotNull($counterPermohonan);
+        $this->assertSame(21, (int) $counterPermohonan->nomor_terakhir);
+        $this->assertSame(1, PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Permohonan->value)->where('tahun', 2026)->count());
 
         $periodeBaru = PeriodeAkademik::factory()->create([
             'nama' => 'Ganjil 2027/2028 Uji Penomoran',
@@ -84,7 +87,7 @@ class TahapM75KonkurensiPenomoranTest extends TestCase
 
         $nomorBaru = $this->penomoranService->alokasiNomor(KodeSurat::STD, Carbon::create(2027, 10, 2, 9, 0, 0, 'Asia/Makassar'));
         $this->assertSame('0001/UTS/FRS/STD/X/2027', $nomorBaru);
-        $this->assertSame(1, (int) PenghitungNomorSurat::where('tahun', 2027)->value('nomor_terakhir'));
+        $this->assertSame(1, (int) PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Permohonan->value)->where('tahun', 2027)->value('nomor_terakhir'));
     }
 
     /**
@@ -149,7 +152,7 @@ class TahapM75KonkurensiPenomoranTest extends TestCase
         ]);
 
         PenghitungNomorSurat::updateOrCreate(
-            ['tahun' => 2026],
+            ['kategori_nomor' => KategoriNomorSurat::Peminjaman->value, 'tahun' => 2026],
             [
                 'kode_surat' => '',
                 'nomor_terakhir' => 10,
@@ -170,6 +173,7 @@ class TahapM75KonkurensiPenomoranTest extends TestCase
                     'jenis_dokumen' => 'Surat Permohonan Peminjaman Gedung',
                     'nomor_surat' => $nomorPP,
                     'kode_surat' => KodeSurat::PP->value,
+                    'kategori_nomor' => KategoriNomorSurat::Peminjaman,
                     'nomor_urut' => 11,
                     'tahun' => 2026,
                     'token_qr' => Str::random(32),
@@ -194,7 +198,7 @@ class TahapM75KonkurensiPenomoranTest extends TestCase
         // Verifikasi Dokumen 1 tidak ada di basis data (tidak ada dokumen yatim)
         $this->assertDatabaseMissing('dokumen', ['nomor_surat' => '0011/UTS/FRS/PP/XI/2026']);
 
-        $this->assertSame(10, (int) PenghitungNomorSurat::where('tahun', 2026)->value('nomor_terakhir'));
+        $this->assertSame(10, (int) PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Peminjaman->value)->where('tahun', 2026)->value('nomor_terakhir'));
 
         // B. Simulasi Rollback Transaksi Persetujuan Peminjaman Inventaris
         $ruangan = Ruangan::factory()->create();
@@ -334,6 +338,15 @@ class TahapM75KonkurensiPenomoranTest extends TestCase
 
         PenghitungNomorSurat::create([
             'kode_surat' => '',
+            'kategori_nomor' => KategoriNomorSurat::Permohonan->value,
+            'tahun' => 2031,
+            'nomor_terakhir' => 1,
+        ]);
+
+        // Tahun yang sama dengan kategori berbeda (Peminjaman) diizinkan
+        PenghitungNomorSurat::create([
+            'kode_surat' => '',
+            'kategori_nomor' => KategoriNomorSurat::Peminjaman->value,
             'tahun' => 2031,
             'nomor_terakhir' => 1,
         ]);
@@ -342,13 +355,14 @@ class TahapM75KonkurensiPenomoranTest extends TestCase
         try {
             PenghitungNomorSurat::create([
                 'kode_surat' => 'OB',
+                'kategori_nomor' => KategoriNomorSurat::Permohonan->value,
                 'tahun' => 2031,
                 'nomor_terakhir' => 2,
             ]);
         } catch (QueryException $e) {
             $duplikatCounterGagal = true;
         }
-        $this->assertTrue($duplikatCounterGagal, 'Basis data wajib menolak tahun akademik ganda pada penghitung_nomor_surat.');
+        $this->assertTrue($duplikatCounterGagal, 'Basis data wajib menolak kombinasi kategori dan tahun akademik ganda pada penghitung_nomor_surat.');
 
         // 4. Uji Unique Constraint kombinasi (jenis, tahun, bulan) pada penghitung_nomor_peminjaman
         PenghitungNomorPeminjaman::create([

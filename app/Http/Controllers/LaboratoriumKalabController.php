@@ -37,10 +37,10 @@ class LaboratoriumKalabController extends Controller
         $ruanganLabIds = Ruangan::whereHas('prodis', fn ($q) => $q->whereIn('prodi.id', $kalabProdiIds))->pluck('id')->toArray();
 
         // Antrean peminjaman ruangan laboratorium dalam cakupan (kecualikan yang dibatalkan)
-        $antreanRuangan = PeminjamanRuangan::with(['user', 'ruangan'])
+        $antreanRuangan = PeminjamanRuangan::with(['user', 'ruangan', 'details.ruangan', 'selfieSelesai'])
             ->whereIn('ruangan_id', $ruanganLabIds)
             ->where('status', '!=', StatusPeminjamanRuangan::Dibatalkan->value)
-            ->orderByRaw("CASE WHEN status = 'diajukan' THEN 1 ELSE 2 END")
+            ->orderByRaw("CASE WHEN status = 'diajukan' THEN 1 WHEN status = 'menunggu_verifikasi_selesai' THEN 2 WHEN status = 'disetujui' THEN 3 ELSE 4 END")
             ->orderBy('tanggal_pinjam')
             ->orderBy('jam_mulai')
             ->paginate(10, ['*'], 'page_ruangan')
@@ -105,6 +105,29 @@ class LaboratoriumKalabController extends Controller
     }
 
     /**
+     * Batalkan permohonan peminjaman ruangan laboratorium oleh petugas.
+     */
+    public function batalkanRuangan(Request $request, PeminjamanRuangan $peminjaman): RedirectResponse
+    {
+        Gate::authorize('batalkanOlehPetugas', $peminjaman);
+
+        $request->validate([
+            'alasan_pembatalan' => ['required', 'string', 'min:5', 'max:1000'],
+        ], [
+            'alasan_pembatalan.required' => 'Alasan pembatalan wajib diisi.',
+            'alasan_pembatalan.min' => 'Alasan pembatalan minimal 5 karakter.',
+        ]);
+
+        $this->peminjamanRuanganService->batalkanOlehPetugas(
+            $peminjaman,
+            $request->user(),
+            $request->input('alasan_pembatalan')
+        );
+
+        return back()->with('status', "Peminjaman ruangan laboratorium nomor {$peminjaman->nomor_peminjaman} telah dibatalkan.");
+    }
+
+    /**
      * Setujui peminjaman inventaris laboratorium.
      */
     public function setujuiInventaris(Request $request, PeminjamanInventaris $peminjaman): RedirectResponse
@@ -139,6 +162,29 @@ class LaboratoriumKalabController extends Controller
         );
 
         return back()->with('status', "Peminjaman inventaris laboratorium nomor {$peminjaman->nomor_peminjaman} dikembalikan ke pemohon untuk perbaikan.");
+    }
+
+    /**
+     * Batalkan permohonan peminjaman inventaris laboratorium oleh petugas.
+     */
+    public function batalkanInventaris(Request $request, PeminjamanInventaris $peminjaman): RedirectResponse
+    {
+        Gate::authorize('batalkanOlehPetugas', $peminjaman);
+
+        $request->validate([
+            'alasan_pembatalan' => ['required', 'string', 'min:5', 'max:1000'],
+        ], [
+            'alasan_pembatalan.required' => 'Alasan pembatalan wajib diisi.',
+            'alasan_pembatalan.min' => 'Alasan pembatalan minimal 5 karakter.',
+        ]);
+
+        $this->peminjamanInventarisService->batalkanOlehPetugas(
+            $peminjaman,
+            $request->user(),
+            $request->input('alasan_pembatalan')
+        );
+
+        return back()->with('status', "Peminjaman inventaris laboratorium nomor {$peminjaman->nomor_peminjaman} telah dibatalkan.");
     }
 
     public function nilaiBerkasInventaris(Request $request, PeminjamanInventaris $peminjaman): RedirectResponse
@@ -215,6 +261,52 @@ class LaboratoriumKalabController extends Controller
         );
 
         return back()->with('status', "Peminjaman ruangan {$peminjaman->nomor_peminjaman} dikembalikan untuk revisi berkas.");
+    }
+
+    /**
+     * Verifikasi fisik penyelesaian peminjaman ruangan laboratorium oleh Kepala Lab.
+     */
+    public function verifikasiSelesaiRuangan(Request $request, PeminjamanRuangan $peminjaman): RedirectResponse
+    {
+        Gate::authorize('verifikasiSelesai', $peminjaman);
+
+        $request->validate([
+            'catatan_admin' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $this->peminjamanRuanganService->verifikasiSelesai(
+            $peminjaman,
+            $request->user(),
+            $request->input('catatan_admin')
+        );
+
+        return back()->with('status', "Peminjaman ruangan laboratorium nomor {$peminjaman->nomor_peminjaman} telah diverifikasi selesai.");
+    }
+
+    /**
+     * Tolak swafoto selesai penggunaan ruangan laboratorium agar pemohon mengunggah ulang foto.
+     */
+    public function tolakSwafotoRuangan(Request $request, PeminjamanRuangan $peminjaman): RedirectResponse
+    {
+        Gate::authorize('verifikasiSelesai', $peminjaman);
+
+        $validated = $request->validate([
+            'tahap' => ['nullable', 'string', 'in:selesai'],
+            'catatan_penolakan' => ['required', 'string', 'min:5', 'max:500'],
+        ], [
+            'tahap.in' => 'Tahap swafoto tidak valid.',
+            'catatan_penolakan.required' => 'Catatan perbaikan foto wajib diisi.',
+            'catatan_penolakan.min' => 'Catatan perbaikan foto minimal 5 karakter.',
+        ]);
+
+        $this->peminjamanRuanganService->tolakSwafoto(
+            $peminjaman,
+            $request->user(),
+            $validated['tahap'] ?? 'selesai',
+            $validated['catatan_penolakan']
+        );
+
+        return back()->with('status', "Swafoto selesai penggunaan peminjaman {$peminjaman->nomor_peminjaman} ditolak. Pemohon diminta mengunggah ulang foto.");
     }
 
     /**

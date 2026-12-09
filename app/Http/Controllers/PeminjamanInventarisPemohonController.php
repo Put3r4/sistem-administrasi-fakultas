@@ -204,6 +204,8 @@ class PeminjamanInventarisPemohonController extends Controller
             'petugasSerahTerima',
             'petugasPengembalian',
             'dokumen',
+            'selfieMulai',
+            'selfieSelesai',
         ]);
 
         $riwayatStatus = RiwayatPeminjaman::with('pelaku')
@@ -222,7 +224,8 @@ class PeminjamanInventarisPemohonController extends Controller
     }
 
     /**
-     * Batalkan permohonan peminjaman inventaris oleh pemohon (hanya saat status Diajukan).
+     * Batalkan permohonan peminjaman inventaris oleh pemohon
+     * (Diajukan, Perlu Revisi, atau Ditolak).
      */
     public function batalkan(Request $request, PeminjamanInventaris $peminjaman): RedirectResponse
     {

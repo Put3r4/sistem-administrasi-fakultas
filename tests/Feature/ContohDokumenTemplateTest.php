@@ -76,6 +76,36 @@ class ContohDokumenTemplateTest extends TestCase
         $this->assertNotSame(file_get_contents($registry->pathUntuk($layanan, 'izin-kegiatan')), $isi);
     }
 
+    public function test_pratinjau_template_cuti_akademik_muat_satu_halaman(): void
+    {
+        $layanan = $this->buatLayanan('10');
+
+        $response = $this->get(route('layanan.pratinjau-template', $layanan->slug));
+
+        $response->assertOk();
+        $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
+        $isi = file_get_contents($response->baseResponse->getFile()->getPathname());
+        $this->assertNotFalse($isi);
+        $this->assertStringStartsWith('%PDF-', $isi);
+        preg_match_all('/\/Type\s*\/Page(?!s)/', $isi, $halaman);
+        $this->assertCount(1, $halaman[0]);
+    }
+
+    public function test_pratinjau_template_aktif_kembali_muat_satu_halaman(): void
+    {
+        $layanan = $this->buatLayanan('11');
+
+        $response = $this->get(route('layanan.pratinjau-template', $layanan->slug));
+
+        $response->assertOk();
+        $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
+        $isi = file_get_contents($response->baseResponse->getFile()->getPathname());
+        $this->assertNotFalse($isi);
+        $this->assertStringStartsWith('%PDF-', $isi);
+        preg_match_all('/\/Type\s*\/Page(?!s)/', $isi, $halaman);
+        $this->assertCount(1, $halaman[0]);
+    }
+
     public function test_tiga_layanan_05_dapat_diperiksa_pratinjau_template_oleh_tamu(): void
     {
         $registry = app(ContohDokumenRegistry::class);

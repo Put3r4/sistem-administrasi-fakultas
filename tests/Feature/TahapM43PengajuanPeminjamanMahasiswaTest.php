@@ -10,9 +10,11 @@ use App\Models\Inventaris;
 use App\Models\KategoriInventaris;
 use App\Models\PeminjamanInventaris;
 use App\Models\PeminjamanRuangan;
+use App\Models\PeriodeAkademik;
 use App\Models\Ruangan;
 use App\Models\User;
 use App\Notifications\PeminjamanDiajukan;
+use App\Services\BerkasService;
 use App\Services\PeminjamanInventarisService;
 use App\Services\PeminjamanRuanganService;
 use Database\Seeders\PeranSeeder;
@@ -56,6 +58,13 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
         $this->seed(PeranSeeder::class);
         $this->seed(ProdiSeeder::class);
         $this->seed(RuanganSeeder::class);
+
+        PeriodeAkademik::factory()->aktif()->create([
+            'nama' => 'Ganjil 2026/2027',
+            'tahun_mulai' => 2026,
+            'tahun_selesai' => 2027,
+            'semester' => 'ganjil',
+        ]);
 
         $this->tanggalUji = now('Asia/Makassar')->addDays(3)->toDateString();
 
@@ -150,35 +159,36 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
         Notification::assertSentTo($this->adminFakultas, PeminjamanDiajukan::class);
     }
 
-    public function test_durasi_peminjaman_ruangan_lebih_dari_240_menit_ditolak(): void
+    public function test_durasi_peminjaman_ruangan_lebih_dari_240_menit_diperbolehkan(): void
     {
         $response = $this->actingAs($this->mahasiswaA)->post('/dasbor/mahasiswa/peminjaman-ruangan', [
             'ruangan_id' => $this->ruangSeminar->id,
             'tanggal_pinjam' => $this->tanggalUji,
+            'tanggal_selesai' => $this->tanggalUji,
             'jam_mulai' => '08:00',
-            'jam_selesai' => '13:00', // 5 jam (300 menit > 240 menit)
-            'keperluan' => 'Acara Melebihi Kuota Jam',
+            'jam_selesai' => '13:00', // 5 jam — tanpa batas maksimal, dinilai petugas
+            'keperluan' => 'Acara Lebih Dari Empat Jam',
             'kategori' => 'pribadi',
         ]);
 
-        $response->assertSessionHasErrors(['durasi_menit']);
-        $this->assertDatabaseMissing('peminjaman_ruangan', [
-            'user_id' => $this->mahasiswaA->id,
-            'keperluan' => 'Acara Melebihi Kuota Jam',
-        ]);
+        $peminjaman = PeminjamanRuangan::where('keperluan', 'Acara Lebih Dari Empat Jam')->first();
+        $this->assertNotNull($peminjaman);
+        $response->assertRedirect("/dasbor/mahasiswa/peminjaman-ruangan/{$peminjaman->id}");
+        $this->assertSame(300, $peminjaman->durasi_menit);
+        $this->assertSame('5 jam', $peminjaman->labelDurasi());
     }
 
     public function test_pengajuan_ruangan_slot_bentrok_ditolak(): void
     {
-        // 1. Peminjaman pertama: 09:00 - 11:00
-        $this->actingAs($this->mahasiswaA)->post('/dasbor/mahasiswa/peminjaman-ruangan', [
+        // 1. Peminjaman pertama disetujui: 09:00 - 11:00
+        $p1 = app(PeminjamanRuanganService::class)->ajukan($this->mahasiswaA, [
             'ruangan_id' => $this->ruangSeminar->id,
             'tanggal_pinjam' => $this->tanggalUji,
             'jam_mulai' => '09:00',
             'jam_selesai' => '11:00',
             'keperluan' => 'Sesi Pertama',
-            'kategori' => 'pribadi',
         ]);
+        app(PeminjamanRuanganService::class)->setujui($p1, $this->adminFakultas);
 
         // 2. Peminjaman kedua beririsan: 10:00 - 12:00 -> Bentrok
         $response = $this->actingAs($this->mahasiswaB)->post('/dasbor/mahasiswa/peminjaman-ruangan', [
@@ -304,9 +314,9 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
         $responseGagal->assertSessionHasErrors(['items']);
     }
 
-    public function test_pembatalan_peminjaman_ruangan_dan_inventaris_hanya_bisa_saat_status_diajukan(): void
+    public function test_pembatalan_peminjaman_ruangan_dan_inventaris_saat_diajukan_perlu_revisi_atau_ditolak(): void
     {
-        // 1. Buat peminjaman ruangan status Diajukan
+        // 1. Diajukan → Dibatalkan
         $pRuangan = app(PeminjamanRuanganService::class)->ajukan($this->mahasiswaA, [
             'ruangan_id' => $this->ruangSeminar->id,
             'tanggal_pinjam' => $this->tanggalUji,
@@ -324,7 +334,51 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
         $pRuangan->refresh();
         $this->assertEquals(StatusPeminjamanRuangan::Dibatalkan, $pRuangan->status);
 
-        // 2. Peminjaman yang sudah Disetujui TIDAK DAPAT dibatalkan oleh pemohon (403)
+        // 2. Perlu Revisi → Dibatalkan (ruangan)
+        $pRuanganRevisi = app(PeminjamanRuanganService::class)->ajukan($this->mahasiswaA, [
+            'ruangan_id' => $this->ruangSeminar->id,
+            'tanggal_pinjam' => now('Asia/Makassar')->addDays(3)->toDateString(),
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '11:00',
+            'keperluan' => 'Perlu revisi lalu batal',
+        ]);
+        $pRuanganRevisi->update([
+            'status' => StatusPeminjamanRuangan::PerluRevisi,
+            'alasan_penolakan' => 'Lengkapi surat pengantar',
+        ]);
+
+        $this->actingAs($this->mahasiswaA)
+            ->post("/dasbor/mahasiswa/peminjaman-ruangan/{$pRuanganRevisi->id}/batalkan", [
+                'alasan' => 'Kegiatan ditunda',
+            ])
+            ->assertRedirect();
+
+        $pRuanganRevisi->refresh();
+        $this->assertEquals(StatusPeminjamanRuangan::Dibatalkan, $pRuanganRevisi->status);
+
+        // 3. Perlu Revisi → Dibatalkan (inventaris)
+        $pInventarisRevisi = $this->ajukanInventarisDenganSelfie($this->mahasiswaA, [
+            'tanggal_pinjam' => now('Asia/Makassar')->addDays(2)->toDateString(),
+            'rencana_kembali' => now('Asia/Makassar')->addDays(5)->toDateString(),
+            'keperluan' => 'Inventaris revisi lalu batal',
+        ], [
+            ['inventaris_id' => $this->proyektor->id, 'jumlah' => 1],
+        ]);
+        $pInventarisRevisi->update([
+            'status' => StatusPeminjamanInventaris::PerluRevisi,
+            'alasan_penolakan' => 'Perbaiki swafoto',
+        ]);
+
+        $this->actingAs($this->mahasiswaA)
+            ->post("/dasbor/mahasiswa/peminjaman-inventaris/{$pInventarisRevisi->id}/batalkan", [
+                'alasan' => 'Tidak jadi pinjam',
+            ])
+            ->assertRedirect();
+
+        $pInventarisRevisi->refresh();
+        $this->assertEquals(StatusPeminjamanInventaris::Dibatalkan, $pInventarisRevisi->status);
+
+        // 4. Disetujui TIDAK dapat dibatalkan oleh pemohon (403)
         $pRuanganDisetujui = app(PeminjamanRuanganService::class)->ajukan($this->mahasiswaA, [
             'ruangan_id' => $this->ruangSeminar->id,
             'tanggal_pinjam' => now('Asia/Makassar')->addDays(4)->toDateString(),
@@ -391,5 +445,202 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
 
         $this->assertNotEquals($noB1, $noB2);
         $this->assertNotEquals($noB2, $noB3);
+    }
+
+    public function test_halaman_peminjaman_ruangan_hanya_memiliki_satu_input_surat_pengantar_dan_error_di_dalam_form(): void
+    {
+        $response = $this->actingAs($this->mahasiswaA)
+            ->get(route('dasbor.mahasiswa.peminjaman-ruangan'));
+
+        $response->assertOk();
+        $html = $response->getContent();
+        $this->assertSame(1, substr_count($html, 'name="surat_pengantar"'));
+    }
+
+    public function test_pengajuan_ruangan_ormawa_dengan_pdf_sah_berhasil(): void
+    {
+        $response = $this->actingAs($this->mahasiswaA)->post(route('dasbor.mahasiswa.peminjaman-ruangan.store'), [
+            'ruangan_id' => $this->ruangSeminar->id,
+            'tanggal_pinjam' => $this->tanggalUji,
+            'tanggal_selesai' => $this->tanggalUji,
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '11:00',
+            'keperluan' => 'Pelantikan Pengurus BEM',
+            'kategori' => 'ormawa',
+            'nama_organisasi' => 'BEM FRS UTS',
+            'jumlah_peserta' => 60,
+            'surat_pengantar' => $this->buatPdfSuratPengantarSah(),
+        ]);
+
+        $peminjaman = PeminjamanRuangan::where('keperluan', 'Pelantikan Pengurus BEM')->firstOrFail();
+        $response->assertRedirect(route('dasbor.mahasiswa.peminjaman-ruangan.show', $peminjaman->id));
+        $this->assertNotNull($peminjaman->surat_pengantar_berkas_id);
+        $this->assertSame('BEM FRS UTS', $peminjaman->nama_organisasi);
+    }
+
+    public function test_galat_kolom_lain_mempertahankan_isian_dan_surat_pengantar_sah_serta_buka_langkah_terkait(): void
+    {
+        $p1 = app(PeminjamanRuanganService::class)->ajukan($this->mahasiswaA, [
+            'ruangan_id' => $this->ruangSeminar->id,
+            'tanggal_pinjam' => $this->tanggalUji,
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '11:00',
+            'keperluan' => 'Agenda Awal',
+        ]);
+        app(PeminjamanRuanganService::class)->setujui($p1, $this->adminFakultas);
+
+        $response = $this->actingAs($this->mahasiswaB)->post(route('dasbor.mahasiswa.peminjaman-ruangan.store'), [
+            'ruangan_id' => $this->ruangSeminar->id,
+            'tanggal_pinjam' => $this->tanggalUji,
+            'tanggal_selesai' => $this->tanggalUji,
+            'jam_mulai' => '10:00',
+            'jam_selesai' => '12:00',
+            'keperluan' => 'Rapat Kerja Tahunan BEM',
+            'kategori' => 'ormawa',
+            'nama_organisasi' => 'BEM FRS UTS',
+            'jumlah_peserta' => 45,
+            'surat_pengantar' => $this->buatPdfSuratPengantarSah(),
+        ]);
+
+        $response->assertRedirect(route('dasbor.mahasiswa.peminjaman-ruangan').'#form-wizard-peminjaman');
+        $response->assertSessionHasErrors(['jam_mulai']);
+        $response->assertSessionDoesntHaveErrors(['surat_pengantar']);
+
+        $oldInput = session('_old_input');
+        $this->assertSame('Rapat Kerja Tahunan BEM', $oldInput['keperluan'] ?? null);
+        $this->assertSame('BEM FRS UTS', $oldInput['nama_organisasi'] ?? null);
+        $this->assertSame('ormawa', $oldInput['kategori'] ?? null);
+        $this->assertEquals(45, $oldInput['jumlah_peserta'] ?? null);
+        $berkasId = $oldInput['surat_pengantar_berkas_id'] ?? null;
+        $this->assertNotEmpty($berkasId);
+
+        $halamanUlang = $this->actingAs($this->mahasiswaB)
+            ->followingRedirects()
+            ->post(route('dasbor.mahasiswa.peminjaman-ruangan.store'), [
+                'ruangan_id' => $this->ruangSeminar->id,
+                'tanggal_pinjam' => $this->tanggalUji,
+                'tanggal_selesai' => $this->tanggalUji,
+                'jam_mulai' => '10:00',
+                'jam_selesai' => '12:00',
+                'keperluan' => 'Rapat Kerja Tahunan BEM',
+                'kategori' => 'ormawa',
+                'nama_organisasi' => 'BEM FRS UTS',
+                'jumlah_peserta' => 45,
+                'surat_pengantar' => $this->buatPdfSuratPengantarSah(),
+            ]);
+        $halamanUlang->assertOk();
+        $html = $halamanUlang->getContent();
+
+        $posisiForm = strpos($html, 'id="form-wizard-peminjaman"');
+        $posisiAlert = strpos($html, 'Terdapat kendala pada pengajuan:');
+        $posisiRiwayat = strpos($html, 'Riwayat Reservasi Ruangan Anda');
+        $this->assertNotFalse($posisiForm);
+        $this->assertNotFalse($posisiAlert);
+        $this->assertNotFalse($posisiRiwayat);
+        $this->assertGreaterThan($posisiRiwayat, $posisiAlert);
+        $this->assertGreaterThan($posisiForm, $posisiAlert);
+
+        $this->assertStringContainsString('langkah: 2,', $html);
+        $this->assertStringContainsString('Rapat Kerja Tahunan BEM', $html);
+        $this->assertStringContainsString('BEM FRS UTS', $html);
+        $this->assertStringContainsString('45', $html);
+        $this->assertStringContainsString('surat-pengantar.pdf', $html);
+
+        $this->assertSame(1, preg_match('/name="surat_pengantar_berkas_id"[^>]*value="(\d+)"/', $html, $cocokBerkas));
+        $berkasTersimpanId = (int) $cocokBerkas[1];
+
+        $kirimUlang = $this->actingAs($this->mahasiswaB)->post(route('dasbor.mahasiswa.peminjaman-ruangan.store'), [
+            'ruangan_id' => $this->ruangSeminar->id,
+            'tanggal_pinjam' => $this->tanggalUji,
+            'tanggal_selesai' => $this->tanggalUji,
+            'jam_mulai' => '13:00',
+            'jam_selesai' => '15:00',
+            'keperluan' => 'Rapat Kerja Tahunan BEM',
+            'kategori' => 'ormawa',
+            'nama_organisasi' => 'BEM FRS UTS',
+            'jumlah_peserta' => 45,
+            'surat_pengantar_berkas_id' => $berkasTersimpanId,
+        ]);
+
+        $peminjaman = PeminjamanRuangan::where('keperluan', 'Rapat Kerja Tahunan BEM')->firstOrFail();
+        $kirimUlang->assertRedirect(route('dasbor.mahasiswa.peminjaman-ruangan.show', $peminjaman->id));
+        $this->assertSame($berkasTersimpanId, (int) $peminjaman->surat_pengantar_berkas_id);
+    }
+
+    public function test_galat_surat_pengantar_tidak_menghilangkan_isian_sebelumnya_dan_buka_langkah_3(): void
+    {
+        $fileTxt = UploadedFile::fake()->create('surat.txt', 50, 'text/plain');
+
+        $response = $this->actingAs($this->mahasiswaA)->post(route('dasbor.mahasiswa.peminjaman-ruangan.store'), [
+            'ruangan_id' => $this->ruangSeminar->id,
+            'tanggal_pinjam' => $this->tanggalUji,
+            'tanggal_selesai' => $this->tanggalUji,
+            'jam_mulai' => '13:00',
+            'jam_selesai' => '15:00',
+            'keperluan' => 'Musyawarah Mahasiswa',
+            'kategori' => 'ormawa',
+            'nama_organisasi' => 'DPM FRS UTS',
+            'jumlah_peserta' => 30,
+            'surat_pengantar' => $fileTxt,
+        ]);
+
+        $response->assertRedirect(route('dasbor.mahasiswa.peminjaman-ruangan').'#form-wizard-peminjaman');
+        $response->assertSessionHasErrors(['surat_pengantar']);
+        $response->assertSessionDoesntHaveErrors(['jam_mulai', 'keperluan', 'nama_organisasi']);
+
+        $halamanUlang = $this->actingAs($this->mahasiswaA)
+            ->followingRedirects()
+            ->post(route('dasbor.mahasiswa.peminjaman-ruangan.store'), [
+                'ruangan_id' => $this->ruangSeminar->id,
+                'tanggal_pinjam' => $this->tanggalUji,
+                'tanggal_selesai' => $this->tanggalUji,
+                'jam_mulai' => '13:00',
+                'jam_selesai' => '15:00',
+                'keperluan' => 'Musyawarah Mahasiswa',
+                'kategori' => 'ormawa',
+                'nama_organisasi' => 'DPM FRS UTS',
+                'jumlah_peserta' => 30,
+                'surat_pengantar' => UploadedFile::fake()->create('surat.txt', 50, 'text/plain'),
+            ]);
+        $halamanUlang->assertOk();
+        $html = $halamanUlang->getContent();
+
+        $this->assertStringContainsString('langkah: 3,', $html);
+        $this->assertStringContainsString('Musyawarah Mahasiswa', $html);
+        $this->assertStringContainsString('DPM FRS UTS', $html);
+        $this->assertStringContainsString('30', $html);
+        $this->assertStringContainsString('Berkas surat pengantar harus berformat PDF (.pdf).', $html);
+        $this->assertStringContainsString('data-field-error="true"', $html);
+    }
+
+    public function test_surat_pengantar_berkas_id_milik_pengguna_lain_ditolak(): void
+    {
+        $berkasMilikA = app(BerkasService::class)->simpanSuratPengantar($this->buatPdfSuratPengantarSah(), $this->mahasiswaA);
+
+        $response = $this->actingAs($this->mahasiswaB)->post(route('dasbor.mahasiswa.peminjaman-ruangan.store'), [
+            'ruangan_id' => $this->ruangSeminar->id,
+            'tanggal_pinjam' => $this->tanggalUji,
+            'tanggal_selesai' => $this->tanggalUji,
+            'jam_mulai' => '13:00',
+            'jam_selesai' => '15:00',
+            'keperluan' => 'Coba Pakai Berkas Orang Lain',
+            'kategori' => 'ormawa',
+            'nama_organisasi' => 'UKM Uji',
+            'surat_pengantar_berkas_id' => $berkasMilikA->id,
+        ]);
+
+        $response->assertSessionHasErrors(['surat_pengantar']);
+        $this->assertDatabaseMissing('peminjaman_ruangan', [
+            'user_id' => $this->mahasiswaB->id,
+            'keperluan' => 'Coba Pakai Berkas Orang Lain',
+        ]);
+    }
+
+    private function buatPdfSuratPengantarSah(): UploadedFile
+    {
+        return UploadedFile::fake()->createWithContent(
+            'surat-pengantar.pdf',
+            "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF"
+        );
     }
 }

@@ -15,10 +15,16 @@
     </x-slot:breadcrumbs>
 
     @php
-        $profil = $user->profilMahasiswa ?? $user->profilDosen;
+        $profil = $isDosen
+            ? ($user->profilDosen ?? $user->profilMahasiswa)
+            : ($user->profilMahasiswa ?? $user->profilDosen);
+        $kunciAtasNamaProdi = $kunciAtasNamaProdi ?? false;
+        $infoJabatanProdi = $infoJabatanProdi ?? null;
         $draftData = $pengajuan?->snapshot_data['data_form'] ?? [];
-        $hasPersyaratan = $layanan->persyaratan->count() > 0;
         $persyaratanPemohon = $layanan->persyaratan->where('kelas_berkas', '!=', \App\Enums\KelasBerkas::Admin);
+        $hasPersyaratan = $persyaratanPemohon->count() > 0;
+        $isLayananTurnitin = ($layanan->kode ?? null) === '13' || ($layanan->slug ?? null) === 'cek-turnitin';
+        $nilaiPemeriksaanTurnitinKe = (int) ($pemeriksaanTurnitinKe ?? 1);
 
         $langkahItems = [
             ['nomor' => 1, 'judul' => 'Isian Formulir', 'deskripsi' => 'Biodata & Keperluan'],
@@ -31,15 +37,23 @@
         }
 
         $nilaiOtomatis = fn ($kolom) => match ($kolom->nama_kolom) {
-            'nama' => $user->profilDosen ? ($user->name . ($user->profilDosen->gelar ? ', ' . $user->profilDosen->gelar : '')) : $user->name,
-            'nim' => $user->profilMahasiswa?->nim ?? $user->profilDosen?->nidn ?? '',
+            'nama' => ($isDosen && $user->profilDosen)
+                ? ($user->name . ($user->profilDosen->gelar ? ', ' . $user->profilDosen->gelar : ''))
+                : ($user->profilDosen && ! $user->profilMahasiswa
+                    ? ($user->name . ($user->profilDosen->gelar ? ', ' . $user->profilDosen->gelar : ''))
+                    : $user->name),
+            'nim' => $isDosen
+                ? ($user->profilDosen?->nidn ?? '')
+                : ($user->profilMahasiswa?->nim ?? $user->profilDosen?->nidn ?? ''),
             'nidn' => $user->profilDosen?->nidn ?? '',
             'prodi' => $profil?->prodi?->nama ?? '',
             'semester' => (string) ($user->profilMahasiswa?->semester_berjalan ?? 1),
             'tahun_akademik' => app(\App\Services\NormalisasiService::class)->formatTahunAkademik(),
             'tempat_lahir' => $user->profilMahasiswa?->tempat_lahir ?? '',
             'tanggal_lahir' => $user->profilMahasiswa?->tanggal_lahir?->format('d/m/Y') ?? '',
-            'no_hp', 'kontak', 'no_wa' => $user->profilMahasiswa?->no_hp ?? $user->profilMahasiswa?->no_wa ?? $user->profilDosen?->no_wa ?? '',
+            'no_hp', 'kontak', 'no_wa' => $isDosen
+                ? ($user->profilDosen?->no_wa ?? '')
+                : ($user->profilMahasiswa?->no_hp ?? $user->profilMahasiswa?->no_wa ?? $user->profilDosen?->no_wa ?? ''),
             default => old($kolom->nama_kolom, $draftData[$kolom->nama_kolom] ?? ''),
         };
 
@@ -48,6 +62,14 @@
         $aturanKlien = [];
         $nilaiAwal = [];
         foreach ($layanan->kolom as $kolomItem) {
+            if ($isLayananTurnitin && in_array($kolomItem->nama_kolom, ['pengajuan_ke', 'pengajuan_sebelumnya_id'], true)) {
+                if ($kolomItem->nama_kolom === 'pengajuan_ke') {
+                    $nilaiAwal['pengajuan_ke'] = (string) $nilaiPemeriksaanTurnitinKe;
+                }
+
+                continue;
+            }
+
             $aturanKlien[$kolomItem->nama_kolom] = $kolomItem->konfigurasiKlien();
 
             if ($kolomItem->tipe_kolom->value === 'rentang_tanggal') {
@@ -73,6 +95,25 @@
         }
         if (($nilaiAwal['jenis_tujuan_gedung'] ?? null) === '') {
             $nilaiAwal['jenis_tujuan_gedung'] = \App\Services\PenerbitanService::PENERIMA_GEDUNG_DEFAULT;
+        }
+        $isLayananCuti = ($layanan->kode ?? null) === '10';
+        $isLayananAktifKembali = ($layanan->kode ?? null) === '11';
+        $kolomTahunAkademik = match ($layanan->kode ?? null) {
+            '10' => 'tahun_akademik_mulai',
+            '11' => 'tahun_akademik_aktif',
+            '12' => 'tahun_akademik_pindah',
+            default => null,
+        };
+        $kuotaCutiHabis = (bool) ($kuotaCuti['habis'] ?? false);
+        if ($isLayananCuti) {
+            $nilaiAwal['durasi_semester'] = '1 Semester';
+        }
+        $tahunAkademikAwal = '';
+        if ($kolomTahunAkademik !== null && ($nilaiAwal[$kolomTahunAkademik] ?? '') !== '') {
+            if (preg_match('/^(\d{4})(?:\/\d{4})?$/', trim($nilaiAwal[$kolomTahunAkademik]), $cocokTahunAkademik)) {
+                $tahunAkademikAwal = $cocokTahunAkademik[1];
+                $nilaiAwal[$kolomTahunAkademik] = $tahunAkademikAwal.'/'.((int) $tahunAkademikAwal + 1);
+            }
         }
         $isLayananGedung = ($layanan->kode ?? null) === '05_peminjaman_gedung';
         $modeGedungGabungan = \App\Services\PenerbitanService::MODE_GEDUNG_GABUNGAN;
@@ -134,6 +175,9 @@
             'galatServer' => $galatServer,
             'anggotaList' => array_values($anggotaAwal),
             'batasAnggota' => $layanan->batasAnggota(),
+            'isLayananCuti' => $isLayananCuti,
+            'tahunAkademikAwal' => $tahunAkademikAwal,
+            'pengajuanId' => $pengajuan?->id,
         ];
 
         $urlDraf = $pengajuan
@@ -153,6 +197,7 @@
     <div
         x-data="formPengajuan({{ Js::from($konfigurasiFormulir) }})"
         @berkas-berubah="berkasBerubah($event.detail)"
+        @buka-template-dinamis="bukaTemplateDinamis($event.detail)"
         @pengajuan-tersimpan.window="perbaruiPengajuan($event.detail)"
         class="max-w-4xl mx-auto space-y-6"
     >
@@ -178,11 +223,23 @@
                         'layanan' => $layanan->slug,
                         'varian' => 'izin-kegiatan',
                     ]);
+                    $urlContohDosen = route('layanan.pratinjau-template', [
+                        'layanan' => $layanan->slug,
+                        'varian' => 'dosen',
+                    ]);
+                    $urlContohProdi = route('layanan.pratinjau-template', [
+                        'layanan' => $layanan->slug,
+                        'varian' => 'prodi',
+                    ]);
                 @endphp
                 <div class="shrink-0">
                     <a
                         @if(($layanan->kode ?? null) === '05_peminjaman_gedung')
                             :href="nilai.mode_layanan_gedung === @js(\App\Services\PenerbitanService::MODE_GEDUNG_IZIN_SAJA) ? @js($urlContohPik) : @js($urlContohUtama)"
+                        @elseif($isDosen && ($layanan->kode ?? null) === '05_rekomendasi_prodi')
+                            :href="nilai.atas_nama === 'Program Studi' ? @js($urlContohProdi) : @js($urlContohDosen)"
+                        @elseif($isDosen && ($layanan->kode ?? null) === '05_kunjungan_industri')
+                            href="{{ $urlContohProdi }}"
                         @else
                             href="{{ $urlContohUtama }}"
                         @endif
@@ -280,6 +337,21 @@
             </div>
         @endif
 
+        @if(!empty($kuotaCuti) && $kuotaCuti['batas_maksimal'] !== null)
+            <div class="p-4 rounded-2xl border text-xs space-y-1 {{ $kuotaCutiHabis ? 'bg-red-50 border-red-200 text-[#BB080B]' : 'bg-[#F0EDE8]/60 border-[#C9C5BE] text-[#191919]' }}" role="status">
+                <div class="font-bold">
+                    Kuota Cuti Akademik: terpakai {{ $kuotaCuti['total_terpakai'] }} dari {{ $kuotaCuti['batas_maksimal'] }} semester
+                </div>
+                <p class="{{ $kuotaCutiHabis ? 'text-[#BB080B]' : 'text-neutral-600' }} leading-relaxed">
+                    @if($kuotaCutiHabis)
+                        Batas maksimal akumulasi cuti akademik ({{ $kuotaCuti['batas_maksimal'] }} semester) telah tercapai ({{ $kuotaCuti['terpakai_disetujui'] }} disetujui/terbit, {{ $kuotaCuti['terpakai_proses'] }} sedang diproses). Anda tidak dapat mengajukan permohonan cuti baru.
+                    @else
+                        Rincian pemakaian: {{ $kuotaCuti['terpakai_disetujui'] }} semester disetujui/terbit, {{ $kuotaCuti['terpakai_proses'] }} semester sedang diproses. Sisa kuota tersedia: <strong>{{ $kuotaCuti['sisa_kuota'] }} semester</strong>.
+                    @endif
+                </p>
+            </div>
+        @endif
+
         <!-- Formulir Multi-Langkah -->
         <form 
             id="form-pengajuan"
@@ -315,6 +387,21 @@
                         $modeGabungan = $modeGedungGabungan;
                         $modeIzinSaja = $modeGedungIzinSaja;
                     @endphp
+
+                    @if($kunciAtasNamaProdi)
+                        <input type="hidden" name="atas_nama" value="Program Studi">
+                        <div class="p-3.5 rounded-xl bg-[#F0EDE8]/70 border border-[#C9C5BE] text-xs text-[#191919] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                            <div class="space-y-0.5">
+                                <p class="font-bold text-[#191919]">Diajukan Atas Nama Program Studi {{ $infoJabatanProdi['prodi'] ?? ($profil?->prodi?->nama ?? '') }}</p>
+                                <p class="text-[11px] text-neutral-600">
+                                    Khusus akun Dosen, permohonan ini diwakilkan oleh {{ $infoJabatanProdi['jabatan'] ?? 'Pimpinan Program Studi' }} atas nama Program Studi.
+                                </p>
+                            </div>
+                            <span class="inline-flex items-center self-start sm:self-center px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider bg-[#191919] text-white shrink-0">
+                                Program Studi
+                            </span>
+                        </div>
+                    @endif
 
                     @if($isLayananGedung)
                         <div class="space-y-2">
@@ -371,12 +458,44 @@
                                 @continue
                             @endif
 
+                            @if($isLayananTurnitin && $namaKolom === 'pengajuan_sebelumnya_id')
+                                @continue
+                            @endif
+
                             @if(in_array($namaKolom, $kolomJamDigabung, true))
                                 @continue
                             @endif
 
+                            <!-- Kolom Pemeriksaan Ke- Turnitin (Otomatis dari Sistem, Tanpa Input Pengguna) -->
+                            @if($isLayananTurnitin && $namaKolom === 'pengajuan_ke')
+                                @php
+                                    $tiketTurnitinSebelumnya = $pengajuan?->pengajuanSebelumnya?->nomor_tiket;
+                                @endphp
+                                <div class="space-y-1.5 md:col-span-2">
+                                    <label class="block text-xs font-semibold text-neutral-700">
+                                        {{ $kolom->label }}
+                                        <span class="text-[10px] text-neutral-400 font-normal">(Otomatis dari Sistem)</span>
+                                    </label>
+                                    <div class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/60 text-[#191919] text-xs font-semibold flex flex-wrap items-center justify-between gap-2 select-none">
+                                        <span>Pemeriksaan ke-{{ $nilaiPemeriksaanTurnitinKe }}</span>
+                                        <div class="flex flex-wrap items-center gap-1.5">
+                                            @if($tiketTurnitinSebelumnya)
+                                                <span class="px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-white text-neutral-700 border border-[#C9C5BE]">
+                                                    Lanjutan {{ $tiketTurnitinSebelumnya }}
+                                                </span>
+                                            @endif
+                                            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider bg-neutral-200 text-neutral-700">
+                                                Terkunci Otomatis
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <p class="text-[11px] text-neutral-500">
+                                        Disesuaikan otomatis oleh sistem berdasarkan riwayat pengajuan cek plagiasi resmi Anda (tidak termasuk draf dan pengajuan dibatalkan).
+                                    </p>
+                                </div>
+
                             <!-- Kolom Gabungan Tanggal & Jam 24-Jam -->
-                            @if(isset($pasanganTanggalJam[$namaKolom]))
+                            @elseif(isset($pasanganTanggalJam[$namaKolom]))
                                 @php
                                     $kolomJam = $pasanganTanggalJam[$namaKolom];
                                     $namaJam = $kolomJam->nama_kolom;
@@ -392,19 +511,25 @@
                                     @php
                                         $nilaiTanggalJam = $nilaiAwal[$namaKolom] ?? '';
                                         $nilaiJam = str_replace('.', ':', $nilaiAwal[$namaJam] ?? '');
-                                        $nilaiTanggalJamTampil = ($nilaiTanggalJam && $nilaiJam)
-                                            ? \Carbon\Carbon::parse($nilaiTanggalJam)->format('d/m/Y') . ' ' . $nilaiJam
-                                            : '';
+                                        $nilaiTanggalJamTampil = '';
+                                        if ($nilaiTanggalJam && $nilaiJam) {
+                                            try {
+                                                $nilaiTanggalJamTampil = \Carbon\Carbon::parse($nilaiTanggalJam)->format('d/m/Y') . ' ' . $nilaiJam;
+                                            } catch (\Throwable) {
+                                                $nilaiTanggalJamTampil = '';
+                                            }
+                                        }
                                     @endphp
                                     <input type="hidden" name="{{ $namaKolom }}" :value="nilai['{{ $namaKolom }}']">
                                     <input type="hidden" name="{{ $namaJam }}" :value="nilai['{{ $namaJam }}']">
                                     <div class="relative">
                                         <input
                                             type="text"
+                                            data-datetime-field="{{ $namaKolom }}"
                                             value="{{ $nilaiTanggalJamTampil }}"
                                             placeholder="dd/mm/yyyy HH:mm"
                                             autocomplete="off"
-                                            x-init="window.initDateTimePicker && window.initDateTimePicker($el)"
+                                            x-init="window.initDateTimePicker && window.initDateTimePicker($el); if ('{{ $namaKolom }}' === 'tanggal_selesai') { sinkronMinTanggalSelesai(); }"
                                             @input="aturTanggalJam('{{ $namaKolom }}', '{{ $namaJam }}', $el.value)"
                                             @change="aturTanggalJam('{{ $namaKolom }}', '{{ $namaJam }}', $el.value); sentuhField('{{ $namaKolom }}'); sentuhField('{{ $namaJam }}'); ubahField('{{ $namaKolom }}'); ubahField('{{ $namaJam }}')"
                                             @blur="sentuhField('{{ $namaKolom }}'); sentuhField('{{ $namaJam }}')"
@@ -437,29 +562,70 @@
                                         class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/60 text-neutral-600 text-xs font-medium cursor-not-allowed focus:outline-none"
                                     >
                                     <x-galat-kolom :nama="$namaKolom" />
+                                    @if(in_array($namaKolom, ['no_hp', 'no_wa', 'kontak'], true) && trim((string) ($nilaiAwal[$namaKolom] ?? '')) === '')
+                                        <p class="text-[11px] text-[#BB080B]">
+                                            Nomor WhatsApp pada profil Anda belum terisi.
+                                            <a href="{{ route('profil') }}" class="font-semibold underline hover:text-[#990609]">Lengkapi di halaman Profil</a>.
+                                        </p>
+                                    @endif
                                 </div>
 
                             <!-- Kolom Teks Pendek -->
                             @elseif($kolom->tipe_kolom->value === 'teks' || $kolom->tipe_kolom->value === 'teks_pendek')
-                                <div class="space-y-1.5 {{ in_array($namaKolom, ['keperluan', 'tujuan_surat', 'instansi', 'judul', 'nama_instansi']) ? 'md:col-span-2' : '' }}" {!! $atributKondisi !!} :data-field-error="galat('{{ $namaKolom }}') ? 'true' : 'false'">
+                                @php
+                                    $isKolomIpk = $kolom->apakahKolomIpk();
+                                @endphp
+                                <div class="space-y-1.5 {{ in_array($namaKolom, ['keperluan', 'tujuan_surat', 'instansi', 'judul', 'judul_tugas', 'nama_instansi']) ? 'md:col-span-2' : '' }}" {!! $atributKondisi !!} :data-field-error="galat('{{ $namaKolom }}') ? 'true' : 'false'">
                                     <label class="block text-xs font-semibold text-neutral-700">
                                         {{ $kolom->label }}
                                         @if($kolom->wajib) <span class="text-[#BB080B] font-bold">*</span> @endif
                                     </label>
-                                    <input 
-                                        type="text" 
-                                        name="{{ $namaKolom }}" 
-                                        x-model="nilai['{{ $namaKolom }}']"
-                                        placeholder="Ketik {{ strtolower($kolom->label) }}..."
-                                        @if($namaKolom === 'no_hp')
-                                            inputmode="numeric" maxlength="13" pattern="[0-9]*" autocomplete="off"
+                                    @if($kolomTahunAkademik !== null && $namaKolom === $kolomTahunAkademik)
+                                        <div class="flex items-center gap-2">
+                                            <input
+                                                type="text"
+                                                inputmode="numeric"
+                                                maxlength="4"
+                                                pattern="[0-9]{4}"
+                                                autocomplete="off"
+                                                x-model="tahunAkademikAwal"
+                                                placeholder="Contoh: 2026"
+                                                @keydown="blokirNonAngkaBulat($event)"
+                                                @input="perbaruiTahunAkademik('{{ $namaKolom }}', $el.value)"
+                                                @blur="sentuhField('{{ $namaKolom }}')"
+                                                :aria-invalid="galat('{{ $namaKolom }}') ? 'true' : 'false'"
+                                                :class="galat('{{ $namaKolom }}') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-white'"
+                                                class="w-full px-3.5 py-2.5 rounded-xl border text-xs font-mono text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B] focus:border-[#BB080B] transition-all"
+                                            >
+                                            <span
+                                                class="shrink-0 px-3 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/70 text-xs font-mono font-semibold text-neutral-700"
+                                                x-text="/^\d{4}$/.test(tahunAkademikAwal) ? '/ ' + (Number(tahunAkademikAwal) + 1) : '/ ----'"
+                                            ></span>
+                                        </div>
+                                        <input type="hidden" name="{{ $namaKolom }}" :value="nilai['{{ $namaKolom }}']">
+                                        <p class="text-[11px] text-neutral-500">Masukkan 4 digit angka tahun mulai (contoh: 2026 untuk 2026/2027).</p>
+                                    @else
+                                        <input 
+                                            type="text" 
+                                            name="{{ $namaKolom }}" 
+                                            x-model="nilai['{{ $namaKolom }}']"
+                                            placeholder="{{ $isKolomIpk ? 'Contoh: 3.75' : 'Ketik '.strtolower($kolom->label).'...' }}"
+                                            @if($namaKolom === 'no_hp')
+                                                inputmode="numeric" maxlength="13" pattern="[0-9]*" autocomplete="off"
+                                            @elseif($isKolomIpk)
+                                                inputmode="decimal" maxlength="4" autocomplete="off"
+                                                @keydown="blokirNonDesimalTitik($event)"
+                                            @endif
+                                            @blur="sentuhField('{{ $namaKolom }}')"
+                                            @input="ubahField('{{ $namaKolom }}')"
+                                            :aria-invalid="galat('{{ $namaKolom }}') ? 'true' : 'false'"
+                                            :class="galat('{{ $namaKolom }}') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-white'"
+                                            class="w-full px-3.5 py-2.5 rounded-xl border text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B] focus:border-[#BB080B] transition-all"
+                                        >
+                                        @if($isKolomIpk)
+                                            <p class="text-[11px] text-neutral-500">Rentang 0.00–4.00. Gunakan titik (.) sebagai pemisah desimal, maks 2 angka desimal (contoh: 3.75).</p>
                                         @endif
-                                        @blur="sentuhField('{{ $namaKolom }}')"
-                                        @input="ubahField('{{ $namaKolom }}')"
-                                        :aria-invalid="galat('{{ $namaKolom }}') ? 'true' : 'false'"
-                                        :class="galat('{{ $namaKolom }}') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-white'"
-                                        class="w-full px-3.5 py-2.5 rounded-xl border text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B] focus:border-[#BB080B] transition-all"
-                                    >
+                                    @endif
                                     <x-galat-kolom :nama="$namaKolom" />
                                 </div>
 
@@ -491,20 +657,31 @@
                                         {{ $kolom->label }}
                                         @if($kolom->wajib) <span class="text-[#BB080B] font-bold">*</span> @endif
                                     </label>
-                                    <select 
-                                        name="{{ $namaKolom }}" 
-                                        x-model="nilai['{{ $namaKolom }}']"
-                                        @change="sentuhField('{{ $namaKolom }}'); ubahField('{{ $namaKolom }}')"
-                                        @blur="sentuhField('{{ $namaKolom }}')"
-                                        :aria-invalid="galat('{{ $namaKolom }}') ? 'true' : 'false'"
-                                        :class="galat('{{ $namaKolom }}') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-white'"
-                                        class="w-full px-3.5 py-2.5 rounded-xl border text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
-                                    >
-                                        <option value="">-- Pilih {{ $kolom->label }} --</option>
-                                        @foreach($kolom->opsiPilihan() as $opsi)
-                                            <option value="{{ $opsi }}" {{ ($nilaiAwal[$namaKolom] ?? '') === $opsi ? 'selected' : '' }}>{{ $opsi }}</option>
-                                        @endforeach
-                                    </select>
+                                    @if($isLayananCuti && $namaKolom === 'durasi_semester')
+                                        <input
+                                            type="text"
+                                            name="{{ $namaKolom }}"
+                                            value="1 Semester"
+                                            readonly
+                                            class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/60 text-neutral-700 text-xs font-semibold cursor-not-allowed focus:outline-none"
+                                        >
+                                        <p class="text-[11px] text-neutral-500">Tetap 1 Semester per pengajuan (akumulasi maksimal 2 Semester).</p>
+                                    @else
+                                        <select 
+                                            name="{{ $namaKolom }}" 
+                                            x-model="nilai['{{ $namaKolom }}']"
+                                            @change="sentuhField('{{ $namaKolom }}'); ubahField('{{ $namaKolom }}')"
+                                            @blur="sentuhField('{{ $namaKolom }}')"
+                                            :aria-invalid="galat('{{ $namaKolom }}') ? 'true' : 'false'"
+                                            :class="galat('{{ $namaKolom }}') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-white'"
+                                            class="w-full px-3.5 py-2.5 rounded-xl border text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
+                                        >
+                                            <option value="">-- Pilih {{ $kolom->label }} --</option>
+                                            @foreach($kolom->opsiPilihan() as $opsi)
+                                                <option value="{{ $opsi }}" {{ ($nilaiAwal[$namaKolom] ?? '') === $opsi ? 'selected' : '' }}>{{ $opsi }}</option>
+                                            @endforeach
+                                        </select>
+                                    @endif
                                     <x-galat-kolom :nama="$namaKolom" />
                                 </div>
 
@@ -527,6 +704,12 @@
 
                             <!-- Kolom Angka -->
                             @elseif($kolom->tipe_kolom->value === 'angka')
+                                @php
+                                    $ringkasanAngka = $kolom->ringkasanAturan();
+                                    $minAngka = $namaKolom === 'jumlah_anggota' ? $layanan->batasAnggota()['min'] : $ringkasanAngka['min'];
+                                    $maxAngka = $namaKolom === 'jumlah_anggota' ? $layanan->batasAnggota()['max'] : $ringkasanAngka['max'];
+                                    $stepAngka = ($namaKolom === 'jumlah_anggota' || $ringkasanAngka['bulat']) ? '1' : 'any';
+                                @endphp
                                 <div class="space-y-1.5" {!! $atributKondisi !!} :data-field-error="galat('{{ $namaKolom }}') ? 'true' : 'false'">
                                     <label class="block text-xs font-semibold text-neutral-700">
                                         {{ $kolom->label }}
@@ -535,10 +718,11 @@
                                     <input 
                                         type="number" 
                                         name="{{ $namaKolom }}" 
-                                        @if($namaKolom === 'jumlah_anggota')
-                                            min="{{ $layanan->batasAnggota()['min'] }}"
-                                            max="{{ $layanan->batasAnggota()['max'] }}"
-                                            step="1"
+                                        @if($minAngka !== null) min="{{ $minAngka }}" @endif
+                                        @if($maxAngka !== null) max="{{ $maxAngka }}" @endif
+                                        step="{{ $stepAngka }}"
+                                        @if($minAngka !== null && $minAngka >= 0)
+                                            @keydown="blokirAngkaNegatif($event, {{ ($namaKolom === 'jumlah_anggota' || $ringkasanAngka['bulat']) ? 'true' : 'false' }})"
                                         @endif
                                         x-model="nilai['{{ $namaKolom }}']"
                                         @blur="sentuhField('{{ $namaKolom }}')"
@@ -694,7 +878,8 @@
                             type="submit" 
                             data-draf="true"
                             formaction="{{ $urlDraf }}"
-                            class="px-4 py-2.5 rounded-xl border border-[#C9C5BE] text-neutral-700 text-xs font-semibold hover:bg-[#F0EDE8] transition-colors"
+                            @disabled($kuotaCutiHabis)
+                            class="px-4 py-2.5 rounded-xl border border-[#C9C5BE] text-neutral-700 text-xs font-semibold hover:bg-[#F0EDE8] transition-colors {{ $kuotaCutiHabis ? 'opacity-50 cursor-not-allowed' : '' }}"
                         >
                             Simpan Draf Saja
                         </button>
@@ -702,7 +887,8 @@
                         <button 
                             type="button" 
                             @click="lanjut(1)"
-                            class="px-5 py-2.5 rounded-xl bg-[#BB080B] text-white text-xs font-semibold hover:bg-[#990609] transition-all shadow-xs"
+                            @disabled($kuotaCutiHabis)
+                            class="px-5 py-2.5 rounded-xl bg-[#BB080B] text-white text-xs font-semibold hover:bg-[#990609] transition-all shadow-xs {{ $kuotaCutiHabis ? 'opacity-50 cursor-not-allowed' : '' }}"
                         >
                             Lanjutkan ke Tahap Berikutnya &rarr;
                         </button>
@@ -776,11 +962,23 @@
                                             <button class="px-4 py-2 rounded-lg bg-[#191919] text-white text-xs font-semibold">Pilih Bukti Ini</button>
                                         </form>
                                     @else
+                                    @php
+                                        $isTemplateDinamis = $syarat->kode_slot === 'aktif_formulir_ttd' && $layanan->kode === '11';
+                                        $punyaTemplate = $isTemplateDinamis || $syarat->templateUntuk($user) !== null;
+                                        $punyaPratinjauTemplate = $isTemplateDinamis || ($punyaTemplate && $syarat->templatePratinjauUntuk($user) !== null);
+                                        $paramTemplate = ($isTemplateDinamis && $pengajuan)
+                                            ? ['persyaratan' => $syarat, 'pengajuan' => $pengajuan->id]
+                                            : $syarat;
+                                    @endphp
                                     <x-unggah-berkas 
                                         :persyaratan="$syarat"
                                         :berkas="$berkasSyarat"
                                         :dapat-diedit="true"
-                                        :template-url="$syarat->templateUntuk(auth()->user()) ? route('layanan.template-unduh', $syarat) : null"
+                                        :template-dinamis="$isTemplateDinamis"
+                                        :template-lihat-url="$punyaPratinjauTemplate ? route('layanan.template-lihat', $paramTemplate) : null"
+                                        :template-url="$punyaTemplate ? route('layanan.template-unduh', $paramTemplate) : null"
+                                        :template-lihat-post-url="$isTemplateDinamis ? route('layanan.template-lihat.dinamis', $syarat) : null"
+                                        :template-unduh-post-url="$isTemplateDinamis ? route('layanan.template-unduh.dinamis', $syarat) : null"
                                         :unggah-url="route('berkas.unggah', array_filter([
                                             'persyaratan' => $syarat->id,
                                             'pengajuan' => $pengajuan?->id,
@@ -905,14 +1103,16 @@
                                 type="submit" 
                                 data-draf="true"
                                 formaction="{{ $urlDraf }}"
-                                class="px-4 py-2.5 rounded-xl border border-[#C9C5BE] text-neutral-700 text-xs font-semibold hover:bg-[#F0EDE8]"
+                                @disabled($kuotaCutiHabis)
+                                class="px-4 py-2.5 rounded-xl border border-[#C9C5BE] text-neutral-700 text-xs font-semibold hover:bg-[#F0EDE8] {{ $kuotaCutiHabis ? 'opacity-50 cursor-not-allowed' : '' }}"
                             >
                                 {{ $isModeRevisi ? 'Simpan Perubahan Sementara' : 'Simpan Draf' }}
                             </button>
 
                             <button 
                                 type="submit" 
-                                class="px-6 py-2.5 rounded-xl bg-[#BB080B] text-white text-xs font-bold hover:bg-[#990609] transition-all shadow-md flex items-center gap-2"
+                                @disabled($kuotaCutiHabis)
+                                class="px-6 py-2.5 rounded-xl bg-[#BB080B] text-white text-xs font-bold hover:bg-[#990609] transition-all shadow-md flex items-center gap-2 {{ $kuotaCutiHabis ? 'opacity-50 cursor-not-allowed' : '' }}"
                             >
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                                 <span>{{ $isModeRevisi ? 'Kirim Ulang Pengajuan' : 'Ajukan Permohonan Resmi' }}</span>
@@ -942,6 +1142,9 @@
                     galatServer: konfigurasi.galatServer,
                     anggotaList: konfigurasi.anggotaList,
                     batasAnggota: konfigurasi.batasAnggota,
+                    isLayananCuti: Boolean(konfigurasi.isLayananCuti),
+                    tahunAkademikAwal: konfigurasi.tahunAkademikAwal ?? '',
+                    pengajuanId: konfigurasi.pengajuanId ?? null,
                     sentuh: {},
                     sudahCoba: { 1: false, 2: false },
 
@@ -1036,7 +1239,7 @@
                             }
                         }
 
-                        const pesanAturan = this.galatAturan(aturan, String(nilai).trim());
+                        const pesanAturan = this.galatAturan(aturan, String(nilai).trim(), nama);
                         if (pesanAturan) {
                             return pesanAturan;
                         }
@@ -1085,7 +1288,35 @@
                         return '';
                     },
 
-                    galatAturan(aturan, teks) {
+                    galatAturan(aturan, teks, nama = '') {
+                        if (nama === 'ipk' && aturan.numerik) {
+                            if (!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(teks)) {
+                                return `${aturan.label} hanya boleh berisi angka dengan pemisah titik (.) maksimal 2 desimal tanpa nol di depan, contoh 3.75.`;
+                            }
+                            const minIpk = Number(aturan.min ?? 0);
+                            const maxIpk = Number(aturan.max ?? 4);
+                            const nilaiIpk = Number(teks);
+                            if (nilaiIpk < minIpk || nilaiIpk > maxIpk) {
+                                return `${aturan.label} harus bernilai antara ${minIpk.toFixed(2)} sampai ${maxIpk.toFixed(2)}.`;
+                            }
+
+                            return '';
+                        }
+
+                        if (['tahun_akademik_mulai', 'tahun_akademik_aktif', 'tahun_akademik_pindah'].includes(nama) && aturan.pola) {
+                            const cocokTahun = /^(\d{4})\/(\d{4})$/.exec(teks);
+                            if (!cocokTahun) {
+                                return `${aturan.label} harus berupa angka tahun yang valid (contoh 2026/2027).`;
+                            }
+                            const tahunAwal = Number(cocokTahun[1]);
+                            const tahunAkhir = Number(cocokTahun[2]);
+                            if (tahunAwal < 2000 || tahunAwal > 2100 || tahunAkhir !== tahunAwal + 1) {
+                                return `${aturan.label} harus berupa angka tahun yang valid (contoh 2026/2027).`;
+                            }
+
+                            return '';
+                        }
+
                         if (aturan.numerik) {
                             if (isNaN(Number(teks))) {
                                 return `${aturan.label} harus berupa angka.`;
@@ -1118,6 +1349,10 @@
                             return `Pilihan pada ${aturan.label} tidak valid.`;
                         }
 
+                        if (aturan.pola && !new RegExp(aturan.pola).test(teks)) {
+                            return `${aturan.label} tidak sesuai format yang diharapkan.`;
+                        }
+
                         if (aturan.digitMin !== null && aturan.digitMaks !== null) {
                             if (!/^\d+$/.test(teks)) {
                                 return `${aturan.label} hanya boleh berisi angka.`;
@@ -1129,6 +1364,70 @@
                         }
 
                         return '';
+                    },
+
+                    isTombolKontrol(event) {
+                        return event.ctrlKey
+                            || event.metaKey
+                            || event.altKey
+                            || ['Backspace', 'Delete', 'Tab', 'Enter', 'Escape', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key);
+                    },
+
+                    blokirNonAngkaBulat(event) {
+                        if (!this.isTombolKontrol(event) && !/^\d$/.test(event.key)) {
+                            event.preventDefault();
+                        }
+                    },
+
+                    blokirAngkaNegatif(event, harusBulat = true) {
+                        if (this.isTombolKontrol(event)) {
+                            return;
+                        }
+                        if (['-', '+', 'e', 'E'].includes(event.key) || (harusBulat && (event.key === '.' || event.key === ','))) {
+                            event.preventDefault();
+                        }
+                    },
+
+                    blokirNonDesimalTitik(event) {
+                        if (this.isTombolKontrol(event)) {
+                            return;
+                        }
+                        if (!/^[0-9.]$/.test(event.key)) {
+                            event.preventDefault();
+
+                            return;
+                        }
+                        const nilaiSaatIni = String(event.target?.value ?? '');
+                        const teksTerpilih = event.target && typeof event.target.selectionStart === 'number'
+                            ? nilaiSaatIni.slice(event.target.selectionStart, event.target.selectionEnd)
+                            : '';
+                        if (event.key === '.' && nilaiSaatIni.includes('.') && !teksTerpilih.includes('.')) {
+                            event.preventDefault();
+                        }
+                    },
+
+                    adaGalatIpkTerisi() {
+                        const aturanIpk = this.aturan.ipk;
+                        if (!aturanIpk || !aturanIpk.numerik || !this.kolomAktif('ipk')) {
+                            return false;
+                        }
+                        if (this.kosong(this.nilai.ipk)) {
+                            return false;
+                        }
+
+                        return this.galatAturan(aturanIpk, String(this.nilai.ipk).trim(), 'ipk') !== '';
+                    },
+
+                    perbaruiTahunAkademik(namaKolom, raw) {
+                        const bersih = String(raw ?? '').replace(/\D/g, '').slice(0, 4);
+                        this.tahunAkademikAwal = bersih;
+                        if (/^\d{4}$/.test(bersih)) {
+                            const tahunAwal = Number(bersih);
+                            this.nilai[namaKolom] = `${tahunAwal}/${tahunAwal + 1}`;
+                        } else {
+                            this.nilai[namaKolom] = bersih;
+                        }
+                        this.ubahField(namaKolom);
                     },
 
                     galatRentang(nama, aturan) {
@@ -1192,7 +1491,13 @@
                     },
 
                     perbaruiPengajuan(detail) {
-                        if (!detail || !detail.kirim_url) {
+                        if (!detail) {
+                            return;
+                        }
+                        if (detail.pengajuan_id) {
+                            this.pengajuanId = detail.pengajuan_id;
+                        }
+                        if (!detail.kirim_url) {
                             return;
                         }
                         const form = document.getElementById('form-pengajuan');
@@ -1239,6 +1544,20 @@
                         return bagian === 'jam' ? cocok[1].padStart(2, '0') : cocok[2];
                     },
 
+                    sinkronMinTanggalSelesai() {
+                        const inputSelesai = document.querySelector('[data-datetime-field="tanggal_selesai"]');
+                        if (!inputSelesai || !inputSelesai._flatpickr) {
+                            return;
+                        }
+                        const tglMulai = String(this.nilai.tanggal_mulai ?? '').trim();
+                        if (/^\d{4}-\d{2}-\d{2}$/.test(tglMulai)) {
+                            const [tahun, bulan, hari] = tglMulai.split('-').map(Number);
+                            inputSelesai._flatpickr.set('minDate', new Date(tahun, bulan - 1, hari, 0, 0));
+                        } else {
+                            inputSelesai._flatpickr.set('minDate', null);
+                        }
+                    },
+
                     aturTanggalJam(namaTanggal, namaJam, val) {
                         const cocok = /^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})$/.exec(String(val ?? '').trim());
                         if (!cocok) {
@@ -1250,6 +1569,18 @@
                         }
                         this.ubahField(namaTanggal);
                         this.ubahField(namaJam);
+
+                        if (namaTanggal === 'tanggal_mulai') {
+                            this.sinkronMinTanggalSelesai();
+                            if (!this.kosong(this.nilai.tanggal_selesai)) {
+                                this.sentuhField('tanggal_selesai');
+                                this.ubahField('tanggal_selesai');
+                            }
+                            if (!this.kosong(this.nilai.waktu_selesai)) {
+                                this.sentuhField('waktu_selesai');
+                                this.ubahField('waktu_selesai');
+                            }
+                        }
                     },
 
                     sinkronJumlahKeDaftar() {
@@ -1337,15 +1668,29 @@
                         // memuat ulang URL itu lewat GET dan menampilkan "Failed to load PDF document".
                         if (this.adalahPratinjau(event)) {
                             event.preventDefault();
+                            if (this.adaGalatIpkTerisi()) {
+                                this.sentuh.ipk = true;
+                                this.langkahAktif = 1;
+                                this.$nextTick(() => this.gulirKeGalatPertama());
+
+                                return;
+                            }
                             this.bukaPratinjau(event);
 
                             return;
                         }
 
                         // Draf boleh dikirim dengan isian belum lengkap;
-                        // validasi ketat hanya untuk pengajuan resmi.
+                        // validasi ketat hanya untuk pengajuan resmi (kecuali format/rentang IPK bila sudah diisi).
                         // Fallback: event.submitter bisa null (Enter / quirk browser).
                         if (this.adalahAksiRingan(event)) {
+                            if (this.adaGalatIpkTerisi()) {
+                                event.preventDefault();
+                                this.sentuh.ipk = true;
+                                this.langkahAktif = 1;
+                                this.$nextTick(() => this.gulirKeGalatPertama());
+                            }
+
                             return;
                         }
 
@@ -1398,6 +1743,101 @@
                             tab.location = resp.url;
                         }).catch(() => {
                             tab.document.body.textContent = 'Pratinjau PDF gagal dibuka. Periksa koneksi lalu coba lagi.';
+                        });
+                    },
+
+                    bukaTemplateDinamis(detail) {
+                        if (!detail || !detail.url) {
+                            return;
+                        }
+
+                        const form = document.getElementById('form-pengajuan');
+                        if (!form) {
+                            return;
+                        }
+
+                        const data = new FormData(form);
+                        for (const [kunci, isi] of [...data.entries()]) {
+                            if (isi instanceof File) {
+                                data.delete(kunci);
+                            }
+                        }
+                        for (const [kunci, isi] of Object.entries(this.nilai || {})) {
+                            if (isi === null || isi === undefined) {
+                                data.set(kunci, '');
+                            } else if (typeof isi === 'string' || typeof isi === 'number' || typeof isi === 'boolean') {
+                                data.set(kunci, String(isi));
+                            }
+                        }
+                        if (this.pengajuanId) {
+                            data.set('pengajuan', String(this.pengajuanId));
+                        }
+
+                        const headers = { 'Accept': 'application/pdf, text/plain' };
+                        const csrfToken = data.get('_token');
+                        if (typeof csrfToken === 'string' && csrfToken !== '') {
+                            headers['X-CSRF-TOKEN'] = csrfToken;
+                        }
+
+                        if (detail.mode === 'lihat') {
+                            const tab = window.open('', '_blank');
+                            if (!tab) {
+                                window.alert('Izinkan pop-up untuk melihat pratinjau formulir.');
+
+                                return;
+                            }
+
+                            tab.document.title = 'Menyiapkan formulir…';
+                            fetch(detail.url, {
+                                method: 'POST',
+                                body: data,
+                                credentials: 'same-origin',
+                                headers,
+                            }).then(async (resp) => {
+                                const tipe = resp.headers.get('content-type') || '';
+                                if (!resp.ok || !tipe.includes('application/pdf')) {
+                                    const pesan = await resp.text();
+                                    tab.document.body.textContent = pesan || 'Formulir PDF gagal dibuka.';
+
+                                    return;
+                                }
+
+                                tab.location = resp.url;
+                            }).catch(() => {
+                                tab.document.body.textContent = 'Formulir PDF gagal dibuka. Periksa koneksi lalu coba lagi.';
+                            });
+
+                            return;
+                        }
+
+                        fetch(detail.url, {
+                            method: 'POST',
+                            body: data,
+                            credentials: 'same-origin',
+                            headers,
+                        }).then(async (resp) => {
+                            const tipe = resp.headers.get('content-type') || '';
+                            if (!resp.ok || !tipe.includes('application/pdf')) {
+                                const pesan = await resp.text();
+                                window.alert(pesan || 'Formulir PDF gagal diunduh.');
+
+                                return;
+                            }
+
+                            const disposisi = resp.headers.get('content-disposition') || '';
+                            const cocokNama = /filename="([^"]+)"/i.exec(disposisi);
+                            const namaBerkas = cocokNama ? cocokNama[1] : 'Formulir_Aktif_Kuliah_Kembali.pdf';
+                            const blob = await resp.blob();
+                            const blobUrl = URL.createObjectURL(blob);
+                            const tautan = document.createElement('a');
+                            tautan.href = blobUrl;
+                            tautan.download = namaBerkas;
+                            document.body.appendChild(tautan);
+                            tautan.click();
+                            tautan.remove();
+                            setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+                        }).catch(() => {
+                            window.alert('Formulir PDF gagal diunduh. Periksa koneksi lalu coba lagi.');
                         });
                     },
 

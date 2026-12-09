@@ -6,12 +6,14 @@ use App\Enums\JenisJabatan;
 use App\Enums\PeranKode;
 use App\Enums\StatusPersyaratan;
 use App\Enums\TahapYudisium;
+use App\Models\KolomLayanan;
 use App\Models\Pengajuan;
 use App\Models\PenilaianPersyaratanPa;
 use App\Models\Prodi;
 use App\Models\User;
 use App\Services\PenerbitanService;
 use App\Services\YudisiumService;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -103,7 +105,7 @@ class YudisiumVerifikasiController extends Controller
     public function tunjukkan(Request $request, Pengajuan $pengajuan): View
     {
         $user = $request->user();
-        $pengajuan->loadMissing(['layanan.persyaratan', 'yudisium', 'pemohon.profilMahasiswa.prodi', 'berkasAktif.persyaratan', 'dokumenPersetujuan']);
+        $pengajuan->loadMissing(['layanan.persyaratan', 'yudisium', 'pemohon.profilMahasiswa.prodi', 'berkasAktif.persyaratan', 'berkas.persyaratan', 'dokumenPersetujuan']);
         $this->pastikanBolehLihat($user, $pengajuan);
 
         $persyaratan = $pengajuan->layanan->persyaratan()->where('is_active', true)->orderBy('urutan_tab')->get();
@@ -146,7 +148,15 @@ class YudisiumVerifikasiController extends Controller
         $validated = $request->validate([
             'keputusan' => ['required', 'in:setujui,tolak'],
             'catatan' => ['nullable', 'string', 'max:1000'],
-            'ipk_riil' => ['nullable', 'numeric', 'min:2', 'max:4'],
+            'ipk_riil' => [
+                'nullable',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $pesan = KolomLayanan::pesanGalatIpk($value, 'IPK Riil', 2.0, 4.0);
+                    if ($pesan !== null) {
+                        $fail($pesan);
+                    }
+                },
+            ],
             'sks_riil' => ['nullable', 'integer', 'min:144'],
             'syarat_sks_lengkap' => ['nullable', 'boolean'],
             'syarat_bebas_tunggakan' => ['nullable', 'boolean'],

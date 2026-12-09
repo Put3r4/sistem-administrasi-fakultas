@@ -6,7 +6,6 @@ use App\Enums\JenisBerkas;
 use App\Enums\KodeSurat;
 use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
-use App\Enums\StatusPersyaratan;
 use App\Models\Berkas;
 use App\Models\Dokumen;
 use App\Models\Layanan;
@@ -120,12 +119,13 @@ class TahapM64SuratTugasDosenTest extends TestCase
         $this->assertSame(KodeSurat::STD, $this->layananStd->kode_surat_bawaan);
         $this->assertSame('pdf.layanan-surat-tugas-dosen', $this->layananStd->template_pdf);
 
-        $slots = $this->layananStd->persyaratan;
+        $slots = $this->layananStd->persyaratan->keyBy('kode_slot');
         $this->assertCount(2, $slots);
-        $this->assertEqualsCanonicalizing(['poster_kegiatan', 'undangan_kegiatan'], $slots->pluck('kode_slot')->toArray());
+        $this->assertEqualsCanonicalizing(['poster_kegiatan', 'undangan_kegiatan'], $slots->keys()->toArray());
+        $this->assertTrue((bool) $slots['poster_kegiatan']->wajib);
+        $this->assertFalse((bool) $slots['undangan_kegiatan']->wajib);
 
         foreach ($slots as $slot) {
-            $this->assertTrue((bool) $slot->wajib);
             $this->assertSame(2, (int) $slot->ukuran_maks_mb);
         }
 
@@ -165,45 +165,45 @@ class TahapM64SuratTugasDosenTest extends TestCase
         $pengajuanService = app(PengajuanService::class);
 
         $dataForm = [
-            'no_hp' => '081234567888',
             'penugasan_sebagai' => 'Pemakalah / Presenter',
             'penyelenggara' => 'Institut Teknologi Bandung',
             'tempat' => 'Gedung CRCS ITB, Bandung',
             'agenda' => 'Seminar Nasional Rekayasa Sistem dan Otomasi Industri 2026',
             'tanggal_mulai' => '2026-12-10',
+            'waktu_mulai' => '08.00',
             'tanggal_selesai' => '2026-12-12',
-            'waktu' => '08.00 - 16.00 WITA',
+            'waktu_selesai' => '16.00',
         ];
 
-        // 1. Submit tanpa berkas -> Gagal validasi
+        // 1. Submit tanpa berkas -> Gagal validasi pada poster (wajib), undangan opsional
         try {
             $pengajuanService->ajukan($pengajuan, $dataForm);
-            $this->fail('Pengajuan seharusnya gagal karena 2 berkas wajib belum diunggah.');
+            $this->fail('Pengajuan seharusnya gagal karena poster kegiatan wajib belum diunggah.');
         } catch (ValidationException $e) {
             $errors = $e->errors();
             $this->assertArrayHasKey('berkas_poster_kegiatan', $errors);
-            $this->assertArrayHasKey('berkas_undangan_kegiatan', $errors);
+            $this->assertArrayNotHasKey('berkas_undangan_kegiatan', $errors);
         }
 
-        // 2. Unggah berkas lengkap
-        foreach ($this->layananStd->persyaratan as $syarat) {
-            Berkas::create([
-                'user_id' => $this->dosen->id,
-                'pengajuan_id' => $pengajuan->id,
-                'persyaratan_id' => $syarat->id,
-                'jenis' => JenisBerkas::Persyaratan->value,
-                'path_privat' => 'berkas/dosen/'.$syarat->kode_slot.'.pdf',
-                'nama_asli' => $syarat->kode_slot.'.pdf',
-                'mime' => 'application/pdf',
-                'ukuran' => 1024 * 80,
-                'hash_sha256' => hash('sha256', 'konten-'.$syarat->kode_slot),
-                'diunggah_oleh' => $this->dosen->id,
-                'aktif' => true,
-            ]);
-        }
+        // 2. Unggah poster saja (undangan opsional) -> Berhasil dan WA sinkron otomatis
+        $syaratPoster = $this->layananStd->persyaratan->firstWhere('kode_slot', 'poster_kegiatan');
+        Berkas::create([
+            'user_id' => $this->dosen->id,
+            'pengajuan_id' => $pengajuan->id,
+            'persyaratan_id' => $syaratPoster->id,
+            'jenis' => JenisBerkas::Persyaratan->value,
+            'path_privat' => 'berkas/dosen/poster_kegiatan.pdf',
+            'nama_asli' => 'poster_kegiatan.pdf',
+            'mime' => 'application/pdf',
+            'ukuran' => 1024 * 80,
+            'hash_sha256' => hash('sha256', 'konten-poster_kegiatan'),
+            'diunggah_oleh' => $this->dosen->id,
+            'aktif' => true,
+        ]);
 
         $pengajuanSubmitted = $pengajuanService->ajukan($pengajuan, $dataForm);
         $this->assertSame(StatusPengajuan::Diajukan, $pengajuanSubmitted->status);
+        $this->assertNotEmpty($pengajuanSubmitted->snapshot_data['data_form']['no_hp']);
     }
 
     /**
@@ -237,18 +237,7 @@ class TahapM64SuratTugasDosenTest extends TestCase
 
         $transisiService = app(TransisiStatusService::class);
 
-        // Tandai seluruh berkas Sesuai
-        foreach ($this->layananStd->persyaratan as $syarat) {
-            $transisiService->nilaiPersyaratan(
-                $pengajuan,
-                $syarat,
-                StatusPersyaratan::Sesuai,
-                null,
-                $this->adminFakultas
-            );
-        }
-
-        // Setujui pengajuan
+        // Setujui pengajuan (langsung menandai persyaratan sesuai)
         $transisiService->setujui($pengajuan, $this->adminFakultas, 'Berkas penugasan dosen lengkap.');
 
         // Terbitkan dokumen resmi oleh Admin Fakultas

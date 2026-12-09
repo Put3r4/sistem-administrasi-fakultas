@@ -43,4 +43,50 @@ enum StatusPeminjamanRuangan: string
             self::Selesai => 'netral',
         };
     }
+
+    /**
+     * Nomor langkah stepper utama (1–4). Null jika di luar alur normal (Ditolak / Dibatalkan).
+     */
+    public function langkahStepper(): ?int
+    {
+        return match ($this) {
+            self::Diajukan, self::PerluRevisi => 1,
+            self::Disetujui, self::Digunakan => 2,
+            self::MenungguVerifikasiSelesai => 3,
+            self::Selesai => 4,
+            default => null,
+        };
+    }
+
+    /**
+     * Status yang boleh dibatalkan langsung oleh pemohon (selaras permohonan surat).
+     */
+    public function bisaDibatalkanPemohon(): bool
+    {
+        return in_array($this, [self::Diajukan, self::PerluRevisi, self::Ditolak], true);
+    }
+
+    /**
+     * Status yang boleh dibatalkan oleh petugas verifikasi (admin/kalab).
+     * Belum tersedia saat baru Diajukan — gunakan Setujui / Kembalikan untuk Revisi dulu.
+     */
+    public function bisaDibatalkanPetugas(): bool
+    {
+        return in_array($this, [self::PerluRevisi, self::Disetujui], true);
+    }
+
+    /**
+     * Status yang menempati slot kalender & dianggap bentrok (hanya setelah disetujui).
+     * Diajukan / Perlu Revisi / Dibatalkan / Ditolak / Selesai tidak menempati kalender.
+     *
+     * @return list<string>
+     */
+    public static function statusMenempatiKalender(): array
+    {
+        return [
+            self::Disetujui->value,
+            self::Digunakan->value,
+            self::MenungguVerifikasiSelesai->value,
+        ];
+    }
 }

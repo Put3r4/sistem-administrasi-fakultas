@@ -78,8 +78,8 @@ return [
     | Pengaturan Layanan Status Akademik (M5-4)
     |--------------------------------------------------------------------------
     |
-    | Batas maksimal semester cuti berturut-turut (default kosong/tidak
-    | diberlakukan sistem). Biaya registrasi cuti sebesar 25% dari SPP.
+    | Batas maksimal akumulasi semester cuti akademik adalah 2 semester
+    | (default: 2). Biaya registrasi cuti sebesar 25% dari SPP.
     |
     */
 
@@ -105,7 +105,7 @@ return [
     */
 
     'turnitin' => [
-        'ambang_batas_lolos' => (float) env('FRS_TURNITIN_AMBANG_BATAS_LOLOS', 25.0),
+        'ambang_batas_lolos' => (int) env('FRS_TURNITIN_AMBANG_BATAS_LOLOS', 25),
     ],
 
     /*

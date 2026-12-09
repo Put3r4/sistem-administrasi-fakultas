@@ -158,11 +158,14 @@
                     </div>
                 </div>
 
-                @if($layanan->persyaratan->count() > 0)
+                @php
+                    $persyaratanPemohon = $layanan->persyaratan->where('kelas_berkas', '!=', \App\Enums\KelasBerkas::Admin);
+                @endphp
+                @if($persyaratanPemohon->count() > 0)
                     <div class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4">
                         <h2 class="text-base font-bold text-[#191919] border-b border-[#C9C5BE]/60 pb-2.5">Berkas Persyaratan</h2>
                         <div class="space-y-3 text-xs">
-                            @foreach($layanan->persyaratan as $syarat)
+                            @foreach($persyaratanPemohon as $syarat)
                                 @php
                                     $berkasItem = $berkasAktif[$syarat->id] ?? null;
                                     $statusItem = $statusPersyaratan[$syarat->id] ?? null;

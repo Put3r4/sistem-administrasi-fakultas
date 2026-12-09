@@ -38,6 +38,14 @@ class ProfilDosen extends Model
     }
 
     /**
+     * Alias kompatibilitas untuk nomor WhatsApp aktif dosen.
+     */
+    public function getNoHpAttribute(): ?string
+    {
+        return $this->no_wa;
+    }
+
+    /**
      * Relasi ke akun user pemilik profil.
      */
     public function user(): BelongsTo

@@ -6,7 +6,7 @@
     <style>
         @page {
             size: 210mm 297mm; /* A4 Portrait */
-            margin: 15mm 20mm 15mm 20mm;
+            margin: 10mm 20mm 12mm 20mm;
         }
 
         body {
@@ -91,7 +91,7 @@
         }
 
         table.tabel-rincian td.label {
-            width: 163px;
+            width: 240px;
         }
 
         table.tabel-rincian td.titik-dua {
@@ -147,18 +147,19 @@
         }
 
         .qr-box {
-            height: 34mm;
+            height: 31.8mm;
             margin: 4px auto;
         }
 
         .qr-box img {
-            width: 34mm;
-            height: 34mm;
-            display: inline-block;
+            width: 31.8mm;
+            height: 31.8mm;
+            display: block;
+            margin: 0 auto;
         }
 
         .ruang-ttd-basah {
-            height: 34mm;
+            height: 31.8mm;
             margin: 4px auto;
         }
 
@@ -236,7 +237,7 @@
             <td class="nilai">{{ $semester ?? $pemohon['semester'] ?? '-' }} / {{ $tahun_akademik ?? $pemohon['tahun_akademik'] ?? '-' }}</td>
         </tr>
         <tr>
-            <td class="label">Jumlah SKS Lulus / IPK</td>
+            <td class="label">Jumlah SKS yang Sudah Ditempuh / IPK</td>
             <td class="titik-dua">:</td>
             <td class="nilai">{{ $data_form['sks_lulus'] ?? '0' }} SKS / IPK: {{ $data_form['ipk'] ?? '0.00' }}</td>
         </tr>
@@ -287,7 +288,7 @@
                     @if(!empty($qr_base64))
                         <img src="{{ $qr_base64 }}" alt="QR Verifikasi Digital">
                     @else
-                        <div style="height: 34mm;"></div>
+                        <div style="height: 31.8mm;"></div>
                     @endif
                 </div>
                 <div class="nama-pejabat">{{ $nama_pejabat ?? 'Muhamad Hidayat, Ph.D' }}</div>

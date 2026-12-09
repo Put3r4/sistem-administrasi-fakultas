@@ -29,7 +29,7 @@
         <x-kamera-swafoto
             :action="route($peran === 'mahasiswa' ? 'dasbor.mahasiswa.peminjaman-inventaris.selfie-selesai' : 'dasbor.dosen.peminjaman-inventaris.selfie-selesai', $peminjaman->id)"
             tombol="Kirim Pengembalian + Swafoto"
-            petunjuk="Ambil swafoto bersama barang beserta kelengkapannya. Setelah dikirim, status menjadi Dikembalikan dan menunggu verifikasi petugas."
+            petunjuk="Ambil swafoto bersama barang dan kelengkapannya."
         />
     </div>
 @elseif($menungguVerifikasiKembali && $adalahPemilik)
@@ -44,13 +44,14 @@
     <div class="bg-white rounded-3xl border border-[#C9C5BE] p-6 shadow-xs space-y-3 text-xs">
         <h2 class="text-base font-bold text-[#191919] border-b border-[#C9C5BE] pb-3">Swafoto Terunggah</h2>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            @foreach([['Swafoto Pengajuan', $peminjaman->selfie_mulai_berkas_id], ['Swafoto Pengembalian', $peminjaman->selfie_selesai_berkas_id]] as [$labelFoto, $idFoto])
+            @foreach([['Swafoto Pengajuan', $peminjaman->selfie_mulai_berkas_id, $peminjaman->selfieMulai], ['Swafoto Pengembalian', $peminjaman->selfie_selesai_berkas_id, $peminjaman->selfieSelesai]] as [$labelFoto, $idFoto, $berkasFoto])
                 <div class="space-y-1.5">
                     <span class="font-semibold text-[#191919] block">{{ $labelFoto }}</span>
                     @if($idFoto)
                         <a href="{{ route('berkas.lihat', $idFoto) }}" target="_blank" rel="noopener" class="block">
                             <img src="{{ route('berkas.lihat', $idFoto) }}" alt="{{ $labelFoto }}" class="max-h-48 w-auto rounded-xl border border-[#C9C5BE] bg-[#F0EDE8] object-contain">
                         </a>
+                        <x-meta-swafoto :berkas="$berkasFoto" />
                     @else
                         <p class="p-3 rounded-xl bg-[#F0EDE8]/40 border border-dashed border-[#C9C5BE] text-neutral-500">Belum diunggah</p>
                     @endif

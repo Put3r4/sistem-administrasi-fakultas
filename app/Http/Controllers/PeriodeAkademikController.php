@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\KategoriNomorSurat;
 use App\Models\AgendaKalender;
 use App\Models\AuditLog;
 use App\Models\JadwalLayanan;
@@ -63,7 +64,17 @@ class PeriodeAkademikController extends Controller
 
         $nomorBerikutnyaPerTahun = [];
         foreach ($daftarTahun as $tahun) {
-            $nomorBerikutnyaPerTahun[$tahun] = $penomoran->formatNomorUrut($penomoran->nomorUrutBerikutnya((int) $tahun));
+            $nomorBerikutnyaPerTahun[$tahun] = [
+                'permohonan' => $penomoran->formatNomorUrut(
+                    $penomoran->nomorUrutBerikutnya((int) $tahun, KategoriNomorSurat::Permohonan)
+                ),
+                'peminjaman' => $penomoran->formatNomorUrut(
+                    $penomoran->nomorUrutBerikutnya((int) $tahun, KategoriNomorSurat::Peminjaman)
+                ),
+                'keuangan' => $penomoran->formatNomorUrut(
+                    $penomoran->nomorUrutBerikutnya((int) $tahun, KategoriNomorSurat::Keuangan)
+                ),
+            ];
         }
 
         return view('dasbor.periode-akademik.index', [

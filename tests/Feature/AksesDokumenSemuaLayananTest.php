@@ -306,6 +306,28 @@ class AksesDokumenSemuaLayananTest extends TestCase
                 ],
             ]);
 
+            if ($slug === 'cek-turnitin') {
+                $slotLaporan = $layanan->persyaratan()->where('kode_slot', 'turnitin_laporan')->first();
+                Storage::disk('local')->put("turnitin/2026/12/laporan_{$idx}.pdf", '%PDF-1.4 dummy');
+                $laporan = Berkas::create([
+                    'pengajuan_id' => $pengajuan->id,
+                    'persyaratan_id' => $slotLaporan?->id,
+                    'jenis' => JenisBerkas::Persyaratan->value,
+                    'nama_asli' => 'laporan_turnitin_lengkap.pdf',
+                    'path_privat' => "turnitin/2026/12/laporan_{$idx}.pdf",
+                    'mime' => 'application/pdf',
+                    'ukuran' => 14,
+                    'hash_sha256' => hash('sha256', '%PDF-1.4 dummy'),
+                    'versi' => 1,
+                    'aktif' => true,
+                    'sensitif' => true,
+                    'diunggah_oleh' => $this->adminFakultas->id,
+                ]);
+                $snap = $pengajuan->snapshot_data;
+                $snap['hasil_turnitin']['laporan_berkas_id'] = $laporan->id;
+                $pengajuan->update(['snapshot_data' => $snap]);
+            }
+
             $dokumen = $penerbitan->terbitkan($pengajuan, $this->adminFakultas);
 
             $this->actingAs($this->mahasiswa)

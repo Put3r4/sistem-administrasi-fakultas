@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Enums\KodeSurat;
 use App\Enums\PeranKode;
 use App\Enums\StatusDokumen;
+use App\Enums\StatusPeminjamanInventaris;
 use App\Enums\StatusPengajuan;
 use App\Models\Dokumen;
 use App\Models\Layanan;
+use App\Models\PeminjamanInventaris;
 use App\Models\Pengajuan;
 use App\Models\Prodi;
 use App\Models\ProfilMahasiswa;
@@ -93,5 +95,55 @@ class NamaFileUnduhanDokumenTest extends TestCase
 
         $response->assertOk();
         $response->assertDownload($nama);
+    }
+
+    public function test_nama_file_disposisi_inventaris_tidak_mengulang_nomor_peminjaman(): void
+    {
+        Storage::fake('local');
+        $this->seed([PeranSeeder::class, ProdiSeeder::class]);
+
+        $mahasiswa = User::factory()->create(['nama' => 'Saputra Budiman']);
+        $mahasiswa->tetapkanPeran(PeranKode::Mahasiswa);
+
+        $admin = User::factory()->create(['nama' => 'Admin Fakultas']);
+        $admin->tetapkanPeran(PeranKode::AdminFakultas);
+
+        $path = 'dokumen/uji-disposisi-inventaris.pdf';
+        Storage::disk('local')->put($path, '%PDF-1.7 uji disposisi');
+
+        $dokumen = Dokumen::create([
+            'pengajuan_id' => null,
+            'jenis_dokumen' => 'disposisi_inventaris',
+            'nomor_surat' => 'PINJAM-B-202612-0003',
+            'kode_surat' => KodeSurat::DISP,
+            'nomor_urut' => 3,
+            'tahun' => 2026,
+            'token_qr' => str_repeat('b', 32),
+            'hash_sha256' => hash('sha256', 'uji-disposisi'),
+            'path_berkas' => $path,
+            'ukuran_bita' => 24,
+            'mime_type' => 'application/pdf',
+            'penandatangan_snapshot' => ['nama' => 'Admin Fakultas', 'jabatan' => 'Admin Fakultas'],
+            'status' => StatusDokumen::Sah,
+            'diterbitkan_oleh' => $admin->id,
+            'diterbitkan_pada' => now(),
+        ]);
+
+        PeminjamanInventaris::factory()->create([
+            'user_id' => $mahasiswa->id,
+            'dokumen_id' => $dokumen->id,
+            'nomor_peminjaman' => 'PINJAM-B-202612-0003',
+            'status' => StatusPeminjamanInventaris::Dipinjam,
+        ]);
+
+        $nama = $dokumen->fresh([
+            'peminjamanInventaris.user',
+        ])->namaFileUnduhan();
+
+        $this->assertSame(
+            'PINJAM-B-202612-0003_Lembar Disposisi Peminjaman Inventaris_Saputra Budiman.pdf',
+            $nama
+        );
+        $this->assertSame(1, substr_count($nama, 'PINJAM-B-202612-0003'));
     }
 }

@@ -79,6 +79,7 @@
                             @php
                                 $subKey = $peranAktif . ':' . ($item['kunci'] ?? \Illuminate\Support\Str::slug($item['label'] ?? 'submenu'));
                                 $defaultSubBuka = $isAktif ? 'true' : 'false';
+                                $teksLencana = !empty($item['lencana']) ? ((int) $item['lencana'] > 99 ? '99+' : (string) (int) $item['lencana']) : null;
                             @endphp
                             <!-- Item dengan Sub-Menu (Contoh: Tugas Jabatan Dosen) -->
                             <div class="space-y-1">
@@ -88,18 +89,26 @@
                                     class="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] {{ $isAktif ? 'bg-white/10 text-white font-semibold border-l-4 border-[#BB080B]' : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60 border-l-4 border-transparent' }}"
                                     :title="{{ $isMobileDrawer ? "''" : "sidebarCiut ? '" . e($item['label']) . "' : ''" }}"
                                 >
-                                    <x-ikon-menu :nama="$item['ikon']" class="w-5 h-5 shrink-0 {{ $isAktif ? 'text-[#BB080B]' : 'text-neutral-400' }}" />
+                                    <span class="relative shrink-0 inline-flex">
+                                        <x-ikon-menu :nama="$item['ikon']" class="w-5 h-5 {{ $isAktif ? 'text-[#BB080B]' : 'text-neutral-400' }}" />
+                                        @if($teksLencana)
+                                            <span
+                                                @unless($isMobileDrawer) x-show="sidebarCiut" x-cloak @endunless
+                                                class="absolute -top-1.5 -right-1.5 flex items-center justify-center min-w-4 h-4 px-0.5 text-[9px] font-extrabold text-white bg-[#BB080B] rounded-full tabular-nums shadow-xs {{ $isMobileDrawer ? 'hidden' : '' }}"
+                                            >{{ $teksLencana }}</span>
+                                        @endif
+                                    </span>
                                     
                                     <span x-show="{{ $tampilLabelExpr }}" class="truncate flex-1 text-left">
                                         {{ $item['label'] }}
                                     </span>
 
-                                    @if(!empty($item['lencana']))
+                                    @if($teksLencana)
                                         <span 
                                             x-show="{{ $tampilLabelExpr }}" 
                                             class="px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-[#BB080B] text-white tabular-nums shadow-xs"
                                         >
-                                            {{ $item['lencana'] }}
+                                            {{ $teksLencana }}
                                         </span>
                                     @endif
 
@@ -125,15 +134,16 @@
                                             $subUrl = !empty($sub['rute']) && \Illuminate\Support\Facades\Route::has($sub['rute'])
                                                  ? route($sub['rute'])
                                                 : '#';
+                                            $teksLencanaSub = !empty($sub['lencana']) ? ((int) $sub['lencana'] > 99 ? '99+' : (string) (int) $sub['lencana']) : null;
                                         @endphp
                                         <a
                                             href="{{ $subUrl }}"
-                                            class="min-h-[38px] flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] {{ $subAktif ? 'text-white font-semibold bg-neutral-800' : 'text-neutral-400 hover:text-white hover:bg-neutral-800/40' }}"
+                                            class="min-h-[38px] flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] {{ $subAktif ? 'text-white font-semibold bg-neutral-800' : 'text-neutral-400 hover:text-white hover:bg-neutral-800/40' }}"
                                         >
                                             <span class="truncate">{{ $sub['label'] }}</span>
-                                            @if(!empty($sub['lencana']))
-                                                <span class="text-[9px] px-1.5 py-0.2 rounded bg-neutral-700 text-neutral-200 font-bold tabular-nums">
-                                                    {{ $sub['lencana'] }}
+                                            @if($teksLencanaSub)
+                                                <span class="px-1.5 py-0.5 text-[9px] font-extrabold rounded-full bg-[#BB080B] text-white tabular-nums shadow-xs shrink-0">
+                                                    {{ $teksLencanaSub }}
                                                 </span>
                                             @endif
                                         </a>
@@ -191,24 +201,35 @@
                                 </div>
                             @endif
                         @else
+                            @php
+                                $teksLencana = !empty($item['lencana']) ? ((int) $item['lencana'] > 99 ? '99+' : (string) (int) $item['lencana']) : null;
+                            @endphp
                             <!-- Item Navigasi Standar -->
                             <a
                                 href="{{ $url }}"
                                 class="min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] {{ $isAktif ? 'bg-white/10 text-white font-semibold border-l-4 border-[#BB080B]' : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60 border-l-4 border-transparent' }}"
                                 :title="{{ $isMobileDrawer ? "''" : "sidebarCiut ? '" . e($item['label']) . "' : ''" }}"
                             >
-                                <x-ikon-menu :nama="$item['ikon']" class="w-5 h-5 shrink-0 {{ $isAktif ? 'text-[#BB080B]' : 'text-neutral-400' }}" />
+                                <span class="relative shrink-0 inline-flex">
+                                    <x-ikon-menu :nama="$item['ikon']" class="w-5 h-5 {{ $isAktif ? 'text-[#BB080B]' : 'text-neutral-400' }}" />
+                                    @if($teksLencana)
+                                        <span
+                                            @unless($isMobileDrawer) x-show="sidebarCiut" x-cloak @endunless
+                                            class="absolute -top-1.5 -right-1.5 flex items-center justify-center min-w-4 h-4 px-0.5 text-[9px] font-extrabold text-white bg-[#BB080B] rounded-full tabular-nums shadow-xs {{ $isMobileDrawer ? 'hidden' : '' }}"
+                                        >{{ $teksLencana }}</span>
+                                    @endif
+                                </span>
 
                                 <span x-show="{{ $tampilLabelExpr }}" class="truncate flex-1">
                                     {{ $item['label'] }}
                                 </span>
 
-                                @if(!empty($item['lencana']))
+                                @if($teksLencana)
                                     <span 
                                         x-show="{{ $tampilLabelExpr }}" 
                                         class="px-2 py-0.5 text-[10px] font-extrabold rounded-full bg-[#BB080B] text-white tabular-nums shadow-xs"
                                     >
-                                        {{ $item['lencana'] }}
+                                        {{ $teksLencana }}
                                     </span>
                                 @endif
                             </a>

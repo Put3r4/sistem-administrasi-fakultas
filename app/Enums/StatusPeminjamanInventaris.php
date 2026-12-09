@@ -64,6 +64,27 @@ enum StatusPeminjamanInventaris: string
     }
 
     /**
+     * Status yang boleh dibatalkan langsung oleh pemohon (selaras permohonan surat).
+     */
+    public function bisaDibatalkanPemohon(): bool
+    {
+        return in_array($this, [self::Diajukan, self::PerluRevisi, self::Ditolak], true);
+    }
+
+    /**
+     * Status yang boleh dibatalkan oleh petugas verifikasi (admin/kalab).
+     * Belum tersedia saat baru Diajukan — gunakan Setujui / Kembalikan untuk Revisi dulu.
+     */
+    public function bisaDibatalkanPetugas(): bool
+    {
+        return in_array($this, [
+            self::PerluRevisi,
+            self::Disetujui,
+            self::Dipinjam,
+        ], true);
+    }
+
+    /**
      * Status yang masih menahan stok (sudah dialokasi / masih keluar).
      *
      * @return list<string>

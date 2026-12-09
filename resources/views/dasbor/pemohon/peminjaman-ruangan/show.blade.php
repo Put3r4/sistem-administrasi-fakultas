@@ -10,6 +10,8 @@
     </x-slot:breadcrumbs>
 
     <div class="space-y-6">
+        <x-stepper-peminjaman-ruangan :peminjaman="$peminjaman" />
+
         <!-- Header -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#C9C5BE] pb-5">
             <div>
@@ -46,14 +48,14 @@
                     </a>
                 @endif
 
-                @if($peminjaman->status === \App\Enums\StatusPeminjamanRuangan::Diajukan)
+                @can('batalkan', $peminjaman)
                     <form method="POST" action="{{ route($peran === 'mahasiswa' ? 'dasbor.mahasiswa.peminjaman-ruangan.batalkan' : 'dasbor.dosen.peminjaman-ruangan.batalkan', $peminjaman->id) }}" onsubmit="return confirm('Apakah Anda yakin ingin membatalkan permohonan reservasi ini?');" class="inline">
                         @csrf
                         <button type="submit" class="px-4 py-2.5 rounded-xl border border-[#F8B4B4] bg-[#FDE8E8] text-[#BB080B] text-xs font-bold hover:bg-[#BB080B] hover:text-white transition-all">
                             Batalkan Permohonan
                         </button>
                     </form>
-                @endif
+                @endcan
             </div>
         </div>
 
@@ -103,19 +105,14 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                         <div>
                             <span class="text-neutral-500 font-medium block">Ruangan</span>
-                            <span class="text-[#191919] font-bold text-sm">{{ $peminjaman->ruangan?->nama ?? '-' }}</span>
+                            <span class="text-[#191919] font-bold text-sm">{{ $peminjaman->labelRuangan() }}</span>
                             <span class="text-[11px] text-neutral-500 block">Jenis: {{ $peminjaman->ruangan?->jenis?->label() ?? 'Fasilitas' }}</span>
                         </div>
 
-                        <div>
-                            <span class="text-neutral-500 font-medium block">Tanggal Penggunaan</span>
-                            <span class="text-[#191919] font-bold text-sm">{{ $peminjaman->tanggal_pinjam ? $peminjaman->tanggal_pinjam->format('d/m/Y') : '-' }}</span>
-                        </div>
-
-                        <div>
-                            <span class="text-neutral-500 font-medium block">Rentang Jam (WITA)</span>
-                            <span class="text-[#191919] font-mono font-bold">{{ substr($peminjaman->jam_mulai, 0, 5) }} - {{ substr($peminjaman->jam_selesai, 0, 5) }} WITA</span>
-                            <span class="text-[11px] text-neutral-500 block">Durasi: {{ $peminjaman->durasi_menit }} Menit</span>
+                        <div class="sm:col-span-2">
+                            <span class="text-neutral-500 font-medium block">Rentang Waktu Penggunaan</span>
+                            <span class="text-[#191919] font-bold text-sm">{{ $peminjaman->labelRentang() }}</span>
+                            <span class="text-[11px] text-neutral-500 block">Durasi: {{ $peminjaman->labelDurasi() }}</span>
                         </div>
 
                         <div>
@@ -174,38 +171,88 @@
                         \App\Enums\StatusPeminjamanRuangan::Disetujui,
                         \App\Enums\StatusPeminjamanRuangan::Digunakan,
                         \App\Enums\StatusPeminjamanRuangan::MenungguVerifikasiSelesai,
+                        \App\Enums\StatusPeminjamanRuangan::Selesai,
                     ], true)
                 )
                     @php
-                        $ruteSelfieMulai = route($peran === 'mahasiswa' ? 'dasbor.mahasiswa.peminjaman-ruangan.selfie-mulai' : 'dasbor.dosen.peminjaman-ruangan.selfie-mulai', $peminjaman->id);
                         $ruteSelfieSelesai = route($peran === 'mahasiswa' ? 'dasbor.mahasiswa.peminjaman-ruangan.selfie-selesai' : 'dasbor.dosen.peminjaman-ruangan.selfie-selesai', $peminjaman->id);
+                        $ruteBatalSelfieSelesai = route($peran === 'mahasiswa' ? 'dasbor.mahasiswa.peminjaman-ruangan.selfie-selesai.batal' : 'dasbor.dosen.peminjaman-ruangan.selfie-selesai.batal', $peminjaman->id);
+                        $penilaianSelfie = is_array($peminjaman->penilaian_berkas) ? $peminjaman->penilaian_berkas : [];
+                        $revisiSelfieSelesai = ($penilaianSelfie['selfie_selesai']['status'] ?? null) === 'revisi' ? ($penilaianSelfie['selfie_selesai']['catatan'] ?? null) : null;
                     @endphp
-                    <div class="bg-white rounded-3xl border border-[#C9C5BE] p-6 shadow-xs space-y-4 text-xs">
+                    <div
+                        class="bg-white rounded-3xl border border-[#C9C5BE] p-6 shadow-xs space-y-4 text-xs"
+                        x-data="{ gantiSelesai: false }"
+                    >
                         <div class="border-b border-[#C9C5BE] pb-3 flex items-center justify-between gap-2">
                             <div>
                                 <h2 class="text-base font-bold text-[#191919]">Verifikasi Swafoto Penggunaan Ruangan</h2>
-                                <p class="text-xs text-neutral-500 mt-0.5">Unggah foto swafoto di lokasi ruangan saat mulai dan selesai pemakaian fasilitas.</p>
+                                <p class="text-xs text-neutral-500 mt-0.5">Unggah foto swafoto di lokasi ruangan setelah selesai pemakaian fasilitas untuk verifikasi petugas.</p>
                             </div>
                             <x-badge :status="$peminjaman->status->value" :label="$peminjaman->status->label()" :varian="$peminjaman->status->varianBadge()" ukuran="sm" />
                         </div>
 
-                        @if($peminjaman->status === \App\Enums\StatusPeminjamanRuangan::Disetujui)
-                            <x-kamera-swafoto
-                                :action="$ruteSelfieMulai"
-                                tombol="Unggah Swafoto & Mulai Gunakan"
-                                kelas-tombol="bg-[#1E6B37] hover:bg-[#165129]"
-                                petunjuk="Permohonan telah disetujui. Sebelum menggunakan ruangan, unggah swafoto mulai penggunaan di lokasi ruangan (kamera tidak dicerminkan; waktu dan lokasi akan dicatat)."
-                            />
-                        @elseif($peminjaman->status === \App\Enums\StatusPeminjamanRuangan::Digunakan)
+                        @if(in_array($peminjaman->status, [\App\Enums\StatusPeminjamanRuangan::Disetujui, \App\Enums\StatusPeminjamanRuangan::Digunakan], true))
+                            @if($revisiSelfieSelesai)
+                                <div class="p-3.5 rounded-2xl bg-[#FEF7E8] border border-[#F7DCB0] text-[#945B00] space-y-1">
+                                    <span class="font-bold block">Swafoto Selesai Ditolak Petugas — Mohon Ambil Ulang</span>
+                                    <p>{{ $revisiSelfieSelesai }}</p>
+                                </div>
+                            @endif
+
                             <x-kamera-swafoto
                                 :action="$ruteSelfieSelesai"
                                 tombol="Unggah Swafoto & Selesai Gunakan"
                                 kelas-tombol="bg-[#BB080B] hover:bg-[#990609]"
-                                petunjuk="Ruangan tercatat sedang digunakan. Setelah kegiatan selesai dan ruangan dirapikan, unggah swafoto selesai di lokasi (waktu dan lokasi akan dicatat)."
+                                petunjuk="Ambil swafoto di lokasi ruangan setelah kegiatan selesai."
                             />
-                        @else
+                        @elseif($peminjaman->status === \App\Enums\StatusPeminjamanRuangan::MenungguVerifikasiSelesai)
                             <div class="p-3.5 rounded-2xl bg-[#FEF7E8] border border-[#F7DCB0] text-[#945B00]">
-                                Swafoto selesai penggunaan telah berhasil diunggah. Saat ini menunggu verifikasi fisik oleh petugas sarpras atau Kepala Lab.
+                                Swafoto selesai penggunaan telah berhasil diunggah. Saat ini menunggu verifikasi fisik oleh petugas sarpras atau Kepala Lab. Anda masih dapat mengganti atau membatalkan swafoto selesai sebelum diverifikasi.
+                            </div>
+
+                            @if($peminjaman->selfie_selesai_berkas_id)
+                                <div class="p-4 rounded-2xl bg-[#F0EDE8]/40 border border-[#C9C5BE] space-y-3">
+                                    <div class="flex flex-wrap items-center justify-between gap-2">
+                                        <span class="font-bold text-[#191919]">Swafoto Selesai Penggunaan Terunggah</span>
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <button
+                                                type="button"
+                                                @click="gantiSelesai = !gantiSelesai"
+                                                class="px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#E8E5DF] text-xs font-semibold text-[#191919] transition-all"
+                                                x-text="gantiSelesai ? 'Tutup Form Ganti' : 'Ganti Swafoto Selesai'"
+                                            ></button>
+                                            <form method="POST" action="{{ $ruteBatalSelfieSelesai }}" onsubmit="return confirm('Batalkan swafoto selesai penggunaan ini agar bisa mengambil ulang foto?');" class="inline">
+                                                @csrf
+                                                <button type="submit" class="px-3 py-1.5 rounded-xl border border-[#F8B4B4] bg-[#FDE8E8] hover:bg-[#BB080B] hover:text-white text-xs font-semibold text-[#BB080B] transition-all">
+                                                    Batalkan Swafoto Selesai
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                    <div class="flex flex-col sm:flex-row sm:items-start gap-4">
+                                        <a href="{{ route('berkas.lihat', $peminjaman->selfie_selesai_berkas_id) }}" target="_blank" rel="noopener" class="block shrink-0">
+                                            <img src="{{ route('berkas.lihat', $peminjaman->selfie_selesai_berkas_id) }}" alt="Swafoto Selesai Penggunaan" class="max-h-40 w-auto rounded-xl border border-[#C9C5BE] bg-white object-contain">
+                                        </a>
+                                        <x-meta-swafoto :berkas="$peminjaman->selfieSelesai" />
+                                    </div>
+                                    <div x-show="gantiSelesai" x-cloak class="pt-3 border-t border-[#C9C5BE]">
+                                        <x-kamera-swafoto
+                                            :action="$ruteSelfieSelesai"
+                                            tombol="Simpan Pengganti Swafoto Selesai"
+                                            kelas-tombol="bg-[#BB080B] hover:bg-[#990609]"
+                                            petunjuk="Ambil swafoto pengganti."
+                                        />
+                                    </div>
+                                </div>
+                            @endif
+                        @elseif($peminjaman->selfie_selesai_berkas_id)
+                            <div class="space-y-1.5">
+                                <span class="font-semibold text-[#191919] block">Swafoto Selesai Penggunaan</span>
+                                <a href="{{ route('berkas.lihat', $peminjaman->selfie_selesai_berkas_id) }}" target="_blank" rel="noopener" class="block">
+                                    <img src="{{ route('berkas.lihat', $peminjaman->selfie_selesai_berkas_id) }}" alt="Swafoto Selesai Penggunaan" class="max-h-44 w-auto rounded-xl border border-[#C9C5BE] bg-[#F0EDE8] object-contain">
+                                </a>
+                                <x-meta-swafoto :berkas="$peminjaman->selfieSelesai" />
                             </div>
                         @endif
                     </div>
@@ -227,10 +274,8 @@
                                         &bull;
                                     </div>
                                     <div class="text-xs space-y-0.5 flex-1 bg-[#F0EDE8]/40 p-3 rounded-xl border border-[#C9C5BE]/50">
-                                        <div class="flex items-center justify-between">
-                                            <span class="font-bold uppercase text-[11px] text-[#191919]">
-                                                {{ $r->ke }}
-                                            </span>
+                                        <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                            <x-badge :status="$r->ke" ukuran="sm" />
                                             <span class="text-[10px] text-neutral-500 font-mono">
                                                 {{ $r->created_at ? $r->created_at->setTimezone('Asia/Makassar')->format('d/m/Y H:i') : '-' }} WITA
                                             </span>

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditVerifikasiQr;
 use App\Models\Dokumen;
+use App\Models\Pengajuan;
 use App\Services\NormalisasiService;
 use App\Support\DataDummyUi;
 use Illuminate\Http\JsonResponse;
@@ -64,6 +65,9 @@ class VerifikasiPublikController extends Controller
             'peminjamanInventaris.details.inventaris.ruangan',
             'peminjamanInventaris.user.profilMahasiswa.prodi',
             'peminjamanInventaris.user.profilDosen.prodi',
+            'tagihanMahasiswa.tagihan.periode',
+            'tagihanMahasiswa.tagihanProdi.prodi',
+            'tagihanMahasiswa.user.profilMahasiswa.prodi',
             'diterbitkanOleh',
             'dibatalkanOleh',
         ])
@@ -118,10 +122,7 @@ class VerifikasiPublikController extends Controller
                     $namaTersamar = $this->samarkanNama($namaAsli);
                     $identitasTersamar = $this->samarkanNim($identitasAsli);
 
-                    $tglPakai = $pR->tanggal_pinjam ? $pR->tanggal_pinjam->format('d/m/Y') : '-';
-                    $jamMulai = substr((string) $pR->jam_mulai, 0, 5);
-                    $jamSelesai = substr((string) $pR->jam_selesai, 0, 5);
-                    $waktuPemakaian = "{$tglPakai}, {$jamMulai} - {$jamSelesai} WITA ({$pR->durasi_menit} menit)";
+                    $waktuPemakaian = $pR->labelRentang().' ('.$pR->labelDurasi().')';
 
                     $hasil = [
                         'status' => 'sah',
@@ -138,7 +139,7 @@ class VerifikasiPublikController extends Controller
                             'kategori' => $pR->kategori,
                             'nama_organisasi' => $pR->nama_organisasi,
                         ],
-                        'rincian_peminjaman' => ($pR->ruangan?->nama ?? 'Ruangan').' (Kapasitas: '.($pR->ruangan?->kapasitas ?? '-').' orang) - Keperluan: '.$pR->keperluan,
+                        'rincian_peminjaman' => ($pR->ruangan?->nama ?? 'Ruangan').' - Keperluan: '.$pR->keperluan,
                         'waktu_pemakaian' => $waktuPemakaian,
                         'penandatangan' => $penandatanganSnapshot['nama'] ?? 'Tata Usaha FRS',
                         'jabatan' => 'Dekan Fakultas Rekayasa Sistem',
@@ -198,7 +199,42 @@ class VerifikasiPublikController extends Controller
                         'token' => $dokumen->token_qr,
                     ];
                 }
-                // C. Dokumen Pengajuan Persuratan M3 (Legacy & Bawaan)
+                // C. Dokumen Kwitansi Pembayaran Tagihan (Praktikum / Skripsi)
+                elseif ($dokumen->tagihanMahasiswa) {
+                    $tm = $dokumen->tagihanMahasiswa;
+                    $userPemohon = $tm->user;
+                    $namaAsli = $userPemohon?->nama ?? $userPemohon?->name ?? 'Mahasiswa FRS';
+                    $identitasAsli = $userPemohon?->profilMahasiswa?->nim ?? '-';
+                    $prodiAsli = $tm->tagihanProdi?->prodi?->nama
+                        ?? $userPemohon?->profilMahasiswa?->prodi?->nama
+                        ?? 'Fakultas Rekayasa Sistem';
+                    $kategoriLabel = $tm->tagihan?->kategori?->label() ?? 'Tagihan';
+                    $nominalFormatted = 'Rp '.number_format((int) $tm->nominal_total, 0, ',', '.');
+
+                    $hasil = [
+                        'status' => 'sah',
+                        'status_badge' => 'KWITANSI RESMI & SAH',
+                        'waktu_verifikasi' => now()->setTimezone('Asia/Makassar')->format('d/m/Y H:i:s').' WITA',
+                        'nomor_dokumen' => $dokumen->nomor_surat,
+                        'jenis_dokumen' => "Kwitansi Pembayaran {$kategoriLabel}",
+                        'perihal' => ($tm->tagihan?->judul ?? 'Tagihan Fakultas')." ({$kategoriLabel})",
+                        'tanggal_terbit' => $dokumen->diterbitkan_pada ? $dokumen->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y') : '-',
+                        'pemohon' => [
+                            'nama' => $this->samarkanNama($namaAsli),
+                            'nim' => $this->samarkanNim($identitasAsli),
+                            'prodi' => $prodiAsli,
+                        ],
+                        'nominal_pembayaran' => $nominalFormatted,
+                        'rincian_tagihan' => $tm->ringkasanItemTeks(),
+                        'penandatangan' => 'Fakultas Rekayasa Sistem',
+                        'jabatan' => 'Penerbit: '.($penandatanganSnapshot['nama'] ?? 'Admin Fakultas'),
+                        'keterangan_penerbit' => 'Kwitansi pembayaran sah secara elektronik melalui Sistem Informasi Administrasi Terpadu FRS UTS.',
+                        'hash_potongan' => substr($dokumen->hash_sha256, 0, 16).'...',
+                        'hash_lengkap' => $dokumen->hash_sha256,
+                        'token' => $dokumen->token_qr,
+                    ];
+                }
+                // D. Dokumen Pengajuan Persuratan M3 (Legacy & Bawaan)
                 else {
                     $snapshotPemohon = $dokumen->pengajuan?->snapshot_data['pemohon'] ?? [];
                     $dataForm = $dokumen->pengajuan?->snapshot_data['data_form'] ?? [];
@@ -249,7 +285,7 @@ class VerifikasiPublikController extends Controller
                     if ($layananKode === '13' || ! empty($hasilTurnitin)) {
                         $turnitinHasil = [
                             'status' => $hasilTurnitin['status_kelolosan'] ?? ($hasilTurnitin['pernyataan'] ?? 'LOLOS'),
-                            'persentase' => $hasilTurnitin['persentase_similaritas'] ?? 0,
+                            'persentase' => Pengajuan::bulatkanPersentaseTurnitin($hasilTurnitin['persentase_similaritas'] ?? null) ?? 0,
                             'kategori' => $hasilTurnitin['kategori'] ?? 'Tidak Terindikasi Plagiat',
                             'tanggal_pemeriksaan' => $hasilTurnitin['tanggal_pemeriksaan'] ?? null,
                         ];

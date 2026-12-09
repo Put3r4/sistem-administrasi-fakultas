@@ -38,9 +38,16 @@ class PeminjamanRuanganPolicy
             return true;
         }
 
-        // 4. Kepala Lab yang cakupan prodinya menaungi ruangan laboratorium ini
+        // 4. Kepala Lab yang cakupan prodinya menaungi salah satu ruangan di detail
         if ($user->punyaPeran(PeranKode::Dosen)) {
-            $prodiIds = $peminjaman->ruangan?->prodis()->pluck('prodi.id')->toArray() ?? [];
+            $peminjaman->loadMissing(['details.ruangan.prodis', 'ruangan.prodis']);
+            $prodiIds = $peminjaman->details
+                ->flatMap(fn ($d) => $d->ruangan?->prodis?->pluck('id') ?? collect())
+                ->merge($peminjaman->ruangan?->prodis?->pluck('id') ?? collect())
+                ->unique()
+                ->filter()
+                ->values()
+                ->all();
             if (! empty($prodiIds)) {
                 $isKalabCakupan = $user->jabatanAktif()
                     ->where('jenis', JenisJabatan::KepalaLab)
@@ -85,8 +92,14 @@ class PeminjamanRuanganPolicy
             return true;
         }
 
-        if ($user->punyaPeran(PeranKode::Dosen) && $peminjaman->ruangan) {
-            return $user->isKepalaLabUntukRuangan($peminjaman->ruangan);
+        if ($user->punyaPeran(PeranKode::Dosen)) {
+            $peminjaman->loadMissing(['details.ruangan', 'ruangan']);
+            $ruangs = $peminjaman->details->map(fn ($d) => $d->ruangan)->filter();
+            if ($ruangs->isEmpty() && $peminjaman->ruangan) {
+                $ruangs = collect([$peminjaman->ruangan]);
+            }
+
+            return $ruangs->contains(fn ($r) => $user->isKepalaLabUntukRuangan($r));
         }
 
         return false;
@@ -101,8 +114,16 @@ class PeminjamanRuanganPolicy
     }
 
     /**
+     * Tentukan apakah pengguna dapat memverifikasi penyelesaian atau menolak swafoto peminjaman ruangan.
+     */
+    public function verifikasiSelesai(User $user, PeminjamanRuangan $peminjaman): bool
+    {
+        return $this->setujui($user, $peminjaman);
+    }
+
+    /**
      * Tentukan apakah pengguna dapat membatalkan permohonan peminjaman ruangan.
-     * Pemohon hanya dapat membatalkan miliknya dan hanya selama status masih Diajukan.
+     * Pemohon (atau Super Admin) dapat membatalkan miliknya saat Diajukan, Perlu Revisi, atau Ditolak.
      */
     public function batalkan(User $user, PeminjamanRuangan $peminjaman): bool
     {
@@ -110,7 +131,19 @@ class PeminjamanRuanganPolicy
             return false;
         }
 
-        return $peminjaman->status === StatusPeminjamanRuangan::Diajukan;
+        return $peminjaman->status?->bisaDibatalkanPemohon() ?? false;
+    }
+
+    /**
+     * Petugas verifikasi (Admin Fakultas / Super Admin / Kepala Lab cakupan) membatalkan permohonan.
+     */
+    public function batalkanOlehPetugas(User $user, PeminjamanRuangan $peminjaman): bool
+    {
+        if (! ($peminjaman->status?->bisaDibatalkanPetugas() ?? false)) {
+            return false;
+        }
+
+        return $this->setujui($user, $peminjaman);
     }
 
     /**

@@ -32,11 +32,22 @@ class NotifikasiTurnitinMahasiswa extends Notification
     {
         $tiket = $this->pengajuan->nomor_tiket ?? '-';
 
+        if ($this->tipe === 'diproses') {
+            return [
+                'judul' => 'Berkas Disetujui — Sedang Uji Turnitin',
+                'pesan' => "Berkas persyaratan untuk {$tiket} telah disetujui dan naskah Anda sedang diproses uji plagiasi (Turnitin) oleh Admin Fakultas.",
+                'pengajuan_id' => $this->pengajuan->id,
+                'nomor_tiket' => $tiket,
+                'tautan' => route('dasbor.mahasiswa.pengajuan.show', $this->pengajuan->id),
+                'waktu' => now()->toIso8601String(),
+            ];
+        }
+
         if ($this->tipe === 'terbit') {
             $nomorSurat = $this->dokumen?->nomor_surat ?? $tiket;
             $hasil = $this->pengajuan->snapshot_data['hasil_turnitin'] ?? [];
             $status = $hasil['status_kelolosan'] ?? ($hasil['pernyataan'] ?? 'LOLOS');
-            $persen = $hasil['persentase_similaritas'] ?? 0;
+            $persen = Pengajuan::bulatkanPersentaseTurnitin($hasil['persentase_similaritas'] ?? null) ?? 0;
 
             return [
                 'judul' => 'Hasil Pemeriksaan Turnitin Terbit',

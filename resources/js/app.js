@@ -679,4 +679,194 @@ if (document.readyState === 'loading') {
     inisialisasiPenyegarCsrfTamu();
 }
 
+// Utilitas pengambilan koordinat GPS presisi tinggi dengan watchPosition & seleksi akurasi terbaik
+window.frsLokasiPresisi = {
+    konteksAman() {
+        return Boolean(
+            window.isSecureContext ||
+            ['localhost', '127.0.0.1'].includes(window.location.hostname)
+        );
+    },
+    kualitasAkurasi(akurasi) {
+        if (akurasi === null || akurasi === undefined || akurasi === '') {
+            return null;
+        }
+        const nilai = Number(akurasi);
+        if (!Number.isFinite(nilai) || nilai < 0) {
+            return null;
+        }
+        if (nilai <= 30) {
+            return { tingkat: 'akurat', label: 'Akurat' };
+        }
+        if (nilai <= 100) {
+            return { tingkat: 'cukup', label: 'Cukup akurat' };
+        }
+        return { tingkat: 'rendah', label: 'Kurang akurat' };
+    },
+    formatJarak(meter) {
+        if (meter === null || meter === undefined || meter === '') {
+            return '';
+        }
+        const nilai = Number(meter);
+        if (!Number.isFinite(nilai) || nilai < 0) {
+            return '';
+        }
+        if (nilai < 1000) {
+            return `${Math.round(nilai)} m`;
+        }
+        return `${(nilai / 1000).toFixed(1).replace('.', ',')} km`;
+    },
+    ambil(opsi = {}) {
+        const targetAkurasi = Number(opsi.targetAkurasi ?? 25);
+        const maksDurasiMs = Number(opsi.maksDurasiMs ?? 12000);
+        const timeoutMs = Number(opsi.timeoutMs ?? 20000);
+        const { onMulai, onUpdate, onSelesai, onGagal } = opsi;
+
+        if (!this.konteksAman()) {
+            onGagal?.({ nonHttps: true, ditolak: false, pesan: 'Lokasi butuh HTTPS' });
+            return { hentikan() {} };
+        }
+
+        if (!navigator.geolocation) {
+            onGagal?.({ nonHttps: false, ditolak: false, pesan: 'GPS tidak didukung peramban' });
+            return { hentikan() {} };
+        }
+
+        onMulai?.();
+
+        let watchId = null;
+        let timerId = null;
+        let selesai = false;
+        let terbaik = null;
+
+        const bersihkan = () => {
+            if (watchId !== null) {
+                navigator.geolocation.clearWatch(watchId);
+                watchId = null;
+            }
+            if (timerId !== null) {
+                window.clearTimeout(timerId);
+                timerId = null;
+            }
+        };
+
+        const hentikan = () => {
+            if (selesai) {
+                return;
+            }
+            selesai = true;
+            bersihkan();
+        };
+
+        const selesaikanDengan = (data) => {
+            if (selesai) {
+                return;
+            }
+            selesai = true;
+            bersihkan();
+            onSelesai?.(data);
+        };
+
+        const gagalkanDengan = (err) => {
+            if (selesai) {
+                return;
+            }
+            selesai = true;
+            bersihkan();
+            onGagal?.(err);
+        };
+
+        const fallbackRendah = () => {
+            bersihkan();
+            if (selesai) {
+                return;
+            }
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    if (selesai || !pos || !pos.coords) {
+                        return;
+                    }
+                    const akurasiRaw = Number(pos.coords.accuracy);
+                    selesaikanDengan({
+                        lat: pos.coords.latitude,
+                        lng: pos.coords.longitude,
+                        akurasi: Number.isFinite(akurasiRaw) ? akurasiRaw : null,
+                    });
+                },
+                (err) => {
+                    const ditolak = Boolean(err && (err.code === 1 || err.code === err.PERMISSION_DENIED));
+                    gagalkanDengan({
+                        nonHttps: false,
+                        ditolak,
+                        pesan: ditolak ? 'Izin lokasi diblokir peramban' : 'Lokasi gagal diambil',
+                    });
+                },
+                { enableHighAccuracy: false, timeout: 6000, maximumAge: 0 }
+            );
+        };
+
+        watchId = navigator.geolocation.watchPosition(
+            (pos) => {
+                if (selesai || !pos || !pos.coords) {
+                    return;
+                }
+                const akurasiRaw = Number(pos.coords.accuracy);
+                const data = {
+                    lat: pos.coords.latitude,
+                    lng: pos.coords.longitude,
+                    akurasi: Number.isFinite(akurasiRaw) ? akurasiRaw : null,
+                };
+                const akurasiBaru = data.akurasi ?? Number.POSITIVE_INFINITY;
+                const akurasiTerbaik = terbaik?.akurasi ?? Number.POSITIVE_INFINITY;
+                const diterima =
+                    terbaik === null ||
+                    akurasiBaru < akurasiTerbaik ||
+                    (akurasiBaru <= akurasiTerbaik + 5 && akurasiBaru <= 50);
+
+                if (diterima) {
+                    terbaik = data;
+                    onUpdate?.(terbaik);
+                }
+
+                if (terbaik.akurasi !== null && terbaik.akurasi <= targetAkurasi) {
+                    selesaikanDengan(terbaik);
+                }
+            },
+            (err) => {
+                if (selesai) {
+                    return;
+                }
+                const ditolak = Boolean(err && (err.code === 1 || err.code === err.PERMISSION_DENIED));
+                if (ditolak) {
+                    gagalkanDengan({
+                        nonHttps: false,
+                        ditolak: true,
+                        pesan: 'Izin lokasi diblokir peramban',
+                    });
+                    return;
+                }
+                if (terbaik !== null) {
+                    selesaikanDengan(terbaik);
+                    return;
+                }
+                fallbackRendah();
+            },
+            { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 0 }
+        );
+
+        timerId = window.setTimeout(() => {
+            if (selesai) {
+                return;
+            }
+            if (terbaik !== null) {
+                selesaikanDengan(terbaik);
+            } else {
+                fallbackRendah();
+            }
+        }, maksDurasiMs);
+
+        return { hentikan };
+    },
+};
+
 Alpine.start();

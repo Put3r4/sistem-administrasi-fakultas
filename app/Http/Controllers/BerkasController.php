@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\KelasBerkas;
 use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
 use App\Models\Berkas;
@@ -87,6 +88,10 @@ class BerkasController extends Controller
         ]);
 
         $user = $request->user();
+        if ($persyaratan->kelas_berkas === KelasBerkas::Admin) {
+            abort(403, 'Slot berkas ini khusus diunggah oleh Admin Fakultas pada panel hasil layanan.');
+        }
+
         $persyaratan->loadMissing('layanan');
         $layanan = $persyaratan->layanan;
         abort_unless($layanan instanceof Layanan, 404);

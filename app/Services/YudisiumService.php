@@ -8,6 +8,7 @@ use App\Enums\StatusPengajuan;
 use App\Enums\StatusPersyaratan;
 use App\Enums\TahapYudisium;
 use App\Models\AuditLog;
+use App\Models\KolomLayanan;
 use App\Models\LinimasaPengajuan;
 use App\Models\PendaftaranYudisium;
 use App\Models\Pengajuan;
@@ -486,6 +487,13 @@ class YudisiumService
             }
             if (($checklist['ipk_riil'] ?? null) === null || ($checklist['sks_riil'] ?? null) === null) {
                 throw ValidationException::withMessages(['angka_riil' => 'IPK dan SKS riil wajib diisi untuk persetujuan PA.']);
+            }
+        }
+
+        if (array_key_exists('ipk_riil', $checklist) && $checklist['ipk_riil'] !== null && $checklist['ipk_riil'] !== '') {
+            $pesanIpk = KolomLayanan::pesanGalatIpk($checklist['ipk_riil'], 'IPK Riil', 2.0, 4.0);
+            if ($pesanIpk !== null) {
+                throw ValidationException::withMessages(['ipk_riil' => $pesanIpk]);
             }
         }
 

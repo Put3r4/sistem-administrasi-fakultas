@@ -48,7 +48,7 @@ class PemantauanPeminjamanController extends Controller
         $cari = trim($request->input('q', ''));
 
         // Query Ruangan
-        $queryRuangan = PeminjamanRuangan::with(['user', 'ruangan']);
+        $queryRuangan = PeminjamanRuangan::with(['user', 'ruangan', 'details.ruangan']);
         if (! $isStafFakultas && $isKalab) {
             $queryRuangan->whereIn('ruangan_id', $kalabRuanganIds);
         }
@@ -64,13 +64,15 @@ class PemantauanPeminjamanController extends Controller
         if ($filterTanggalMulai) {
             $tglMulai = $this->parseTanggal($filterTanggalMulai);
             if ($tglMulai) {
-                $queryRuangan->whereDate('tanggal_pinjam', '>=', $tglMulai);
+                // Irisan: akhir peminjaman >= filter mulai
+                $queryRuangan->whereRaw('COALESCE(tanggal_selesai, tanggal_pinjam) >= ?', [$tglMulai]);
             }
         }
 
         if ($filterTanggalSelesai) {
             $tglSelesai = $this->parseTanggal($filterTanggalSelesai);
             if ($tglSelesai) {
+                // Irisan: awal peminjaman <= filter selesai
                 $queryRuangan->whereDate('tanggal_pinjam', '<=', $tglSelesai);
             }
         }
@@ -174,7 +176,7 @@ class PemantauanPeminjamanController extends Controller
     {
         Gate::authorize('view', $peminjaman);
 
-        $peminjaman->load(['user', 'ruangan.prodis', 'suratPengantar', 'disetujuiOleh', 'dokumen', 'selfieMulai', 'selfieSelesai']);
+        $peminjaman->load(['user', 'ruangan.prodis', 'details.ruangan', 'suratPengantar', 'disetujuiOleh', 'dokumen', 'selfieSelesai']);
         $riwayat = $peminjaman->riwayat()->with('pelaku')->get();
 
         return view('dasbor.sarpras.pemantauan.show-ruangan', [

@@ -246,12 +246,15 @@
                         @php
                             $periodeSemester = $periodePadaTahun->firstWhere('semester', $kodeSemester);
                             $namaPeriode = $periodeSemester->nama ?? ($labelSemester.' '.$tahunDipilih.'/'.($tahunDipilih + 1));
-                            $nomorLanjut = $nomorBerikutnyaPerTahun[$tahunDipilih] ?? '0001';
+                            $nomorLanjut = $nomorBerikutnyaPerTahun[$tahunDipilih] ?? ['permohonan' => '0001', 'peminjaman' => '0001', 'keuangan' => '0001'];
+                            $nomorLanjutPermohonan = is_array($nomorLanjut) ? ($nomorLanjut['permohonan'] ?? '0001') : $nomorLanjut;
+                            $nomorLanjutPeminjaman = is_array($nomorLanjut) ? ($nomorLanjut['peminjaman'] ?? '0001') : $nomorLanjut;
+                            $nomorLanjutKeuangan = is_array($nomorLanjut) ? ($nomorLanjut['keuangan'] ?? '0001') : $nomorLanjut;
                             $tahunSama = $periodeAktif && (int) $periodeAktif->tahun_mulai === (int) $tahunDipilih;
                             $dariPeriode = $periodeAktif?->nama ?? 'belum ada';
                             $ringkasan = $tahunSama
-                                ? "Periode berjalan berubah dari {$dariPeriode} ke {$namaPeriode}. Tahun akademik tetap {$tahunDipilih}/".($tahunDipilih + 1).". Nomor surat dilanjutkan. Surat berikutnya memakai nomor {$nomorLanjut}. Surat yang sudah terbit tidak diubah."
-                                : "Periode berjalan berubah dari {$dariPeriode} ke {$namaPeriode}. Tahun akademik berganti ke {$tahunDipilih}/".($tahunDipilih + 1).". Nomor surat pada tahun akademik baru dimulai dari {$nomorLanjut}. Surat tahun akademik sebelumnya tidak diubah.";
+                                ? "Periode berjalan berubah dari {$dariPeriode} ke {$namaPeriode}. Tahun akademik tetap {$tahunDipilih}/".($tahunDipilih + 1).". Nomor surat dilanjutkan. Surat berikutnya memakai nomor {$nomorLanjutPermohonan} (Layanan Permohonan), {$nomorLanjutPeminjaman} (Peminjaman), dan {$nomorLanjutKeuangan} (Kwitansi Keuangan). Surat yang sudah terbit tidak diubah."
+                                : "Periode berjalan berubah dari {$dariPeriode} ke {$namaPeriode}. Tahun akademik berganti ke {$tahunDipilih}/".($tahunDipilih + 1).". Nomor surat pada tahun akademik baru dimulai dari {$nomorLanjutPermohonan} (Layanan Permohonan), {$nomorLanjutPeminjaman} (Peminjaman), dan {$nomorLanjutKeuangan} (Kwitansi Keuangan). Surat tahun akademik sebelumnya tidak diubah.";
                         @endphp
                         <section class="bg-white rounded-2xl border border-[#C9C5BE] p-4 space-y-3">
                             <div class="flex flex-wrap items-center justify-between gap-2">

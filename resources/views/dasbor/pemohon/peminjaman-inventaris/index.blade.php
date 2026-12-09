@@ -294,7 +294,7 @@
                             <x-kamera-swafoto
                                 tanpa-form
                                 wajib
-                                petunjuk="Ambil swafoto wajah Anda yang jelas (kamera atau berkas). Swafoto wajib dilampirkan bersama permohonan."
+                                petunjuk="Ambil swafoto wajah Anda."
                             />
                         </div>
 
@@ -386,14 +386,14 @@
                                                 </a>
                                             @endif
 
-                                            @if($p->status === \App\Enums\StatusPeminjamanInventaris::Diajukan)
+                                            @can('batalkan', $p)
                                                 <form method="POST" action="{{ route($peran === 'mahasiswa' ? 'dasbor.mahasiswa.peminjaman-inventaris.batalkan' : 'dasbor.dosen.peminjaman-inventaris.batalkan', $p->id) }}" onsubmit="return confirm('Apakah Anda yakin ingin membatalkan peminjaman inventaris {{ $p->nomor_peminjaman }}?');" class="inline">
                                                     @csrf
                                                     <button type="submit" class="px-2.5 py-1 rounded-lg border border-[#F8B4B4] bg-[#FDE8E8] text-[#BB080B] text-xs font-semibold hover:bg-[#BB080B] hover:text-white transition-all">
                                                         Batalkan
                                                     </button>
                                                 </form>
-                                            @endif
+                                            @endcan
                                         </div>
                                     </td>
                                 </tr>

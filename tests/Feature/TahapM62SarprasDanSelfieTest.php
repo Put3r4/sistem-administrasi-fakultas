@@ -8,6 +8,7 @@ use App\Enums\StatusPeminjamanRuangan;
 use App\Models\Berkas;
 use App\Models\Dokumen;
 use App\Models\Inventaris;
+use App\Models\PeriodeAkademik;
 use App\Models\ProfilMahasiswa;
 use App\Models\Ruangan;
 use App\Models\User;
@@ -39,6 +40,13 @@ class TahapM62SarprasDanSelfieTest extends TestCase
         Storage::fake('local');
 
         $this->seed(PeranSeeder::class);
+
+        PeriodeAkademik::factory()->aktif()->create([
+            'nama' => 'Ganjil 2026/2027',
+            'tahun_mulai' => 2026,
+            'tahun_selesai' => 2027,
+            'semester' => 'ganjil',
+        ]);
 
         $this->adminFakultas = User::factory()->create(['name' => 'Admin Sarpras FRS']);
         $this->adminFakultas->tetapkanPeran(PeranKode::AdminFakultas);
@@ -128,8 +136,8 @@ class TahapM62SarprasDanSelfieTest extends TestCase
     }
 
     /**
-     * Siklus transisi status dengan foto selfie real-time kamera web:
-     * Disetujui -> unggah selfie mulai -> Digunakan -> unggah selfie selesai -> MenungguVerifikasiSelesai -> Admin verifikasi -> Selesai.
+     * Siklus transisi status 4 tahap dengan foto selfie selesai real-time kamera web:
+     * Diajukan -> Disetujui -> unggah selfie selesai -> MenungguVerifikasiSelesai -> Admin verifikasi -> Selesai.
      */
     public function test_siklus_transisi_status_ruangan_dengan_selfie(): void
     {
@@ -154,25 +162,17 @@ class TahapM62SarprasDanSelfieTest extends TestCase
         $peminjaman = $ruanganService->setujui($peminjaman, $this->adminFakultas, 'Disetujui untuk kegiatan praktikum.');
         $this->assertSame(StatusPeminjamanRuangan::Disetujui, $peminjaman->status);
 
-        // 3. Mahasiswa unggah selfie mulai -> status beralih ke Digunakan
-        $fotoMulai = UploadedFile::fake()->image('selfie_mulai.jpg', 640, 480);
-        $berkasMulai = $berkasService->simpanSelfie($fotoMulai, $this->mahasiswa);
-        $this->assertSame(JenisBerkas::SelfiePeminjaman, $berkasMulai->jenis);
-        $this->assertTrue((bool) $berkasMulai->sensitif);
-
-        $peminjaman = $ruanganService->mulaiGunakanRuangan($peminjaman, $this->mahasiswa, $berkasMulai);
-        $this->assertSame(StatusPeminjamanRuangan::Digunakan, $peminjaman->status);
-        $this->assertSame($berkasMulai->id, $peminjaman->selfie_mulai_berkas_id);
-
-        // 4. Mahasiswa unggah selfie selesai -> status beralih ke MenungguVerifikasiSelesai
+        // 3. Mahasiswa unggah selfie selesai -> status beralih ke MenungguVerifikasiSelesai
         $fotoSelesai = UploadedFile::fake()->image('selfie_selesai.jpg', 640, 480);
         $berkasSelesai = $berkasService->simpanSelfie($fotoSelesai, $this->mahasiswa);
+        $this->assertSame(JenisBerkas::SelfiePeminjaman, $berkasSelesai->jenis);
+        $this->assertTrue((bool) $berkasSelesai->sensitif);
 
         $peminjaman = $ruanganService->selesaiGunakanRuangan($peminjaman, $this->mahasiswa, $berkasSelesai);
         $this->assertSame(StatusPeminjamanRuangan::MenungguVerifikasiSelesai, $peminjaman->status);
         $this->assertSame($berkasSelesai->id, $peminjaman->selfie_selesai_berkas_id);
 
-        // 5. Admin verifikasi fisik fasilitas -> status beralih ke Selesai
+        // 4. Admin verifikasi fisik fasilitas -> status beralih ke Selesai
         $peminjaman = $ruanganService->verifikasiSelesai($peminjaman, $this->adminFakultas, 'Ruangan dan perangkat telah dicek lengkap & bersih.');
         $this->assertSame(StatusPeminjamanRuangan::Selesai, $peminjaman->status);
     }
@@ -197,9 +197,9 @@ class TahapM62SarprasDanSelfieTest extends TestCase
 
         $peminjaman = $ruanganService->setujui($peminjaman, $this->adminFakultas);
 
-        $fotoMulai = UploadedFile::fake()->image('wajah_rahasia_mulai.jpg', 640, 480);
-        $berkasMulai = $berkasService->simpanSelfie($fotoMulai, $this->mahasiswa);
-        $peminjaman = $ruanganService->mulaiGunakanRuangan($peminjaman, $this->mahasiswa, $berkasMulai);
+        $fotoSelesai = UploadedFile::fake()->image('wajah_rahasia_selesai.jpg', 640, 480);
+        $berkasSelesai = $berkasService->simpanSelfie($fotoSelesai, $this->mahasiswa);
+        $peminjaman = $ruanganService->selesaiGunakanRuangan($peminjaman, $this->mahasiswa, $berkasSelesai);
 
         // Ambil dokumen disposisi yang diterbitkan sistem untuk peminjaman ini
         $dokumen = $peminjaman->dokumen;
@@ -210,8 +210,58 @@ class TahapM62SarprasDanSelfieTest extends TestCase
         $response->assertStatus(200);
 
         // Pastikan tidak ada path atau nama berkas foto selfie yang bocor ke publik
-        $response->assertDontSee($berkasMulai->path_privat);
-        $response->assertDontSee('wajah_rahasia_mulai.jpg');
-        $response->assertDontSee('selfie_mulai');
+        $response->assertDontSee($berkasSelesai->path_privat);
+        $response->assertDontSee('wajah_rahasia_selesai.jpg');
+        $response->assertDontSee('selfie_selesai');
+    }
+
+    /**
+     * Label status menunggu_verifikasi_selesai tampil rapi tanpa underscore di lencana dan riwayat status.
+     */
+    public function test_label_status_menunggu_verifikasi_selesai_tampil_tanpa_underscore_di_lencana_dan_riwayat(): void
+    {
+        $ruanganService = app(PeminjamanRuanganService::class);
+        $berkasService = app(BerkasService::class);
+
+        $besok = now('Asia/Makassar')->addDay()->toDateString();
+        $peminjaman = $ruanganService->ajukan($this->mahasiswa, [
+            'ruangan_id' => $this->ruangan->id,
+            'tanggal_pinjam' => $besok,
+            'jam_mulai' => '13:00',
+            'jam_selesai' => '15:00',
+            'durasi_menit' => 120,
+            'keperluan' => 'Uji Tampilan Label Status Tanpa Underscore',
+        ]);
+
+        $peminjaman = $ruanganService->setujui($peminjaman, $this->adminFakultas);
+
+        $fotoSelesai = UploadedFile::fake()->image('selfie_label_uji.jpg', 640, 480);
+        $berkasSelesai = $berkasService->simpanSelfie($fotoSelesai, $this->mahasiswa);
+        $peminjaman = $ruanganService->selesaiGunakanRuangan($peminjaman, $this->mahasiswa, $berkasSelesai);
+
+        $this->assertSame(StatusPeminjamanRuangan::MenungguVerifikasiSelesai, $peminjaman->status);
+
+        $respSarpras = $this->actingAs($this->adminFakultas)
+            ->withSession(['peran_aktif' => 'admin_fakultas'])
+            ->get(route('dasbor.admin-fakultas.sarpras'));
+        $respSarpras->assertOk();
+        $respSarpras->assertSee('Menunggu Verifikasi Selesai');
+        $respSarpras->assertDontSee('menunggu_verifikasi_selesai');
+        $respSarpras->assertDontSee('MENUNGGU_VERIFIKASI_SELESAI');
+
+        $respPemantauan = $this->actingAs($this->adminFakultas)
+            ->withSession(['peran_aktif' => 'admin_fakultas'])
+            ->get(route('dasbor.sarpras.pemantauan.ruangan', $peminjaman));
+        $respPemantauan->assertOk();
+        $respPemantauan->assertSee('Menunggu Verifikasi Selesai');
+        $respPemantauan->assertDontSee('menunggu_verifikasi_selesai');
+        $respPemantauan->assertDontSee('MENUNGGU_VERIFIKASI_SELESAI');
+
+        $respPemohon = $this->actingAs($this->mahasiswa)
+            ->get(route('dasbor.mahasiswa.peminjaman-ruangan.show', $peminjaman->id));
+        $respPemohon->assertOk();
+        $respPemohon->assertSee('Menunggu Verifikasi Selesai');
+        $respPemohon->assertDontSee('menunggu_verifikasi_selesai');
+        $respPemohon->assertDontSee('MENUNGGU_VERIFIKASI_SELESAI');
     }
 }

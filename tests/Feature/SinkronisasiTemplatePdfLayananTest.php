@@ -354,19 +354,59 @@ class SinkronisasiTemplatePdfLayananTest extends TestCase
         $dosenBiasa->tetapkanPeran(PeranKode::Dosen);
         ProfilDosen::create(['user_id' => $dosenBiasa->id, 'prodi_id' => $prodi->id, 'nidn' => '0810108003', 'no_wa' => '081298765433']);
 
+        // Semua dosen tidak lagi melihat Surat Permohonan Data Penelitian; tetap melihat Rekomendasi Prodi
         foreach ([$kaprodi, $sekprodi, $dosenBiasa] as $dosen) {
             $response = $this->actingAs($dosen)->withSession(['peran_aktif' => 'dosen'])->get(route('layanan'));
             $response->assertOk();
-            $response->assertSee('Surat Permohonan Data Penelitian');
-            $response->assertSee('Surat Izin Kunjungan Industri / Lapangan');
+            $response->assertDontSee('Surat Permohonan Data Penelitian');
             $response->assertSee('Surat Rekomendasi Program Studi');
         }
 
-        $layananKunjungan = Layanan::where('kode', '05_kunjungan_industri')->firstOrFail();
+        // Kunjungan Industri hanya tampil untuk Kaprodi & Sekprodi aktif, tidak untuk dosen biasa
+        $this->actingAs($dosenBiasa)->withSession(['peran_aktif' => 'dosen'])->get(route('layanan'))
+            ->assertDontSee('Surat Izin Kunjungan Industri / Lapangan');
+        $this->actingAs($kaprodi)->withSession(['peran_aktif' => 'dosen'])->get(route('layanan'))
+            ->assertSee('Surat Izin Kunjungan Industri / Lapangan');
+        $this->actingAs($sekprodi)->withSession(['peran_aktif' => 'dosen'])->get(route('layanan'))
+            ->assertSee('Surat Izin Kunjungan Industri / Lapangan');
 
-        $this->actingAs($dosenBiasa)->withSession(['peran_aktif' => 'dosen'])->get(route('dasbor.dosen.ajukan.buat', $layananKunjungan->slug))->assertOk()->assertDontSee('Atas Nama Pengajuan');
-        $this->actingAs($kaprodi)->withSession(['peran_aktif' => 'dosen'])->get(route('dasbor.dosen.ajukan.buat', $layananKunjungan->slug))->assertOk()->assertSee('Atas Nama Pengajuan');
-        $this->actingAs($sekprodi)->withSession(['peran_aktif' => 'dosen'])->get(route('dasbor.dosen.ajukan.buat', $layananKunjungan->slug))->assertOk()->assertSee('Atas Nama Pengajuan');
+        $layananData = Layanan::where('kode', '05_data_penelitian')->firstOrFail();
+        $layananKunjungan = Layanan::where('kode', '05_kunjungan_industri')->firstOrFail();
+        $layananRekomendasi = Layanan::where('kode', '05_rekomendasi_prodi')->firstOrFail();
+
+        // Data Penelitian diblokir (403) untuk seluruh akun dosen termasuk Kaprodi & Sekprodi
+        foreach ([$kaprodi, $sekprodi, $dosenBiasa] as $dosen) {
+            $this->actingAs($dosen)->withSession(['peran_aktif' => 'dosen'])
+                ->get(route('dasbor.dosen.ajukan.buat', $layananData->slug))
+                ->assertForbidden();
+        }
+
+        // Kunjungan Industri diblokir (403) bagi dosen biasa; Kaprodi & Sekprodi terkunci ke Program Studi
+        $this->actingAs($dosenBiasa)->withSession(['peran_aktif' => 'dosen'])
+            ->get(route('dasbor.dosen.ajukan.buat', $layananKunjungan->slug))
+            ->assertForbidden();
+        $this->actingAs($kaprodi)->withSession(['peran_aktif' => 'dosen'])
+            ->get(route('dasbor.dosen.ajukan.buat', $layananKunjungan->slug))
+            ->assertOk()
+            ->assertSee('Diajukan Atas Nama Program Studi');
+        $this->actingAs($sekprodi)->withSession(['peran_aktif' => 'dosen'])
+            ->get(route('dasbor.dosen.ajukan.buat', $layananKunjungan->slug))
+            ->assertOk()
+            ->assertSee('Diajukan Atas Nama Program Studi');
+
+        // Rekomendasi Prodi tetap dapat memilih Atas Nama bagi Kaprodi & Sekprodi, tidak untuk dosen biasa
+        $this->actingAs($dosenBiasa)->withSession(['peran_aktif' => 'dosen'])
+            ->get(route('dasbor.dosen.ajukan.buat', $layananRekomendasi->slug))
+            ->assertOk()
+            ->assertDontSee('Atas Nama Pengajuan');
+        $this->actingAs($kaprodi)->withSession(['peran_aktif' => 'dosen'])
+            ->get(route('dasbor.dosen.ajukan.buat', $layananRekomendasi->slug))
+            ->assertOk()
+            ->assertSee('Atas Nama Pengajuan');
+        $this->actingAs($sekprodi)->withSession(['peran_aktif' => 'dosen'])
+            ->get(route('dasbor.dosen.ajukan.buat', $layananRekomendasi->slug))
+            ->assertOk()
+            ->assertSee('Atas Nama Pengajuan');
     }
 
     public function test_hanya_kaprodi_dan_sekprodi_aktif_yang_melihat_pilihan_atas_nama_prodi(): void
@@ -379,8 +419,14 @@ class SinkronisasiTemplatePdfLayananTest extends TestCase
         ProfilDosen::create(['user_id' => $dosenKedaluarsa->id, 'prodi_id' => $prodi->id, 'nidn' => '0810108004', 'no_wa' => '081298765434']);
         JabatanDosen::create(['dosen_id' => $dosenKedaluarsa->id, 'prodi_id' => $prodi->id, 'jenis' => JenisJabatan::Kaprodi->value, 'mulai' => now()->subYear(), 'berakhir' => now()->subDay()->toDateString()]);
 
+        $layananRekomendasi = Layanan::where('kode', '05_rekomendasi_prodi')->firstOrFail();
+
         $this->actingAs($dosenKedaluarsa)->withSession(['peran_aktif' => 'dosen'])
             ->get(route('dasbor.dosen.ajukan.buat', $layananKunjungan->slug))
+            ->assertForbidden();
+
+        $this->actingAs($dosenKedaluarsa)->withSession(['peran_aktif' => 'dosen'])
+            ->get(route('dasbor.dosen.ajukan.buat', $layananRekomendasi->slug))
             ->assertOk()
             ->assertDontSee('Atas Nama Pengajuan');
 
@@ -411,7 +457,19 @@ class SinkronisasiTemplatePdfLayananTest extends TestCase
             'tanggal_kunjungan' => '2026-12-20',
         ];
 
-        $pengajuanDosen = $this->pengajuanService()->simpanDraf($dosenBiasa, $layanan, $dataForm);
+        $layananRekomendasi = Layanan::where('kode', '05_rekomendasi_prodi')->firstOrFail();
+
+        try {
+            $this->pengajuanService()->simpanDraf($dosenBiasa, $layanan, $dataForm);
+            $this->fail('Dosen biasa tidak boleh menyimpan draf kunjungan industri.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('layanan', $e->errors());
+        }
+
+        $pengajuanDosen = $this->pengajuanService()->simpanDraf($dosenBiasa, $layananRekomendasi, [
+            'atas_nama' => 'Program Studi',
+            'keperluan_rekomendasi' => 'Mengikuti seleksi hibah penelitian',
+        ]);
         try {
             $this->pengajuanService()->ajukan($pengajuanDosen, []);
             $this->fail('Dosen biasa tidak boleh lolos atas nama Program Studi.');

@@ -5,6 +5,8 @@ namespace App\Services;
 use App\Enums\JenisBerkas;
 use App\Enums\JenisJabatan;
 use App\Enums\JenisRelasi;
+use App\Enums\KategoriNomorSurat;
+use App\Enums\KategoriTagihan;
 use App\Enums\KodeSurat;
 use App\Enums\ModePenandatanganan;
 use App\Enums\PeranKode;
@@ -13,6 +15,7 @@ use App\Enums\StatusPeminjamanInventaris;
 use App\Enums\StatusPeminjamanRuangan;
 use App\Enums\StatusPengajuan;
 use App\Enums\StatusRelasi;
+use App\Enums\StatusTagihanMahasiswa;
 use App\Enums\TahapYudisium;
 use App\Models\AuditLog;
 use App\Models\Berkas;
@@ -28,13 +31,18 @@ use App\Models\Pengajuan;
 use App\Models\ProfilPejabat;
 use App\Models\RelasiAkademik;
 use App\Models\RiwayatPeminjaman;
+use App\Models\RiwayatTagihanMahasiswa;
+use App\Models\TagihanMahasiswa;
 use App\Models\User;
 use App\Notifications\DokumenDibatalkan;
 use App\Notifications\DokumenDiterbitkan;
+use App\Notifications\KwitansiTagihanDiterbitkan;
 use App\Notifications\NotifikasiTurnitinMahasiswa;
 use App\Notifications\PerluRevisi;
 use App\Notifications\TembusanDokumenTerbit;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Carbon\Carbon;
+use Carbon\CarbonInterface;
 use chillerlan\QRCode\Common\EccLevel;
 use chillerlan\QRCode\Output\QRGdImagePNG;
 use chillerlan\QRCode\QRCode;
@@ -207,7 +215,7 @@ class PenerbitanService
 
     /**
      * Gambar ulang berkas PDF surat dinas dengan nomor yang sedang tersimpan.
-     * Token QR, status, dan waktu terbit tidak diubah. Lembar disposisi tidak digambar ulang.
+     * Token QR, status, dan waktu terbit tidak diubah.
      */
     public function gambarUlangArsip(Dokumen $dokumen, ?User $pelaku = null): Dokumen
     {
@@ -218,53 +226,122 @@ class PenerbitanService
             'pengajuan.anggotaKelompok.prodi',
             'pengajuan.pengajuanSebelumnya.dokumenSah',
             'pengajuan.yudisium',
+            'peminjamanRuangan.ruangan',
+            'peminjamanRuangan.user.profilMahasiswa.prodi',
+            'peminjamanRuangan.user.profilDosen.prodi',
+            'peminjamanInventaris.details.inventaris.ruangan',
+            'peminjamanInventaris.details.kelengkapan',
+            'peminjamanInventaris.user.profilMahasiswa.prodi',
+            'peminjamanInventaris.user.profilDosen.prodi',
+            'tagihanMahasiswa.tagihan.periode',
+            'tagihanMahasiswa.tagihanProdi.prodi',
+            'tagihanMahasiswa.user.profilMahasiswa.prodi',
+            'diterbitkanOleh',
         ]);
 
-        if ($dokumen->kode_surat === KodeSurat::DISP) {
-            throw ValidationException::withMessages([
-                'dokumen' => 'Lembar disposisi tidak memakai nomor surat dinas.',
-            ]);
-        }
-
-        $pengajuan = $dokumen->pengajuan;
-        if (! $pengajuan?->layanan || ! filled($dokumen->token_qr) || ! filled($dokumen->nomor_surat) || ! filled($dokumen->path_berkas)) {
+        if (! filled($dokumen->token_qr) || ! filled($dokumen->nomor_surat) || ! filled($dokumen->path_berkas)) {
             throw ValidationException::withMessages([
                 'dokumen' => 'Arsip surat tidak lengkap sehingga berkas PDF tidak dapat digambar ulang.',
             ]);
         }
 
-        $jenis = (string) $dokumen->jenis_dokumen;
-        $view = match (true) {
-            str_contains($jenis, 'Izin Kegiatan') => 'pdf.gedung-izin-kegiatan',
-            str_contains($jenis, 'Peminjaman Gedung') => 'pdf.gedung-permohonan-peminjaman',
-            default => $this->pdfRegistry->viewUntuk($pengajuan->layanan),
-        };
-
         $qrBase64 = $this->renderQrCode(url('/verifikasi/'.$dokumen->token_qr));
-        $dataView = $this->bangunDataViewSurat(
-            pengajuan: $pengajuan,
-            nomorSurat: $dokumen->nomor_surat,
-            tokenVerifikasi: $dokumen->token_qr,
-            qrBase64: $qrBase64,
-            isPratinjau: false,
-        );
+        $petugasArsip = $dokumen->diterbitkanOleh ?? $pelaku;
 
-        $penandatangan = $dokumen->penandatangan_snapshot ?? [];
-        if (! empty($penandatangan['nama'])) {
-            $dataView['nama_pejabat'] = $penandatangan['nama'];
-        }
-        if (! empty($penandatangan['nidn'])) {
-            $dataView['nidn_pejabat'] = $penandatangan['nidn'];
-        }
-        if (! empty($penandatangan['keterangan_an'])) {
-            $dataView['keterangan_an'] = $penandatangan['keterangan_an'];
-        }
-        if ($dokumen->diterbitkan_pada) {
-            $dataView['tanggal_terbit'] = $this->normalisasiService->formatTanggalPanjang($dokumen->diterbitkan_pada);
-            $dataView['diterbitkan_pada'] = $dokumen->diterbitkan_pada;
+        if ($dokumen->peminjamanRuangan) {
+            if (! $petugasArsip) {
+                throw ValidationException::withMessages([
+                    'dokumen' => 'Data petugas penerbit disposisi ruangan tidak tersedia.',
+                ]);
+            }
+
+            $view = 'pdf.disposisi-ruangan';
+            $dataView = $this->bangunDataViewDisposisiRuangan(
+                peminjaman: $dokumen->peminjamanRuangan,
+                petugas: $petugasArsip,
+                nomorDisposisi: $dokumen->nomor_surat,
+                token: $dokumen->token_qr,
+                qrBase64: $qrBase64,
+                catatan: $dokumen->peminjamanRuangan->catatan_admin,
+                penandatanganOverride: is_array($dokumen->penandatangan_snapshot) ? $dokumen->penandatangan_snapshot : null,
+                diterbitkanPada: $dokumen->diterbitkan_pada,
+            );
+        } elseif ($dokumen->peminjamanInventaris) {
+            if (! $petugasArsip) {
+                throw ValidationException::withMessages([
+                    'dokumen' => 'Data petugas penerbit disposisi inventaris tidak tersedia.',
+                ]);
+            }
+
+            $view = 'pdf.disposisi-inventaris';
+            $dataView = $this->bangunDataViewDisposisiInventaris(
+                peminjaman: $dokumen->peminjamanInventaris,
+                petugas: $petugasArsip,
+                nomorDisposisi: $dokumen->nomor_surat,
+                token: $dokumen->token_qr,
+                qrBase64: $qrBase64,
+                penandatanganOverride: is_array($dokumen->penandatangan_snapshot) ? $dokumen->penandatangan_snapshot : null,
+                diterbitkanPada: $dokumen->diterbitkan_pada,
+            );
+        } elseif ($dokumen->tagihanMahasiswa || $dokumen->jenis_dokumen === 'kwitansi_tagihan') {
+            if (! $dokumen->tagihanMahasiswa) {
+                throw ValidationException::withMessages([
+                    'dokumen' => 'Data tagihan mahasiswa untuk kwitansi ini tidak ditemukan.',
+                ]);
+            }
+
+            $view = 'pdf.kwitansi-tagihan';
+            $dataView = $this->bangunDataViewKwitansiTagihan(
+                tagihanMahasiswa: $dokumen->tagihanMahasiswa,
+                admin: $petugasArsip,
+                nomorKwitansi: $dokumen->nomor_surat,
+                token: $dokumen->token_qr,
+                qrBase64: $qrBase64,
+                diterbitkanPada: $dokumen->diterbitkan_pada,
+            );
+        } else {
+            $pengajuan = $dokumen->pengajuan;
+            if (! $pengajuan?->layanan) {
+                throw ValidationException::withMessages([
+                    'dokumen' => 'Arsip surat tidak lengkap sehingga berkas PDF tidak dapat digambar ulang.',
+                ]);
+            }
+
+            $jenis = (string) $dokumen->jenis_dokumen;
+            $view = match (true) {
+                str_contains($jenis, 'Izin Kegiatan') => 'pdf.gedung-izin-kegiatan',
+                str_contains($jenis, 'Peminjaman Gedung') => 'pdf.gedung-permohonan-peminjaman',
+                default => $this->pdfRegistry->viewUntuk($pengajuan->layanan),
+            };
+
+            $dataView = $this->bangunDataViewSurat(
+                pengajuan: $pengajuan,
+                nomorSurat: $dokumen->nomor_surat,
+                tokenVerifikasi: $dokumen->token_qr,
+                qrBase64: $qrBase64,
+                isPratinjau: false,
+            );
+
+            $penandatangan = $dokumen->penandatangan_snapshot ?? [];
+            if (! empty($penandatangan['nama'])) {
+                $dataView['nama_pejabat'] = $penandatangan['nama'];
+            }
+            if (! empty($penandatangan['nidn'])) {
+                $dataView['nidn_pejabat'] = $penandatangan['nidn'];
+            }
+            if (! empty($penandatangan['keterangan_an'])) {
+                $dataView['keterangan_an'] = $penandatangan['keterangan_an'];
+            }
+            if ($dokumen->diterbitkan_pada) {
+                $dataView['tanggal_terbit'] = $this->normalisasiService->formatTanggalPanjang($dokumen->diterbitkan_pada);
+                $dataView['diterbitkan_pada'] = $dokumen->diterbitkan_pada;
+            }
         }
 
-        $binary = $this->muatPdf($view, $dataView)->output();
+        $pdf = $view === 'pdf.kwitansi-tagihan'
+            ? $this->muatPdfA5Lanskap($view, $dataView)
+            : $this->muatPdf($view, $dataView);
+        $binary = $pdf->output();
         Storage::disk('local')->put($dokumen->path_berkas, $binary);
 
         $hash = hash('sha256', $binary);
@@ -300,9 +377,9 @@ class PenerbitanService
      *
      * @param  array<string, mixed>  $dataForm
      */
-    public function pdfPratinjauPemohon(User $pemohon, Layanan $layanan, array $dataForm, string $kunci = 'utama'): \Barryvdh\DomPDF\PDF
+    public function pdfPratinjauPemohon(User $pemohon, Layanan $layanan, array $dataForm, string $kunci = 'utama', ?bool $sebagaiDosen = null): \Barryvdh\DomPDF\PDF
     {
-        $susunan = collect($this->susunPratinjauPemohon($pemohon, $layanan, $dataForm))
+        $susunan = collect($this->susunPratinjauPemohon($pemohon, $layanan, $dataForm, $sebagaiDosen))
             ->firstWhere('kunci', $kunci);
 
         if ($susunan === null) {
@@ -313,17 +390,98 @@ class PenerbitanService
     }
 
     /**
+     * Hasilkan PDF Formulir Aktif Kuliah Kembali dinamis mengikuti isian pemohon saat ini
+     * untuk dicetak, ditandatangani basah orang tua/wali & pemohon, lalu dipindai dan diunggah.
+     * Hanya ruang QR & keterangan TTD elektronik Dekan yang dikosongkan sebelum diverifikasi dan diterbitkan sah.
+     *
+     * @param  array<string, mixed>  $dataForm
+     */
+    public function pdfFormulirAktifKembaliPemohon(
+        User $pemohon,
+        Layanan $layanan,
+        array $dataForm = [],
+        ?Pengajuan $pengajuanTersimpan = null
+    ): \Barryvdh\DomPDF\PDF {
+        return $this->muatPdf(
+            'pdf.layanan-11-aktif-kembali',
+            $this->dataFormulirAktifKembaliPemohon($pemohon, $layanan, $dataForm, $pengajuanTersimpan)
+        );
+    }
+
+    /**
+     * Susun data view Formulir Aktif Kuliah Kembali dinamis tanpa QR maupun keterangan TTD elektronik Dekan.
+     *
+     * @param  array<string, mixed>  $dataForm
+     * @return array<string, mixed>
+     */
+    public function dataFormulirAktifKembaliPemohon(
+        User $pemohon,
+        Layanan $layanan,
+        array $dataForm = [],
+        ?Pengajuan $pengajuanTersimpan = null
+    ): array {
+        $pemohon->loadMissing(['profilMahasiswa.prodi', 'profilDosen.prodi']);
+
+        $dataTersimpan = [];
+        $cutiSebelumnya = null;
+
+        if ($pengajuanTersimpan !== null && (int) $pengajuanTersimpan->user_id === (int) $pemohon->id) {
+            $pengajuanTersimpan->loadMissing('pengajuanSebelumnya.dokumenSah');
+            $dataSnapshot = $pengajuanTersimpan->snapshot_data['data_form'] ?? null;
+            if (is_array($dataSnapshot)) {
+                $dataTersimpan = $dataSnapshot;
+            }
+            $cutiSebelumnya = $pengajuanTersimpan->pengajuanSebelumnya;
+        }
+
+        if ($cutiSebelumnya === null) {
+            $cutiSebelumnya = Pengajuan::query()
+                ->with('dokumenSah')
+                ->where('user_id', $pemohon->id)
+                ->whereHas('layanan', fn ($query) => $query->where('kode', '10'))
+                ->whereIn('status', [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan])
+                ->latest()
+                ->first();
+        }
+
+        $dataGabungan = array_merge($dataTersimpan, $dataForm);
+        $pengajuanSementara = $this->pengajuanSementara($pemohon, $layanan, $dataGabungan, false);
+        $pengajuanSementara->setRelation('pengajuanSebelumnya', $cutiSebelumnya);
+
+        $pejabat = ProfilPejabat::with('user')
+            ->where('jabatan_struktural', 'like', '%Dekan%')
+            ->first();
+
+        $dataView = $this->bangunDataViewSurat(
+            pengajuan: $pengajuanSementara,
+            nomorSurat: '-',
+            tokenVerifikasi: '',
+            qrBase64: '',
+            isPratinjau: false,
+            pejabat: $pejabat
+        );
+
+        $dataView['judul_dokumen'] = 'Formulir Aktif Kuliah Kembali';
+        $dataView['qr_base64'] = '';
+        $dataView['keterangan_an'] = null;
+        $dataView['sembunyikan_ttd'] = false;
+        $dataView['is_formulir_ttd'] = true;
+
+        return $dataView;
+    }
+
+    /**
      * @param  array<string, mixed>  $dataForm
      * @return list<array{kunci: string, judul: string, view: string, data: array<string, mixed>}>
      */
-    public function susunPratinjauPemohon(User $pemohon, Layanan $layanan, array $dataForm): array
+    public function susunPratinjauPemohon(User $pemohon, Layanan $layanan, array $dataForm, ?bool $sebagaiDosen = null): array
     {
         if ($layanan->kerangka_pdf === 'tanpa_dokumen') {
             abort(400, 'Layanan ini berjenis input-only (tanpa dokumen dinas).');
         }
 
         $pemohon->loadMissing(['profilMahasiswa.prodi', 'profilDosen.prodi']);
-        $pengajuan = $this->pengajuanSementara($pemohon, $layanan, $dataForm);
+        $pengajuan = $this->pengajuanSementara($pemohon, $layanan, $dataForm, $sebagaiDosen);
 
         $dataView = $this->bangunDataViewSurat(
             pengajuan: $pengajuan,
@@ -375,12 +533,56 @@ class PenerbitanService
     /**
      * @param  array<string, mixed>  $dataForm
      */
-    protected function pengajuanSementara(User $pemohon, Layanan $layanan, array $dataForm): Pengajuan
+    protected function pengajuanSementara(User $pemohon, Layanan $layanan, array $dataForm, ?bool $sebagaiDosen = null): Pengajuan
     {
         $anggota = $dataForm['anggota_kelompok'] ?? [];
         if (! is_array($anggota)) {
             $anggota = [];
         }
+
+        $isDosen = $sebagaiDosen ?? (
+            $layanan->kelompok === 'dosen'
+            || ($pemohon->punyaPeran(PeranKode::Dosen) && ! $pemohon->punyaPeran(PeranKode::Mahasiswa))
+            || ($pemohon->profilDosen !== null && $pemohon->profilMahasiswa === null)
+        );
+
+        if (
+            in_array($layanan->kode, ['05_surat_tugas_dosen', '05_izin_penelitian_dosen', '05_izin_pengabdian_dosen'], true)
+            && filled($pemohon->profilDosen?->no_wa)
+        ) {
+            $dataForm['no_hp'] = $pemohon->profilDosen->no_wa;
+        }
+
+        if ($isDosen && $layanan->kode === '05_kunjungan_industri') {
+            $dataForm['atas_nama'] = 'Program Studi';
+        }
+
+        $namaDosenLengkap = $pemohon->profilDosen
+            ? ($pemohon->name.($pemohon->profilDosen->gelar ? ', '.$pemohon->profilDosen->gelar : ''))
+            : $pemohon->name;
+
+        if (
+            $isDosen
+            && in_array($layanan->kode, ['05_kunjungan_industri', '05_rekomendasi_prodi'], true)
+            && trim((string) ($dataForm['atas_nama'] ?? '')) === 'Program Studi'
+        ) {
+            $jabatanProdi = $pemohon->jabatanPimpinanProdiAktif();
+            if ($jabatanProdi !== null) {
+                $jenisJabatan = $jabatanProdi->jenis instanceof JenisJabatan
+                    ? $jabatanProdi->jenis
+                    : JenisJabatan::from((string) $jabatanProdi->jenis);
+
+                $dataForm['nama_program_studi'] = $jabatanProdi->prodi?->nama ?? $pemohon->profilDosen?->prodi?->nama ?? '';
+                $dataForm['jabatan_pengaju'] = $jenisJabatan->label();
+                $dataForm['nama_pengaju'] = $namaDosenLengkap;
+                $dataForm['nidn_pengaju'] = $pemohon->profilDosen?->nidn ?? '';
+                $dataForm['prodi_id_pengaju'] = $jabatanProdi->prodi_id;
+            }
+        }
+
+        $kontakPemohon = $isDosen
+            ? ($pemohon->profilDosen?->no_wa ?? null)
+            : ($pemohon->profilMahasiswa?->no_wa ?? $pemohon->profilDosen?->no_wa);
 
         $pengajuan = new Pengajuan([
             'user_id' => $pemohon->id,
@@ -389,15 +591,20 @@ class PenerbitanService
                 'data_form' => $dataForm,
                 'anggota_kelompok' => $anggota,
                 'pemohon' => [
-                    'nama' => $pemohon->profilDosen
-                        ? ($pemohon->name.($pemohon->profilDosen->gelar ? ', '.$pemohon->profilDosen->gelar : ''))
-                        : $pemohon->name,
-                    'nim' => $pemohon->profilMahasiswa?->nim,
+                    'is_dosen' => $isDosen,
+                    'nama' => $isDosen ? $namaDosenLengkap : $pemohon->name,
+                    'nim' => $isDosen ? null : $pemohon->profilMahasiswa?->nim,
                     'nidn' => $pemohon->profilDosen?->nidn,
-                    'prodi' => $pemohon->profilMahasiswa?->prodi?->nama ?? $pemohon->profilDosen?->prodi?->nama,
+                    'prodi' => $isDosen
+                        ? $pemohon->profilDosen?->prodi?->nama
+                        : ($pemohon->profilMahasiswa?->prodi?->nama ?? $pemohon->profilDosen?->prodi?->nama),
                     'semester' => $this->normalisasiService->formatSemester((int) ($pemohon->profilMahasiswa?->semester_berjalan ?? 5)),
-                    'angkatan' => $pemohon->profilMahasiswa?->angkatan,
-                    'no_hp' => $pemohon->profilMahasiswa?->no_wa ?? $pemohon->profilDosen?->no_wa,
+                    'angkatan' => $isDosen ? null : $pemohon->profilMahasiswa?->angkatan,
+                    'alamat' => $isDosen ? null : $pemohon->profilMahasiswa?->alamat,
+                    'no_hp' => $kontakPemohon,
+                    'kontak_cetak' => filled($kontakPemohon)
+                        ? $this->normalisasiService->formatWhatsAppCetak((string) $kontakPemohon)
+                        : null,
                 ],
             ],
         ]);
@@ -422,6 +629,23 @@ class PenerbitanService
                 'isHtml5ParserEnabled' => true,
                 'dpi' => 96,
                 'defaultFont' => 'Times-Roman',
+            ]);
+    }
+
+    /**
+     * Muat tampilan PDF berukuran A5 lanskap (210×148 mm) untuk kwitansi resmi tagihan.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    protected function muatPdfA5Lanskap(string $view, array $data): \Barryvdh\DomPDF\PDF
+    {
+        return Pdf::loadView($view, $data)
+            ->setPaper('a5', 'landscape')
+            ->setOptions([
+                'isRemoteEnabled' => true,
+                'isHtml5ParserEnabled' => true,
+                'dpi' => 96,
+                'defaultFont' => 'Helvetica',
             ]);
     }
 
@@ -473,6 +697,13 @@ class PenerbitanService
                 $peminjamanGedung = $this->terbitkanPeminjamanGedungAtomik($locked, $admin);
 
                 return $peminjamanGedung->dokumenPengantar ?? $locked->dokumenSah;
+            }
+
+            // Kasus Khusus Cek Plagiasi Turnitin (Layanan 13): hasil & laporan lengkap PDF wajib ada
+            if ($locked->adalahLayananTurnitin() && (empty($locked->snapshot_data['hasil_turnitin']) || $locked->resolusiLaporanTurnitin()['aktif'] === null)) {
+                throw ValidationException::withMessages([
+                    'turnitin' => 'Hasil uji kemiripan dan laporan lengkap Turnitin (PDF) wajib dilengkapi sebelum menerbitkan Surat Keterangan.',
+                ]);
             }
 
             // Kasus Khusus Yudisium (M6-6): Validasi Dosen PA dan Admin
@@ -598,6 +829,7 @@ class PenerbitanService
                 'pengajuan_id' => $locked->id,
                 'nomor_surat' => $nomorSurat,
                 'kode_surat' => $kodeSuratVal,
+                'kategori_nomor' => $this->penomoranService->kategoriUntuk($kodeSuratVal),
                 'nomor_urut' => $nomorUrut,
                 'tahun' => $tahunVal,
                 'tahun_akademik' => $this->penomoranService->tahunAkademikAktif(),
@@ -802,83 +1034,39 @@ class PenerbitanService
      */
     public function terbitkanDisposisiRuangan(PeminjamanRuangan $peminjaman, User $petugas, ?string $catatan = null): Dokumen
     {
-        $peminjaman->load(['ruangan', 'user.profilMahasiswa.prodi', 'user.profilDosen.prodi']);
-
-        $pemohonUser = $peminjaman->user;
-        $profilMhs = $pemohonUser?->profilMahasiswa;
-        $profilDosen = $pemohonUser?->profilDosen;
-
-        $isMhs = (bool) $profilMhs;
-        $identitas = $isMhs ? ($profilMhs->nim ?? '-') : ($profilDosen?->nidn ?? '-');
-        $jenisIdentitas = $isMhs ? 'NIM' : 'NIDN';
-        $prodi = $isMhs ? ($profilMhs->prodi?->nama ?? 'Fakultas Rekayasa Sistem') : ($profilDosen?->prodi?->nama ?? 'Fakultas Rekayasa Sistem');
-        $kontak = $profilMhs?->no_hp ?? $profilDosen?->no_hp ?? '-';
-
-        $dataPemohon = [
-            'nama' => $pemohonUser?->name ?? 'Pemohon FRS',
-            'identitas' => $identitas,
-            'jenis_identitas' => $jenisIdentitas,
-            'prodi' => $prodi,
-            'kategori' => $peminjaman->kategori ?? 'pribadi',
-            'nama_organisasi' => $peminjaman->nama_organisasi,
-            'kontak' => $kontak,
-        ];
-
-        // Format snapshot penandatangan
-        $penandatangan = $this->bangunSnapshotPenandatangan($petugas, $peminjaman->ruangan?->nama);
-        $nomorDisposisi = $this->nomorDisposisiUnik($peminjaman->nomor_peminjaman);
-
-        // Token acak 32 karakter untuk verifikasi QR
+        $waktuTerbit = now();
+        $nomorDisposisi = $this->penomoranService->alokasiNomor(
+            KodeSurat::DISP,
+            $waktuTerbit,
+            kategori: KategoriNomorSurat::Peminjaman
+        );
         $token = Str::random(32);
         $qrBase64 = $this->renderQrCode(url('/verifikasi/'.$token));
 
-        $dataView = [
-            'judul_dokumen' => 'Lembar Disposisi Peminjaman Ruangan',
-            'nomor_surat' => $nomorDisposisi,
-            'pemohon' => $dataPemohon,
-            'ruangan' => [
-                'nama' => $peminjaman->ruangan?->nama ?? 'Ruangan FRS',
-                'kapasitas' => $peminjaman->ruangan?->kapasitas ?? 40,
-            ],
-            'tanggal_pakai' => $peminjaman->tanggal_pinjam ? $peminjaman->tanggal_pinjam->format('d/m/Y') : '-',
-            'jam_mulai' => substr((string) $peminjaman->jam_mulai, 0, 5),
-            'jam_selesai' => substr((string) $peminjaman->jam_selesai, 0, 5),
-            'durasi_menit' => $peminjaman->durasi_menit,
-            'keperluan' => $peminjaman->keperluan,
-            'jumlah_peserta' => $peminjaman->jumlah_peserta,
-            'catatan' => $catatan ?? $peminjaman->catatan_admin,
-            'penandatangan' => $penandatangan,
-            'tanggal_terbit' => $this->normalisasiService->formatTanggalPanjang(now()),
-            'diterbitkan_pada' => now(),
-            'qr_base64' => $qrBase64,
-            'token_verifikasi' => $token,
-            'isPratinjau' => false,
-        ];
+        $dataView = $this->bangunDataViewDisposisiRuangan(
+            peminjaman: $peminjaman,
+            petugas: $petugas,
+            nomorDisposisi: $nomorDisposisi,
+            token: $token,
+            qrBase64: $qrBase64,
+            catatan: $catatan,
+            diterbitkanPada: $waktuTerbit,
+        );
 
         // Render PDF dengan DomPDF
-        $dompdf = Pdf::loadView('pdf.disposisi-ruangan', $dataView)
-            ->setPaper('a4', 'portrait')
-            ->setOptions([
-                'isRemoteEnabled' => true,
-                'isHtml5ParserEnabled' => true,
-                'dpi' => 96,
-                'defaultFont' => 'Times-Roman',
-            ]);
-
-        $pdfBinary = $dompdf->output();
+        $pdfBinary = $this->muatPdf('pdf.disposisi-ruangan', $dataView)->output();
 
         // Simpan ke storage privat
-        $tahun = now()->year;
-        $bulan = sprintf('%02d', now()->month);
+        $tahun = $waktuTerbit->year;
+        $bulan = sprintf('%02d', $waktuTerbit->month);
         $namaFileAcak = 'DISP_R_'.strtoupper(Str::random(12)).'.pdf';
         $relPath = "dokumen/{$tahun}/{$bulan}/{$namaFileAcak}";
 
         Storage::disk('local')->put($relPath, $pdfBinary);
         $hashSha256 = hash('sha256', $pdfBinary);
 
-        // Ambil urutan nomor
-        $nomorParts = explode('-', $peminjaman->nomor_peminjaman);
-        $nomorUrut = (int) end($nomorParts);
+        $nomorParts = explode('/', $nomorDisposisi);
+        $nomorUrut = (int) ($nomorParts[0] ?? 1);
 
         // Catat ke tabel dokumen
         $dokumen = Dokumen::create([
@@ -887,18 +1075,20 @@ class PenerbitanService
             'jenis_dokumen' => 'disposisi_ruangan',
             'nomor_surat' => $nomorDisposisi,
             'kode_surat' => KodeSurat::DISP,
+            'kategori_nomor' => KategoriNomorSurat::Peminjaman,
             'nomor_urut' => $nomorUrut,
             'tahun' => $tahun,
+            'tahun_akademik' => $this->penomoranService->tahunAkademikAktif(),
             'token_qr' => $token,
             'hash_sha256' => $hashSha256,
             'path_berkas' => $relPath,
             'ukuran_bita' => strlen($pdfBinary),
             'mime_type' => 'application/pdf',
-            'penandatangan_snapshot' => $penandatangan,
+            'penandatangan_snapshot' => $dataView['penandatangan'],
             'tembusan' => [],
             'status' => StatusDokumen::Sah,
             'diterbitkan_oleh' => $petugas->id,
-            'diterbitkan_pada' => now(),
+            'diterbitkan_pada' => $waktuTerbit,
         ]);
 
         return $dokumen;
@@ -910,7 +1100,371 @@ class PenerbitanService
      */
     public function terbitkanDisposisiInventaris(PeminjamanInventaris $peminjaman, User $petugas): Dokumen
     {
-        $peminjaman->load([
+        $waktuTerbit = now();
+        $nomorDisposisi = $this->penomoranService->alokasiNomor(
+            KodeSurat::DISP,
+            $waktuTerbit,
+            kategori: KategoriNomorSurat::Peminjaman
+        );
+        $token = Str::random(32);
+        $qrBase64 = $this->renderQrCode(url('/verifikasi/'.$token));
+
+        $dataView = $this->bangunDataViewDisposisiInventaris(
+            peminjaman: $peminjaman,
+            petugas: $petugas,
+            nomorDisposisi: $nomorDisposisi,
+            token: $token,
+            qrBase64: $qrBase64,
+            diterbitkanPada: $waktuTerbit,
+        );
+
+        // Render PDF dengan DomPDF
+        $pdfBinary = $this->muatPdf('pdf.disposisi-inventaris', $dataView)->output();
+
+        // Simpan ke storage privat
+        $tahun = $waktuTerbit->year;
+        $bulan = sprintf('%02d', $waktuTerbit->month);
+        $namaFileAcak = 'DISP_B_'.strtoupper(Str::random(12)).'.pdf';
+        $relPath = "dokumen/{$tahun}/{$bulan}/{$namaFileAcak}";
+
+        Storage::disk('local')->put($relPath, $pdfBinary);
+        $hashSha256 = hash('sha256', $pdfBinary);
+
+        $nomorParts = explode('/', $nomorDisposisi);
+        $nomorUrut = (int) ($nomorParts[0] ?? 1);
+
+        // Catat ke tabel dokumen
+        $dokumen = Dokumen::create([
+            'uuid' => (string) Str::uuid(),
+            'pengajuan_id' => null,
+            'jenis_dokumen' => 'disposisi_inventaris',
+            'nomor_surat' => $nomorDisposisi,
+            'kode_surat' => KodeSurat::DISP,
+            'kategori_nomor' => KategoriNomorSurat::Peminjaman,
+            'nomor_urut' => $nomorUrut,
+            'tahun' => $tahun,
+            'tahun_akademik' => $this->penomoranService->tahunAkademikAktif(),
+            'token_qr' => $token,
+            'hash_sha256' => $hashSha256,
+            'path_berkas' => $relPath,
+            'ukuran_bita' => strlen($pdfBinary),
+            'mime_type' => 'application/pdf',
+            'penandatangan_snapshot' => $dataView['penandatangan'],
+            'tembusan' => [],
+            'status' => StatusDokumen::Sah,
+            'diterbitkan_oleh' => $petugas->id,
+            'diterbitkan_pada' => $waktuTerbit,
+        ]);
+
+        return $dokumen;
+    }
+
+    /**
+     * Verifikasi pembayaran tagihan mahasiswa & terbitkan kwitansi resmi A5 lanskap ber-QR secara atomik.
+     * Menggunakan kode surat PA (Praktikum) dan SR (Skripsi) pada satu deret urutan kategori Keuangan.
+     */
+    public function terbitkanKwitansiTagihan(
+        TagihanMahasiswa $tagihanMahasiswa,
+        User $admin,
+        ?Dokumen $dokumenDiganti = null,
+    ): Dokumen {
+        if (! $admin->punyaPeran([PeranKode::AdminFakultas, PeranKode::SuperAdmin])) {
+            abort(403, 'Hanya Admin Fakultas atau Super Admin yang berwenang menerbitkan kwitansi tagihan.');
+        }
+
+        return DB::transaction(function () use ($tagihanMahasiswa, $admin, $dokumenDiganti): Dokumen {
+            /** @var TagihanMahasiswa $locked */
+            $locked = TagihanMahasiswa::with([
+                'tagihan.periode',
+                'tagihanProdi.prodi',
+                'user.profilMahasiswa.prodi',
+                'dokumen',
+            ])->where('id', $tagihanMahasiswa->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->dokumen && $locked->dokumen->isSah()) {
+                return $locked->dokumen;
+            }
+
+            if ($locked->status !== StatusTagihanMahasiswa::MenungguVerifikasi) {
+                throw ValidationException::withMessages([
+                    'status' => 'Pembayaran hanya dapat diverifikasi dan diterbitkan kwitansi jika berstatus Menunggu Verifikasi.',
+                ]);
+            }
+
+            $waktuTerbit = now('Asia/Makassar');
+            $kategori = $locked->tagihan?->kategori ?? KategoriTagihan::Praktikum;
+            $kodeSurat = $kategori->kodeSurat();
+
+            $nomorKwitansi = $this->penomoranService->alokasiNomor(
+                $kodeSurat,
+                $waktuTerbit,
+                kategori: KategoriNomorSurat::Keuangan,
+            );
+
+            $token = Str::random(32);
+            $qrBase64 = $this->renderQrCode(url('/verifikasi/'.$token));
+
+            $dataView = $this->bangunDataViewKwitansiTagihan(
+                tagihanMahasiswa: $locked,
+                admin: $admin,
+                nomorKwitansi: $nomorKwitansi,
+                token: $token,
+                qrBase64: $qrBase64,
+                diterbitkanPada: $waktuTerbit,
+            );
+
+            $pdfBinary = $this->muatPdfA5Lanskap('pdf.kwitansi-tagihan', $dataView)->output();
+
+            $tahun = $waktuTerbit->year;
+            $bulan = sprintf('%02d', $waktuTerbit->month);
+            $namaFileAcak = 'KW_'.$kodeSurat->value.'_'.strtoupper(Str::random(12)).'.pdf';
+            $relPath = "dokumen/{$tahun}/{$bulan}/{$namaFileAcak}";
+
+            Storage::disk('local')->put($relPath, $pdfBinary);
+            $hashSha256 = hash('sha256', $pdfBinary);
+
+            $nomorParts = explode('/', $nomorKwitansi);
+            $nomorUrut = (int) ($nomorParts[0] ?? 1);
+
+            $dokumen = Dokumen::create([
+                'uuid' => (string) Str::uuid(),
+                'pengajuan_id' => null,
+                'jenis_dokumen' => 'kwitansi_tagihan',
+                'nomor_surat' => $nomorKwitansi,
+                'kode_surat' => $kodeSurat,
+                'kategori_nomor' => KategoriNomorSurat::Keuangan,
+                'nomor_urut' => $nomorUrut,
+                'tahun' => $tahun,
+                'tahun_akademik' => $this->penomoranService->tahunAkademikAktif(),
+                'token_qr' => $token,
+                'hash_sha256' => $hashSha256,
+                'path_berkas' => $relPath,
+                'ukuran_bita' => strlen($pdfBinary),
+                'mime_type' => 'application/pdf',
+                'penandatangan_snapshot' => $dataView['penandatangan'],
+                'tembusan' => [],
+                'status' => StatusDokumen::Sah,
+                'diterbitkan_oleh' => $admin->id,
+                'diterbitkan_pada' => $waktuTerbit,
+                'menggantikan_dokumen_id' => $dokumenDiganti?->id,
+            ]);
+
+            if ($dokumenDiganti) {
+                $dokumenDiganti->update(['dokumen_pengganti_id' => $dokumen->id]);
+            }
+
+            $locked->update([
+                'status' => StatusTagihanMahasiswa::Lunas,
+                'diverifikasi_oleh' => $admin->id,
+                'diverifikasi_pada' => $waktuTerbit,
+                'catatan_verifikasi' => null,
+                'dokumen_id' => $dokumen->id,
+            ]);
+
+            RiwayatTagihanMahasiswa::create([
+                'tagihan_mahasiswa_id' => $locked->id,
+                'status_dari' => StatusTagihanMahasiswa::MenungguVerifikasi->value,
+                'status_ke' => StatusTagihanMahasiswa::Lunas->value,
+                'catatan' => "Pembayaran diverifikasi. Kwitansi {$nomorKwitansi} diterbitkan.",
+                'dilakukan_oleh' => $admin->id,
+                'created_at' => $waktuTerbit,
+            ]);
+
+            AuditLog::catat(
+                aksi: 'terbitkan_kwitansi_tagihan',
+                objekTipe: 'tagihan_mahasiswa',
+                objekId: (string) $locked->id,
+                data: [
+                    'dokumen_id' => $dokumen->id,
+                    'nomor_surat' => $nomorKwitansi,
+                    'kode_surat' => $kodeSurat->value,
+                    'nominal_total' => $locked->nominal_total,
+                    'hash_sha256' => $hashSha256,
+                ],
+                pelaku: $admin
+            );
+
+            $freshTm = $locked->fresh(['tagihan', 'user']);
+
+            DB::afterCommit(function () use ($freshTm, $nomorKwitansi): void {
+                if ($freshTm->user) {
+                    $freshTm->user->notify(new KwitansiTagihanDiterbitkan($freshTm, $nomorKwitansi));
+                }
+            });
+
+            return $dokumen;
+        });
+    }
+
+    /**
+     * Susun data tampilan PDF A5 lanskap untuk kwitansi pembayaran tagihan.
+     *
+     * @return array<string, mixed>
+     */
+    protected function bangunDataViewKwitansiTagihan(
+        TagihanMahasiswa $tagihanMahasiswa,
+        ?User $admin,
+        string $nomorKwitansi,
+        string $token,
+        string $qrBase64,
+        ?CarbonInterface $diterbitkanPada = null,
+    ): array {
+        $tagihanMahasiswa->loadMissing(['tagihan.periode', 'tagihanProdi.prodi', 'user.profilMahasiswa.prodi']);
+
+        $pengaturan = app(PengaturanService::class);
+        $waktuTerbit = ($diterbitkanPada ?? now('Asia/Makassar'))->copy()->timezone('Asia/Makassar');
+        $kategori = $tagihanMahasiswa->tagihan?->kategori ?? KategoriTagihan::Praktikum;
+        $prodiNama = $tagihanMahasiswa->tagihanProdi?->prodi?->nama
+            ?? $tagihanMahasiswa->user?->profilMahasiswa?->prodi?->nama
+            ?? 'Fakultas Rekayasa Sistem';
+        $daftarItem = $tagihanMahasiswa->ringkasanItemTeks();
+        $judulTagihan = $tagihanMahasiswa->tagihan?->judul ?? 'Tagihan Fakultas';
+
+        $untukPembayaran = $kategori === KategoriTagihan::Praktikum
+            ? trim("Praktikum {$prodiNama}".($daftarItem !== '' ? " - {$daftarItem}" : '')." ({$judulTagihan})")
+            : trim("Pembayaran Skripsi - {$prodiNama} ({$judulTagihan})");
+
+        $nominal = (int) $tagihanMahasiswa->nominal_total;
+        $namaMahasiswa = $tagihanMahasiswa->user?->nama ?? $tagihanMahasiswa->user?->name ?? 'Mahasiswa';
+        $nim = $tagihanMahasiswa->user?->profilMahasiswa?->nim ?? '-';
+        $alamatKampus = trim((string) $pengaturan->get('kontak_alamat', 'Jalan Raya Olat Maras Batu Alang, Sumbawa Besar - NTB 84371'));
+        $emailTu = trim((string) $pengaturan->get('kontak_email_tu', 'frs@uts.ac.id'));
+        $teleponTu = $this->normalisasiService->formatWhatsAppCetak((string) $pengaturan->get('kontak_whatsapp_tu', '081353840363'));
+
+        return [
+            'judul_dokumen' => "Kwitansi {$nomorKwitansi}",
+            'nomor_surat' => $nomorKwitansi,
+            'token_verifikasi' => $token,
+            'qr_base64' => $qrBase64,
+            'logo_data_uri' => $this->dataUriLogoFakultas(),
+            'alamat_kampus' => $alamatKampus,
+            'email_tu' => $emailTu,
+            'telepon_tu' => $teleponTu,
+            'nim' => $nim,
+            'nama_mahasiswa' => $namaMahasiswa,
+            'prodi_nama' => $prodiNama,
+            'kategori_label' => $kategori->label(),
+            'untuk_pembayaran' => $untukPembayaran,
+            'nominal_total' => $nominal,
+            'nominal_formatted' => 'Rp '.number_format($nominal, 0, ',', '.'),
+            'terbilang' => $this->normalisasiService->formatTerbilang($nominal),
+            'tanggal_terbit' => $this->normalisasiService->formatTanggalPanjang($waktuTerbit),
+            'diterbitkan_pada' => $waktuTerbit,
+            'penandatangan' => [
+                'nama' => $admin?->nama ?? $admin?->name ?? 'Admin Fakultas',
+                'jabatan' => 'Admin Fakultas',
+                'penerima_tetap' => 'Fakultas Rekayasa Sistem',
+                'user_id' => $admin?->id,
+            ],
+        ];
+    }
+
+    /**
+     * Encode logo resmi Fakultas Rekayasa Sistem menjadi Data URI dengan deteksi MIME asli.
+     */
+    protected function dataUriLogoFakultas(): string
+    {
+        $path = public_path('images/logo fakultas .jpg');
+        if (! is_file($path)) {
+            $path = public_path('images/logo.jpg');
+        }
+        if (! is_file($path)) {
+            return '';
+        }
+
+        $bin = @file_get_contents($path);
+        if ($bin === false || $bin === '') {
+            return '';
+        }
+
+        $info = @getimagesize($path);
+        $mime = is_array($info) && ! empty($info['mime']) ? $info['mime'] : 'image/png';
+
+        return 'data:'.$mime.';base64,'.base64_encode($bin);
+    }
+
+    /**
+     * Susun data tampilan PDF untuk Lembar Disposisi Peminjaman Ruangan.
+     *
+     * @param  array<string, mixed>|null  $penandatanganOverride
+     * @return array<string, mixed>
+     */
+    protected function bangunDataViewDisposisiRuangan(
+        PeminjamanRuangan $peminjaman,
+        User $petugas,
+        string $nomorDisposisi,
+        string $token,
+        string $qrBase64,
+        ?string $catatan = null,
+        ?array $penandatanganOverride = null,
+        ?CarbonInterface $diterbitkanPada = null,
+    ): array {
+        $peminjaman->loadMissing(['ruangan', 'user.profilMahasiswa.prodi', 'user.profilDosen.prodi']);
+
+        $pemohonUser = $peminjaman->user;
+        $profilMhs = $pemohonUser?->profilMahasiswa;
+        $profilDosen = $pemohonUser?->profilDosen;
+
+        $isMhs = (bool) $profilMhs;
+        $identitas = $isMhs ? ($profilMhs->nim ?? '-') : ($profilDosen?->nidn ?? '-');
+        $jenisIdentitas = $isMhs ? 'NIM' : 'NIDN';
+        $prodi = $isMhs ? ($profilMhs->prodi?->nama ?? 'Fakultas Rekayasa Sistem') : ($profilDosen?->prodi?->nama ?? 'Fakultas Rekayasa Sistem');
+        $kontak = $profilMhs?->no_hp ?? $profilDosen?->no_hp ?? $profilDosen?->no_wa ?? '-';
+
+        $dataPemohon = [
+            'nama' => $pemohonUser?->name ?? 'Pemohon FRS',
+            'identitas' => $identitas,
+            'jenis_identitas' => $jenisIdentitas,
+            'prodi' => $prodi,
+            'kategori' => $peminjaman->kategori ?? 'pribadi',
+            'nama_organisasi' => $peminjaman->nama_organisasi,
+            'kontak' => $kontak,
+        ];
+
+        $penandatangan = $penandatanganOverride ?: $this->bangunSnapshotPenandatangan($petugas, $peminjaman->ruangan?->nama);
+        $waktuTerbit = $diterbitkanPada ?? now();
+
+        return [
+            'judul_dokumen' => 'Lembar Disposisi Peminjaman Ruangan',
+            'nomor_surat' => $nomorDisposisi,
+            'nomor_peminjaman' => $peminjaman->nomor_peminjaman,
+            'pemohon' => $dataPemohon,
+            'ruangan' => [
+                'nama' => $peminjaman->ruangan?->nama ?? 'Ruangan FRS',
+            ],
+            'tanggal_pakai' => $peminjaman->labelRentang(),
+            'jam_mulai' => substr((string) $peminjaman->jam_mulai, 0, 5),
+            'jam_selesai' => substr((string) $peminjaman->jam_selesai, 0, 5),
+            'durasi_menit' => $peminjaman->durasi_menit,
+            'label_durasi' => $peminjaman->labelDurasi(),
+            'keperluan' => $peminjaman->keperluan,
+            'jumlah_peserta' => $peminjaman->jumlah_peserta,
+            'catatan' => $catatan ?? $peminjaman->catatan_admin,
+            'penandatangan' => $penandatangan,
+            'tanggal_terbit' => $this->normalisasiService->formatTanggalPanjang($waktuTerbit),
+            'diterbitkan_pada' => $waktuTerbit,
+            'qr_base64' => $qrBase64,
+            'token_verifikasi' => $token,
+            'isPratinjau' => false,
+        ];
+    }
+
+    /**
+     * Susun data tampilan PDF untuk Lembar Disposisi Peminjaman Inventaris.
+     *
+     * @param  array<string, mixed>|null  $penandatanganOverride
+     * @return array<string, mixed>
+     */
+    protected function bangunDataViewDisposisiInventaris(
+        PeminjamanInventaris $peminjaman,
+        User $petugas,
+        string $nomorDisposisi,
+        string $token,
+        string $qrBase64,
+        ?array $penandatanganOverride = null,
+        ?CarbonInterface $diterbitkanPada = null,
+    ): array {
+        $peminjaman->loadMissing([
             'details.inventaris.ruangan',
             'details.kelengkapan',
             'user.profilMahasiswa.prodi',
@@ -925,7 +1479,7 @@ class PenerbitanService
         $identitas = $isMhs ? ($profilMhs->nim ?? '-') : ($profilDosen?->nidn ?? '-');
         $jenisIdentitas = $isMhs ? 'NIM' : 'NIDN';
         $prodi = $isMhs ? ($profilMhs->prodi?->nama ?? 'Fakultas Rekayasa Sistem') : ($profilDosen?->prodi?->nama ?? 'Fakultas Rekayasa Sistem');
-        $kontak = $profilMhs?->no_hp ?? $profilDosen?->no_hp ?? '-';
+        $kontak = $profilMhs?->no_hp ?? $profilDosen?->no_hp ?? $profilDosen?->no_wa ?? '-';
 
         $dataPemohon = [
             'nama' => $pemohonUser?->name ?? 'Pemohon FRS',
@@ -950,93 +1504,25 @@ class PenerbitanService
             ];
         })->all();
 
-        // Format snapshot penandatangan
-        $penandatangan = $this->bangunSnapshotPenandatangan($petugas, 'Laboratorium Sarpras FRS');
-        $nomorDisposisi = $this->nomorDisposisiUnik($peminjaman->nomor_peminjaman);
+        $penandatangan = $penandatanganOverride ?: $this->bangunSnapshotPenandatangan($petugas, 'Laboratorium Sarpras FRS');
+        $waktuTerbit = $diterbitkanPada ?? now();
 
-        // Token acak 32 karakter untuk verifikasi QR
-        $token = Str::random(32);
-        $qrBase64 = $this->renderQrCode(url('/verifikasi/'.$token));
-
-        $dataView = [
+        return [
             'judul_dokumen' => 'Lembar Disposisi Peminjaman Inventaris/Sarpras',
             'nomor_surat' => $nomorDisposisi,
+            'nomor_peminjaman' => $peminjaman->nomor_peminjaman,
             'pemohon' => $dataPemohon,
             'tanggal_pinjam' => $peminjaman->tanggal_pinjam ? $peminjaman->tanggal_pinjam->format('d/m/Y') : '-',
             'rencana_kembali' => $peminjaman->rencana_kembali ? $peminjaman->rencana_kembali->format('d/m/Y') : '-',
             'keperluan' => $peminjaman->keperluan,
             'items' => $items,
             'penandatangan' => $penandatangan,
-            'tanggal_terbit' => $this->normalisasiService->formatTanggalPanjang(now()),
-            'diterbitkan_pada' => now(),
+            'tanggal_terbit' => $this->normalisasiService->formatTanggalPanjang($waktuTerbit),
+            'diterbitkan_pada' => $waktuTerbit,
             'qr_base64' => $qrBase64,
             'token_verifikasi' => $token,
             'isPratinjau' => false,
         ];
-
-        // Render PDF dengan DomPDF
-        $dompdf = Pdf::loadView('pdf.disposisi-inventaris', $dataView)
-            ->setPaper('a4', 'portrait')
-            ->setOptions([
-                'isRemoteEnabled' => true,
-                'isHtml5ParserEnabled' => true,
-                'dpi' => 96,
-                'defaultFont' => 'Times-Roman',
-            ]);
-
-        $pdfBinary = $dompdf->output();
-
-        // Simpan ke storage privat
-        $tahun = now()->year;
-        $bulan = sprintf('%02d', now()->month);
-        $namaFileAcak = 'DISP_B_'.strtoupper(Str::random(12)).'.pdf';
-        $relPath = "dokumen/{$tahun}/{$bulan}/{$namaFileAcak}";
-
-        Storage::disk('local')->put($relPath, $pdfBinary);
-        $hashSha256 = hash('sha256', $pdfBinary);
-
-        // Ambil urutan nomor
-        $nomorParts = explode('-', $peminjaman->nomor_peminjaman);
-        $nomorUrut = (int) end($nomorParts);
-
-        // Catat ke tabel dokumen
-        $dokumen = Dokumen::create([
-            'uuid' => (string) Str::uuid(),
-            'pengajuan_id' => null,
-            'jenis_dokumen' => 'disposisi_inventaris',
-            'nomor_surat' => $nomorDisposisi,
-            'kode_surat' => KodeSurat::DISP,
-            'nomor_urut' => $nomorUrut,
-            'tahun' => $tahun,
-            'token_qr' => $token,
-            'hash_sha256' => $hashSha256,
-            'path_berkas' => $relPath,
-            'ukuran_bita' => strlen($pdfBinary),
-            'mime_type' => 'application/pdf',
-            'penandatangan_snapshot' => $penandatangan,
-            'tembusan' => [],
-            'status' => StatusDokumen::Sah,
-            'diterbitkan_oleh' => $petugas->id,
-            'diterbitkan_pada' => now(),
-        ]);
-
-        return $dokumen;
-    }
-
-    /**
-     * Hasilkan nomor surat disposisi unik agar tidak bentrok bila diterbitkan ulang setelah pembatalan.
-     */
-    protected function nomorDisposisiUnik(string $nomorDasar): string
-    {
-        $kandidat = $nomorDasar;
-        $revisi = 2;
-
-        while (Dokumen::where('nomor_surat', $kandidat)->exists()) {
-            $kandidat = "{$nomorDasar}-R{$revisi}";
-            $revisi++;
-        }
-
-        return $kandidat;
     }
 
     /**
@@ -1135,6 +1621,7 @@ class PenerbitanService
                     $alasanRevisi = "Dokumen nomor {$lockedDokumen->nomor_surat} dibatalkan oleh {$pejabat->name}. Silakan perbaiki data/berkas yang diperlukan dan kirim ulang revisi. Alasan: {$alasan}";
 
                     $pengajuan->status = StatusPengajuan::PerluRevisi;
+                    $pengajuan->langkah_saat_ini = 'verifikasi_admin';
                     $pengajuan->alasan_penolakan = $alasanRevisi;
                     $pengajuan->diproses_oleh = null;
                     $pengajuan->diproses_pada = null;
@@ -1291,6 +1778,32 @@ class PenerbitanService
                 ]);
             }
 
+            // 5. Dokumen Kwitansi Tagihan Mahasiswa
+            if ($lockedDokumen->tagihanMahasiswa) {
+                $tm = TagihanMahasiswa::with(['tagihan', 'user'])
+                    ->lockForUpdate()
+                    ->find($lockedDokumen->tagihanMahasiswa->id);
+
+                if ($tm) {
+                    $statusLamaTm = $tm->status->value;
+                    $tm->update([
+                        'status' => StatusTagihanMahasiswa::MenungguVerifikasi,
+                        'dokumen_id' => null,
+                    ]);
+
+                    RiwayatTagihanMahasiswa::create([
+                        'tagihan_mahasiswa_id' => $tm->id,
+                        'status_dari' => $statusLamaTm,
+                        'status_ke' => StatusTagihanMahasiswa::MenungguVerifikasi->value,
+                        'catatan' => "Kwitansi {$lockedDokumen->nomor_surat} dibatalkan oleh {$pejabat->name}. Alasan: {$alasan}. Menunggu penerbitan ulang kwitansi.",
+                        'dilakukan_oleh' => $pejabat->id,
+                        'created_at' => now(),
+                    ]);
+
+                    $tm->user?->notify(new DokumenDibatalkan($lockedDokumen, $alasan));
+                }
+            }
+
             // Catat audit log
             AuditLog::catat(
                 'batalkan_dokumen',
@@ -1405,8 +1918,12 @@ class PenerbitanService
             $nomorPP = null;
 
             if (! $izinSaja) {
-                // 1. Dokumen 1: Surat Permohonan Peminjaman Gedung (PP)
-                $nomorPP = $this->penomoranService->alokasiNomor(KodeSurat::PP, now());
+                // 1. Dokumen 1: Surat Permohonan Peminjaman Gedung (PP) -> Kategori 2 (Peminjaman)
+                $nomorPP = $this->penomoranService->alokasiNomor(
+                    KodeSurat::PP,
+                    now(),
+                    kategori: KategoriNomorSurat::Peminjaman
+                );
                 $tokenPP = Str::random(32);
                 $qrBase64PP = $this->renderQrCode(url('/verifikasi/'.$tokenPP));
 
@@ -1459,6 +1976,7 @@ class PenerbitanService
                     'jenis_dokumen' => 'Surat Permohonan Peminjaman Gedung',
                     'nomor_surat' => $nomorPP,
                     'kode_surat' => KodeSurat::PP->value,
+                    'kategori_nomor' => KategoriNomorSurat::Peminjaman,
                     'nomor_urut' => $nomorUrutPP,
                     'tahun' => $tahunPP,
                     'tahun_akademik' => $this->penomoranService->tahunAkademikAktif(),
@@ -1480,8 +1998,12 @@ class PenerbitanService
                 ]);
             }
 
-            // Dokumen: Surat Pemberian Izin Kegiatan (PIK)
-            $nomorPIK = $this->penomoranService->alokasiNomor(KodeSurat::PIK, now());
+            // Dokumen: Surat Pemberian Izin Kegiatan (PIK) -> Kategori 1 (Layanan Permohonan)
+            $nomorPIK = $this->penomoranService->alokasiNomor(
+                KodeSurat::PIK,
+                now(),
+                kategori: KategoriNomorSurat::Permohonan
+            );
             $tokenPIK = Str::random(32);
             $qrBase64PIK = $this->renderQrCode(url('/verifikasi/'.$tokenPIK));
 
@@ -1532,6 +2054,7 @@ class PenerbitanService
                 'jenis_dokumen' => 'Surat Pemberian Izin Kegiatan',
                 'nomor_surat' => $nomorPIK,
                 'kode_surat' => KodeSurat::PIK->value,
+                'kategori_nomor' => KategoriNomorSurat::Permohonan,
                 'nomor_urut' => $nomorUrutPIK,
                 'tahun' => $tahunPIK,
                 'tahun_akademik' => $this->penomoranService->tahunAkademikAktif(),
@@ -1640,6 +2163,36 @@ class PenerbitanService
         ];
 
         $dataForm = $snapshot['data_form'] ?? [];
+        if ($pengajuan->layanan?->kode === '10' || $pengajuan->layanan?->slug === 'cuti-akademik') {
+            if (trim((string) ($dataForm['durasi_semester'] ?? '')) === '') {
+                $dataForm['durasi_semester'] = '1 Semester';
+            }
+
+            if (filled($dataForm['tahun_akademik_mulai'] ?? null)) {
+                $tahunNormal = app(PengajuanService::class)->normalisasiTahunAkademikCuti($dataForm['tahun_akademik_mulai']);
+                if ($tahunNormal !== null) {
+                    $dataForm['tahun_akademik_mulai'] = $tahunNormal;
+                }
+            }
+        }
+
+        if ($pengajuan->layanan?->kode === '11' || $pengajuan->layanan?->slug === 'aktif-kuliah-kembali') {
+            if (filled($dataForm['tahun_akademik_aktif'] ?? null)) {
+                $tahunNormal = app(PengajuanService::class)->normalisasiTahunAkademikCuti($dataForm['tahun_akademik_aktif']);
+                if ($tahunNormal !== null) {
+                    $dataForm['tahun_akademik_aktif'] = $tahunNormal;
+                }
+            }
+        }
+
+        if ($pengajuan->layanan?->kode === '12' || $pengajuan->layanan?->slug === 'pindah-universitas') {
+            if (filled($dataForm['tahun_akademik_pindah'] ?? null)) {
+                $tahunNormal = app(PengajuanService::class)->normalisasiTahunAkademikCuti($dataForm['tahun_akademik_pindah']);
+                if ($tahunNormal !== null) {
+                    $dataForm['tahun_akademik_pindah'] = $tahunNormal;
+                }
+            }
+        }
         $anggotaKelompok = $snapshot['anggota_kelompok'] ?? [];
         if (empty($anggotaKelompok) && $pengajuan->anggotaKelompok->isNotEmpty()) {
             $anggotaKelompok = $pengajuan->anggotaKelompok->map(fn ($a) => [
@@ -1672,26 +2225,43 @@ class PenerbitanService
             : null;
 
         $kontakCetak = $pemohon['kontak_cetak']
-            ?? ($pemohon['no_hp'] ?? ($dataForm['no_hp'] ?? ($pengajuan->user?->profilMahasiswa?->no_wa ?? ($pengajuan->user?->profilDosen?->no_hp ?? '-'))));
+            ?? ($pemohon['no_hp'] ?? ($dataForm['no_hp'] ?? ($pengajuan->user?->profilMahasiswa?->no_wa ?? ($pengajuan->user?->profilDosen?->no_hp ?? $pengajuan->user?->profilDosen?->no_wa ?? '-'))));
 
         $jenisPemohon = $dataForm['jenis_pemohon'] ?? 'Perorangan';
         $namaOrmawa = $dataForm['nama_ormawa'] ?? null;
         $namaPenyelenggara = (strtolower((string) $jenisPemohon) === 'ormawa' && ! empty($namaOrmawa))
             ? $namaOrmawa
             : ($pemohon['nama'] ?? $pengajuan->user?->name ?? '-');
-        $waktuGedung = $dataForm['waktu']
-            ?? (! empty($dataForm['waktu_mulai'])
-                ? ($dataForm['waktu_mulai'].' - '.($dataForm['waktu_selesai'] ?? 'Selesai').' WITA')
-                : ($periodeKegiatan !== '-' ? $periodeKegiatan : '-'));
+        $waktuGedung = $pengajuan->layanan?->kode === '05_surat_tugas_dosen'
+            ? $this->formatWaktuSuratTugas($dataForm, $periodeKegiatan)
+            : ($dataForm['waktu']
+                ?? (! empty($dataForm['waktu_mulai'])
+                    ? ($dataForm['waktu_mulai'].' - '.($dataForm['waktu_selesai'] ?? 'Selesai').' WITA')
+                    : ($periodeKegiatan !== '-' ? $periodeKegiatan : '-')));
 
         $namaInstansi = $dataForm['nama_instansi']
             ?? ($dataForm['instansi_tujuan'] ?? ($dataForm['tempat_kunjungan'] ?? ($dataForm['instansi'] ?? '-')));
-        $alamatInstansi = $dataForm['alamat_instansi']
-            ?? ($dataForm['alamat_perusahaan'] ?? '-');
+        $instansiTujuanView = filled($dataForm['instansi_tujuan'] ?? null)
+            ? trim((string) $dataForm['instansi_tujuan'])
+            : ($pengajuan->layanan?->kode === '05_rekomendasi_prodi' ? null : $namaInstansi);
+        $alamatInstansi = filled($dataForm['alamat_instansi'] ?? null)
+            ? trim((string) $dataForm['alamat_instansi'])
+            : (filled($dataForm['alamat_perusahaan'] ?? null)
+                ? trim((string) $dataForm['alamat_perusahaan'])
+                : '-');
 
         $atasNama = trim((string) ($dataForm['atas_nama'] ?? 'Perorangan'));
         $isAtasNamaProdi = $atasNama === 'Program Studi';
-        $isDosenPribadi = ! $isAtasNamaProdi && ! empty($pemohon['nidn']) && empty($pemohon['nim']);
+        $isDosenPribadi = ! $isAtasNamaProdi && (
+            (bool) ($pemohon['is_dosen'] ?? false)
+            || (! empty($pemohon['nidn']) && empty($pemohon['nim']))
+            || (
+                empty($pemohon['nim'])
+                && $pengajuan->user !== null
+                && $pengajuan->user->profilDosen !== null
+                && $pengajuan->user->profilMahasiswa === null
+            )
+        );
         $namaProgramStudi = $dataForm['nama_program_studi'] ?? ($pemohon['prodi'] ?? '-');
         $jabatanPengajuProdi = $dataForm['jabatan_pengaju'] ?? 'Ketua Program Studi';
         $namaPengajuProdi = $dataForm['nama_pengaju'] ?? ($pemohon['nama'] ?? '-');
@@ -1736,11 +2306,13 @@ class PenerbitanService
             'penerima_gedung' => $penerimaGedung,
             'tujuan_gedung_kustom' => $tujuanGedung['tujuan_gedung_kustom'],
             'nama_instansi' => $namaInstansi,
-            'instansi_tujuan' => $dataForm['instansi_tujuan'] ?? $namaInstansi,
+            'instansi_tujuan' => $instansiTujuanView,
             'alamat_instansi' => $alamatInstansi,
             'rincian_data' => $dataForm['rincian_data'] ?? '-',
             'tempat_kunjungan' => $dataForm['tempat_kunjungan'] ?? $namaInstansi,
-            'alamat_perusahaan' => $dataForm['alamat_perusahaan'] ?? $alamatInstansi,
+            'alamat_perusahaan' => filled($dataForm['alamat_perusahaan'] ?? null)
+                ? trim((string) $dataForm['alamat_perusahaan'])
+                : $alamatInstansi,
             'tujuan_kunjungan' => $dataForm['tujuan_kunjungan'] ?? '-',
             'tanggal_kunjungan' => $tanggalKunjungan,
             'keperluan_rekomendasi' => $dataForm['keperluan_rekomendasi'] ?? '-',
@@ -1810,6 +2382,95 @@ class PenerbitanService
             'nama_pengaju_prodi' => $namaPengajuProdi,
             'nidn_pengaju_prodi' => $nidnPengajuProdi,
         ];
+    }
+
+    /**
+     * Format satu baris "Waktu" gabungan tanggal + jam (WITA) untuk Surat Tugas Dosen,
+     * dengan fallback ke kolom `waktu` teks bebas untuk arsip historis.
+     *
+     * @param  array<string, mixed>  $dataForm
+     */
+    protected function formatWaktuSuratTugas(array $dataForm, string $periodeKegiatan): string
+    {
+        $normalisasiJam = static function (mixed $nilai): string {
+            $teks = trim((string) ($nilai ?? ''));
+            if ($teks === '') {
+                return '';
+            }
+
+            if (preg_match('/^([01]?\d|2[0-3])[.:]([0-5]\d)$/', $teks, $cocok)) {
+                return sprintf('%02d.%s', (int) $cocok[1], $cocok[2]);
+            }
+
+            return str_replace(':', '.', $teks);
+        };
+
+        $waktuMulai = $normalisasiJam($dataForm['waktu_mulai'] ?? null);
+        $waktuSelesai = $normalisasiJam($dataForm['waktu_selesai'] ?? null);
+        $tglMulaiStr = trim((string) ($dataForm['tanggal_mulai'] ?? ''));
+        $tglSelesaiStr = trim((string) ($dataForm['tanggal_selesai'] ?? ''));
+
+        if ($waktuMulai !== '' || $waktuSelesai !== '') {
+            $dtMulai = null;
+            $dtSelesai = null;
+
+            if ($tglMulaiStr !== '') {
+                try {
+                    $dtMulai = Carbon::parse($tglMulaiStr);
+                } catch (\Throwable) {
+                    $dtMulai = null;
+                }
+            }
+
+            if ($tglSelesaiStr !== '') {
+                try {
+                    $dtSelesai = Carbon::parse($tglSelesaiStr);
+                } catch (\Throwable) {
+                    $dtSelesai = null;
+                }
+            }
+
+            if ($dtMulai !== null && $dtSelesai !== null) {
+                if ($dtMulai->isSameDay($dtSelesai)) {
+                    $labelTgl = $this->normalisasiService->formatTanggalPanjang($dtMulai);
+                    if ($waktuMulai !== '' && $waktuSelesai !== '') {
+                        return "{$labelTgl}, {$waktuMulai} – {$waktuSelesai} WITA";
+                    }
+
+                    return $this->normalisasiService->formatTanggalDanJam($dtMulai, $waktuMulai !== '' ? $waktuMulai : $waktuSelesai);
+                }
+
+                $mulaiFmt = $this->normalisasiService->formatTanggalDanJam($dtMulai, $waktuMulai !== '' ? $waktuMulai : null);
+                $selesaiFmt = $this->normalisasiService->formatTanggalDanJam($dtSelesai, $waktuSelesai !== '' ? $waktuSelesai : null);
+
+                return "{$mulaiFmt} s.d. {$selesaiFmt}";
+            }
+
+            if ($tglMulaiStr !== '') {
+                $labelTgl = $this->normalisasiService->formatTanggalPanjang($tglMulaiStr);
+                if ($waktuMulai !== '' && $waktuSelesai !== '') {
+                    return "{$labelTgl}, {$waktuMulai} – {$waktuSelesai} WITA";
+                }
+
+                return $this->normalisasiService->formatTanggalDanJam($tglMulaiStr, $waktuMulai !== '' ? $waktuMulai : $waktuSelesai);
+            }
+
+            if ($tglSelesaiStr !== '') {
+                return $this->normalisasiService->formatTanggalDanJam($tglSelesaiStr, $waktuSelesai !== '' ? $waktuSelesai : $waktuMulai);
+            }
+
+            if ($waktuMulai !== '' && $waktuSelesai !== '') {
+                return "{$waktuMulai} – {$waktuSelesai} WITA";
+            }
+
+            return ($waktuMulai !== '' ? $waktuMulai : $waktuSelesai).' WITA';
+        }
+
+        if (filled($dataForm['waktu'] ?? null)) {
+            return trim((string) $dataForm['waktu']);
+        }
+
+        return $periodeKegiatan !== '-' ? $periodeKegiatan : '-';
     }
 
     /**

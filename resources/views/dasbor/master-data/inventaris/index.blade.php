@@ -1,21 +1,25 @@
+@php
+    $bisaKelola = auth()->user()?->can('kelola-inventaris') ?? false;
+    $bisaKelolaKelengkapan = auth()->user()?->can('kelola-kelengkapan-inventaris') ?? false;
+    $viaAdminFakultas = request()->routeIs('dasbor.admin-fakultas.inventaris*');
+    $ruteIndex = $viaAdminFakultas ? 'dasbor.admin-fakultas.inventaris' : 'dasbor.super-admin.master-data.inventaris';
+    $ruteStore = $viaAdminFakultas ? 'dasbor.admin-fakultas.inventaris.store' : 'dasbor.super-admin.master-data.inventaris.store';
+    $urlDasarInventaris = $viaAdminFakultas
+        ? url('/dasbor/admin-fakultas/inventaris')
+        : url('/dasbor/super-admin/master-data/inventaris');
+    $invBukaKelengkapan = session('buka_kelengkapan')
+        ? $inventarisList->firstWhere('id', session('buka_kelengkapan'))
+        : null;
+@endphp
 <x-layouts.app>
     <x-slot:title>Master Data Inventaris Barang - FRS UTS</x-slot:title>
 
     <x-slot:breadcrumbs>
         [
             ['label' => 'Dasbor', 'url' => route('dasbor')],
-            ['label' => 'Master Data', 'url' => route('dasbor.super-admin.master-data')],
             ['label' => 'Inventaris Barang']
         ]
     </x-slot:breadcrumbs>
-
-    @php
-        $bisaKelola = auth()->user()?->can('kelola-inventaris') ?? false;
-        $bisaKelolaKelengkapan = auth()->user()?->can('kelola-kelengkapan-inventaris') ?? false;
-        $invBukaKelengkapan = session('buka_kelengkapan')
-            ? $inventarisList->firstWhere('id', session('buka_kelengkapan'))
-            : null;
-    @endphp
 
     <div 
         class="space-y-6"
@@ -31,7 +35,7 @@
                 window.dispatchEvent(new CustomEvent('buka-modal-kelengkapan-inventaris'));
             },
             urlKelengkapan(k) {
-                const dasar = '{{ url('/dasbor/super-admin/master-data/inventaris') }}/' + this.invTerpilih.id + '/kelengkapan';
+                const dasar = '{{ $urlDasarInventaris }}/' + this.invTerpilih.id + '/kelengkapan';
                 return k ? dasar + '/' + k.id : dasar;
             },
             bukaModalEdit(inv) {
@@ -89,7 +93,7 @@
 
         <!-- Panel Filter & Pencarian -->
         <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
-            <form method="GET" action="{{ route('dasbor.super-admin.master-data.inventaris') }}" class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
+            <form method="GET" action="{{ route($ruteIndex) }}" class="grid grid-cols-1 sm:grid-cols-3 gap-3.5 text-xs">
                 <!-- Filter Kategori -->
                 <div>
                     <label class="block font-semibold text-[#191919] mb-1">Kategori Barang</label>
@@ -123,7 +127,7 @@
                     </button>
                     @if(request()->hasAny(['kategori_id', 'q']))
                         <a 
-                            href="{{ route('dasbor.super-admin.master-data.inventaris') }}" 
+                            href="{{ route($ruteIndex) }}" 
                             class="px-3 py-2 rounded-xl border border-[#C9C5BE] hover:bg-[#F0EDE8] text-xs font-semibold text-neutral-700 transition-colors"
                         >
                             Reset
@@ -255,7 +259,7 @@
         @if($bisaKelola)
             <!-- MODAL TAMBAH INVENTARIS -->
             <x-modal nama="tambah-inventaris" judul="Tambah Barang Inventaris Baru" ukuran="md">
-                <form action="{{ route('dasbor.super-admin.master-data.inventaris.store') }}" method="POST" enctype="multipart/form-data" class="space-y-4 text-xs">
+                <form action="{{ route($ruteStore) }}" method="POST" enctype="multipart/form-data" class="space-y-4 text-xs">
                     @csrf
                     <div class="space-y-1">
                         <label class="block font-semibold text-[#191919]">Nama Barang <span class="text-[#BB080B]">*</span></label>
@@ -320,7 +324,7 @@
             <!-- MODAL UBAH INVENTARIS -->
             <x-modal nama="edit-inventaris" judul="Ubah Data Inventaris Barang" ukuran="md">
                 <form 
-                    :action="invTerpilih ? '{{ url('/dasbor/super-admin/master-data/inventaris') }}/' + invTerpilih.id : '#'" 
+                    :action="invTerpilih ? '{{ $urlDasarInventaris }}/' + invTerpilih.id : '#'" 
                     method="POST" 
                     enctype="multipart/form-data"
                     class="space-y-4 text-xs"
@@ -441,7 +445,7 @@
             <!-- MODAL UBAH JUMLAH LANGSUNG PER BARIS (INLINE) -->
             <x-modal nama="ubah-jumlah" judul="Ubah Jumlah Total Inventaris" ukuran="sm">
                 <form 
-                    :action="invTerpilih ? '{{ url('/dasbor/super-admin/master-data/inventaris') }}/' + invTerpilih.id + '/jumlah' : '#'" 
+                    :action="invTerpilih ? '{{ $urlDasarInventaris }}/' + invTerpilih.id + '/jumlah' : '#'" 
                     method="POST" 
                     class="space-y-4 text-xs"
                 >
@@ -479,7 +483,7 @@
             <!-- MODAL HAPUS INVENTARIS -->
             <x-modal nama="hapus-inventaris" judul="Hapus Barang Inventaris" ukuran="md">
                 <form 
-                    :action="invTerpilih ? '{{ url('/dasbor/super-admin/master-data/inventaris') }}/' + invTerpilih.id : '#'" 
+                    :action="invTerpilih ? '{{ $urlDasarInventaris }}/' + invTerpilih.id : '#'" 
                     method="POST" 
                     class="space-y-4 text-xs"
                 >

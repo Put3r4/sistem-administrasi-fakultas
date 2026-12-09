@@ -14,6 +14,7 @@ use App\Models\ProfilDosen;
 use App\Models\ProfilMahasiswa;
 use App\Models\ProfilPejabat;
 use App\Models\User;
+use App\Services\TransisiStatusService;
 use Database\Seeders\AkunSuperAdminSeeder;
 use Database\Seeders\LayananKatalogSeeder;
 use Database\Seeders\PeranSeeder;
@@ -22,6 +23,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -204,6 +206,46 @@ class TahapM57PenyelarasanM5Test extends TestCase
         $res3->assertSessionHasNoErrors();
         $pengajuan2->refresh();
         $this->assertEquals(StatusPengajuan::Diajukan, $pengajuan2->status);
+
+        // 4. Pengajuan cuti ketiga saat pengajuan 2 masih Diajukan -> ikut dihitung (1 + 1 + 1 = 3 > 2) -> Ditolak
+        $pengajuan3 = Pengajuan::create([
+            'user_id' => $this->mahasiswa->id,
+            'layanan_id' => $this->layanan10->id,
+            'status' => StatusPengajuan::Draf,
+        ]);
+
+        foreach ($this->layanan10->persyaratan()->where('wajib', true)->get() as $syarat) {
+            $this->actingAs($this->mahasiswa)->post(route('berkas.unggah', [
+                'persyaratan' => $syarat->id,
+                'pengajuan' => $pengajuan3->id,
+            ]), ['berkas' => UploadedFile::fake()->create("{$syarat->kode_slot}.pdf", 100, 'application/pdf')]);
+        }
+
+        $res4 = $this->actingAs($this->mahasiswa)->post(route('dasbor.mahasiswa.ajukan.kirim', [
+            'layanan' => $this->layanan10->slug,
+            'pengajuan' => $pengajuan3->id,
+        ]), [
+            'sks_lulus' => 20,
+            'ipk' => '3.50',
+            'durasi_semester' => '1 Semester',
+            'semester_mulai' => 'Ganjil',
+            'tahun_akademik_mulai' => '2027/2028',
+            'alasan_cuti' => 'Mencoba melebihi kuota cuti 2 semester.',
+        ]);
+        $res4->assertSessionHasErrors(['durasi_semester']);
+
+        // 5. Persetujuan langsung via TransisiStatusService juga menolak jika akumulasi > 2 semester
+        $pengajuan2->update(['status' => StatusPengajuan::Diterbitkan]);
+        $pengajuan3->update([
+            'status' => StatusPengajuan::DalamVerifikasi,
+            'snapshot_data' => [
+                'pemohon' => ['nama' => $this->mahasiswa->name],
+                'data_form' => ['durasi_semester' => '1 Semester'],
+            ],
+        ]);
+
+        $this->expectException(ValidationException::class);
+        app(TransisiStatusService::class)->setujui($pengajuan3->fresh(), $this->dekan);
     }
 
     /**
@@ -327,67 +369,40 @@ class TahapM57PenyelarasanM5Test extends TestCase
         $this->assertStringContainsString('DOC', $slotNaskah->format_diizinkan);
         $this->assertStringContainsString('DOCX', $slotNaskah->format_diizinkan);
 
-        // Uji interval D7 pada aksi catatHasilTurnitin
-        $pengajuanTurnitin = Pengajuan::create([
-            'user_id' => $this->mahasiswa->id,
-            'layanan_id' => $this->layanan13->id,
-            'status' => StatusPengajuan::DalamVerifikasi,
-            'snapshot_data' => [
-                'pemohon' => ['nama' => $this->mahasiswa->name],
-                'data_form' => ['judul_skripsi' => 'Pengembangan Sistem Administrasi FRS'],
-            ],
-        ]);
+        // Uji interval D7 pada aksi catatHasilTurnitin (alur 3 tahap: Tahap 2 Disetujui -> Simpan & Terbitkan ke Tahap 3)
+        $kasusInterval = [
+            ['persen' => 25, 'kelolosan' => 'LOLOS', 'kategori' => 'Tidak Terindikasi Plagiat'],
+            ['persen' => 35, 'kelolosan' => 'TIDAK LOLOS', 'kategori' => 'Revisi Minor'],
+            ['persen' => 60, 'kelolosan' => 'TIDAK LOLOS', 'kategori' => 'Revisi Mayor'],
+            ['persen' => 80, 'kelolosan' => 'TIDAK LOLOS', 'kategori' => 'Revisi Total'],
+        ];
 
-        // Kasus 1: 25.0% -> LOLOS, Tidak Terindikasi Plagiat
-        $this->actingAs($this->adminFakultas)->post(
-            route('dasbor.admin-fakultas.antrean.catat-turnitin', $pengajuanTurnitin->id),
-            [
-                'persentase_similaritas' => 25.0,
-                'tanggal_pemeriksaan' => now()->toDateString(),
-            ]
-        );
-        $pengajuanTurnitin->refresh();
-        $this->assertEquals('LOLOS', $pengajuanTurnitin->snapshot_data['hasil_turnitin']['status_kelolosan']);
-        $this->assertEquals('Tidak Terindikasi Plagiat', $pengajuanTurnitin->snapshot_data['hasil_turnitin']['kategori']);
+        foreach ($kasusInterval as $indeks => $kasus) {
+            $pengajuanTurnitin = Pengajuan::create([
+                'user_id' => $this->mahasiswa->id,
+                'layanan_id' => $this->layanan13->id,
+                'status' => StatusPengajuan::Disetujui,
+                'langkah_saat_ini' => 'uji_turnitin',
+                'snapshot_data' => [
+                    'pemohon' => ['nama' => $this->mahasiswa->name],
+                    'data_form' => ['judul_skripsi' => 'Pengembangan Sistem Administrasi FRS'],
+                ],
+            ]);
 
-        // Kasus 2: 35.0% -> TIDAK LOLOS, Revisi Minor
-        $this->actingAs($this->adminFakultas)->post(
-            route('dasbor.admin-fakultas.antrean.catat-turnitin', $pengajuanTurnitin->id),
-            [
-                'persentase_similaritas' => 35.0,
-                'tanggal_pemeriksaan' => now()->toDateString(),
-                'alasan_koreksi' => 'Pemeriksaan ulang parameter exclude quotes.',
-            ]
-        );
-        $pengajuanTurnitin->refresh();
-        $this->assertEquals('TIDAK LOLOS', $pengajuanTurnitin->snapshot_data['hasil_turnitin']['status_kelolosan']);
-        $this->assertEquals('Revisi Minor', $pengajuanTurnitin->snapshot_data['hasil_turnitin']['kategori']);
+            $this->actingAs($this->adminFakultas)->post(
+                route('dasbor.admin-fakultas.antrean.catat-turnitin', $pengajuanTurnitin->id),
+                [
+                    'persentase_similaritas' => $kasus['persen'],
+                    'tanggal_pemeriksaan' => now()->toDateString(),
+                    'laporan_turnitin' => UploadedFile::fake()->create("laporan_turnitin_k5_{$indeks}.pdf", 512, 'application/pdf'),
+                ]
+            )->assertSessionHasNoErrors();
 
-        // Kasus 3: 60.0% -> TIDAK LOLOS, Revisi Mayor
-        $this->actingAs($this->adminFakultas)->post(
-            route('dasbor.admin-fakultas.antrean.catat-turnitin', $pengajuanTurnitin->id),
-            [
-                'persentase_similaritas' => 60.0,
-                'tanggal_pemeriksaan' => now()->toDateString(),
-                'alasan_koreksi' => 'Koreksi hasil.',
-            ]
-        );
-        $pengajuanTurnitin->refresh();
-        $this->assertEquals('TIDAK LOLOS', $pengajuanTurnitin->snapshot_data['hasil_turnitin']['status_kelolosan']);
-        $this->assertEquals('Revisi Mayor', $pengajuanTurnitin->snapshot_data['hasil_turnitin']['kategori']);
-
-        // Kasus 4: 80.0% -> TIDAK LOLOS, Revisi Total
-        $this->actingAs($this->adminFakultas)->post(
-            route('dasbor.admin-fakultas.antrean.catat-turnitin', $pengajuanTurnitin->id),
-            [
-                'persentase_similaritas' => 80.0,
-                'tanggal_pemeriksaan' => now()->toDateString(),
-                'alasan_koreksi' => 'Koreksi hasil.',
-            ]
-        );
-        $pengajuanTurnitin->refresh();
-        $this->assertEquals('TIDAK LOLOS', $pengajuanTurnitin->snapshot_data['hasil_turnitin']['status_kelolosan']);
-        $this->assertEquals('Revisi Total', $pengajuanTurnitin->snapshot_data['hasil_turnitin']['kategori']);
+            $pengajuanTurnitin->refresh();
+            $this->assertSame(StatusPengajuan::Diterbitkan, $pengajuanTurnitin->status);
+            $this->assertEquals($kasus['kelolosan'], $pengajuanTurnitin->snapshot_data['hasil_turnitin']['status_kelolosan']);
+            $this->assertEquals($kasus['kategori'], $pengajuanTurnitin->snapshot_data['hasil_turnitin']['kategori']);
+        }
     }
 
     /**

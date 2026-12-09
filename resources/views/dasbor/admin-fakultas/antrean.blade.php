@@ -138,7 +138,7 @@
                                                 </span>
                                             @else
                                                 <span class="inline-flex items-center gap-1 px-1.5 py-0.2 rounded text-[10px] font-bold bg-[#EBF7EE] text-[#1E7E34]">
-                                                    Turnitin: {{ $hasilTurnitin['persentase_similaritas'] }}% ({{ $hasilTurnitin['status_kelolosan'] }})
+                                                    Turnitin: {{ \App\Models\Pengajuan::bulatkanPersentaseTurnitin($hasilTurnitin['persentase_similaritas'] ?? null) ?? 0 }}% ({{ $hasilTurnitin['status_kelolosan'] }})
                                                 </span>
                                             @endif
                                         </div>
@@ -148,7 +148,8 @@
                                     {{ $a->created_at ? $a->created_at->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-' }}
                                 </td>
                                 <td class="py-3.5 px-4">
-                                    <x-badge :status="$a->status->value" />
+                                    @php $badgeBaris = $a->badgeStatusTampilan(); @endphp
+                                    <x-badge :status="$a->status->value" :label="$badgeBaris['label']" :varian="$badgeBaris['varian']" />
                                 </td>
                                 <td class="py-3.5 px-4">
                                     @if($a->diprosesOleh)

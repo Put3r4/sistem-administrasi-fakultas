@@ -32,8 +32,9 @@
             'whatsapp_cetak',
         ]);
         
+        $persyaratanPemohon = $layanan->persyaratan->where('kelas_berkas', '!=', \App\Enums\KelasBerkas::Admin);
         $semuaSyaratWajibSesuai = true;
-        foreach($layanan->persyaratan->where('wajib', true) as $syarat) {
+        foreach($persyaratanPemohon->where('wajib', true) as $syarat) {
             $statusItem = $statusPersyaratan[$syarat->id] ?? null;
             if (!$statusItem || $statusItem->status->value !== 'Sesuai') {
                 $semuaSyaratWajibSesuai = false;
@@ -53,14 +54,24 @@
     @endphp
 
     <div class="space-y-6 max-w-5xl mx-auto">
+        @php
+            $isTurnitin = $pengajuan->adalahLayananTurnitin();
+            $sedangDiprosesTurnitin = $pengajuan->sedangDiprosesTurnitin();
+            $sudahSelesaiTurnitin = $pengajuan->sudahSelesaiTurnitin();
+            $badgeHeader = $pengajuan->badgeStatusTampilan();
+        @endphp
         <!-- Header Pengajuan & Status Penguncian -->
         <div class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div class="space-y-1">
-                <div class="flex items-center gap-2.5">
+                <div class="flex flex-wrap items-center gap-2.5">
                     <span class="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-[#F0EDE8] text-[#191919]">
                         {{ $pengajuan->nomor_tiket }}
                     </span>
-                    <x-badge :status="$pengajuan->status->value" />
+                    <x-badge
+                        :status="$pengajuan->status->value"
+                        :label="$badgeHeader['label']"
+                        :varian="$badgeHeader['varian']"
+                    />
                 </div>
                 <h1 class="text-xl sm:text-2xl font-extrabold text-[#191919] mt-2">
                     {{ $layanan->nama }}
@@ -87,6 +98,10 @@
                 </form>
             </div>
         </div>
+
+        @if($isTurnitin)
+            <x-stepper-turnitin :pengajuan="$pengajuan" />
+        @endif
 
         @if(session('status'))
             <x-alert tipe="sukses" :pesan="session('status')" />
@@ -435,7 +450,7 @@
                                         $namaKolomEdit = $kolom->nama_kolom;
                                         $nilaiKolom = $nilaiEditAwal[$namaKolomEdit] ?? '';
                                         $lebarPenuh = in_array($kolom->tipe_kolom->value, ['area_teks'], true)
-                                            || in_array($namaKolomEdit, ['judul_penelitian', 'alamat_instansi', 'instansi_tujuan_alamat', 'keperluan', 'alasan', 'tempat_kegiatan', 'tanggal_mulai', 'tanggal_selesai'], true);
+                                            || in_array($namaKolomEdit, ['judul_penelitian', 'judul_tugas', 'alamat_instansi', 'instansi_tujuan_alamat', 'keperluan', 'alasan', 'tempat_kegiatan', 'tanggal_mulai', 'tanggal_selesai'], true);
                                         $punyaKondisi = ! empty($kolom->kondisi_kolom);
                                         $atributTampilMode = '';
                                         if ($isLayananGedung && in_array($namaKolomEdit, ['nama_gedung', 'ruangan_digunakan'], true)) {
@@ -533,10 +548,16 @@
                                                 @endforeach
                                             </select>
                                         @elseif(in_array($kolom->tipe_kolom, [\App\Enums\TipeKolom::Angka, \App\Enums\TipeKolom::Persen], true))
+                                            @php
+                                                $ringkasanAngkaEdit = $kolom->ringkasanAturan();
+                                                $stepAngkaEdit = $ringkasanAngkaEdit['bulat'] ? '1' : 'any';
+                                            @endphp
                                             <input
                                                 id="isian_{{ $namaKolomEdit }}"
                                                 type="number"
-                                                step="any"
+                                                @if($ringkasanAngkaEdit['min'] !== null) min="{{ $ringkasanAngkaEdit['min'] }}" @endif
+                                                @if($ringkasanAngkaEdit['max'] !== null) max="{{ $ringkasanAngkaEdit['max'] }}" @endif
+                                                step="{{ $stepAngkaEdit }}"
                                                 name="{{ $namaKolomEdit }}"
                                                 x-model="nilai.{{ $namaKolomEdit }}"
                                                 @if($kolom->wajib && ! $punyaKondisi) required @endif
@@ -544,15 +565,32 @@
                                                 class="w-full px-3 py-2 rounded-xl border {{ $errors->has($namaKolomEdit) ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]"
                                             >
                                         @else
+                                            @php
+                                                $isKolomIpkEdit = $kolom->apakahKolomIpk();
+                                            @endphp
                                             <input
                                                 id="isian_{{ $namaKolomEdit }}"
                                                 type="text"
                                                 name="{{ $namaKolomEdit }}"
                                                 x-model="nilai.{{ $namaKolomEdit }}"
+                                                @if($isKolomIpkEdit)
+                                                    inputmode="decimal"
+                                                    maxlength="4"
+                                                    autocomplete="off"
+                                                    placeholder="Contoh: 3.75"
+                                                    @keydown="if (!($event.ctrlKey || $event.metaKey || $event.altKey || ['Backspace','Delete','Tab','Enter','Escape','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes($event.key))) { const sel = $el.value.slice($el.selectionStart ?? 0, $el.selectionEnd ?? 0); if (!/^[0-9.]$/.test($event.key) || ($event.key === '.' && $el.value.includes('.') && !sel.includes('.'))) { $event.preventDefault(); } }"
+                                                @elseif(($pengajuan->layanan?->kode === '10' && $namaKolomEdit === 'tahun_akademik_mulai') || ($pengajuan->layanan?->kode === '11' && $namaKolomEdit === 'tahun_akademik_aktif') || ($pengajuan->layanan?->kode === '12' && $namaKolomEdit === 'tahun_akademik_pindah'))
+                                                    inputmode="numeric"
+                                                    maxlength="9"
+                                                    placeholder="Contoh: 2026/2027"
+                                                @endif
                                                 @if($kolom->wajib && ! $punyaKondisi) required @endif
                                                 @if($kolom->wajib && $punyaKondisi) :required="kolomAktif(@js($namaKolomEdit))" @endif
                                                 class="w-full px-3 py-2 rounded-xl border {{ $errors->has($namaKolomEdit) ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]"
                                             >
+                                            @if($isKolomIpkEdit)
+                                                <p class="text-[11px] text-neutral-500 mt-1">Rentang 0.00–4.00. Gunakan titik (.) sebagai pemisah desimal, maks 2 angka desimal (contoh: 3.75).</p>
+                                            @endif
                                         @endif
 
                                         @error($namaKolomEdit)
@@ -728,15 +766,22 @@
         @endif
 
         <!-- ================= SEKSI 2: PENILAIAN BERKAS PERSYARATAN ================= -->
-        @if($layanan->persyaratan->count() > 0)
+        @if($persyaratanPemohon->count() > 0)
             @php
-                $bisaNilaiBerkas = in_array($pengajuan->status->value, ['Diajukan', 'Dalam Verifikasi'], true);
+                $bisaNilaiBerkas = in_array($pengajuan->status->value, ['Diajukan', 'Dalam Verifikasi'], true)
+                    || $sedangDiprosesTurnitin;
             @endphp
             <div id="seksi-penilaian-berkas" class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4 scroll-mt-24">
                 <div class="border-b border-[#C9C5BE]/60 pb-3">
                     <h2 class="text-base font-bold text-[#191919]">Penilaian Berkas Persyaratan</h2>
                     <p class="text-xs text-neutral-500">
-                        {{ $bisaNilaiBerkas ? 'Periksa dokumen. Tandai Revisi Berkas hanya pada butir bermasalah (catatan wajib). Setujui di akhir menandai semua Sesuai otomatis.' : 'Status penilaian berkas bersifat baca-saja untuk status pengajuan saat ini.' }}
+                        @if($sedangDiprosesTurnitin)
+                            Berkas telah disetujui. Tandai <strong>Revisi Berkas</strong> jika ditemukan kendala berkas saat uji Turnitin.
+                        @elseif($bisaNilaiBerkas)
+                            Periksa dokumen. Berkas yang pernah dikembalikan tetap ditampilkan lengkap; unggahan revisi dari pemohon ditandai. Tandai Revisi Berkas hanya pada butir bermasalah (catatan wajib). {{ $isTurnitin ? 'Setujui Berkas di bawah menandai semua Sesuai.' : 'Setujui di akhir menandai semua Sesuai otomatis.' }}
+                        @else
+                            Status penilaian berkas bersifat baca-saja untuk status pengajuan saat ini. Riwayat versi berkas yang dikembalikan tetap ditampilkan.
+                        @endif
                     </p>
                 </div>
 
@@ -745,37 +790,32 @@
                 @endif
 
                 <div class="space-y-4">
-                    @foreach($layanan->persyaratan as $syarat)
+                    @foreach($persyaratanPemohon as $syarat)
                         @php
                             $statusItem = $statusPersyaratan[$syarat->id] ?? null;
                             $berkasItem = $berkasAktif[$syarat->id] ?? null;
+                            $berkasVersiSlot = ($berkasPerSlot[$syarat->id] ?? collect());
                             $currentStatus = $statusItem?->status?->value ?? 'Menunggu';
                             $badgeStatus = $currentStatus === 'Ditolak' ? 'perlu_revisi' : $currentStatus;
+                            $adaRevisiPemohon = $berkasItem && (int) $berkasItem->versi > 1;
                         @endphp
                         <div class="p-4 rounded-xl border border-[#C9C5BE] bg-white flex flex-col md:flex-row md:items-start justify-between gap-4">
                             <div class="space-y-1.5 flex-1">
-                                <div class="flex items-center gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
                                     <strong class="text-xs text-[#191919]">{{ $syarat->nama_persyaratan }}</strong>
                                     @if($syarat->wajib)
                                         <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-neutral-200 text-neutral-700">Wajib</span>
                                     @endif
                                     <x-badge :status="$badgeStatus" ukuran="sm" />
+                                    @if($adaRevisiPemohon && $currentStatus !== 'Ditolak')
+                                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#EAF5ED] text-[#1E6B37] border border-[#B6DFCA]">Direvisi pemohon</span>
+                                    @endif
                                 </div>
 
-                                @if($berkasItem)
-                                    <div class="flex items-center gap-3 text-xs text-neutral-600 pt-1">
-                                        <span class="font-medium text-[#191919]">{{ $berkasItem->nama_asli }}</span>
-                                        <span class="font-mono text-neutral-500">({{ number_format($berkasItem->ukuran_kb / 1024, 2) }} MB)</span>
-                                        <a href="{{ route('berkas.lihat', $berkasItem->id) }}" target="_blank" class="text-[#1B4D89] font-bold hover:underline">
-                                            [ Buka Dokumen ]
-                                        </a>
-                                        <a href="{{ route('berkas.unduh', $berkasItem->id) }}" class="text-neutral-600 hover:underline">
-                                            Unduh
-                                        </a>
-                                    </div>
-                                @else
-                                    <span class="text-xs text-red-600 italic block">Pemohon belum mengunggah berkas pada slot ini.</span>
-                                @endif
+                                <x-daftar-versi-berkas-penilaian
+                                    :berkas-aktif="$berkasItem"
+                                    :berkas-versi="$berkasVersiSlot"
+                                />
 
                                 @if($statusItem && $statusItem->catatan_revisi)
                                     <div class="mt-2 text-xs p-2.5 rounded-lg bg-[#FEF7E8] text-[#945B00] border border-[#F7DCB0]">
@@ -851,19 +891,35 @@
             </div>
         @endif
 
-        @if($pengajuan->layanan?->kode === '13')
+        @if($isTurnitin)
             @php
                 $hasilTurnitin = $pengajuan->snapshot_data['hasil_turnitin'] ?? null;
+                $laporanAktifAdmin = $laporanTurnitinAktif ?? null;
+                $riwayatLaporanAdmin = $riwayatLaporanTurnitin ?? collect();
+                $batasLaporanMb = (int) ($ukuranMaksLaporanTurnitinMb ?? \App\Enums\KelasBerkas::Admin->ukuranMaksMb());
+                $kunciErrorTurnitin = ['turnitin', 'persentase_similaritas', 'tanggal_pemeriksaan', 'laporan_turnitin', 'alasan_koreksi', 'catatan'];
+                $adaBerkasDitandaiRevisiTurnitin = $persyaratanPemohon->contains(
+                    fn ($syarat) => ($statusPersyaratan[$syarat->id]?->status ?? null) === \App\Enums\StatusPersyaratan::Ditolak
+                );
+                $tanggalUjiDefault = now()->format('Y-m-d');
+                if (! empty($hasilTurnitin['tanggal_pemeriksaan'])) {
+                    try {
+                        $tanggalUjiDefault = \Carbon\Carbon::createFromFormat('d/m/Y', (string) $hasilTurnitin['tanggal_pemeriksaan'])->format('Y-m-d');
+                    } catch (\Throwable) {
+                        try {
+                            $tanggalUjiDefault = \Carbon\Carbon::parse((string) $hasilTurnitin['tanggal_pemeriksaan'])->format('Y-m-d');
+                        } catch (\Throwable) {
+                            $tanggalUjiDefault = now()->format('Y-m-d');
+                        }
+                    }
+                }
             @endphp
-            <div id="seksi-turnitin" class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4 scroll-mt-24">
-                <div class="border-b border-[#C9C5BE]/60 pb-3 flex items-center justify-between">
-                    <div>
-                        <h2 class="text-base font-bold text-[#191919]">Hasil Uji Kemiripan (Turnitin)</h2>
-                        <p class="text-xs text-neutral-500">Pencatatan persentase kesamaan naskah skripsi yang telah diuji di luar sistem oleh Admin FRS.</p>
-                    </div>
+            <div id="seksi-turnitin" class="bg-white p-6 rounded-2xl {{ $sedangDiprosesTurnitin ? 'border-2 border-[#1B4D89]' : 'border border-[#C9C5BE]' }} shadow-xs space-y-4 scroll-mt-24">
+                <div class="border-b border-[#C9C5BE]/60 pb-3 flex flex-wrap items-center justify-between gap-2">
+                    <h2 class="text-base font-bold text-[#191919]">Hasil Uji Kemiripan (Turnitin)</h2>
                     @if($hasilTurnitin)
                         <span class="px-2.5 py-1 rounded-full text-xs font-bold {{ ($hasilTurnitin['status_kelolosan'] ?? 'LOLOS') === 'LOLOS' ? 'bg-[#EBF7EE] text-[#1E7E34] border border-[#28A745]' : 'bg-[#FDE8E8] text-[#BB080B] border border-[#F8B4B4]' }}">
-                            {{ $hasilTurnitin['status_kelolosan'] ?? 'LOLOS' }} ({{ $hasilTurnitin['persentase_similaritas'] }}%)
+                            {{ $hasilTurnitin['status_kelolosan'] ?? 'LOLOS' }} ({{ \App\Models\Pengajuan::bulatkanPersentaseTurnitin($hasilTurnitin['persentase_similaritas'] ?? null) ?? 0 }}%)
                         </span>
                     @endif
                 </div>
@@ -872,105 +928,205 @@
                     <x-alert tipe="sukses" :pesan="session('status_turnitin')" bisa-ditutup />
                 @endif
 
+                @if($errors->hasAny($kunciErrorTurnitin))
+                    <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs space-y-1" role="alert">
+                        <div class="font-bold">Hasil Turnitin belum dapat disimpan:</div>
+                        <ul class="list-disc pl-4 space-y-0.5">
+                            @foreach(collect($errors->messages())->only($kunciErrorTurnitin)->flatten() as $errTurnitin)
+                                <li>{{ $errTurnitin }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
+                @if(! $sedangDiprosesTurnitin && ! $sudahSelesaiTurnitin)
+                    <p class="text-xs text-neutral-500 italic">
+                        Input hasil uji Turnitin dibuka setelah berkas persyaratan disetujui.
+                    </p>
+                @endif
+
                 @if($hasilTurnitin)
-                    <div class="p-4 rounded-xl bg-[#F0EDE8]/50 border border-[#C9C5BE]/60 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                        <div>
-                            <span class="text-neutral-500 block text-[11px]">Indeks Kesamaan:</span>
-                            <span class="text-lg font-bold text-[#191919]">{{ $hasilTurnitin['persentase_similaritas'] }}%</span>
-                        </div>
-                        <div>
-                            <span class="text-neutral-500 block text-[11px]">Kategori & Rekomendasi:</span>
-                            <span class="font-bold text-[#191919]">{{ $hasilTurnitin['kategori'] ?? '-' }}</span>
-                        </div>
-                        <div>
-                            <span class="text-neutral-500 block text-[11px]">Tanggal Pemeriksaan:</span>
-                            <span class="font-medium text-[#191919]">{{ $hasilTurnitin['tanggal_pemeriksaan'] ?? '-' }}</span>
-                        </div>
-                        <div class="col-span-1 md:col-span-3 text-neutral-700">
-                            <strong>Anjuran:</strong> {{ $hasilTurnitin['keterangan_anjuran'] ?? '-' }}
+                    <div class="space-y-2">
+                        @if(! $sudahSelesaiTurnitin)
+                            <p class="text-[11px] font-semibold text-[#945B00]">
+                                Arsip hasil sebelum pembatalan dokumen:
+                            </p>
+                        @endif
+                        <div class="p-4 rounded-xl bg-[#F0EDE8]/50 border border-[#C9C5BE]/60 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                            <div>
+                                <span class="text-neutral-500 block text-[11px]">Indeks Kesamaan:</span>
+                                <span class="text-lg font-bold text-[#191919]">{{ \App\Models\Pengajuan::bulatkanPersentaseTurnitin($hasilTurnitin['persentase_similaritas'] ?? null) ?? 0 }}%</span>
+                            </div>
+                            <div>
+                                <span class="text-neutral-500 block text-[11px]">Kategori &amp; Rekomendasi:</span>
+                                <span class="font-bold text-[#191919]">{{ $hasilTurnitin['kategori'] ?? '-' }}</span>
+                            </div>
+                            <div>
+                                <span class="text-neutral-500 block text-[11px]">Tanggal Pemeriksaan:</span>
+                                <span class="font-medium text-[#191919]">{{ $hasilTurnitin['tanggal_pemeriksaan'] ?? '-' }}</span>
+                            </div>
+                            <div class="col-span-1 md:col-span-3 text-neutral-700">
+                                <strong>Anjuran:</strong> {{ $hasilTurnitin['keterangan_anjuran'] ?? '-' }}
+                            </div>
+                            @if(!empty($hasilTurnitin['catatan']))
+                                <div class="col-span-1 md:col-span-3 text-neutral-600">
+                                    <strong>Catatan Tambahan:</strong> {{ $hasilTurnitin['catatan'] }}
+                                </div>
+                            @endif
                         </div>
                     </div>
                 @endif
 
-                <!-- Form Catat / Koreksi Hasil Turnitin -->
-                <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.catat-turnitin', $pengajuan->id) }}" enctype="multipart/form-data" class="space-y-4 pt-2">
-                    @csrf
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div>
-                            <label class="block text-xs font-bold text-[#191919] mb-1">
-                                Persentase Kemiripan (Similarity %) <span class="text-[#BB080B]">*</span>
-                            </label>
-                            <input 
-                                type="number" 
-                                name="persentase_similaritas" 
-                                step="0.1" 
-                                min="0" 
-                                max="100" 
-                                required
-                                value="{{ old('persentase_similaritas', $hasilTurnitin['persentase_similaritas'] ?? '') }}"
-                                placeholder="Contoh: 21.5"
-                                class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919]"
-                            >
-                        </div>
-                        <div>
-                            <label class="block text-xs font-bold text-[#191919] mb-1">
-                                Tanggal Uji Turnitin <span class="text-[#BB080B]">*</span>
-                            </label>
-                            <input 
-                                type="text" 
-                                name="tanggal_pemeriksaan" 
-                                x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el)"
-                                required
-                                value="{{ old('tanggal_pemeriksaan', now()->format('Y-m-d')) }}"
-                                class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919]"
-                            >
-                        </div>
-                    </div>
+                @if($laporanAktifAdmin !== null)
+                    <x-laporan-turnitin
+                        :laporan-aktif="$laporanAktifAdmin"
+                        :riwayat-laporan="$riwayatLaporanAdmin"
+                        :tampilkan-riwayat="true"
+                    />
+                @endif
 
-                    <div>
-                        <label class="block text-xs font-bold text-[#191919] mb-1">
-                            Unggah Laporan Hasil Asli Turnitin (PDF, Maks 10 MB, Opsional)
-                        </label>
-                        <input 
-                            type="file" 
-                            name="laporan_turnitin" 
-                            accept="application/pdf"
-                            class="w-full text-xs text-neutral-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#1B4D89] file:text-white hover:file:bg-[#153D6D]"
-                        >
-                    </div>
-
-                    @if($hasilTurnitin)
-                        <div>
-                            <label class="block text-xs font-bold text-[#BB080B] mb-1">
-                                Alasan Koreksi Persentase Turnitin <span class="text-[#BB080B]">*</span>
-                            </label>
-                            <input 
-                                type="text" 
-                                name="alasan_koreksi" 
-                                required
-                                placeholder="Wajib dicatat untuk jejak audit, misal: Koreksi salah ketik digit desimal..."
-                                class="w-full px-3 py-2 rounded-xl border border-red-300 text-xs text-[#191919]"
-                            >
+                @if($sedangDiprosesTurnitin)
+                    @if($adaBerkasDitandaiRevisiTurnitin)
+                        <div class="p-3.5 rounded-xl bg-[#FEF7E8] border border-[#F7DCB0] text-xs text-[#945B00]">
+                            <strong>Penerbitan ditahan:</strong> Masih ada berkas yang ditandai <strong>Revisi Berkas</strong>.
                         </div>
                     @endif
 
-                    <div>
-                        <label class="block text-xs font-bold text-[#191919] mb-1">Catatan Tambahan (Opsional)</label>
-                        <input 
-                            type="text" 
-                            name="catatan" 
-                            value="{{ old('catatan', $hasilTurnitin['catatan'] ?? '') }}"
-                            placeholder="Catatan khusus untuk lembar hasil..."
-                            class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919]"
-                        >
-                    </div>
+                    <!-- Form 1 Langkah: Simpan Hasil Turnitin & Langsung Terbitkan SKT -->
+                    <form
+                        x-ref="formTurnitin"
+                        x-data="{ bukaKonfirmasiTerbit: false }"
+                        method="POST"
+                        action="{{ route('dasbor.admin-fakultas.antrean.catat-turnitin', $pengajuan->id) }}"
+                        enctype="multipart/form-data"
+                        class="space-y-4 pt-2"
+                    >
+                        @csrf
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-[#191919] mb-1">
+                                    Persentase Kemiripan (Similarity %) <span class="text-[#BB080B]">*</span>
+                                </label>
+                                <input 
+                                    type="number" 
+                                    name="persentase_similaritas" 
+                                    step="1" 
+                                    inputmode="numeric"
+                                    min="0" 
+                                    max="100" 
+                                    required
+                                    value="{{ old('persentase_similaritas', \App\Models\Pengajuan::bulatkanPersentaseTurnitin($hasilTurnitin['persentase_similaritas'] ?? null) ?? '') }}"
+                                    placeholder="Contoh: 18"
+                                    class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919]"
+                                >
+                                @error('persentase_similaritas')
+                                    <p class="text-[11px] text-[#BB080B] mt-1">{{ $message }}</p>
+                                @enderror
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-[#191919] mb-1">
+                                    Tanggal Uji Turnitin <span class="text-[#BB080B]">*</span>
+                                </label>
+                                <input 
+                                    type="text" 
+                                    name="tanggal_pemeriksaan" 
+                                    x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el)"
+                                    required
+                                    value="{{ old('tanggal_pemeriksaan', $tanggalUjiDefault) }}"
+                                    class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919]"
+                                >
+                                @error('tanggal_pemeriksaan')
+                                    <p class="text-[11px] text-[#BB080B] mt-1">{{ $message }}</p>
+                                @enderror
+                            </div>
+                        </div>
 
-                    <div class="flex justify-end pt-2">
-                        <button type="submit" class="min-h-[44px] px-4 py-2 rounded-xl bg-[#1B4D89] text-white text-xs font-semibold hover:bg-[#153D6D] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4D89]">
-                            {{ $hasilTurnitin ? 'Koreksi Hasil Turnitin' : 'Simpan & Tetapkan Hasil Turnitin' }}
-                        </button>
-                    </div>
-                </form>
+                        <div class="space-y-1">
+                            <label class="block text-xs font-bold text-[#191919]">
+                                {{ $laporanAktifAdmin ? 'Ganti Laporan Lengkap Turnitin (Turnitin + Naskah)' : 'Unggah Laporan Lengkap Turnitin (Turnitin + Naskah)' }}
+                                (PDF, Maks {{ $batasLaporanMb }} MB)
+                                @if(! $laporanAktifAdmin)
+                                    <span class="text-[#BB080B]">*</span>
+                                @else
+                                    <span class="font-normal text-neutral-500">(Opsional)</span>
+                                @endif
+                            </label>
+                            <input 
+                                type="file" 
+                                name="laporan_turnitin" 
+                                accept="application/pdf,.pdf"
+                                @required(! $laporanAktifAdmin)
+                                class="w-full text-xs text-neutral-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#1B4D89] file:text-white hover:file:bg-[#153D6D]"
+                            >
+                            @error('laporan_turnitin')
+                                <p class="text-[11px] text-[#BB080B]">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        @if($hasilTurnitin)
+                            <div>
+                                <label class="block text-xs font-bold text-[#BB080B] mb-1">
+                                    Alasan Koreksi Persentase Turnitin <span class="text-[#BB080B]">*</span>
+                                </label>
+                                <input 
+                                    type="text" 
+                                    name="alasan_koreksi" 
+                                    required
+                                    value="{{ old('alasan_koreksi') }}"
+                                    placeholder="Wajib dicatat untuk jejak audit..."
+                                    class="w-full px-3 py-2 rounded-xl border border-red-300 text-xs text-[#191919]"
+                                >
+                                @error('alasan_koreksi')
+                                    <p class="text-[11px] text-[#BB080B] mt-1">{{ $message }}</p>
+                                @enderror
+                            </div>
+                        @endif
+
+                        <div>
+                            <label class="block text-xs font-bold text-[#191919] mb-1">Catatan Tambahan (Opsional)</label>
+                            <input 
+                                type="text" 
+                                name="catatan" 
+                                value="{{ old('catatan', $hasilTurnitin['catatan'] ?? '') }}"
+                                placeholder="Catatan khusus untuk lembar hasil..."
+                                class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919]"
+                            >
+                        </div>
+
+                        <div class="flex justify-end pt-2">
+                            <button
+                                type="button"
+                                @disabled($adaBerkasDitandaiRevisiTurnitin)
+                                @click="if ($refs.formTurnitin.reportValidity()) { bukaKonfirmasiTerbit = true; }"
+                                class="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1E6B37] text-white text-xs font-bold hover:bg-[#16532A] transition-colors inline-flex items-center justify-center gap-1.5 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37] {{ $adaBerkasDitandaiRevisiTurnitin ? 'opacity-50 cursor-not-allowed' : '' }}"
+                            >
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                <span>{{ $hasilTurnitin ? 'Koreksi Hasil & Terbitkan Ulang' : 'Simpan Hasil & Terbitkan' }}</span>
+                            </button>
+                        </div>
+
+                        <div x-show="bukaKonfirmasiTerbit" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
+                            <div @click.away="bukaKonfirmasiTerbit = false" class="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
+                                <h3 class="text-sm font-bold text-[#191919]">Konfirmasi Simpan Hasil &amp; Terbitkan</h3>
+                                <p class="text-xs text-neutral-600 leading-relaxed">
+                                    Hasil Turnitin akan disimpan dan Surat Keterangan resmi langsung diterbitkan ke mahasiswa. Lanjutkan?
+                                </p>
+                                <div class="flex items-center justify-end gap-2 pt-2">
+                                    <button type="button" @click="bukaKonfirmasiTerbit = false" class="min-h-[40px] px-4 py-1.5 text-xs rounded-xl border border-[#C9C5BE] text-neutral-700 font-semibold hover:bg-[#F0EDE8] transition-colors">
+                                        Batal
+                                    </button>
+                                    <button type="submit" class="min-h-[40px] px-5 py-1.5 text-xs rounded-xl bg-[#1E6B37] text-white font-bold hover:bg-[#16532A] transition-colors">
+                                        Ya, Simpan &amp; Terbitkan
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </form>
+                @elseif($sudahSelesaiTurnitin)
+                    <p class="text-[11px] text-neutral-500">
+                        Hasil Turnitin terkunci karena dokumen resmi telah diterbitkan. Gunakan <strong>Batalkan Dokumen</strong> jika perlu perubahan.
+                    </p>
+                @endif
             </div>
         @endif
 
@@ -1187,28 +1343,55 @@
                 @endif
             </div>
         @elseif($pengajuan->status->value === 'Disetujui' && $pengajuan->layanan?->kerangka_pdf === 'tanpa_dokumen')
-            <div class="bg-white p-6 rounded-2xl border-2 border-[#1E6B37] shadow-sm space-y-4">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-green-100 text-[#1E6B37] inline-block mb-1">
-                            PERMOHONAN DISETUJUI
-                        </span>
-                        <h2 class="text-base font-bold text-[#191919]">
-                            Penyelesaian Berkas Permohonan
-                        </h2>
-                        <p class="text-xs text-neutral-500">
-                            Permohonan telah disetujui. Layanan ini bertipe input-only (pendataan internal tanpa penerbitan dokumen dinas fisik / nomor surat).
-                        </p>
+            @if(($pengajuan->layanan?->kode === 'sk-ormawa') || ($pengajuan->layanan?->slug === 'sk-ormawa'))
+                <div class="bg-white p-6 rounded-2xl border-2 border-[#1E6B37] shadow-sm space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-green-100 text-[#1E6B37] inline-block mb-1">
+                                PERMOHONAN DISETUJUI
+                            </span>
+                            <h2 class="text-base font-bold text-[#191919]">
+                                Legalitas &amp; Berkas Ormawa Tercatat
+                            </h2>
+                            <p class="text-xs text-neutral-500">
+                                Permohonan telah disetujui. Data organisasi beserta berkas persyaratan yang diberikan telah tersimpan pada Master Data Organisasi Mahasiswa (Ormawa).
+                            </p>
+                        </div>
+                        @if(auth()->user()?->can('lihat-master-data'))
+                            <a
+                                href="{{ $ormawaTerkait ? route('dasbor.super-admin.master-data.ormawa.show', $ormawaTerkait) : route('dasbor.super-admin.master-data.ormawa') }}"
+                                class="min-h-[44px] px-4 py-2 rounded-xl bg-[#1E6B37] text-white text-xs font-bold hover:bg-[#16532A] transition-colors inline-flex items-center gap-2 shrink-0"
+                            >
+                                <span>Lihat di Master Data Ormawa</span>
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                            </a>
+                        @endif
                     </div>
                 </div>
+            @else
+                <div class="bg-white p-6 rounded-2xl border-2 border-[#1E6B37] shadow-sm space-y-4">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-green-100 text-[#1E6B37] inline-block mb-1">
+                                PERMOHONAN DISETUJUI
+                            </span>
+                            <h2 class="text-base font-bold text-[#191919]">
+                                Penyelesaian Berkas Permohonan
+                            </h2>
+                            <p class="text-xs text-neutral-500">
+                                Permohonan telah disetujui. Layanan ini bertipe input-only (pendataan internal tanpa penerbitan dokumen dinas fisik / nomor surat).
+                            </p>
+                        </div>
+                    </div>
 
-                <div class="p-4 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 leading-relaxed flex items-start gap-2.5">
-                    <svg class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    <div>
-                        <strong>Layanan Input-Only Berhasil Diproses:</strong> Seluruh berkas persyaratan telah diverifikasi sah dan diarsipkan pada sistem tata usaha fakultas. Tidak ada dokumen PDF resmi yang diterbitkan untuk layanan ini.
+                    <div class="p-4 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 leading-relaxed flex items-start gap-2.5">
+                        <svg class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <div>
+                            <strong>Layanan Input-Only Berhasil Diproses:</strong> Seluruh berkas persyaratan telah diverifikasi sah dan diarsipkan pada sistem tata usaha fakultas. Tidak ada dokumen PDF resmi yang diterbitkan untuk layanan ini.
+                        </div>
                     </div>
                 </div>
-            </div>
+            @endif
         @elseif($pengajuan->status->value === 'Selesai')
             <div class="bg-white p-6 rounded-2xl border-2 border-[#1E6B37] shadow-sm space-y-3">
                 <div>
@@ -1247,26 +1430,38 @@
             </div>
         @else
             @php
-                $daftarButirRevisi = $layanan->persyaratan
+                $daftarButirRevisi = $persyaratanPemohon
                     ->filter(fn ($syarat) => ($statusPersyaratan[$syarat->id]?->status ?? null) === \App\Enums\StatusPersyaratan::Ditolak)
                     ->map(fn ($syarat) => [
                         'nama' => $syarat->nama_persyaratan,
                         'catatan' => $statusPersyaratan[$syarat->id]?->catatan_revisi ?? '',
                     ]);
-                $adaSyaratWajibBelumSesuai = $layanan->persyaratan
+                $adaSyaratWajibBelumSesuai = $persyaratanPemohon
                     ->contains(fn ($syarat) => $syarat->wajib && ($statusPersyaratan[$syarat->id]?->status ?? null) !== \App\Enums\StatusPersyaratan::Sesuai);
                 $ringkasanAlasanDefault = $daftarButirRevisi->isNotEmpty()
                     ? "Mohon perbaiki berkas berikut:\n" . $daftarButirRevisi->values()->map(fn ($item, $idx) => ($idx + 1) . '. ' . $item['nama'] . ': ' . ($item['catatan'] ?: 'Perlu diperbaiki.'))->implode("\n")
                     : '';
             @endphp
-            <div class="bg-white p-6 rounded-2xl border-2 border-[#BB080B] shadow-sm space-y-4">
-                <div class="flex items-center justify-between">
+            <div class="bg-white p-6 rounded-2xl {{ $sedangDiprosesTurnitin ? 'border border-[#C9C5BE]' : 'border-2 border-[#BB080B]' }} shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
-                        <h2 class="text-base font-bold text-[#191919]">Keputusan Verifikasi Permohonan</h2>
-                        <p class="text-xs text-neutral-500">Tentukan tindak lanjut verifikasi berkas dan data permohonan pemohon.</p>
+                        <h2 class="text-base font-bold text-[#191919]">
+                            @if($sedangDiprosesTurnitin)
+                                Tindak Lanjut Berkas
+                            @elseif($isTurnitin)
+                                Keputusan Verifikasi Berkas
+                            @else
+                                Keputusan Verifikasi Permohonan
+                            @endif
+                        </h2>
+                        @if(! $isTurnitin)
+                            <p class="text-xs text-neutral-500">
+                                Tentukan tindak lanjut verifikasi berkas dan data permohonan pemohon.
+                            </p>
+                        @endif
                     </div>
 
-                    @if($pengajuan->layanan?->kerangka_pdf !== 'tanpa_dokumen')
+                    @if($pengajuan->layanan?->kerangka_pdf !== 'tanpa_dokumen' && ! $isTurnitin)
                     <a 
                         href="{{ route('dasbor.admin-fakultas.antrean.pratinjau', $pengajuan->id) }}" 
                         target="_blank"
@@ -1283,6 +1478,14 @@
                         <div class="font-bold">Terdapat {{ $daftarButirRevisi->count() }} butir berkas bertanda Perlu Revisi.</div>
                         <p class="leading-relaxed">Catatan revisi per berkas akan dirangkum otomatis saat Anda menekan <strong>Kembalikan untuk Revisi</strong>.</p>
                     </div>
+                @elseif($sedangDiprosesTurnitin)
+                    <p class="text-[11px] text-neutral-500">
+                        Tandai minimal satu <strong>Revisi Berkas</strong> di atas sebelum mengembalikan ke pemohon.
+                    </p>
+                @elseif($isTurnitin)
+                    <p class="text-[11px] text-neutral-500">
+                        <strong>Setujui Berkas &amp; Proses Turnitin</strong> menandai semua berkas Sesuai untuk dilanjutkan ke uji Turnitin.
+                    </p>
                 @else
                     <p class="text-[11px] text-neutral-500">
                         <strong>Setujui</strong> menandai semua berkas Sesuai sekaligus.
@@ -1291,6 +1494,7 @@
                 @endif
 
                 <div class="flex flex-wrap items-center gap-3 pt-1">
+                    @if(! $sedangDiprosesTurnitin)
                     <div x-data="{ bukaSetujui: false }">
                         <button 
                             type="button" 
@@ -1298,16 +1502,22 @@
                             class="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1E6B37] text-white text-xs font-bold hover:bg-[#16532A] transition-all shadow-xs flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]"
                         >
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                            <span>Setujui Permohonan</span>
+                            <span>{{ $isTurnitin ? 'Setujui Berkas & Proses Turnitin' : 'Setujui Permohonan' }}</span>
                         </button>
 
                         <div x-show="bukaSetujui" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
                             <div @click.away="bukaSetujui = false" class="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
-                                <h3 class="text-sm font-bold text-[#191919]">Konfirmasi Persetujuan Permohonan</h3>
+                                <h3 class="text-sm font-bold text-[#191919]">
+                                    {{ $isTurnitin ? 'Konfirmasi Persetujuan Berkas Turnitin' : 'Konfirmasi Persetujuan Permohonan' }}
+                                </h3>
                                 <p class="text-xs text-neutral-600 leading-relaxed">
-                                    {{ $pengajuan->layanan?->kerangka_pdf !== 'tanpa_dokumen'
-                                        ? 'Semua berkas akan ditandai Sesuai. Dokumen resmi akan langsung diterbitkan dan dikirimkan ke pemohon. Lanjutkan?'
-                                        : 'Semua berkas akan ditandai Sesuai dan permohonan disetujui. Lanjutkan?' }}
+                                    @if($isTurnitin)
+                                        Semua berkas persyaratan pemohon akan ditandai <strong>Sesuai</strong> dan dilanjutkan ke uji Turnitin. Lanjutkan?
+                                    @elseif($pengajuan->layanan?->kerangka_pdf !== 'tanpa_dokumen')
+                                        Semua berkas akan ditandai Sesuai. Dokumen resmi akan langsung diterbitkan dan dikirimkan ke pemohon. Lanjutkan?
+                                    @else
+                                        Semua berkas akan ditandai Sesuai dan permohonan disetujui. Lanjutkan?
+                                    @endif
                                 </p>
                                 <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.setujui', $pengajuan->id) }}" class="flex items-center justify-end gap-2 pt-2">
                                     @csrf
@@ -1321,6 +1531,7 @@
                             </div>
                         </div>
                     </div>
+                    @endif
 
                     <div x-data="{ bukaTolak: false }">
                         <button 

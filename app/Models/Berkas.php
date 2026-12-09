@@ -78,4 +78,18 @@ class Berkas extends Model
     {
         return $this->hasMany(BerkasProfil::class, 'berkas_id');
     }
+
+    /**
+     * Format ukuran berkas dari byte menjadi teks ringkas (KB/MB).
+     */
+    public function ukuranTerformat(): string
+    {
+        $bytes = max(0, (int) $this->ukuran);
+
+        if ($bytes < 1024 * 1024) {
+            return number_format($bytes / 1024, 1).' KB';
+        }
+
+        return number_format($bytes / 1024 / 1024, 2).' MB';
+    }
 }

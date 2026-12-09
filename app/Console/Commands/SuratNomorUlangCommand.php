@@ -8,7 +8,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('surat:nomor-ulang {--tanpa-pdf : Hanya ubah nomor di basis data tanpa menggambar ulang PDF}')]
-#[Description('Urutkan ulang nomor surat dinas menjadi satu deret per tahun akademik')]
+#[Description('Urutkan ulang nomor surat dinas menjadi 2 deret kategori (Permohonan & Peminjaman) per tahun akademik')]
 class SuratNomorUlangCommand extends Command
 {
     /**

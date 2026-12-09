@@ -15,8 +15,22 @@
             deskripsi="Informasi terperinci permohonan peminjaman barang, serah terima, kondisi inspeksi pengembalian, dan audit log."
         >
             <x-slot:aksi>
-                <div class="flex items-center gap-2">
+                @php
+                    $userAksi = auth()->user();
+                    $isKalabAksi = $userAksi && $userAksi->punyaPeran(\App\Enums\PeranKode::Dosen) && ! $userAksi->punyaPeran([\App\Enums\PeranKode::AdminFakultas, \App\Enums\PeranKode::SuperAdmin]);
+                    $prefixBatalkan = $isKalabAksi ? 'dasbor.dosen.laboratorium' : 'dasbor.admin-fakultas.sarpras';
+                @endphp
+                <div class="flex flex-wrap items-center gap-2">
                     @if($peminjaman->dokumen_id)
+                        <a 
+                            href="{{ route('dokumen.lihat', $peminjaman->dokumen_id) }}" 
+                            target="_blank"
+                            rel="noopener"
+                            class="px-4 py-2.5 rounded-xl border border-[#BB080B] bg-white hover:bg-[#FDE8E8] text-[#BB080B] text-xs font-semibold transition-all flex items-center gap-2 shadow-xs"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                            <span>Lihat</span>
+                        </a>
                         <a 
                             href="{{ route('dokumen.unduh', $peminjaman->dokumen_id) }}" 
                             class="px-4 py-2.5 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-all flex items-center gap-2 shadow-xs"
@@ -25,6 +39,33 @@
                             <span>Unduh Lembar Disposisi</span>
                         </a>
                     @endif
+                    @can('batalkanOlehPetugas', $peminjaman)
+                        <div x-data="{ buka: false }">
+                            <button type="button" @click="buka = true" class="px-4 py-2.5 rounded-xl border border-[#BB080B] bg-[#FDE8E8] text-[#BB080B] hover:bg-[#BB080B] hover:text-white text-xs font-bold transition-all">
+                                Batalkan Permohonan
+                            </button>
+                            <div x-show="buka" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+                                <div class="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4 border-2 border-[#BB080B]">
+                                    <h3 class="text-sm font-bold text-[#BB080B]">Batalkan Permohonan Permanen</h3>
+                                    <p class="text-xs text-neutral-600 leading-relaxed">
+                                        Permohonan {{ $peminjaman->nomor_peminjaman }} akan berstatus <strong>Dibatalkan</strong>.
+                                        @if($peminjaman->dokumen_id)
+                                            Lembar disposisi ber-QR ikut dicabut permanen.
+                                        @endif
+                                        Stok barang yang masih tertahan akan dipulihkan. Tindakan ini tidak dapat dibatalkan.
+                                    </p>
+                                    <form method="POST" action="{{ route($prefixBatalkan.'.inventaris.batalkan', $peminjaman) }}" class="space-y-3">
+                                        @csrf
+                                        <textarea name="alasan_pembatalan" rows="3" required minlength="5" maxlength="1000" class="w-full p-2.5 rounded-xl border border-[#C9C5BE] text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]" placeholder="Alasan pembatalan (wajib, min. 5 karakter)..."></textarea>
+                                        <div class="flex justify-end gap-2">
+                                            <button type="button" @click="buka = false" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-[#C9C5BE] text-xs font-semibold">Tidak</button>
+                                            <button type="submit" class="min-h-[40px] px-5 py-1.5 rounded-xl bg-[#BB080B] text-white text-xs font-bold">Ya, Batalkan</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    @endcan
                     <a 
                         href="{{ route('dasbor.sarpras.pemantauan') }}" 
                         class="px-4 py-2.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-xs font-semibold text-[#191919] transition-all"
@@ -52,19 +93,19 @@
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
                         <div>
                             <span class="text-neutral-500 block">Tanggal Pinjam</span>
-                            <span class="font-bold text-[#191919]">{{ $peminjaman->tanggal_pinjam ? \Carbon\Carbon::parse($peminjaman->tanggal_pinjam)->format('d/m/Y') : '-' }}</span>
+                            <span class="font-bold text-[#191919] text-sm">{{ $peminjaman->tanggal_pinjam ? \Carbon\Carbon::parse($peminjaman->tanggal_pinjam)->format('d/m/Y') : '-' }}</span>
                         </div>
 
                         <div>
                             <span class="text-neutral-500 block">Rencana Pengembalian</span>
-                            <span class="font-bold text-[#191919] {{ $peminjaman->status->value === 'terlambat' ? 'text-[#BB080B]' : '' }}">
+                            <span class="font-bold text-[#191919] text-sm {{ $peminjaman->status->value === 'terlambat' ? 'text-[#BB080B]' : '' }}">
                                 {{ $peminjaman->rencana_kembali ? \Carbon\Carbon::parse($peminjaman->rencana_kembali)->format('d/m/Y') : '-' }}
                             </span>
                         </div>
 
                         <div>
                             <span class="text-neutral-500 block">Realisasi Pengembalian</span>
-                            <span class="font-bold text-green-700">
+                            <span class="font-bold text-green-700 text-sm">
                                 {{ $peminjaman->tanggal_realisasi_kembali ? \Carbon\Carbon::parse($peminjaman->tanggal_realisasi_kembali)->format('d/m/Y H:i') : '-' }}
                             </span>
                         </div>
@@ -81,18 +122,6 @@
                         <div class="p-3.5 rounded-2xl bg-purple-50/60 border border-purple-200 text-xs text-purple-900 space-y-1">
                             <span class="font-bold block">Peminjaman atas nama Ormawa / Lembaga:</span>
                             <p>{{ $peminjaman->nama_organisasi }}</p>
-                            @if($peminjaman->suratPengantar)
-                                <div class="mt-2 pt-2 border-t border-purple-200/60 flex items-center justify-between">
-                                    <span class="text-[11px]">Berkas Surat Pengantar Kegiatan:</span>
-                                    <a 
-                                        href="{{ route('berkas.unduh', $peminjaman->suratPengantar->id) }}" 
-                                        class="px-2.5 py-1 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-[11px] font-semibold transition-colors flex items-center gap-1.5"
-                                    >
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                                        <span>Unduh PDF</span>
-                                    </a>
-                                </div>
-                            @endif
                         </div>
                     @endif
 
@@ -251,8 +280,8 @@
                         @forelse($riwayat as $r)
                             <div class="relative text-xs space-y-1">
                                 <div class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-[#BB080B] ring-4 ring-white"></div>
-                                <div class="flex items-center justify-between">
-                                    <span class="font-bold uppercase tracking-wider text-[11px] text-[#191919]">{{ $r->ke }}</span>
+                                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                    <x-badge :status="$r->ke" ukuran="sm" />
                                     <span class="text-[10px] text-neutral-400 font-mono">{{ $r->created_at ? $r->created_at->format('d/m/Y H:i') : '-' }}</span>
                                 </div>
                                 <div class="text-[11px] text-neutral-600 font-medium">

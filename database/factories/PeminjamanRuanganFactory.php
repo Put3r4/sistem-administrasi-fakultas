@@ -17,11 +17,14 @@ class PeminjamanRuanganFactory extends Factory
 
     public function definition(): array
     {
+        $tanggal = now()->addDays(2)->toDateString();
+
         return [
             'nomor_peminjaman' => 'PINJAM-R-'.date('Ym').'-'.fake()->unique()->numerify('####'),
             'user_id' => User::factory(),
             'ruangan_id' => Ruangan::factory(),
-            'tanggal_pinjam' => now()->addDays(2)->toDateString(),
+            'tanggal_pinjam' => $tanggal,
+            'tanggal_selesai' => $tanggal,
             'jam_mulai' => '09:00:00',
             'jam_selesai' => '11:00:00',
             'durasi_menit' => 120,
@@ -30,5 +33,14 @@ class PeminjamanRuanganFactory extends Factory
             'jumlah_peserta' => 35,
             'status' => StatusPeminjamanRuangan::Diajukan,
         ];
+    }
+
+    public function configure(): static
+    {
+        return $this->afterMaking(function (PeminjamanRuangan $peminjaman): void {
+            if ($peminjaman->tanggal_selesai === null && $peminjaman->tanggal_pinjam !== null) {
+                $peminjaman->tanggal_selesai = $peminjaman->tanggal_pinjam;
+            }
+        });
     }
 }

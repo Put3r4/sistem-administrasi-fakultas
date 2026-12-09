@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\KelasBerkas;
 use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
 use App\Enums\TipeKolom;
@@ -14,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 class Pengajuan extends Model
@@ -83,6 +85,27 @@ class Pengajuan extends Model
     public function scopeBukanDrafAtauDibatalkan(Builder $query): Builder
     {
         return $query->whereNotIn('status', StatusPengajuan::nilaiNonVerifikasi());
+    }
+
+    /**
+     * Antrean verifikasi fakultas: Diajukan, Dalam Verifikasi, atau Disetujui tanpa dokumen sah (layanan butuh PDF).
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeAntreanVerifikasi(Builder $query): Builder
+    {
+        return $query->bukanDrafAtauDibatalkan()
+            ->where(function (Builder $q) {
+                $q->whereIn('status', [
+                    StatusPengajuan::Diajukan,
+                    StatusPengajuan::DalamVerifikasi,
+                ])->orWhere(function (Builder $sub) {
+                    $sub->where('status', StatusPengajuan::Disetujui)
+                        ->whereHas('layanan', fn ($lq) => $lq->where('kerangka_pdf', '!=', 'tanpa_dokumen'))
+                        ->whereDoesntHave('dokumenSah');
+                });
+            });
     }
 
     /**
@@ -307,7 +330,7 @@ class Pengajuan extends Model
             if ($dariSebelumnya) {
                 $hasilTurnitin = $current->snapshot_data['hasil_turnitin'] ?? null;
                 if (is_array($hasilTurnitin) && ($hasilTurnitin['status_kelolosan'] ?? null) && ($hasilTurnitin['status_kelolosan'] !== 'LOLOS')) {
-                    $persen = $hasilTurnitin['persentase_similaritas'] ?? '-';
+                    $persen = self::bulatkanPersentaseTurnitin($hasilTurnitin['persentase_similaritas'] ?? null) ?? '-';
                     $anjuran = trim((string) ($hasilTurnitin['keterangan_anjuran'] ?? ''));
                     $teksTurnitin = "Indeks kemiripan Turnitin {$persen}% ({$hasilTurnitin['status_kelolosan']})."
                         .($anjuran !== '' ? ' '.$anjuran : '');
@@ -431,10 +454,32 @@ class Pengajuan extends Model
                 continue;
             }
 
+            if ($kunciStr === 'pengajuan_sebelumnya_id') {
+                $idSebelumnya = trim((string) ($nilai ?? ''));
+                if ($idSebelumnya === '') {
+                    continue;
+                }
+
+                $nomorTiketSebelumnya = ($this->pengajuan_sebelumnya_id === $idSebelumnya)
+                    ? $this->pengajuanSebelumnya?->nomor_tiket
+                    : self::query()->where('id', $idSebelumnya)->value('nomor_tiket');
+
+                $rincian[] = [
+                    'kunci' => $kunciStr,
+                    'label' => 'Tiket Pengajuan Sebelumnya',
+                    'nilai' => $nomorTiketSebelumnya ?: $idSebelumnya,
+                    'lebar_penuh' => false,
+                    'gunakan_capitalize' => false,
+                ];
+
+                continue;
+            }
+
             $lebarPenuh = in_array($kunciStr, [
                 'keperluan',
                 'alasan',
                 'judul',
+                'judul_tugas',
                 'instansi_tujuan_alamat',
                 'tanggal_mulai',
                 'tanggal_selesai',
@@ -598,6 +643,159 @@ class Pengajuan extends Model
             };
         }
 
+        if ($kunci === 'pengajuan_ke' && is_numeric($nilai) && (int) $nilai >= 1) {
+            return 'Ke-'.(int) $nilai;
+        }
+
         return (string) $nilai;
+    }
+
+    /**
+     * Ambil berkas laporan asli Turnitin (aktif & riwayat versi sebelumnya).
+     * Mendukung referensi snapshot `hasil_turnitin.laporan_berkas_id` serta fallback slot `KelasBerkas::Admin`.
+     *
+     * @return array{aktif: Berkas|null, riwayat: Collection<int, Berkas>}
+     */
+    public function resolusiLaporanTurnitin(): array
+    {
+        $berkasSemua = $this->relationLoaded('berkas')
+            ? $this->berkas
+            : $this->berkas()->with(['persyaratan', 'diunggahOleh'])->get();
+
+        $laporanIdSnapshot = $this->snapshot_data['hasil_turnitin']['laporan_berkas_id'] ?? null;
+
+        $kandidat = $berkasSemua
+            ->filter(static function (Berkas $berkas) use ($laporanIdSnapshot): bool {
+                $persyaratan = $berkas->persyaratan;
+                $slotAdmin = $persyaratan !== null
+                    && ($persyaratan->kelas_berkas === KelasBerkas::Admin || $persyaratan->kode_slot === 'turnitin_laporan');
+
+                return $slotAdmin || ($laporanIdSnapshot !== null && (string) $berkas->id === (string) $laporanIdSnapshot);
+            })
+            ->sort(static function (Berkas $a, Berkas $b): int {
+                $cmpVersi = (int) $b->versi <=> (int) $a->versi;
+
+                return $cmpVersi !== 0 ? $cmpVersi : ((int) $b->id <=> (int) $a->id);
+            })
+            ->values();
+
+        if ($laporanIdSnapshot !== null && ! $kandidat->contains(fn (Berkas $b): bool => (string) $b->id === (string) $laporanIdSnapshot)) {
+            $dariDb = Berkas::with(['persyaratan', 'diunggahOleh'])
+                ->where('id', $laporanIdSnapshot)
+                ->where('pengajuan_id', $this->id)
+                ->first();
+
+            if ($dariDb instanceof Berkas) {
+                $kandidat->prepend($dariDb);
+            }
+        }
+
+        $aktif = $kandidat->firstWhere('aktif', true);
+        if ($laporanIdSnapshot !== null) {
+            $snapshotBerkas = $kandidat->first(fn (Berkas $b): bool => (string) $b->id === (string) $laporanIdSnapshot);
+            if ($snapshotBerkas instanceof Berkas && ($snapshotBerkas->aktif || ! $aktif)) {
+                $aktif = $snapshotBerkas;
+            }
+        }
+
+        $riwayat = $aktif instanceof Berkas
+            ? $kandidat->reject(fn (Berkas $b): bool => (string) $b->id === (string) $aktif->id)->values()
+            : collect();
+
+        return [
+            'aktif' => $aktif instanceof Berkas ? $aktif : null,
+            'riwayat' => $riwayat,
+        ];
+    }
+
+    /**
+     * Normalisasi nilai persentase kemiripan Turnitin menjadi angka bulat tanpa koma (0-100).
+     */
+    public static function bulatkanPersentaseTurnitin(mixed $nilai): ?int
+    {
+        if ($nilai === null || $nilai === '') {
+            return null;
+        }
+
+        if (is_string($nilai)) {
+            $nilai = str_replace(',', '.', trim($nilai));
+        }
+
+        if (! is_numeric($nilai)) {
+            return null;
+        }
+
+        return max(0, min(100, (int) round((float) $nilai)));
+    }
+
+    /**
+     * Tentukan apakah pengajuan ini merupakan Layanan 13 (Cek Plagiasi Turnitin).
+     */
+    public function adalahLayananTurnitin(): bool
+    {
+        return $this->layanan?->kode === '13' || $this->layanan?->slug === 'cek-turnitin';
+    }
+
+    /**
+     * Apakah pengajuan Turnitin sedang berada di Tahap 2 (Diproses / Uji Turnitin).
+     */
+    public function sedangDiprosesTurnitin(): bool
+    {
+        return $this->adalahLayananTurnitin() && $this->status === StatusPengajuan::Disetujui;
+    }
+
+    /**
+     * Apakah pengajuan Turnitin telah mencapai Tahap 3 (Selesai / Diterbitkan).
+     */
+    public function sudahSelesaiTurnitin(): bool
+    {
+        return $this->adalahLayananTurnitin()
+            && in_array($this->status, [StatusPengajuan::Diterbitkan, StatusPengajuan::Selesai], true);
+    }
+
+    /**
+     * Nomor langkah stepper Turnitin (1 = Diajukan, 2 = Diproses, 3 = Selesai).
+     * Mengembalikan null jika di luar alur normal (Draf / Dibatalkan).
+     */
+    public function langkahStepperTurnitin(): ?int
+    {
+        $status = $this->status instanceof StatusPengajuan
+            ? $this->status
+            : StatusPengajuan::tryFrom((string) $this->status);
+
+        return match ($status) {
+            StatusPengajuan::Diajukan,
+            StatusPengajuan::DalamVerifikasi,
+            StatusPengajuan::PerluRevisi,
+            StatusPengajuan::Ditolak => 1,
+            StatusPengajuan::Disetujui => 2,
+            StatusPengajuan::Diterbitkan,
+            StatusPengajuan::Selesai => 3,
+            default => null,
+        };
+    }
+
+    /**
+     * Label & varian badge kontekstual untuk tampilan status (khusus Layanan 13).
+     *
+     * @return array{label: string|null, varian: string|null}
+     */
+    public function badgeStatusTampilan(): array
+    {
+        if (! $this->adalahLayananTurnitin()) {
+            return ['label' => null, 'varian' => null];
+        }
+
+        return match ($this->status) {
+            StatusPengajuan::Disetujui => [
+                'label' => 'Diproses (Uji Turnitin)',
+                'varian' => 'info',
+            ],
+            StatusPengajuan::Diterbitkan => [
+                'label' => 'Selesai · Diterbitkan',
+                'varian' => 'sukses',
+            ],
+            default => ['label' => null, 'varian' => null],
+        };
     }
 }

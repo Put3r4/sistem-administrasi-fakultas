@@ -7,8 +7,10 @@ use Database\Factories\RuanganFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 class Ruangan extends Model
 {
@@ -18,6 +20,7 @@ class Ruangan extends Model
     protected $table = 'ruangan';
 
     protected $fillable = [
+        'parent_id',
         'nama',
         'jenis',
         'keterangan',
@@ -33,6 +36,29 @@ class Ruangan extends Model
             'jenis' => JenisRuangan::class,
             'aktif' => 'boolean',
         ];
+    }
+
+    public function induk(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_id');
+    }
+
+    public function anak(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_id')->orderBy('nama');
+    }
+
+    public function apakahGedung(): bool
+    {
+        return $this->jenis === JenisRuangan::Gedung;
+    }
+
+    /**
+     * @return Collection<int, Ruangan>
+     */
+    public function ruangAnakAktif(): Collection
+    {
+        return $this->anak()->where('aktif', true)->orderBy('nama')->get();
     }
 
     /**
@@ -69,6 +95,35 @@ class Ruangan extends Model
             ->where(function (Builder $q): void {
                 $q->where('jenis', JenisRuangan::Laboratorium->value)
                     ->orWhereRaw('LOWER(nama) LIKE ?', ['%laboratorium%']);
+            })
+            ->orderBy('nama');
+    }
+
+    public function scopeGedungAktif(Builder $query): Builder
+    {
+        return $query->where('aktif', true)
+            ->where('jenis', JenisRuangan::Gedung->value)
+            ->whereNull('parent_id')
+            ->orderBy('nama');
+    }
+
+    public function scopePinjamable(Builder $query): Builder
+    {
+        return $query->where('aktif', true)
+            ->where('jenis', '!=', JenisRuangan::Gedung->value)
+            ->orderBy('nama');
+    }
+
+    /**
+     * Gedung/lingkup atau ruang mandiri (tanpa induk) untuk dropdown kalender.
+     * Sub-ruang dipilih di formulir, bukan di daftar kalender.
+     */
+    public function scopeUntukKalenderUtama(Builder $query): Builder
+    {
+        return $query->where('aktif', true)
+            ->where(function (Builder $q): void {
+                $q->where('jenis', JenisRuangan::Gedung->value)
+                    ->orWhereNull('parent_id');
             })
             ->orderBy('nama');
     }

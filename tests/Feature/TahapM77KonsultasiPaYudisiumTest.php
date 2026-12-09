@@ -10,6 +10,8 @@ use App\Models\Dokumen;
 use App\Models\Layanan;
 use App\Models\Pengajuan;
 use App\Models\PersyaratanLayanan;
+use App\Models\Prodi;
+use App\Models\ProfilMahasiswa;
 use App\Models\User;
 use App\Services\NormalisasiService;
 use App\Services\PenerbitanService;
@@ -19,6 +21,7 @@ use App\Services\YudisiumService;
 use Database\Seeders\LayananKatalogSeeder;
 use Database\Seeders\PeranSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -119,6 +122,79 @@ class TahapM77KonsultasiPaYudisiumTest extends TestCase
         $this->actingAs($this->mahasiswa)
             ->get(route('layanan.template-unduh', $tanpaTemplate))
             ->assertNotFound();
+    }
+
+    public function test_pratinjau_pdf_template_per_slot_sesuai_prodi_dan_keamanan_akses(): void
+    {
+        $prodiTe = Prodi::factory()->create(['kode' => 'TE', 'nama' => 'Teknik Elektro']);
+        $mahasiswaTe = User::factory()->mahasiswa()->create();
+        ProfilMahasiswa::factory()->create([
+            'user_id' => $mahasiswaTe->id,
+            'prodi_id' => $prodiTe->id,
+        ]);
+
+        $service = app(TemplatePersyaratanService::class);
+
+        $slotUji = [
+            'form_01_bebas_perpus_prodi' => DIRECTORY_SEPARATOR.'te.pdf',
+            'form_02_tanda_terima_buku_prodi' => DIRECTORY_SEPARATOR.'te.pdf',
+            'cuti_formulir_ttd' => '10-formulir-cuti-akademik.pdf',
+            'turnitin_persetujuan' => 'surat-persetujuan-pembimbing-ta.pdf',
+            'remedial_formulir' => 'form-pendaftaran-remedial.pdf',
+        ];
+
+        foreach ($slotUji as $kodeSlot => $akhiranPath) {
+            $syarat = PersyaratanLayanan::where('kode_slot', $kodeSlot)->firstOrFail();
+
+            $pathPratinjau = $service->pathPratinjauUntuk($syarat, $mahasiswaTe);
+            $this->assertNotNull($pathPratinjau, "Path pratinjau untuk {$kodeSlot} tidak boleh null.");
+            $this->assertStringEndsWith($akhiranPath, $pathPratinjau);
+
+            $response = $this->actingAs($mahasiswaTe)
+                ->get(route('layanan.template-lihat', $syarat));
+
+            $response->assertOk();
+            $this->assertSame('application/pdf', $response->headers->get('Content-Type'));
+            $this->assertStringStartsWith('inline;', (string) $response->headers->get('Content-Disposition'));
+        }
+
+        $tanpaTemplate = PersyaratanLayanan::where('kode_slot', 'ijazah_terakhir_legalisir')->firstOrFail();
+        $this->assertNull($service->pathPratinjauUntuk($tanpaTemplate, $mahasiswaTe));
+        $this->actingAs($mahasiswaTe)
+            ->get(route('layanan.template-lihat', $tanpaTemplate))
+            ->assertNotFound();
+
+        Auth::logout();
+
+        $syaratPerpus = PersyaratanLayanan::where('kode_slot', 'form_01_bebas_perpus_prodi')->firstOrFail();
+        $this->get(route('layanan.template-lihat', $syaratPerpus))
+            ->assertRedirect(route('login'));
+    }
+
+    public function test_halaman_formulir_yudisium_dan_layanan_sejenis_menampilkan_tombol_lihat_dan_unduh(): void
+    {
+        $syaratYudisium = PersyaratanLayanan::where('kode_slot', 'form_02_tanda_terima_buku_prodi')->firstOrFail();
+        $syaratCuti = PersyaratanLayanan::where('kode_slot', 'cuti_formulir_ttd')->firstOrFail();
+
+        $responsYudisium = $this->actingAs($this->mahasiswa)
+            ->get(route('dasbor.mahasiswa.ajukan.buat', 'yudisium'));
+
+        $responsYudisium->assertOk();
+        $responsYudisium->assertSee(route('layanan.template-lihat', $syaratYudisium), false);
+        $responsYudisium->assertSee(route('layanan.template-unduh', $syaratYudisium), false);
+        $responsYudisium->assertSee('<span>Lihat</span>', false);
+        $responsYudisium->assertSee('<span>Unduh</span>', false);
+        $responsYudisium->assertDontSee('Unduh Template');
+
+        $responsCuti = $this->actingAs($this->mahasiswa)
+            ->get(route('dasbor.mahasiswa.ajukan.buat', 'cuti-akademik'));
+
+        $responsCuti->assertOk();
+        $responsCuti->assertSee(route('layanan.template-lihat', $syaratCuti), false);
+        $responsCuti->assertSee(route('layanan.template-unduh', $syaratCuti), false);
+        $responsCuti->assertSee('<span>Lihat</span>', false);
+        $responsCuti->assertSee('<span>Unduh</span>', false);
+        $responsCuti->assertDontSee('Unduh Template');
     }
 
     public function test_alur_kirim_pa_revisi_dan_setujui_auto_sesuai(): void

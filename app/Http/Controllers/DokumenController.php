@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\KategoriNomorSurat;
 use App\Enums\PeranKode;
 use App\Enums\StatusDokumen;
 use App\Models\Dokumen;
@@ -33,7 +34,7 @@ class DokumenController extends Controller
     {
         $user = Auth::user();
         $jenisAktif = $request->query('jenis', 'semua');
-        if (! in_array($jenisAktif, ['semua', 'persuratan', 'disposisi'], true)) {
+        if (! in_array($jenisAktif, ['semua', 'persuratan', 'disposisi', 'kwitansi'], true)) {
             $jenisAktif = 'semua';
         }
 
@@ -41,13 +42,15 @@ class DokumenController extends Controller
             'pengajuan.layanan',
             'peminjamanRuangan.ruangan',
             'peminjamanInventaris.details.inventaris',
+            'tagihanMahasiswa.tagihan',
             'berkas',
         ])
             ->where('status', StatusDokumen::Sah->value)
             ->where(function ($q) use ($user) {
                 $q->whereHas('pengajuan', fn ($pq) => $pq->where('user_id', $user->id))
                     ->orWhereHas('peminjamanRuangan', fn ($rq) => $rq->where('user_id', $user->id))
-                    ->orWhereHas('peminjamanInventaris', fn ($iq) => $iq->where('user_id', $user->id));
+                    ->orWhereHas('peminjamanInventaris', fn ($iq) => $iq->where('user_id', $user->id))
+                    ->orWhereHas('tagihanMahasiswa', fn ($tq) => $tq->where('user_id', $user->id));
             })
             ->orderByDesc('diterbitkan_pada')
             ->orderByDesc('id');
@@ -60,6 +63,8 @@ class DokumenController extends Controller
                     $q->whereHas('peminjamanRuangan')
                         ->orWhereHas('peminjamanInventaris');
                 });
+        } elseif ($jenisAktif === 'kwitansi') {
+            $query->whereHas('tagihanMahasiswa');
         }
 
         if ($search = trim((string) $request->query('cari'))) {
@@ -69,7 +74,8 @@ class DokumenController extends Controller
                     ->orWhere('jenis_dokumen', 'like', "%{$search}%")
                     ->orWhereHas('pengajuan.layanan', fn ($lq) => $lq->where('nama', 'like', "%{$search}%"))
                     ->orWhereHas('peminjamanRuangan.ruangan', fn ($rq) => $rq->where('nama', 'like', "%{$search}%"))
-                    ->orWhereHas('peminjamanInventaris', fn ($iq) => $iq->where('nomor_peminjaman', 'like', "%{$search}%"));
+                    ->orWhereHas('peminjamanInventaris', fn ($iq) => $iq->where('nomor_peminjaman', 'like', "%{$search}%"))
+                    ->orWhereHas('tagihanMahasiswa.tagihan', fn ($tq) => $tq->where('judul', 'like', "%{$search}%"));
             });
         }
 
@@ -144,6 +150,8 @@ class DokumenController extends Controller
             'peminjamanRuangan.user.profilDosen',
             'peminjamanInventaris.user.profilMahasiswa',
             'peminjamanInventaris.user.profilDosen',
+            'tagihanMahasiswa.tagihan',
+            'tagihanMahasiswa.user.profilMahasiswa',
             'diterbitkanOleh',
             'berkas',
         ]);
@@ -166,6 +174,8 @@ class DokumenController extends Controller
             'peminjamanRuangan.user.profilDosen',
             'peminjamanInventaris.user.profilMahasiswa',
             'peminjamanInventaris.user.profilDosen',
+            'tagihanMahasiswa.tagihan',
+            'tagihanMahasiswa.user.profilMahasiswa',
             'diterbitkanOleh',
             'dibatalkanOleh',
             'berkas',
@@ -202,6 +212,15 @@ class DokumenController extends Controller
         $status = $request->string('status')->toString();
         if (in_array($status, [StatusDokumen::Sah->value, StatusDokumen::Dibatalkan->value], true)) {
             $query->where('status', $status);
+        }
+
+        $kategori = $request->string('kategori')->toString();
+        if (in_array($kategori, [
+            KategoriNomorSurat::Permohonan->value,
+            KategoriNomorSurat::Peminjaman->value,
+            KategoriNomorSurat::Keuangan->value,
+        ], true)) {
+            $query->where('kategori_nomor', $kategori);
         }
 
         $layananId = $request->integer('layanan');
@@ -248,14 +267,29 @@ class DokumenController extends Controller
                 ->orWhereHas('pengajuan.layanan', function (Builder $layanan) use ($pola) {
                     $layanan->where('nama', 'like', $pola);
                 })
+                ->orWhereHas('peminjamanRuangan', function (Builder $peminjaman) use ($pola) {
+                    $peminjaman->where('nomor_peminjaman', 'like', $pola);
+                })
                 ->orWhereHas('peminjamanRuangan.user', function (Builder $pengguna) use ($pola) {
                     $pengguna->where('nama', 'like', $pola);
                 })
                 ->orWhereHas('peminjamanRuangan.ruangan', function (Builder $ruangan) use ($pola) {
                     $ruangan->where('nama', 'like', $pola);
                 })
+                ->orWhereHas('peminjamanInventaris', function (Builder $peminjaman) use ($pola) {
+                    $peminjaman->where('nomor_peminjaman', 'like', $pola);
+                })
                 ->orWhereHas('peminjamanInventaris.user', function (Builder $pengguna) use ($pola) {
                     $pengguna->where('nama', 'like', $pola);
+                })
+                ->orWhereHas('tagihanMahasiswa.tagihan', function (Builder $tagihan) use ($pola) {
+                    $tagihan->where('judul', 'like', $pola);
+                })
+                ->orWhereHas('tagihanMahasiswa.user', function (Builder $pengguna) use ($pola) {
+                    $pengguna->where('nama', 'like', $pola);
+                })
+                ->orWhereHas('tagihanMahasiswa.user.profilMahasiswa', function (Builder $profil) use ($pola) {
+                    $profil->where('nim', 'like', $pola);
                 });
         });
     }
@@ -299,6 +333,8 @@ class DokumenController extends Controller
                 $berwenang = true;
             } elseif ($dokumen->peminjamanInventaris && ((int) $dokumen->peminjamanInventaris->user_id === (int) $user->id || Gate::forUser($user)->allows('unduhDisposisi', $dokumen->peminjamanInventaris))) {
                 $berwenang = true;
+            } elseif ($dokumen->tagihanMahasiswa && (int) $dokumen->tagihanMahasiswa->user_id === (int) $user->id) {
+                $berwenang = true;
             }
 
             if (! $berwenang) {
@@ -316,6 +352,9 @@ class DokumenController extends Controller
             'peminjamanInventaris.details.inventaris',
             'peminjamanInventaris.user.profilMahasiswa.prodi',
             'peminjamanInventaris.user.profilDosen.prodi',
+            'tagihanMahasiswa.tagihan',
+            'tagihanMahasiswa.tagihanProdi.prodi',
+            'tagihanMahasiswa.user.profilMahasiswa.prodi',
             'diterbitkanOleh',
             'dibatalkanOleh',
             'berkas',
@@ -408,6 +447,15 @@ class DokumenController extends Controller
             return;
         }
 
+        // 4a. Jika dokumen kwitansi pembayaran tagihan mahasiswa
+        if ($dokumen->tagihanMahasiswa) {
+            if (! $adalahPejabatArsip && (int) $dokumen->tagihanMahasiswa->user_id !== (int) $user->id) {
+                abort(403, 'Anda tidak berwenang mengakses kwitansi milik mahasiswa lain.');
+            }
+
+            return;
+        }
+
         // 5. Dokumen tanpa relasi spesifik hanya boleh diakses pejabat arsip
         if (! $adalahPejabatArsip) {
             abort(403, 'Anda tidak berwenang mengakses dokumen ini.');
@@ -460,7 +508,9 @@ class DokumenController extends Controller
             Auth::user()
         );
 
-        $pesan = "Dokumen nomor {$dokumen->nomor_surat} telah dibatalkan dan permohonan dikembalikan sebagai Perlu Revisi. Pemohon wajib memperbaiki dan mengirim ulang revisi sebelum dokumen baru diterbitkan.";
+        $pesan = $dokumen->tagihanMahasiswa
+            ? "Kwitansi nomor {$dokumen->nomor_surat} telah dibatalkan. Tagihan mahasiswa dikembalikan ke antrean Menunggu Verifikasi untuk diterbitkan ulang."
+            : "Dokumen nomor {$dokumen->nomor_surat} telah dibatalkan dan permohonan dikembalikan sebagai Perlu Revisi. Pemohon wajib memperbaiki dan mengirim ulang revisi sebelum dokumen baru diterbitkan.";
 
         return back()->with('status', $pesan);
     }

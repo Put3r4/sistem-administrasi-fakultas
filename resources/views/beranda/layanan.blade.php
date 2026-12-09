@@ -186,6 +186,12 @@
                             </p>
                         </div>
 
+                        @php
+                            $persyaratanKatalog = $item->persyaratan
+                                ->reject(fn ($syarat) => ($syarat->kelas_berkas ?? null) === \App\Enums\KelasBerkas::Admin || ($syarat->kelas_berkas ?? null) === 'admin')
+                                ->values();
+                        @endphp
+
                         <!-- Metadata Singkat -->
                         <div class="bg-[#F0EDE8]/50 rounded-xl p-3 border border-[#C9C5BE] text-xs space-y-1.5">
                             <div class="flex items-center justify-between">
@@ -195,7 +201,7 @@
                             <div class="flex items-center justify-between">
                                 <span class="text-[#66625C]">Persyaratan Berkas:</span>
                                 <span class="font-medium text-[#191919]">
-                                    {{ $item->persyaratan->count() > 0 ? $item->persyaratan->count().' Berkas Wajib/Kondisional' : 'Tanpa Unggahan Berkas' }}
+                                    {{ $persyaratanKatalog->count() > 0 ? $persyaratanKatalog->count().' Berkas Wajib/Kondisional' : 'Tanpa Unggahan Berkas' }}
                                 </span>
                             </div>
                         </div>
@@ -203,13 +209,13 @@
                         <!-- Syarat Ringkas -->
                         <div class="space-y-1">
                             <span class="text-[11px] font-bold text-[#191919] block">Persyaratan:</span>
-                            @if($item->persyaratan->count() > 0)
+                            @if($persyaratanKatalog->count() > 0)
                                 <ul class="text-[11px] text-[#403E3B] space-y-1 pl-4 list-disc">
-                                    @foreach($item->persyaratan->take(3) as $syarat)
+                                    @foreach($persyaratanKatalog->take(3) as $syarat)
                                         <li>{{ $syarat->nama_persyaratan }}</li>
                                     @endforeach
-                                    @if($item->persyaratan->count() > 3)
-                                        <li class="text-[#66625C] italic">+ {{ $item->persyaratan->count() - 3 }} berkas lainnya</li>
+                                    @if($persyaratanKatalog->count() > 3)
+                                        <li class="text-[#66625C] italic">+ {{ $persyaratanKatalog->count() - 3 }} berkas lainnya</li>
                                     @endif
                                 </ul>
                             @else

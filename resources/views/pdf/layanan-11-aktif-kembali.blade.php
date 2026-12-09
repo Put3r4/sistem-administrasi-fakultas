@@ -6,7 +6,7 @@
     <style>
         @page {
             size: 210mm 297mm; /* A4 Portrait */
-            margin: 15mm 20mm 15mm 20mm;
+            margin: 10mm 20mm 12mm 20mm;
         }
 
         body {
@@ -129,18 +129,19 @@
         }
 
         .qr-box {
-            height: 33mm;
+            height: 31.8mm;
             margin: 4px auto;
         }
 
         .qr-box img {
-            width: 33mm;
-            height: 33mm;
-            display: inline-block;
+            width: 31.8mm;
+            height: 31.8mm;
+            display: block;
+            margin: 0 auto;
         }
 
         .ruang-ttd-basah {
-            height: 33mm;
+            height: 31.8mm;
             margin: 4px auto;
         }
 
@@ -175,10 +176,43 @@
         @endif
     </div>
 
+    @php
+        $isFormulirKosong = ! empty($is_formulir_kosong);
+        $isFormulirTtd = ! empty($is_formulir_ttd);
+        $garisIsianPenuh = str_repeat('.', 112);
+        $garisIsianProdi = str_repeat('.', 67);
+        $garisIsianNomorCuti = str_repeat('.', 105);
+        $garisIsianKotak = str_repeat('.', 168);
+
+        $alamatTampil = filled($pemohon['alamat'] ?? null)
+            ? trim((string) $pemohon['alamat'])
+            : (filled($data_form['alamat'] ?? null) ? trim((string) $data_form['alamat']) : ($isFormulirTtd ? '-' : 'Sumbawa'));
+        $kontakTampil = filled($kontak_cetak ?? null)
+            ? trim((string) $kontak_cetak)
+            : (filled($pemohon['kontak_cetak'] ?? null) ? trim((string) $pemohon['kontak_cetak']) : '-');
+        $semesterAktifTampil = filled($data_form['semester_aktif'] ?? null)
+            ? trim((string) $data_form['semester_aktif'])
+            : ($isFormulirTtd ? '-' : 'Ganjil');
+        $tahunAkademikAktifTampil = filled($data_form['tahun_akademik_aktif'] ?? null)
+            ? trim((string) $data_form['tahun_akademik_aktif'])
+            : ($isFormulirTtd ? '-' : ($pemohon['tahun_akademik'] ?? '2026/2027'));
+        $kategoriPemohonTampil = filled($data_form['kategori_pemohon'] ?? null)
+            ? trim((string) $data_form['kategori_pemohon'])
+            : ($isFormulirTtd ? '-' : 'Cuti Resmi');
+        $nomorSuratCutiTampil = filled($data_form['nomor_surat_cuti'] ?? null)
+            ? trim((string) $data_form['nomor_surat_cuti'])
+            : ($cuti_sebelumnya?->dokumenSah?->nomor_surat ?? '-');
+        $alasanPengaktifanTampil = filled($data_form['alasan_pengaktifan'] ?? null)
+            ? trim((string) $data_form['alasan_pengaktifan'])
+            : ($isFormulirTtd ? null : 'Telah menyelesaikan masa cuti dan siap mengikuti seluruh kegiatan perkuliahan semester aktif.');
+    @endphp
+
     <!-- JUDUL DOKUMEN -->
     <div class="judul-dokumen">
         <h1>FORMULIR AKTIF KULIAH KEMBALI</h1>
-        <div class="nomor-dokumen">Nomor: {{ $nomor_surat ?? '-' }}</div>
+        @if(! $isFormulirKosong)
+            <div class="nomor-dokumen">Nomor: {{ $nomor_surat ?? '-' }}</div>
+        @endif
     </div>
 
     <!-- TUJUAN FORMULIR -->
@@ -195,58 +229,89 @@
         <tr>
             <td class="label">Nama Mahasiswa</td>
             <td class="titik-dua">:</td>
-            <td class="nilai"><strong>{{ $nama_mahasiswa ?? $pemohon['nama'] ?? '-' }}</strong></td>
+            <td class="nilai">
+                @if($isFormulirKosong)
+                    {{ $garisIsianPenuh }}
+                @else
+                    <strong>{{ $nama_mahasiswa ?? $pemohon['nama'] ?? '-' }}</strong>
+                @endif
+            </td>
         </tr>
         <tr>
             <td class="label">NIM</td>
             <td class="titik-dua">:</td>
-            <td class="nilai font-mono">{{ $nim ?? $pemohon['nim'] ?? '-' }}</td>
+            <td class="nilai font-mono">{{ $isFormulirKosong ? $garisIsianPenuh : ($nim ?? $pemohon['nim'] ?? '-') }}</td>
         </tr>
         <tr>
             <td class="label">Fakultas / Program Studi</td>
             <td class="titik-dua">:</td>
-            <td class="nilai">Fakultas Rekayasa Sistem / {{ $prodi ?? $pemohon['prodi'] ?? '-' }}</td>
+            <td class="nilai">Fakultas Rekayasa Sistem / {{ $isFormulirKosong ? $garisIsianProdi : ($prodi ?? $pemohon['prodi'] ?? '-') }}</td>
         </tr>
         <tr>
             <td class="label">Alamat / Nomor Telepon</td>
             <td class="titik-dua">:</td>
-            <td class="nilai">{{ $pemohon['alamat'] ?? ($data_form['alamat'] ?? 'Sumbawa') }} / {{ $kontak_cetak ?? ($pemohon['kontak_cetak'] ?? '-') }}</td>
+            <td class="nilai">
+                @if($isFormulirKosong)
+                    {{ $garisIsianPenuh }}
+                @else
+                    {{ $alamatTampil }} / {{ $kontakTampil }}
+                @endif
+            </td>
         </tr>
     </table>
 
     <p>
-        Dengan ini mengajukan permohonan <strong>Aktif Kuliah Kembali</strong> terhitung mulai semester 
-        <strong>{{ $data_form['semester_aktif'] ?? 'Ganjil' }}</strong> 
-        Tahun Akademik <strong>{{ $data_form['tahun_akademik_aktif'] ?? ($pemohon['tahun_akademik'] ?? '2026/2027') }}</strong>.
+        Dengan ini mengajukan permohonan <strong>Aktif Kuliah Kembali</strong> terhitung mulai semester
+        @if($isFormulirKosong)
+            <strong>Ganjil / Genap *)</strong>
+            Tahun Akademik <strong>........ / ........</strong>.
+        @else
+            <strong>{{ $semesterAktifTampil }}</strong>
+            Tahun Akademik <strong>{{ $tahunAkademikAktifTampil }}</strong>.
+        @endif
     </p>
 
     <table class="tabel-rincian">
         <tr>
             <td class="label">Kategori Pemohon</td>
             <td class="titik-dua">:</td>
-            <td class="nilai">{{ $data_form['kategori_pemohon'] ?? 'Cuti Resmi' }}</td>
+            <td class="nilai">{{ $isFormulirKosong ? 'Cuti Resmi / Dicutikan Kampus *)' : $kategoriPemohonTampil }}</td>
         </tr>
         <tr>
             <td class="label">Surat Persetujuan Cuti Lalu</td>
             <td class="titik-dua">:</td>
             <td class="nilai">
-                No. {{ $data_form['nomor_surat_cuti'] ?? ($cuti_sebelumnya?->dokumenSah?->nomor_surat ?? '-') }}
+                No. {{ $isFormulirKosong ? $garisIsianNomorCuti : $nomorSuratCutiTampil }}
             </td>
         </tr>
     </table>
 
     <p style="margin-bottom: 2px;">Keterangan kesiapan melanjutkan perkuliahan:</p>
-    <div class="kotak-alasan">
-        "{{ $data_form['alasan_pengaktifan'] ?? 'Telah menyelesaikan masa cuti dan siap mengikuti seluruh kegiatan perkuliahan semester aktif.' }}"
-    </div>
+    @if($isFormulirKosong)
+        <div class="kotak-alasan" style="font-style: normal; line-height: 1.9;">
+            {{ $garisIsianKotak }}<br>
+            {{ $garisIsianKotak }}
+        </div>
+    @elseif($alasanPengaktifanTampil !== null)
+        <div class="kotak-alasan">
+            "{{ $alasanPengaktifanTampil }}"
+        </div>
+    @else
+        <div class="kotak-alasan" style="font-style: normal;">-</div>
+    @endif
 
 @php
     $waktuTtd = \Carbon\Carbon::parse($diterbitkan_pada ?? now())->setTimezone('Asia/Makassar');
     $tanggalTtd = $waktuTtd->translatedFormat('d F Y');
     $tanggalWaktuWita = $waktuTtd->translatedFormat('d F Y, H.i').' WITA';
+    $adaTtdElektronik = ! $isFormulirKosong && ! $isFormulirTtd && ! empty($qr_base64);
 @endphp
     <div class="titimangsa">
-        Sumbawa, {{ $tanggalTtd }}
+        @if($isFormulirKosong)
+            Sumbawa, ............................ 20....
+        @else
+            Sumbawa, {{ $tanggalTtd }}
+        @endif
     </div>
 
     @if(empty($sembunyikan_ttd))
@@ -255,31 +320,38 @@
         <tr>
             <td>
                 Disetujui :<br>
-                <strong>Dekan Fakultas Rekayasa Sistem</strong>
-                <div class="qr-box">
-                    @if(!empty($qr_base64))
+                <strong>Dekan FRS</strong>
+                @if($adaTtdElektronik)
+                    <div class="qr-box">
                         <img src="{{ $qr_base64 }}" alt="QR Verifikasi Digital">
-                    @else
-                        <div style="height: 33mm;"></div>
-                    @endif
-                </div>
+                    </div>
+                @else
+                    <div class="ruang-ttd-basah"></div>
+                @endif
                 <div class="nama-pejabat">{{ $nama_pejabat ?? 'Muhamad Hidayat, Ph.D' }}</div>
                 <div>NIDN. {{ $nidn_pejabat ?? '0803097102' }}</div>
-                <div style="font-size: 8pt; color: #555555; font-family: Arial, Helvetica, sans-serif; margin-top: 4px;">@if(!empty($keterangan_an)) Ditandatangani secara elektronik {{ $keterangan_an }}. @else Ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem. @endif Waktu penandatanganan: {{ $tanggalWaktuWita }}</div>
+                @if($adaTtdElektronik)
+                    <div style="font-size: 8pt; color: #555555; font-family: Arial, Helvetica, sans-serif; margin-top: 4px;">@if(!empty($keterangan_an)) Ditandatangani secara elektronik {{ $keterangan_an }}. @else Ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem. @endif Waktu penandatanganan: {{ $tanggalWaktuWita }}</div>
+                @endif
             </td>
             <td>
                 Mengetahui :<br>
                 <strong>Orang Tua / Wali Mahasiswa</strong>
                 <div class="ruang-ttd-basah"></div>
-                <div class="nama-pejabat">( ............................................ )</div>
+                <div class="nama-pejabat">{{ $isFormulirKosong ? '( ................................ )' : '( ............................................ )' }}</div>
                 <div>Tanda Tangan & Nama Terang</div>
             </td>
             <td>
                 Hormat saya :<br>
                 <strong>Pemohon,</strong>
                 <div class="ruang-ttd-basah"></div>
-                <div class="nama-pejabat">{{ $nama_mahasiswa ?? $pemohon['nama'] ?? '-' }}</div>
-                <div>NIM. {{ $nim ?? $pemohon['nim'] ?? '-' }}</div>
+                @if($isFormulirKosong)
+                    <div class="nama-pejabat">( ................................ )</div>
+                    <div>NIM. ..............................</div>
+                @else
+                    <div class="nama-pejabat">{{ $nama_mahasiswa ?? $pemohon['nama'] ?? '-' }}</div>
+                    <div>NIM. {{ $nim ?? $pemohon['nim'] ?? '-' }}</div>
+                @endif
             </td>
         </tr>
     </table>
@@ -288,9 +360,12 @@
     <!-- TEMBUSAN -->
     <div class="tembusan">
         <strong>Tembusan :</strong><br>
-        1. Yth. Ketua Program Studi {{ $prodi ?? $pemohon['prodi'] ?? '-' }}<br>
+        1. Yth. Ketua Program Studi {{ $isFormulirKosong ? '....................................' : ($prodi ?? $pemohon['prodi'] ?? '-') }}<br>
         2. Yth. Dosen Pembimbing Akademik Mahasiswa
     </div>
+    @if($isFormulirKosong)
+        <div style="margin-top: 6px; font-size: 8pt; font-style: italic; color: #555555;">*) Coret yang tidak perlu. Pengesahan Dekan FRS diberikan setelah permohonan diverifikasi dan diterbitkan secara sah.</div>
+    @endif
 
 </body>
 </html>

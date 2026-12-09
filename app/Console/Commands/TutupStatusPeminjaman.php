@@ -41,7 +41,7 @@ class TutupStatusPeminjaman extends Command
         $reservasiDisetujui = PeminjamanRuangan::where('status', StatusPeminjamanRuangan::Disetujui)->get();
 
         foreach ($reservasiDisetujui as $item) {
-            $waktuSelesai = Carbon::parse($item->tanggal_pinjam->format('Y-m-d').' '.$item->jam_selesai, 'Asia/Makassar');
+            $waktuSelesai = $item->waktuSelesai();
 
             if ($waktuSelesai->lessThanOrEqualTo($sekarangWita)) {
                 DB::transaction(function () use ($item, &$jumlahRuanganSelesai) {
@@ -88,7 +88,7 @@ class TutupStatusPeminjaman extends Command
             $ruanganDiajukan = PeminjamanRuangan::where('status', StatusPeminjamanRuangan::Diajukan)->get();
 
             foreach ($ruanganDiajukan as $item) {
-                $waktuMulai = Carbon::parse($item->tanggal_pinjam->format('Y-m-d').' '.$item->jam_mulai, 'Asia/Makassar');
+                $waktuMulai = $item->waktuMulai();
 
                 if ($waktuMulai->lessThanOrEqualTo($sekarangWita)) {
                     DB::transaction(function () use ($item, &$jumlahRuanganKedaluwarsa) {

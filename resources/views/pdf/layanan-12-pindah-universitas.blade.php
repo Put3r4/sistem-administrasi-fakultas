@@ -91,7 +91,7 @@
         }
 
         table.tabel-rincian td.label {
-            width: 165px;
+            width: 230px;
         }
 
         table.tabel-rincian td.titik-dua {
@@ -138,7 +138,8 @@
         .qr-box img {
             width: 32.5mm;
             height: 32.5mm;
-            display: inline-block;
+            display: block;
+            margin: 0 auto;
         }
 
         .ruang-ttd-basah {
@@ -207,10 +208,19 @@
         @endif
     </div>
 
+@php
+    $isFormulirKosong = ! empty($is_formulir_kosong);
+    $garisIsianPenuh = str_repeat('.', 100);
+    $garisIsianProdi = str_repeat('.', 54);
+    $garisIsianKotak = str_repeat('.', 190);
+@endphp
+
     <!-- JUDUL DOKUMEN -->
     <div class="judul-dokumen">
         <h1>FORMULIR PINDAH KE UNIVERSITAS LAIN</h1>
-        <div class="nomor-dokumen">Nomor: {{ $nomor_surat ?? '-' }}</div>
+        @if(! $isFormulirKosong)
+            <div class="nomor-dokumen">Nomor: {{ $nomor_surat ?? '-' }}</div>
+        @endif
     </div>
 
     <!-- TUJUAN FORMULIR -->
@@ -226,52 +236,82 @@
         <tr>
             <td class="label">Nama Mahasiswa</td>
             <td class="titik-dua">:</td>
-            <td class="nilai"><strong>{{ $nama_mahasiswa ?? $pemohon['nama'] ?? '-' }}</strong></td>
+            <td class="nilai">
+                @if($isFormulirKosong)
+                    {{ $garisIsianPenuh }}
+                @else
+                    <strong>{{ $nama_mahasiswa ?? $pemohon['nama'] ?? '-' }}</strong>
+                @endif
+            </td>
         </tr>
         <tr>
             <td class="label">NIM</td>
             <td class="titik-dua">:</td>
-            <td class="nilai font-mono">{{ $nim ?? $pemohon['nim'] ?? '-' }}</td>
+            <td class="nilai {{ $isFormulirKosong ? '' : 'font-mono' }}">{{ $isFormulirKosong ? $garisIsianPenuh : ($nim ?? $pemohon['nim'] ?? '-') }}</td>
         </tr>
         <tr>
             <td class="label">Fakultas / Program Studi Asal</td>
             <td class="titik-dua">:</td>
-            <td class="nilai">Fakultas Rekayasa Sistem / {{ $prodi ?? $pemohon['prodi'] ?? '-' }}</td>
+            <td class="nilai">Fakultas Rekayasa Sistem / {{ $isFormulirKosong ? $garisIsianProdi : ($prodi ?? $pemohon['prodi'] ?? '-') }}</td>
         </tr>
         <tr>
-            <td class="label">Jumlah SKS Lulus / IPK</td>
+            <td class="label">Jumlah SKS yang Sudah Ditempuh / IPK</td>
             <td class="titik-dua">:</td>
-            <td class="nilai">{{ $data_form['sks_lulus'] ?? '0' }} SKS / IPK: {{ $data_form['ipk'] ?? '0.00' }}</td>
+            <td class="nilai">{{ $isFormulirKosong ? '............ SKS / IPK: ..................' : (($data_form['sks_lulus'] ?? '0').' SKS / IPK: '.($data_form['ipk'] ?? '0.00')) }}</td>
         </tr>
         <tr>
             <td class="label">Perguruan Tinggi Tujuan</td>
             <td class="titik-dua">:</td>
-            <td class="nilai"><strong>{{ $data_form['universitas_tujuan'] ?? '-' }}</strong></td>
+            <td class="nilai">
+                @if($isFormulirKosong)
+                    {{ $garisIsianPenuh }}
+                @else
+                    <strong>{{ $data_form['universitas_tujuan'] ?? '-' }}</strong>
+                @endif
+            </td>
         </tr>
         <tr>
             <td class="label">Program Studi Tujuan</td>
             <td class="titik-dua">:</td>
-            <td class="nilai"><strong>{{ $data_form['prodi_tujuan'] ?? '-' }}</strong></td>
+            <td class="nilai">
+                @if($isFormulirKosong)
+                    {{ $garisIsianPenuh }}
+                @else
+                    <strong>{{ $data_form['prodi_tujuan'] ?? '-' }}</strong>
+                @endif
+            </td>
         </tr>
         <tr>
             <td class="label">Mulai Pindah Semester / TA</td>
             <td class="titik-dua">:</td>
-            <td class="nilai">Semester {{ $data_form['semester_pindah'] ?? 'Ganjil' }} Tahun Akademik {{ $data_form['tahun_akademik_pindah'] ?? ($pemohon['tahun_akademik'] ?? '2026/2027') }}</td>
+            <td class="nilai">@if($isFormulirKosong)Semester Ganjil / Genap *) Tahun Akademik ........ / ........@else Semester {{ $data_form['semester_pindah'] ?? 'Ganjil' }} Tahun Akademik {{ $data_form['tahun_akademik_pindah'] ?? ($pemohon['tahun_akademik'] ?? '2026/2027') }}@endif</td>
         </tr>
     </table>
 
     <p style="margin-bottom: 2px;">Alasan pengajuan kepindahan :</p>
+    @if($isFormulirKosong)
+    <div class="kotak-alasan" style="font-style: normal; line-height: 1.85;">
+        {{ $garisIsianKotak }}<br>
+        {{ $garisIsianKotak }}
+    </div>
+    @else
     <div class="kotak-alasan">
         "{{ $data_form['alasan_pindah'] ?? 'Melanjutkan studi mengikuti domisili keluarga.' }}"
     </div>
+    @endif
 
 @php
     $waktuTtd = \Carbon\Carbon::parse($diterbitkan_pada ?? now())->setTimezone('Asia/Makassar');
     $tanggalTtd = $waktuTtd->translatedFormat('d F Y');
     $tanggalWaktuWita = $waktuTtd->translatedFormat('d F Y, H.i').' WITA';
+    $adaTtdElektronik = ! $isFormulirKosong && ! empty($qr_base64);
 @endphp
     <div class="titimangsa">
-        Sumbawa, {{ $tanggalTtd }}
+        @if($isFormulirKosong)
+            Sumbawa, ............................ 20....
+        @else
+            Sumbawa, {{ $tanggalTtd }}
+        @endif
     </div>
 
     @if(empty($sembunyikan_ttd))
@@ -281,16 +321,18 @@
             <td>
                 Disetujui :<br>
                 <strong>Dekan FRS</strong>
-                <div class="qr-box">
-                    @if(!empty($qr_base64))
+                @if($adaTtdElektronik)
+                    <div class="qr-box">
                         <img src="{{ $qr_base64 }}" alt="QR Verifikasi Digital">
-                    @else
-                        <div style="height: 32.5mm;"></div>
-                    @endif
-                </div>
+                    </div>
+                @else
+                    <div class="ruang-ttd-basah"></div>
+                @endif
                 <div class="nama-pejabat">{{ $nama_pejabat ?? 'Muhamad Hidayat, Ph.D' }}</div>
                 <div>NIDN. {{ $nidn_pejabat ?? '0803097102' }}</div>
-                <div style="font-size: 8pt; color: #555555; font-family: Arial, Helvetica, sans-serif; margin-top: 4px;">@if(!empty($keterangan_an)) Ditandatangani secara elektronik {{ $keterangan_an }}. @else Ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem. @endif Waktu penandatanganan: {{ $tanggalWaktuWita }}</div>
+                @if($adaTtdElektronik)
+                    <div style="font-size: 8pt; color: #555555; font-family: Arial, Helvetica, sans-serif; margin-top: 4px;">@if(!empty($keterangan_an)) Ditandatangani secara elektronik {{ $keterangan_an }}. @else Ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem. @endif Waktu penandatanganan: {{ $tanggalWaktuWita }}</div>
+                @endif
             </td>
             <td>
                 Mengetahui :<br>
@@ -310,8 +352,13 @@
                 Hormat saya :<br>
                 <strong>Pemohon,</strong>
                 <div class="ruang-ttd-basah"></div>
-                <div class="nama-pejabat">{{ $nama_mahasiswa ?? $pemohon['nama'] ?? '-' }}</div>
-                <div>NIM. {{ $nim ?? $pemohon['nim'] ?? '-' }}</div>
+                @if($isFormulirKosong)
+                    <div class="nama-pejabat">( ........................................ )</div>
+                    <div>NIM. ............................</div>
+                @else
+                    <div class="nama-pejabat">{{ $nama_mahasiswa ?? $pemohon['nama'] ?? '-' }}</div>
+                    <div>NIM. {{ $nim ?? $pemohon['nim'] ?? '-' }}</div>
+                @endif
             </td>
         </tr>
     </table>
@@ -347,6 +394,9 @@
             </tr>
         </table>
     </div>
+    @if($isFormulirKosong)
+        <div style="margin-top: 6px; font-size: 8pt; font-style: italic; color: #555555;">*) Coret yang tidak perlu. Pengesahan Dekan FRS diberikan setelah permohonan diverifikasi dan diterbitkan secara sah.</div>
+    @endif
 
 </body>
 </html>

@@ -410,6 +410,7 @@ class TugasJabatanDosenController extends Controller
             'user.profilMahasiswa.prodi',
             'layanan.kolom' => fn ($q) => $q->orderBy('urutan'),
             'layanan.persyaratan' => fn ($q) => $q->orderBy('urutan'),
+            'pengajuanSebelumnya',
             'statusPersyaratan.persyaratan',
             'berkas.persyaratan',
             'anggotaKelompok',

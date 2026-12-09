@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\KategoriNomorSurat;
 use App\Enums\KodeSurat;
 use App\Enums\StatusDokumen;
 use App\Models\Dokumen;
@@ -27,8 +28,10 @@ class DokumenFactory extends Factory
             'pengajuan_id' => Pengajuan::factory(),
             'nomor_surat' => sprintf('%04d/UTS/FRS/SPP/XI/%d', $urut, $tahun),
             'kode_surat' => KodeSurat::SPP,
+            'kategori_nomor' => KategoriNomorSurat::Permohonan,
             'nomor_urut' => $urut,
             'tahun' => $tahun,
+            'tahun_akademik' => $tahun,
             'token_qr' => Str::random(32),
             'hash_sha256' => hash('sha256', Str::random(40)),
             'path_berkas' => "private/dokumen_terbit/{$tahun}/SPP/".Str::uuid().'.pdf',

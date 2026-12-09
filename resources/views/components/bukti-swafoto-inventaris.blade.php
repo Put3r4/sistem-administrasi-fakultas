@@ -30,7 +30,29 @@
                 <div>
                     Lokasi:
                     <template x-if="targetItem.{{ $relasi }}.metadata && targetItem.{{ $relasi }}.metadata.lokasi_tersedia">
-                        <span class="font-mono font-semibold text-[#191919]" x-text="Number(targetItem.{{ $relasi }}.metadata.lat).toFixed(5) + ', ' + Number(targetItem.{{ $relasi }}.metadata.lng).toFixed(5)"></span>
+                        <span>
+                            <span class="font-mono font-semibold text-[#191919]" x-text="Number(targetItem.{{ $relasi }}.metadata.lat).toFixed(5) + ', ' + Number(targetItem.{{ $relasi }}.metadata.lng).toFixed(5)"></span>
+                            <template x-if="targetItem.{{ $relasi }}.metadata.akurasi != null">
+                                <span
+                                    :class="Number(targetItem.{{ $relasi }}.metadata.akurasi) > 100 ? 'text-[#945B00] font-medium' : 'text-neutral-500'"
+                                    x-text="'(±' + Math.round(Number(targetItem.{{ $relasi }}.metadata.akurasi)) + ' m)'"
+                                ></span>
+                            </template>
+                            <template x-if="targetItem.{{ $relasi }}.metadata.jarak_kampus_m != null">
+                                <span
+                                    class="text-neutral-500"
+                                    x-text="'· ' + (window.frsLokasiPresisi ? window.frsLokasiPresisi.formatJarak(targetItem.{{ $relasi }}.metadata.jarak_kampus_m) : (Math.round(Number(targetItem.{{ $relasi }}.metadata.jarak_kampus_m)) + ' m')) + ' dari kampus'"
+                                ></span>
+                            </template>
+                            <a
+                                :href="'https://www.google.com/maps?q=' + Number(targetItem.{{ $relasi }}.metadata.lat).toFixed(6) + ',' + Number(targetItem.{{ $relasi }}.metadata.lng).toFixed(6)"
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                class="ml-1 text-[#BB080B] font-semibold hover:underline"
+                            >
+                                Lihat Peta
+                            </a>
+                        </span>
                     </template>
                     <template x-if="!(targetItem.{{ $relasi }}.metadata && targetItem.{{ $relasi }}.metadata.lokasi_tersedia)">
                         <span class="font-semibold text-[#945B00]">Lokasi tidak tersedia</span>

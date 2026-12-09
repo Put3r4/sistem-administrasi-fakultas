@@ -28,8 +28,8 @@
             </div>
         </div>
 
-        <!-- 4 Kartu Statistik Master Data -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- Kartu Statistik Master Data -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             <x-kartu-statistik 
                 judul="Program Studi"
                 :nilai="(string)$totalProdi"
@@ -53,6 +53,12 @@
                 :nilai="(string)$totalInventaris"
                 satuan="Unit"
                 :keterangan="$totalTersedia . ' unit tersedia untuk dipinjam'"
+            />
+            <x-kartu-statistik 
+                judul="Organisasi Mahasiswa"
+                :nilai="(string)$totalOrmawa"
+                satuan="Ormawa"
+                :keterangan="$totalOrmawaAktif . ' aktif • ' . $totalDokumenOrmawa . ' dokumen'"
             />
         </div>
 
@@ -162,6 +168,60 @@
                     class="pt-3 border-t border-[#C9C5BE]/60 text-xs font-semibold text-[#BB080B] flex items-center justify-between group-hover:underline"
                 >
                     <span>Buka Inventaris Barang</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                </a>
+            </div>
+
+            <!-- 5. Organisasi Mahasiswa (Ormawa) -->
+            <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs flex flex-col justify-between space-y-4 hover:border-[#BB080B] transition-colors group">
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <div class="w-12 h-12 rounded-2xl bg-[#BB080B]/10 text-[#BB080B] flex items-center justify-center font-bold">
+                            <x-ikon-menu nama="berkas" class="w-6 h-6 text-[#BB080B]" />
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-[#E8E5DF] text-neutral-700">
+                            {{ $totalOrmawa }} Ormawa ({{ $totalDokumenOrmawa }} Dokumen)
+                        </span>
+                    </div>
+                    <h3 class="text-base font-bold text-[#191919] group-hover:text-[#BB080B] transition-colors">
+                        Master Data Organisasi Mahasiswa (Ormawa)
+                    </h3>
+                    <p class="text-xs text-neutral-600 leading-relaxed">
+                        Penyimpanan data BEM, DPM, Himpunan, dan UKM beserta arsip dokumen legalitas yang diberikan serta tabel catatan riwayat perubahan kepengurusan.
+                    </p>
+                </div>
+                <a 
+                    href="{{ route('dasbor.super-admin.master-data.ormawa') }}" 
+                    class="pt-3 border-t border-[#C9C5BE]/60 text-xs font-semibold text-[#BB080B] flex items-center justify-between group-hover:underline"
+                >
+                    <span>Buka Data &amp; Arsip Ormawa</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                </a>
+            </div>
+
+            <!-- 6. Tagihan (Rekening Prodi, Katalog Tarif & Rekap Excel) -->
+            <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs flex flex-col justify-between space-y-4 hover:border-[#BB080B] transition-colors group">
+                <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                        <div class="w-12 h-12 rounded-2xl bg-[#BB080B]/10 text-[#BB080B] flex items-center justify-center font-bold">
+                            <x-ikon-menu nama="keuangan" class="w-6 h-6 text-[#BB080B]" />
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-[#E8E5DF] text-neutral-700">
+                            {{ $totalRekeningProdi }} Rekening • {{ $totalItemTagihan }} Tarif
+                        </span>
+                    </div>
+                    <h3 class="text-base font-bold text-[#191919] group-hover:text-[#BB080B] transition-colors">
+                        Master Data Tagihan (Praktikum &amp; Skripsi)
+                    </h3>
+                    <p class="text-xs text-neutral-600 leading-relaxed">
+                        Pengaturan rekening penerima praktikum per prodi, rekening default Fakultas (Skripsi), katalog tarif item tagihan, serta unduh rekap Excel.
+                    </p>
+                </div>
+                <a 
+                    href="{{ route('dasbor.super-admin.master-data.tagihan') }}" 
+                    class="pt-3 border-t border-[#C9C5BE]/60 text-xs font-semibold text-[#BB080B] flex items-center justify-between group-hover:underline"
+                >
+                    <span>Buka Master Data Tagihan</span>
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                 </a>
             </div>

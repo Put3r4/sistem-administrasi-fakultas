@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\KategoriNomorSurat;
 use App\Enums\PeranKode;
 use App\Enums\StatusDokumen;
 use App\Enums\StatusPeminjamanInventaris;
@@ -10,6 +11,7 @@ use App\Models\Dokumen;
 use App\Models\Inventaris;
 use App\Models\KategoriInventaris;
 use App\Models\Peran;
+use App\Models\PeriodeAkademik;
 use App\Models\Prodi;
 use App\Models\ProfilMahasiswa;
 use App\Models\Ruangan;
@@ -25,10 +27,12 @@ use Exception;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\MenyiapkanSwafotoInventaris;
 use Tests\TestCase;
 
 class TahapM45RenderPdfDisposisiDanQrTest extends TestCase
 {
+    use MenyiapkanSwafotoInventaris;
     use RefreshDatabase;
 
     protected User $adminFakultas;
@@ -50,6 +54,13 @@ class TahapM45RenderPdfDisposisiDanQrTest extends TestCase
         $this->seed(ProdiSeeder::class);
         $this->seed(RuanganSeeder::class);
         $this->seed(KategoriInventarisSeeder::class);
+
+        PeriodeAkademik::factory()->aktif()->create([
+            'nama' => 'Ganjil 2026/2027',
+            'tahun_mulai' => 2026,
+            'tahun_selesai' => 2027,
+            'semester' => 'ganjil',
+        ]);
 
         $prodi = Prodi::firstOrFail();
 
@@ -110,7 +121,8 @@ class TahapM45RenderPdfDisposisiDanQrTest extends TestCase
 
         $dokumenR = $peminjamanR->dokumen;
         $this->assertNotNull($dokumenR);
-        $this->assertEquals($peminjamanR->nomor_peminjaman, $dokumenR->nomor_surat);
+        $this->assertMatchesRegularExpression('/^0001\/UTS\/FRS\/DISP\/[IVXLCDM]+\/\d{4}$/', $dokumenR->nomor_surat);
+        $this->assertSame(KategoriNomorSurat::Peminjaman, $dokumenR->kategori_nomor);
         $this->assertEquals(StatusDokumen::Sah, $dokumenR->status);
         $this->assertEquals('disposisi_ruangan', $dokumenR->jenis_dokumen);
 
@@ -122,7 +134,7 @@ class TahapM45RenderPdfDisposisiDanQrTest extends TestCase
 
         // Persetujuan Inventaris
         $inventarisService = app(PeminjamanInventarisService::class);
-        $peminjamanInv = $inventarisService->ajukan(
+        $peminjamanInv = $this->ajukanInventarisDenganSelfie(
             $this->mahasiswa,
             [
                 'tanggal_pinjam' => now('Asia/Makassar')->addDays(2)->toDateString(),
@@ -137,7 +149,7 @@ class TahapM45RenderPdfDisposisiDanQrTest extends TestCase
         $inventarisService->setujui($peminjamanInv, $this->adminFakultas);
         $peminjamanInv->refresh();
 
-        $this->assertEquals(StatusPeminjamanInventaris::Disetujui, $peminjamanInv->status);
+        $this->assertEquals(StatusPeminjamanInventaris::Dipinjam, $peminjamanInv->status);
         $this->assertNotNull($peminjamanInv->dokumen_id);
 
         $dokumenInv = $peminjamanInv->dokumen;
@@ -265,7 +277,7 @@ class TahapM45RenderPdfDisposisiDanQrTest extends TestCase
 
         $stokAwal = $this->proyektor->fresh()->tersedia;
 
-        $peminjamanInv = $inventarisService->ajukan(
+        $peminjamanInv = $this->ajukanInventarisDenganSelfie(
             $this->mahasiswa,
             [
                 'tanggal_pinjam' => now('Asia/Makassar')->addDays(2)->toDateString(),
@@ -277,6 +289,7 @@ class TahapM45RenderPdfDisposisiDanQrTest extends TestCase
             ]
         );
         $inventarisService->setujui($peminjamanInv, $this->adminFakultas);
+        $peminjamanInv->update(['status' => StatusPeminjamanInventaris::Disetujui]);
         $dokumen = $peminjamanInv->fresh()->dokumen;
 
         // Stok berkurang 2 saat disetujui
@@ -319,7 +332,7 @@ class TahapM45RenderPdfDisposisiDanQrTest extends TestCase
         $stokAwal = $this->proyektor->fresh()->tersedia;
 
         $inventarisService = app(PeminjamanInventarisService::class);
-        $peminjaman = $inventarisService->ajukan(
+        $peminjaman = $this->ajukanInventarisDenganSelfie(
             $this->mahasiswa,
             [
                 'tanggal_pinjam' => now('Asia/Makassar')->addDays(2)->toDateString(),
@@ -388,8 +401,8 @@ class TahapM45RenderPdfDisposisiDanQrTest extends TestCase
         $dok1 = $p1->fresh()->dokumen;
         $dok2 = $p2->fresh()->dokumen;
 
-        $urutan1 = (int) substr($dok1->nomor_surat, -4);
-        $urutan2 = (int) substr($dok2->nomor_surat, -4);
+        $urutan1 = (int) explode('/', (string) $dok1->nomor_surat)[0];
+        $urutan2 = (int) explode('/', (string) $dok2->nomor_surat)[0];
 
         $this->assertEquals($urutan1 + 1, $urutan2);
     }

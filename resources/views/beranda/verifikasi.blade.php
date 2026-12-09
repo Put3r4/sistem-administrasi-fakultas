@@ -274,6 +274,18 @@
                                     <span class="font-semibold text-[#191919]">{{ $hasil['waktu_pemakaian'] }}</span>
                                 </div>
                                 @endif
+                                @if(!empty($hasil['nominal_pembayaran']))
+                                <div>
+                                    <span class="text-[#66625C] block text-[11px]">Nominal Pembayaran:</span>
+                                    <span class="font-bold text-[#1E6B37]">{{ $hasil['nominal_pembayaran'] }}</span>
+                                </div>
+                                @endif
+                                @if(!empty($hasil['rincian_tagihan']))
+                                <div>
+                                    <span class="text-[#66625C] block text-[11px]">Rincian Item Tagihan:</span>
+                                    <span class="font-medium text-[#191919]">{{ $hasil['rincian_tagihan'] }}</span>
+                                </div>
+                                @endif
                                 <div class="pt-2 border-t border-[#C9C5BE]">
                                     <span class="text-[#66625C] block text-[11px]">Pejabat Penandatangan:</span>
                                     <span class="font-bold text-[#191919]">{{ $hasil['penandatangan'] }} ({{ $hasil['jabatan'] }})</span>

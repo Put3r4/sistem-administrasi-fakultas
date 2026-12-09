@@ -43,6 +43,7 @@
                     'semua' => 'Semua Dokumen',
                     'persuratan' => 'Surat Layanan',
                     'disposisi' => 'Disposisi Sarpras',
+                    'kwitansi' => 'Kwitansi Tagihan',
                 ];
             @endphp
             @foreach($opsiJenis as $kunciJenis => $labelJenis)

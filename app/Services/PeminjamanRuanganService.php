@@ -3,14 +3,19 @@
 namespace App\Services;
 
 use App\Enums\JenisJabatan;
+use App\Enums\JenisRuangan;
 use App\Enums\PeranKode;
+use App\Enums\StatusDokumen;
 use App\Enums\StatusPeminjamanRuangan;
 use App\Models\AuditLog;
 use App\Models\Berkas;
+use App\Models\DetailPeminjamanRuangan;
+use App\Models\Dokumen;
 use App\Models\PeminjamanRuangan;
 use App\Models\RiwayatPeminjaman;
 use App\Models\Ruangan;
 use App\Models\User;
+use App\Notifications\PeminjamanDibatalkan;
 use App\Notifications\PeminjamanDiputuskanAdmin;
 use App\Notifications\PeminjamanDisetujui;
 use App\Notifications\PeminjamanDitolak;
@@ -38,46 +43,190 @@ class PeminjamanRuanganService
     }
 
     /**
-     * Periksa apakah terjadi irisan jadwal (bentrok) pada ruangan dan tanggal tertentu.
-     * Menggunakan rumus irisan interval: (Mulai_Baru < Selesai_Terdaftar) AND (Selesai_Baru > Mulai_Terdaftar).
+     * Periksa apakah terjadi irisan jadwal (bentrok) pada satu/lebih ruangan.
+     * Irisan datetime: (Mulai_Baru < Selesai_Terdaftar) AND (Selesai_Baru > Mulai_Terdaftar).
+     *
+     * @param  int|array<int, int>  $ruanganIds
      */
     public function cekBentrok(
-        int $ruanganId,
-        string $tanggal,
+        int|array $ruanganIds,
+        string $tanggalMulai,
         string $jamMulai,
         string $jamSelesai,
-        ?int $abaikanId = null
+        ?int $abaikanId = null,
+        ?string $tanggalSelesai = null
     ): bool {
-        return PeminjamanRuangan::where('ruangan_id', $ruanganId)
-            ->whereDate('tanggal_pinjam', $tanggal)
-            ->whereIn('status', [
-                StatusPeminjamanRuangan::Diajukan->value,
-                StatusPeminjamanRuangan::Disetujui->value,
-            ])
+        $ids = array_values(array_unique(array_map('intval', is_array($ruanganIds) ? $ruanganIds : [$ruanganIds])));
+        if ($ids === []) {
+            return false;
+        }
+
+        $tanggalSelesai = $tanggalSelesai ?: $tanggalMulai;
+        $mulaiBaru = Carbon::parse($tanggalMulai.' '.substr($jamMulai, 0, 8), 'Asia/Makassar');
+        $selesaiBaru = Carbon::parse($tanggalSelesai.' '.substr($jamSelesai, 0, 8), 'Asia/Makassar');
+
+        $kandidat = PeminjamanRuangan::query()
+            ->menempatiKalender()
             ->when($abaikanId !== null, fn ($q) => $q->where('id', '!=', $abaikanId))
-            ->where(function ($query) use ($jamMulai, $jamSelesai) {
-                $query->where('jam_mulai', '<', $jamSelesai)
-                    ->where('jam_selesai', '>', $jamMulai);
+            ->whereDate('tanggal_pinjam', '<=', $tanggalSelesai)
+            ->whereRaw('COALESCE(tanggal_selesai, tanggal_pinjam) >= ?', [$tanggalMulai])
+            ->where(function ($query) use ($ids) {
+                $query->whereHas('details', fn ($d) => $d->whereIn('ruangan_id', $ids))
+                    ->orWhereIn('ruangan_id', $ids);
             })
-            ->exists();
+            ->get(['id', 'tanggal_pinjam', 'tanggal_selesai', 'jam_mulai', 'jam_selesai']);
+
+        return $kandidat->contains(function (PeminjamanRuangan $item) use ($mulaiBaru, $selesaiBaru) {
+            return $mulaiBaru->lt($item->waktuSelesai()) && $selesaiBaru->gt($item->waktuMulai());
+        });
     }
 
     /**
-     * Dapatkan daftar jadwal peminjaman yang aktif pada ruangan dan tanggal tertentu.
+     * ID yang dicakup kalender: untuk gedung termasuk semua ruang anak aktif.
+     *
+     * @return list<int>
+     */
+    public function idsCakupanKalender(Ruangan $ruangan): array
+    {
+        $ids = [(int) $ruangan->id];
+
+        if ($ruangan->apakahGedung()) {
+            $anakIds = $ruangan->anak()
+                ->where('aktif', true)
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+            $ids = array_values(array_unique(array_merge($ids, $anakIds)));
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Dapatkan daftar jadwal peminjaman yang aktif pada ruangan dan tanggal tertentu
+     * (termasuk peminjaman lintas hari yang menyentuh tanggal tersebut).
+     * Bila target adalah gedung, agregat jadwal seluruh ruang anak aktif.
      *
      * @return Collection<int, PeminjamanRuangan>
      */
     public function jadwalTerisi(int $ruanganId, string $tanggal): Collection
     {
-        return PeminjamanRuangan::with('user')
-            ->where('ruangan_id', $ruanganId)
-            ->whereDate('tanggal_pinjam', $tanggal)
-            ->whereIn('status', [
-                StatusPeminjamanRuangan::Diajukan->value,
-                StatusPeminjamanRuangan::Disetujui->value,
-            ])
+        $ruangan = Ruangan::where('aktif', true)->findOrFail($ruanganId);
+        $ids = $this->idsCakupanKalender($ruangan);
+
+        $jamBuka = config('frs.sarpras.jam_buka', '08:00');
+        $jamTutup = config('frs.sarpras.jam_tutup', '17:00');
+        $awalHari = Carbon::parse($tanggal.' '.$jamBuka, 'Asia/Makassar');
+        $akhirHari = Carbon::parse($tanggal.' '.$jamTutup, 'Asia/Makassar');
+
+        return PeminjamanRuangan::with(['user', 'details.ruangan', 'ruangan'])
+            ->menempatiKalender()
+            ->whereDate('tanggal_pinjam', '<=', $tanggal)
+            ->whereRaw('COALESCE(tanggal_selesai, tanggal_pinjam) >= ?', [$tanggal])
+            ->where(function ($query) use ($ids) {
+                $query->whereHas('details', fn ($d) => $d->whereIn('ruangan_id', $ids))
+                    ->orWhereIn('ruangan_id', $ids);
+            })
+            ->orderBy('tanggal_pinjam')
             ->orderBy('jam_mulai')
+            ->get()
+            ->filter(fn (PeminjamanRuangan $item): bool => $awalHari->lt($item->waktuSelesai()) && $akhirHari->gt($item->waktuMulai()))
+            ->values();
+    }
+
+    /**
+     * Resolusi daftar ruang yang dipinjam dari payload form.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array{0: list<Ruangan>, 1: string, 2: Ruangan|null}
+     */
+    public function resolusiRuanganDipilih(array $data): array
+    {
+        $mode = (string) ($data['mode_lingkup'] ?? 'sebagian');
+        $gedungId = isset($data['gedung_id']) ? (int) $data['gedung_id'] : null;
+        $ids = collect($data['ruangan_ids'] ?? [])
+            ->filter(fn ($v) => $v !== null && $v !== '')
+            ->map(fn ($v) => (int) $v)
+            ->unique()
+            ->values();
+
+        // Kompatibilitas lama: satu ruangan_id
+        if ($ids->isEmpty() && ! empty($data['ruangan_id'])) {
+            $ids = collect([(int) $data['ruangan_id']]);
+            $mode = 'sebagian';
+        }
+
+        if ($mode === 'penuh') {
+            if (! $gedungId) {
+                throw ValidationException::withMessages([
+                    'gedung_id' => 'Gedung / lingkup wajib dipilih untuk mode seluruh lingkup.',
+                ]);
+            }
+            $gedung = Ruangan::query()->findOrFail($gedungId);
+            if ($gedung->jenis !== JenisRuangan::Gedung) {
+                throw ValidationException::withMessages([
+                    'gedung_id' => 'Pilihan induk harus berupa gedung / lingkup.',
+                ]);
+            }
+            if (! $gedung->aktif) {
+                throw ValidationException::withMessages([
+                    'gedung_id' => 'Gedung yang dipilih sedang tidak aktif.',
+                ]);
+            }
+            $ruangans = $gedung->ruangAnakAktif();
+            if ($ruangans->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'gedung_id' => "Gedung {$gedung->nama} belum memiliki ruang aktif di dalamnya.",
+                ]);
+            }
+
+            return [$ruangans->all(), 'penuh', $gedung];
+        }
+
+        if ($ids->isEmpty()) {
+            throw ValidationException::withMessages([
+                'ruangan_ids' => 'Minimal satu ruangan harus dipilih.',
+            ]);
+        }
+
+        $ruangans = Ruangan::query()
+            ->whereIn('id', $ids->all())
+            ->where('aktif', true)
+            ->where('jenis', '!=', JenisRuangan::Gedung->value)
+            ->orderBy('nama')
             ->get();
+
+        if ($ruangans->count() !== $ids->count()) {
+            throw ValidationException::withMessages([
+                'ruangan_ids' => 'Satu atau lebih ruangan tidak valid / tidak aktif / merupakan gedung.',
+            ]);
+        }
+
+        $parentIds = $ruangans->pluck('parent_id')->unique()->values();
+        if ($gedungId) {
+            $luar = $ruangans->first(fn (Ruangan $r) => (int) $r->parent_id !== $gedungId && $r->parent_id !== null);
+            // ruang mandiri (parent null) boleh sendiri; multi harus satu induk yang sama
+            if ($ruangans->count() > 1) {
+                if ($parentIds->count() !== 1 || $parentIds->first() === null) {
+                    throw ValidationException::withMessages([
+                        'ruangan_ids' => 'Pilihan ruangan harus berasal dari satu gedung / lingkup yang sama.',
+                    ]);
+                }
+            }
+        } elseif ($ruangans->count() > 1) {
+            if ($parentIds->count() !== 1 || $parentIds->first() === null) {
+                throw ValidationException::withMessages([
+                    'ruangan_ids' => 'Pilihan ruangan harus berasal dari satu gedung / lingkup yang sama.',
+                ]);
+            }
+        }
+
+        $gedung = null;
+        if ($parentIds->count() === 1 && $parentIds->first() !== null) {
+            $gedung = Ruangan::find($parentIds->first());
+        }
+
+        return [$ruangans->all(), 'sebagian', $gedung];
     }
 
     /**
@@ -136,25 +285,45 @@ class PeminjamanRuanganService
         $terisi = $this->jadwalTerisi($ruangan->id, $tanggal);
 
         $isStaf = $viewer && $this->userBerwenangLihatDetail($ruangan, $viewer);
+        $jamBuka = config('frs.sarpras.jam_buka', '08:00');
+        $jamTutup = config('frs.sarpras.jam_tutup', '17:00');
+        $awalHari = Carbon::parse($tanggal.' '.$jamBuka, 'Asia/Makassar');
+        $akhirHari = Carbon::parse($tanggal.' '.$jamTutup, 'Asia/Makassar');
 
-        $blokTerisi = $terisi->map(function (PeminjamanRuangan $item) use ($isStaf, $viewer, $modePublik) {
+        $blokTerisi = $terisi->map(function (PeminjamanRuangan $item) use ($isStaf, $viewer, $modePublik, $awalHari, $akhirHari) {
             $isOwner = $viewer && $viewer->id === $item->user_id;
             $bisaLihatLengkap = $isStaf || $isOwner;
+            $mulaiEfektif = $item->waktuMulai()->max($awalHari)->format('H:i');
+            $selesaiEfektif = $item->waktuSelesai()->min($akhirHari)->format('H:i');
+            $labelRuangan = $item->labelRuangan();
 
             if ($modePublik) {
                 return [
                     'id' => $item->id,
-                    'jam_mulai' => substr($item->jam_mulai, 0, 5),
-                    'jam_selesai' => substr($item->jam_selesai, 0, 5),
+                    'ruangan' => $labelRuangan,
+                    'tanggal_mulai' => $item->tanggal_pinjam?->toDateString(),
+                    'tanggal_selesai' => $item->tanggalSelesaiEfektif()->toDateString(),
+                    'jam_mulai' => substr((string) $item->jam_mulai, 0, 5),
+                    'jam_selesai' => substr((string) $item->jam_selesai, 0, 5),
+                    'jam_mulai_hari' => $mulaiEfektif,
+                    'jam_selesai_hari' => $selesaiEfektif,
+                    'rentang' => $item->labelRentang(),
                     'status' => 'Terisi',
                 ];
             }
 
             return [
                 'id' => $item->id,
-                'jam_mulai' => substr($item->jam_mulai, 0, 5),
-                'jam_selesai' => substr($item->jam_selesai, 0, 5),
-                'status' => $item->status instanceof StatusPeminjamanRuangan ? $item->status->label() : ucfirst($item->status),
+                'ruangan' => $labelRuangan,
+                'tanggal_mulai' => $item->tanggal_pinjam?->toDateString(),
+                'tanggal_selesai' => $item->tanggalSelesaiEfektif()->toDateString(),
+                'jam_mulai' => substr((string) $item->jam_mulai, 0, 5),
+                'jam_selesai' => substr((string) $item->jam_selesai, 0, 5),
+                'jam_mulai_hari' => $mulaiEfektif,
+                'jam_selesai_hari' => $selesaiEfektif,
+                'rentang' => $item->labelRentang(),
+                'durasi' => $item->labelDurasi(),
+                'status' => $item->status instanceof StatusPeminjamanRuangan ? $item->status->label() : ucfirst((string) $item->status),
                 'status_kode' => $item->status instanceof StatusPeminjamanRuangan ? $item->status->value : $item->status,
                 'peminjam' => $bisaLihatLengkap ? ($item->user?->nama ?? '-') : $this->formatInisial($item->user?->nama ?? 'Mahasiswa'),
                 'keperluan' => $bisaLihatLengkap ? $item->keperluan : Str::limit($item->keperluan, 40),
@@ -179,38 +348,64 @@ class PeminjamanRuanganService
     public function ketersediaanBulan(int $ruanganId, string $tahunBulan, ?User $viewer = null, bool $modePublik = false): array
     {
         $ruangan = Ruangan::where('aktif', true)->findOrFail($ruanganId);
+        $ids = $this->idsCakupanKalender($ruangan);
 
         $carbonBulan = Carbon::createFromFormat('Y-m', $tahunBulan)->startOfMonth();
+        $akhirBulan = $carbonBulan->copy()->endOfMonth()->toDateString();
+        $awalBulan = $carbonBulan->toDateString();
         $daysInMonth = $carbonBulan->daysInMonth;
 
-        $peminjamanBulan = PeminjamanRuangan::with('user')
-            ->where('ruangan_id', $ruangan->id)
-            ->whereYear('tanggal_pinjam', $carbonBulan->year)
-            ->whereMonth('tanggal_pinjam', $carbonBulan->month)
-            ->whereIn('status', [
-                StatusPeminjamanRuangan::Diajukan->value,
-                StatusPeminjamanRuangan::Disetujui->value,
-            ])
+        $peminjamanBulan = PeminjamanRuangan::with(['user', 'details.ruangan', 'ruangan'])
+            ->menempatiKalender()
+            ->where(function ($query) use ($ids) {
+                $query->whereHas('details', fn ($d) => $d->whereIn('ruangan_id', $ids))
+                    ->orWhereIn('ruangan_id', $ids);
+            })
+            ->whereDate('tanggal_pinjam', '<=', $akhirBulan)
+            ->whereRaw('COALESCE(tanggal_selesai, tanggal_pinjam) >= ?', [$awalBulan])
             ->orderBy('tanggal_pinjam')
             ->orderBy('jam_mulai')
             ->get();
 
-        $byDate = $peminjamanBulan->groupBy(fn ($item) => Carbon::parse($item->tanggal_pinjam)->toDateString());
-
         $hari = [];
         $jamBuka = config('frs.sarpras.jam_buka', '08:00');
         $jamTutup = config('frs.sarpras.jam_tutup', '17:00');
-        $menitOperasional = Carbon::parse($jamBuka)->diffInMinutes(Carbon::parse($jamTutup)); // 540 menit (9 jam)
+        $menitOperasional = Carbon::parse($jamBuka)->diffInMinutes(Carbon::parse($jamTutup));
+
+        $ruangTerhitungIds = $ruangan->apakahGedung()
+            ? $ruangan->anak()->where('aktif', true)->pluck('id')->map(fn ($id) => (int) $id)->all()
+            : [];
+        if ($ruangTerhitungIds === []) {
+            $ruangTerhitungIds = [(int) $ruangan->id];
+        }
+        $kapasitasMenit = $menitOperasional * max(1, count($ruangTerhitungIds));
 
         for ($d = 1; $d <= $daysInMonth; $d++) {
             $tglStr = sprintf('%04d-%02d-%02d', $carbonBulan->year, $carbonBulan->month, $d);
-            $itemsHari = $byDate->get($tglStr, collect());
+            $awalHari = Carbon::parse($tglStr.' '.$jamBuka, 'Asia/Makassar');
+            $akhirHari = Carbon::parse($tglStr.' '.$jamTutup, 'Asia/Makassar');
 
-            $totalMenitTerisi = $itemsHari->sum(fn ($i) => (int) $i->durasi_menit);
+            $itemsHari = $peminjamanBulan->filter(function (PeminjamanRuangan $item) use ($awalHari, $akhirHari) {
+                return $awalHari->lt($item->waktuSelesai()) && $akhirHari->gt($item->waktuMulai());
+            });
+
+            $totalMenitTerisi = $itemsHari->sum(function (PeminjamanRuangan $item) use ($awalHari, $akhirHari, $ruangTerhitungIds) {
+                $mulai = $item->waktuMulai()->max($awalHari);
+                $selesai = $item->waktuSelesai()->min($akhirHari);
+                $durasiItem = max(0, $mulai->diffInMinutes($selesai, false));
+
+                $detailIds = $item->details->pluck('ruangan_id')->map(fn ($id) => (int) $id)->unique()->all();
+                if ($detailIds === [] && $item->ruangan_id !== null) {
+                    $detailIds = [(int) $item->ruangan_id];
+                }
+                $jumlahRuangTerpakai = max(1, count(array_intersect($detailIds, $ruangTerhitungIds)));
+
+                return $durasiItem * $jumlahRuangTerpakai;
+            });
 
             if ($itemsHari->isEmpty()) {
                 $statusHari = 'kosong';
-            } elseif ($totalMenitTerisi >= $menitOperasional) {
+            } elseif ($totalMenitTerisi >= $kapasitasMenit) {
                 $statusHari = 'penuh';
             } else {
                 $statusHari = 'sebagian';
@@ -228,23 +423,31 @@ class PeminjamanRuanganService
         $blokTerisi = $peminjamanBulan->map(function (PeminjamanRuangan $item) use ($isStaf, $viewer, $modePublik) {
             $isOwner = $viewer && $viewer->id === $item->user_id;
             $bisaLihatLengkap = $isStaf || $isOwner;
+            $labelRuangan = $item->labelRuangan();
 
             if ($modePublik) {
                 return [
                     'id' => $item->id,
-                    'tanggal' => Carbon::parse($item->tanggal_pinjam)->toDateString(),
-                    'jam_mulai' => substr($item->jam_mulai, 0, 5),
-                    'jam_selesai' => substr($item->jam_selesai, 0, 5),
+                    'ruangan' => $labelRuangan,
+                    'tanggal' => $item->tanggal_pinjam?->toDateString(),
+                    'tanggal_selesai' => $item->tanggalSelesaiEfektif()->toDateString(),
+                    'jam_mulai' => substr((string) $item->jam_mulai, 0, 5),
+                    'jam_selesai' => substr((string) $item->jam_selesai, 0, 5),
+                    'rentang' => $item->labelRentang(),
                     'status' => 'Terisi',
                 ];
             }
 
             return [
                 'id' => $item->id,
-                'tanggal' => Carbon::parse($item->tanggal_pinjam)->toDateString(),
-                'jam_mulai' => substr($item->jam_mulai, 0, 5),
-                'jam_selesai' => substr($item->jam_selesai, 0, 5),
-                'status' => $item->status instanceof StatusPeminjamanRuangan ? $item->status->label() : ucfirst($item->status),
+                'ruangan' => $labelRuangan,
+                'tanggal' => $item->tanggal_pinjam?->toDateString(),
+                'tanggal_selesai' => $item->tanggalSelesaiEfektif()->toDateString(),
+                'jam_mulai' => substr((string) $item->jam_mulai, 0, 5),
+                'jam_selesai' => substr((string) $item->jam_selesai, 0, 5),
+                'rentang' => $item->labelRentang(),
+                'durasi' => $item->labelDurasi(),
+                'status' => $item->status instanceof StatusPeminjamanRuangan ? $item->status->label() : ucfirst((string) $item->status),
                 'status_kode' => $item->status instanceof StatusPeminjamanRuangan ? $item->status->value : $item->status,
                 'peminjam' => $bisaLihatLengkap ? ($item->user?->nama ?? '-') : $this->formatInisial($item->user?->nama ?? 'Mahasiswa'),
                 'keperluan' => $bisaLihatLengkap ? $item->keperluan : Str::limit($item->keperluan, 40),
@@ -265,8 +468,8 @@ class PeminjamanRuanganService
     }
 
     /**
-     * Ajukan permohonan peminjaman ruangan dengan validasi durasi (maks 4 jam / 240 menit),
-     * jam operasional, anti tanggal lampau, dan anti-bentrok secara atomik (dengan row lock).
+     * Ajukan permohonan peminjaman ruangan (sama hari atau lintas hari),
+     * jam operasional, anti tanggal lampau, dan anti-bentrok secara atomik.
      *
      * @throws ValidationException
      */
@@ -274,106 +477,103 @@ class PeminjamanRuanganService
     {
         $jamBuka = config('frs.sarpras.jam_buka', '08:00');
         $jamTutup = config('frs.sarpras.jam_tutup', '17:00');
-        $durasiMax = (int) config('frs.sarpras.durasi_maksimal_menit', 240);
         $durasiMin = (int) config('frs.sarpras.durasi_minimal_menit', 30);
 
-        $tanggal = Carbon::parse($data['tanggal_pinjam'])->toDateString();
+        $tanggalMulai = Carbon::parse($data['tanggal_pinjam'] ?? $data['tanggal_mulai'])->toDateString();
+        $tanggalSelesai = Carbon::parse($data['tanggal_selesai'] ?? $tanggalMulai)->toDateString();
 
-        // 1. Validasi tanggal masa lampau
-        $tglObj = Carbon::parse($tanggal)->startOfDay();
         $today = now('Asia/Makassar')->startOfDay();
-        if ($tglObj->lt($today)) {
+        if (Carbon::parse($tanggalMulai)->startOfDay()->lt($today)) {
             throw ValidationException::withMessages([
-                'tanggal_pinjam' => 'Tanggal peminjaman ruangan tidak boleh di masa lampau.',
+                'tanggal_pinjam' => 'Tanggal mulai peminjaman ruangan tidak boleh di masa lampau.',
             ]);
         }
 
-        // 2. Hitung durasi dan jam selesai
-        $mulaiObj = Carbon::parse($data['jam_mulai']);
-        $jamMulai = $mulaiObj->format('H:i:s');
-
-        if (! empty($data['jam_selesai'])) {
-            $selesaiObj = Carbon::parse($data['jam_selesai']);
-            $jamSelesai = $selesaiObj->format('H:i:s');
-
-            if ($selesaiObj->lessThanOrEqualTo($mulaiObj)) {
-                throw ValidationException::withMessages([
-                    'jam_selesai' => 'Jam selesai harus lebih akhir dari jam mulai.',
-                ]);
-            }
-
-            $durasiMenit = $mulaiObj->diffInMinutes($selesaiObj);
-        } else {
-            $durasiMenit = min((int) ($data['durasi_menit'] ?? 120), $durasiMax);
-            $selesaiObj = (clone $mulaiObj)->addMinutes($durasiMenit);
-            $jamSelesai = $selesaiObj->format('H:i:s');
+        if (Carbon::parse($tanggalSelesai)->startOfDay()->lt(Carbon::parse($tanggalMulai)->startOfDay())) {
+            throw ValidationException::withMessages([
+                'tanggal_selesai' => 'Tanggal selesai harus sama atau setelah tanggal mulai.',
+            ]);
         }
 
-        // 3. Batas durasi minimal dan maksimal
+        $jamMulai = Carbon::parse($data['jam_mulai'])->format('H:i:s');
+        $jamSelesai = Carbon::parse($data['jam_selesai'] ?? $data['jam_mulai'])->format('H:i:s');
+
+        $waktuMulai = Carbon::parse($tanggalMulai.' '.$jamMulai, 'Asia/Makassar');
+        $waktuSelesai = Carbon::parse($tanggalSelesai.' '.$jamSelesai, 'Asia/Makassar');
+
+        if ($waktuSelesai->lessThanOrEqualTo($waktuMulai)) {
+            throw ValidationException::withMessages([
+                'jam_selesai' => 'Waktu selesai harus lebih akhir dari waktu mulai.',
+            ]);
+        }
+
+        $durasiMenit = (int) $waktuMulai->diffInMinutes($waktuSelesai);
+
         if ($durasiMenit < $durasiMin) {
             throw ValidationException::withMessages([
                 'durasi_menit' => "Durasi peminjaman ruangan minimal adalah {$durasiMin} menit.",
             ]);
         }
 
-        if ($durasiMenit > $durasiMax) {
-            throw ValidationException::withMessages([
-                'durasi_menit' => "Batas maksimal durasi peminjaman ruangan adalah 4 jam ({$durasiMax} menit).",
-            ]);
-        }
-
-        // 4. Validasi jam operasional (08.00 - 17.00 WITA)
         $jamBukaFormat = Carbon::parse($jamBuka)->format('H:i:s');
         $jamTutupFormat = Carbon::parse($jamTutup)->format('H:i:s');
 
-        if ($jamMulai < $jamBukaFormat || $jamSelesai > $jamTutupFormat) {
+        if ($jamMulai < $jamBukaFormat || $jamMulai > $jamTutupFormat
+            || $jamSelesai < $jamBukaFormat || $jamSelesai > $jamTutupFormat) {
             throw ValidationException::withMessages([
-                'jam_mulai' => "Waktu peminjaman harus berada dalam jam operasional ({$jamBuka} - {$jamTutup} WITA).",
+                'jam_mulai' => "Jam mulai dan jam selesai harus berada dalam jam operasional ({$jamBuka} - {$jamTutup} WITA).",
             ]);
         }
 
-        // 5. Validasi surat pengantar jika mengatasnamakan Ormawa
         if (! empty($data['nama_organisasi']) && empty($data['surat_pengantar_berkas_id'])) {
             throw ValidationException::withMessages([
                 'surat_pengantar' => 'Permohonan atas nama Ormawa / Organisasi wajib melampirkan berkas surat pengantar kegiatan.',
             ]);
         }
 
-        // 6. Transaksi atomik dengan penguncian baris ruangan (lockForUpdate)
-        return DB::transaction(function () use ($pemohon, $data, $tanggal, $jamMulai, $jamSelesai, $durasiMenit) {
-            $ruangan = Ruangan::lockForUpdate()->findOrFail($data['ruangan_id']);
+        return DB::transaction(function () use ($pemohon, $data, $tanggalMulai, $tanggalSelesai, $jamMulai, $jamSelesai, $durasiMenit) {
+            [$ruangans, $modeLingkup] = $this->resolusiRuanganDipilih($data);
+            $ruanganIds = array_map(fn (Ruangan $r) => (int) $r->id, $ruangans);
 
-            if (! $ruangan->aktif) {
-                throw ValidationException::withMessages([
-                    'ruangan_id' => 'Ruangan yang dipilih sedang tidak aktif atau dalam pemeliharaan.',
-                ]);
+            foreach ($ruanganIds as $rid) {
+                Ruangan::lockForUpdate()->findOrFail($rid);
             }
 
-            if ($this->cekBentrok($ruangan->id, $tanggal, $jamMulai, $jamSelesai)) {
+            if ($this->cekBentrok($ruanganIds, $tanggalMulai, $jamMulai, $jamSelesai, null, $tanggalSelesai)) {
+                $nama = collect($ruangans)->pluck('nama')->implode(', ');
                 throw ValidationException::withMessages([
-                    'jam_mulai' => "Ruangan {$ruangan->nama} sudah terpesan pada rentang waktu tersebut ({$jamMulai} - {$jamSelesai} WITA). Silakan pilih slot jam lain.",
+                    'jam_mulai' => "Satu atau lebih ruangan ({$nama}) sudah terpesan pada rentang waktu tersebut. Silakan pilih slot lain.",
                 ]);
             }
 
             $nomorPeminjaman = $this->alokasiNomorPeminjaman();
-            $asetTerlampir = $ruangan->fasilitas()
-                ->where('jumlah', '>', 0)
-                ->orderBy('nama')
-                ->get(['nama', 'jumlah', 'kondisi', 'keterangan'])
-                ->map(fn ($f) => [
-                    'nama' => $f->nama,
-                    'jumlah' => $f->jumlah,
-                    'kondisi' => $f->kondisi,
-                    'keterangan' => $f->keterangan,
-                ])
-                ->values()
-                ->all();
+            $asetTerlampir = [];
+            foreach ($ruangans as $ruang) {
+                $fasilitas = $ruang->fasilitas()
+                    ->where('jumlah', '>', 0)
+                    ->orderBy('nama')
+                    ->get(['nama', 'jumlah', 'kondisi', 'keterangan']);
+                foreach ($fasilitas as $f) {
+                    $asetTerlampir[] = [
+                        'ruangan' => $ruang->nama,
+                        'ruangan_id' => $ruang->id,
+                        'nama' => $f->nama,
+                        'jumlah' => $f->jumlah,
+                        'kondisi' => $f->kondisi,
+                        'keterangan' => $f->keterangan,
+                    ];
+                }
+            }
+
+            $utama = $ruangans[0];
 
             $peminjaman = PeminjamanRuangan::create([
                 'nomor_peminjaman' => $nomorPeminjaman,
                 'user_id' => $pemohon->id,
-                'ruangan_id' => $ruangan->id,
-                'tanggal_pinjam' => $tanggal,
+                'ruangan_id' => $utama->id,
+                'mode_lingkup' => $modeLingkup,
+                'tanggal_pinjam' => $tanggalMulai,
+                'tanggal_selesai' => $tanggalSelesai,
                 'jam_mulai' => $jamMulai,
                 'jam_selesai' => $jamSelesai,
                 'durasi_menit' => $durasiMenit,
@@ -385,6 +585,15 @@ class PeminjamanRuanganService
                 'catatan_admin' => $data['catatan_admin'] ?? null,
                 'aset_terlampir' => $asetTerlampir,
             ]);
+
+            foreach ($ruanganIds as $rid) {
+                DetailPeminjamanRuangan::create([
+                    'peminjaman_ruangan_id' => $peminjaman->id,
+                    'ruangan_id' => $rid,
+                ]);
+            }
+
+            $labelRuang = collect($ruangans)->pluck('nama')->implode(', ');
 
             RiwayatPeminjaman::catat(
                 jenis: 'ruangan',
@@ -401,14 +610,15 @@ class PeminjamanRuanganService
                 (string) $peminjaman->id,
                 [
                     'nomor_peminjaman' => $nomorPeminjaman,
-                    'ruangan' => $ruangan->nama,
-                    'tanggal' => $tanggal,
-                    'jam' => "{$jamMulai} - {$jamSelesai} WITA",
+                    'ruangan' => $labelRuang,
+                    'mode_lingkup' => $modeLingkup,
+                    'rentang' => $peminjaman->labelRentang(),
+                    'durasi' => $peminjaman->labelDurasi(),
                 ],
                 $pemohon
             );
 
-            return $peminjaman;
+            return $peminjaman->load(['details.ruangan', 'ruangan']);
         });
     }
 
@@ -433,15 +643,23 @@ class PeminjamanRuanganService
             $penilaianSesuai = PenilaianBerkasPeminjaman::tandaiSemuaSesuai($locked, $petugas);
             $locked->penilaian_berkas = $penilaianSesuai;
 
-            Ruangan::lockForUpdate()->findOrFail($locked->ruangan_id);
+            $locked->loadMissing('details');
+            $idsBentrok = $locked->details->pluck('ruangan_id')->map(fn ($v) => (int) $v)->all();
+            if ($idsBentrok === []) {
+                $idsBentrok = [(int) $locked->ruangan_id];
+            }
+            foreach ($idsBentrok as $rid) {
+                Ruangan::lockForUpdate()->findOrFail($rid);
+            }
 
-            // Validasi ulang bentrok sebelum menyetujui
+            // Validasi ulang bentrok sebelum menyetujui (semua ruang di detail)
             if ($this->cekBentrok(
-                $locked->ruangan_id,
+                $idsBentrok,
                 $locked->tanggal_pinjam->toDateString(),
                 $locked->jam_mulai,
                 $locked->jam_selesai,
-                $locked->id
+                $locked->id,
+                $locked->tanggalSelesaiEfektif()->toDateString()
             )) {
                 throw ValidationException::withMessages([
                     'status' => 'Tidak dapat menyetujui: telah ada jadwal peminjaman lain yang disetujui pada waktu yang sama.',
@@ -537,6 +755,9 @@ class PeminjamanRuanganService
             ]);
         }
 
+        $berkasIdSlot = collect(PenilaianBerkasPeminjaman::slotTersedia($peminjaman))
+            ->firstWhere('kunci', $kunci)['berkas_id'] ?? null;
+
         $penilaian = $status === 'batal'
             ? PenilaianBerkasPeminjaman::hapusPenilaianSlot($peminjaman->penilaian_berkas, $kunci)
             : PenilaianBerkasPeminjaman::gabungPenilaian(
@@ -544,7 +765,8 @@ class PeminjamanRuanganService
                 $kunci,
                 $status,
                 $catatan,
-                $petugas
+                $petugas,
+                $berkasIdSlot ? (int) $berkasIdSlot : null
             );
 
         $peminjaman->update(['penilaian_berkas' => $penilaian]);
@@ -595,6 +817,7 @@ class PeminjamanRuanganService
             $locked->update([
                 'status' => StatusPeminjamanRuangan::PerluRevisi,
                 'alasan_penolakan' => $catatan,
+                'penilaian_berkas' => PenilaianBerkasPeminjaman::kunciBerkasSaatKembalikan($locked, $petugas),
             ]);
 
             RiwayatPeminjaman::catat(
@@ -645,7 +868,10 @@ class PeminjamanRuanganService
             $dataUpdate = [
                 'status' => StatusPeminjamanRuangan::Diajukan,
                 'alasan_penolakan' => null,
-                'penilaian_berkas' => null,
+                'penilaian_berkas' => PenilaianBerkasPeminjaman::arsipkanSetelahKirimUlang(
+                    $locked->penilaian_berkas,
+                    $locked
+                ),
             ];
 
             if ($suratPengantarBerkasId !== null) {
@@ -677,7 +903,8 @@ class PeminjamanRuanganService
     }
 
     /**
-     * Batalkan peminjaman ruangan oleh pemohon sendiri (hanya selama masih Diajukan).
+     * Batalkan peminjaman ruangan oleh pemohon sendiri
+     * (Diajukan, Perlu Revisi, atau Ditolak — selaras permohonan surat).
      *
      * @throws ValidationException
      */
@@ -686,9 +913,9 @@ class PeminjamanRuanganService
         return DB::transaction(function () use ($peminjaman, $pemohon, $alasan) {
             $locked = PeminjamanRuangan::lockForUpdate()->findOrFail($peminjaman->id);
 
-            if ($locked->status !== StatusPeminjamanRuangan::Diajukan) {
+            if (! $locked->status?->bisaDibatalkanPemohon()) {
                 throw ValidationException::withMessages([
-                    'status' => 'Peminjaman ruangan hanya dapat dibatalkan saat status masih Diajukan.',
+                    'status' => 'Peminjaman ruangan hanya dapat dibatalkan saat status Diajukan, Perlu Revisi, atau Ditolak.',
                 ]);
             }
 
@@ -724,75 +951,95 @@ class PeminjamanRuanganService
     }
 
     /**
-     * Mulai menggunakan ruangan dengan mengunggah foto selfie kamera real-time.
-     * Transisi: Disetujui -> Digunakan.
+     * Batalkan peminjaman ruangan oleh petugas verifikasi (Admin Fakultas / Kepala Lab).
+     * Status → Dibatalkan; dokumen disposisi Sah (jika ada) dicabut permanen.
+     *
+     * @throws ValidationException
      */
-    public function mulaiGunakanRuangan(PeminjamanRuangan $peminjaman, User $pemohon, Berkas $selfieBerkas): PeminjamanRuangan
+    public function batalkanOlehPetugas(PeminjamanRuangan $peminjaman, User $petugas, string $alasan): PeminjamanRuangan
     {
-        return DB::transaction(function () use ($peminjaman, $pemohon, $selfieBerkas) {
-            $locked = PeminjamanRuangan::lockForUpdate()->findOrFail($peminjaman->id);
+        $alasan = trim($alasan);
+        if ($alasan === '') {
+            throw ValidationException::withMessages([
+                'alasan_pembatalan' => 'Alasan pembatalan wajib diisi.',
+            ]);
+        }
 
-            if ($locked->status !== StatusPeminjamanRuangan::Disetujui) {
-                throw ValidationException::withMessages([
-                    'status' => 'Peminjaman ruangan harus berstatus Disetujui untuk mulai digunakan.',
-                ]);
-            }
+        return DB::transaction(function () use ($peminjaman, $petugas, $alasan) {
+            $locked = PeminjamanRuangan::with('dokumen')->lockForUpdate()->findOrFail($peminjaman->id);
 
-            if ($locked->user_id !== $pemohon->id && ! $pemohon->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas])) {
+            if (! $locked->status?->bisaDibatalkanPetugas()) {
                 throw ValidationException::withMessages([
-                    'pemohon' => 'Hanya pemohon yang bersangkutan yang dapat mengunggah selfie mulai penggunaan.',
+                    'status' => 'Peminjaman ruangan hanya dapat dibatalkan petugas saat status Perlu Revisi atau Disetujui.',
                 ]);
             }
 
             $statusLama = $locked->status->value;
+            $dokumenId = $locked->dokumen_id;
+
+            if ($dokumenId) {
+                $dokumen = Dokumen::lockForUpdate()->find($dokumenId);
+                if ($dokumen && $dokumen->status === StatusDokumen::Sah) {
+                    $dokumen->status = StatusDokumen::Dibatalkan;
+                    $dokumen->dibatalkan_oleh = $petugas->id;
+                    $dokumen->dibatalkan_pada = now();
+                    $dokumen->alasan_pembatalan = $alasan;
+                    $dokumen->save();
+                }
+            }
+
             $locked->update([
-                'status' => StatusPeminjamanRuangan::Digunakan,
-                'selfie_mulai_berkas_id' => $selfieBerkas->id,
+                'status' => StatusPeminjamanRuangan::Dibatalkan,
+                'alasan_penolakan' => $alasan,
+                'dokumen_id' => null,
+                'disetujui_oleh' => null,
+                'disetujui_pada' => null,
             ]);
 
             RiwayatPeminjaman::catat(
                 jenis: 'ruangan',
                 peminjamanId: $locked->id,
                 dari: $statusLama,
-                ke: StatusPeminjamanRuangan::Digunakan->value,
-                pelaku: $pemohon,
-                catatan: 'Foto selfie mulai penggunaan ruangan telah diunggah.'
+                ke: StatusPeminjamanRuangan::Dibatalkan->value,
+                pelaku: $petugas,
+                catatan: "Dibatalkan oleh petugas: {$alasan}"
             );
 
             AuditLog::catat(
-                'selfie_mulai_peminjaman_ruangan',
+                'batalkan_peminjaman_ruangan_petugas',
                 'peminjaman_ruangan',
                 (string) $locked->id,
                 [
                     'nomor_peminjaman' => $locked->nomor_peminjaman,
-                    'selfie_berkas_id' => $selfieBerkas->id,
+                    'alasan' => $alasan,
+                    'dokumen_dicabut' => $dokumenId,
                 ],
-                $pemohon
+                $petugas
             );
 
-            DB::afterCommit(function () use ($locked) {
-                NotifikasiPeminjaman::keVerifikator(
-                    $locked->fresh() ?? $locked,
-                    PeminjamanPerluAksiVerifikator::AKSI_MULAI_RUANGAN
-                );
-            });
+            $locked->user?->notify(new PeminjamanDibatalkan($locked, $alasan, 'pemohon'));
 
             return $locked;
         });
     }
 
     /**
-     * Selesai menggunakan ruangan dengan mengunggah foto selfie pengembalian/selesai.
-     * Transisi: Digunakan -> MenungguVerifikasiSelesai.
+     * Selesai menggunakan ruangan dengan mengunggah foto selfie pengembalian/selesai,
+     * atau mengganti foto selfie selesai selama belum diverifikasi selesai.
+     * Transisi: Disetujui -> MenungguVerifikasiSelesai (atau tetap saat ganti foto).
      */
     public function selesaiGunakanRuangan(PeminjamanRuangan $peminjaman, User $pemohon, Berkas $selfieBerkas): PeminjamanRuangan
     {
         return DB::transaction(function () use ($peminjaman, $pemohon, $selfieBerkas) {
             $locked = PeminjamanRuangan::lockForUpdate()->findOrFail($peminjaman->id);
 
-            if ($locked->status !== StatusPeminjamanRuangan::Digunakan) {
+            if (! in_array($locked->status, [
+                StatusPeminjamanRuangan::Disetujui,
+                StatusPeminjamanRuangan::Digunakan,
+                StatusPeminjamanRuangan::MenungguVerifikasiSelesai,
+            ], true)) {
                 throw ValidationException::withMessages([
-                    'status' => 'Peminjaman ruangan harus berstatus Digunakan untuk menyelesaikan pemakaian.',
+                    'status' => 'Peminjaman ruangan harus berstatus Disetujui atau Menunggu Verifikasi Selesai untuk mengunggah swafoto selesai.',
                 ]);
             }
 
@@ -803,9 +1050,19 @@ class PeminjamanRuanganService
             }
 
             $statusLama = $locked->status->value;
+            $adalahPenggantian = $locked->status === StatusPeminjamanRuangan::MenungguVerifikasiSelesai;
+            $berkasLamaId = $locked->selfie_selesai_berkas_id;
+
+            $penilaian = $locked->penilaian_berkas;
+            if (is_array($penilaian) && ($penilaian['selfie_selesai']['status'] ?? null) === PenilaianBerkasPeminjaman::STATUS_REVISI) {
+                $penilaian = PenilaianBerkasPeminjaman::hapusPenilaianSlot($penilaian, 'selfie_selesai');
+                $penilaian = $penilaian === [] ? null : $penilaian;
+            }
+
             $locked->update([
                 'status' => StatusPeminjamanRuangan::MenungguVerifikasiSelesai,
                 'selfie_selesai_berkas_id' => $selfieBerkas->id,
+                'penilaian_berkas' => $penilaian,
             ]);
 
             RiwayatPeminjaman::catat(
@@ -814,17 +1071,20 @@ class PeminjamanRuanganService
                 dari: $statusLama,
                 ke: StatusPeminjamanRuangan::MenungguVerifikasiSelesai->value,
                 pelaku: $pemohon,
-                catatan: 'Foto selfie selesai penggunaan ruangan telah diunggah. Menunggu verifikasi fisik.'
+                catatan: $adalahPenggantian
+                    ? 'Pemohon mengganti foto selfie selesai penggunaan ruangan. Menunggu verifikasi fisik.'
+                    : 'Foto selfie selesai penggunaan ruangan telah diunggah. Menunggu verifikasi fisik.'
             );
 
             AuditLog::catat(
-                'selfie_selesai_peminjaman_ruangan',
+                $adalahPenggantian ? 'ganti_selfie_selesai_peminjaman_ruangan' : 'selfie_selesai_peminjaman_ruangan',
                 'peminjaman_ruangan',
                 (string) $locked->id,
-                [
+                array_filter([
                     'nomor_peminjaman' => $locked->nomor_peminjaman,
                     'selfie_berkas_id' => $selfieBerkas->id,
-                ],
+                    'selfie_berkas_lama_id' => $berkasLamaId,
+                ], fn ($v) => $v !== null),
                 $pemohon
             );
 
@@ -840,6 +1100,146 @@ class PeminjamanRuanganService
     }
 
     /**
+     * Batalkan foto selfie selesai penggunaan ruangan oleh pemohon agar bisa mengambil ulang foto.
+     * Transisi: MenungguVerifikasiSelesai -> Disetujui.
+     */
+    public function batalkanSelfieSelesai(PeminjamanRuangan $peminjaman, User $pemohon): PeminjamanRuangan
+    {
+        return DB::transaction(function () use ($peminjaman, $pemohon) {
+            $locked = PeminjamanRuangan::lockForUpdate()->findOrFail($peminjaman->id);
+
+            if ($locked->status !== StatusPeminjamanRuangan::MenungguVerifikasiSelesai) {
+                throw ValidationException::withMessages([
+                    'status' => 'Swafoto selesai hanya dapat dibatalkan saat status Menunggu Verifikasi Selesai.',
+                ]);
+            }
+
+            if ($locked->user_id !== $pemohon->id && ! $pemohon->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas])) {
+                throw ValidationException::withMessages([
+                    'pemohon' => 'Hanya pemohon yang bersangkutan yang dapat membatalkan swafoto selesai penggunaan.',
+                ]);
+            }
+
+            $statusLama = $locked->status->value;
+            $berkasLamaId = $locked->selfie_selesai_berkas_id;
+
+            $penilaian = is_array($locked->penilaian_berkas) ? $locked->penilaian_berkas : null;
+            if ($penilaian !== null) {
+                $penilaian = PenilaianBerkasPeminjaman::hapusPenilaianSlot($penilaian, 'selfie_selesai');
+                $penilaian = $penilaian === [] ? null : $penilaian;
+            }
+
+            $locked->update([
+                'status' => StatusPeminjamanRuangan::Disetujui,
+                'selfie_selesai_berkas_id' => null,
+                'penilaian_berkas' => $penilaian,
+            ]);
+
+            RiwayatPeminjaman::catat(
+                jenis: 'ruangan',
+                peminjamanId: $locked->id,
+                dari: $statusLama,
+                ke: StatusPeminjamanRuangan::Disetujui->value,
+                pelaku: $pemohon,
+                catatan: 'Pemohon membatalkan swafoto selesai penggunaan untuk mengambil ulang foto.'
+            );
+
+            AuditLog::catat(
+                'batal_selfie_selesai_peminjaman_ruangan',
+                'peminjaman_ruangan',
+                (string) $locked->id,
+                [
+                    'nomor_peminjaman' => $locked->nomor_peminjaman,
+                    'selfie_berkas_lama_id' => $berkasLamaId,
+                ],
+                $pemohon
+            );
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Tolak foto selfie selesai penggunaan ruangan oleh petugas agar pemohon mengunggah ulang.
+     */
+    public function tolakSwafoto(PeminjamanRuangan $peminjaman, User $petugas, string $tahap = 'selesai', string $catatan = ''): PeminjamanRuangan
+    {
+        if ($tahap !== 'selesai') {
+            throw ValidationException::withMessages([
+                'tahap' => 'Penolakan swafoto ruangan hanya berlaku untuk swafoto selesai penggunaan.',
+            ]);
+        }
+
+        $catatan = trim($catatan);
+        if ($catatan === '') {
+            throw ValidationException::withMessages([
+                'catatan_penolakan' => 'Catatan perbaikan foto wajib diisi.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($peminjaman, $petugas, $catatan) {
+            $locked = PeminjamanRuangan::with('user')->lockForUpdate()->findOrFail($peminjaman->id);
+
+            if ($locked->status !== StatusPeminjamanRuangan::MenungguVerifikasiSelesai || $locked->selfie_selesai_berkas_id === null) {
+                throw ValidationException::withMessages([
+                    'status' => 'Swafoto selesai hanya dapat ditolak saat status Menunggu Verifikasi Selesai dan swafoto selesai tersedia.',
+                ]);
+            }
+
+            $statusLama = $locked->status->value;
+            $berkasLamaId = $locked->selfie_selesai_berkas_id;
+            $statusBaru = StatusPeminjamanRuangan::Disetujui;
+            $penilaian = PenilaianBerkasPeminjaman::gabungPenilaian(
+                $locked->penilaian_berkas,
+                'selfie_selesai',
+                PenilaianBerkasPeminjaman::STATUS_REVISI,
+                $catatan,
+                $petugas,
+                null
+            );
+
+            $locked->update([
+                'status' => $statusBaru,
+                'selfie_selesai_berkas_id' => null,
+                'penilaian_berkas' => $penilaian,
+            ]);
+
+            RiwayatPeminjaman::catat(
+                jenis: 'ruangan',
+                peminjamanId: $locked->id,
+                dari: $statusLama,
+                ke: $statusBaru->value,
+                pelaku: $petugas,
+                catatan: "Swafoto selesai penggunaan ditolak petugas: {$catatan}"
+            );
+
+            AuditLog::catat(
+                'tolak_swafoto_peminjaman_ruangan',
+                'peminjaman_ruangan',
+                (string) $locked->id,
+                [
+                    'nomor_peminjaman' => $locked->nomor_peminjaman,
+                    'tahap' => 'selesai',
+                    'catatan' => $catatan,
+                    'berkas_lama_id' => $berkasLamaId,
+                ],
+                $petugas
+            );
+
+            if ($locked->user) {
+                $locked->user->notify(new PeminjamanDitolak(
+                    $locked,
+                    $catatan,
+                    'Swafoto Ruangan Perlu Diperbaiki',
+                    "Swafoto selesai penggunaan untuk {$locked->nomor_peminjaman} ditolak petugas. Silakan unggah ulang foto sesuai catatan: {$catatan}"
+                ));
+            }
+
+            return $locked;
+        });
+    }
+
+    /**
      * Verifikasi fisik penyelesaian peminjaman ruangan oleh Admin atau Kepala Lab.
      * Transisi: MenungguVerifikasiSelesai -> Selesai.
      */
@@ -848,16 +1248,23 @@ class PeminjamanRuanganService
         return DB::transaction(function () use ($peminjaman, $petugas, $catatan) {
             $locked = PeminjamanRuangan::lockForUpdate()->findOrFail($peminjaman->id);
 
-            if ($locked->status !== StatusPeminjamanRuangan::MenungguVerifikasiSelesai && $locked->status !== StatusPeminjamanRuangan::Digunakan) {
+            if (! in_array($locked->status, [
+                StatusPeminjamanRuangan::MenungguVerifikasiSelesai,
+                StatusPeminjamanRuangan::Disetujui,
+                StatusPeminjamanRuangan::Digunakan,
+            ], true)) {
                 throw ValidationException::withMessages([
                     'status' => 'Peminjaman ruangan belum siap untuk diverifikasi selesai.',
                 ]);
             }
 
             $statusLama = $locked->status->value;
+            $penilaianSesuai = PenilaianBerkasPeminjaman::tandaiSemuaSesuai($locked, $petugas);
+
             $locked->update([
                 'status' => StatusPeminjamanRuangan::Selesai,
                 'catatan_admin' => $catatan ?: $locked->catatan_admin,
+                'penilaian_berkas' => $penilaianSesuai,
             ]);
 
             RiwayatPeminjaman::catat(

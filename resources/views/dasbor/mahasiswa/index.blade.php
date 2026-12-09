@@ -24,7 +24,8 @@
         $peminjamanTerlambatMhs = collect();
         $totalPeminjamanAktif = 0;
         $jatuhTempoTerdekat = null;
-        $peminjamanAktifList = collect();
+        $peminjamanSedangDipinjamList = collect();
+        $tagihanPerluBayarMhs = collect();
 
         if ($user) {
             $totalAktif = \App\Models\Pengajuan::where('user_id', $user->id)
@@ -39,45 +40,61 @@
                 ->where('status', 'Sah')
                 ->count();
 
-            // Peminjaman Fasilitas & Inventaris Riil (Milestone 4)
-            $peminjamanRuanganMhs = \App\Models\PeminjamanRuangan::with('ruangan')
+            // Peminjaman yang sedang dipinjam / dipakai (Milestone 4)
+            $ruanganSedangDipinjam = \App\Models\PeminjamanRuangan::with(['ruangan', 'details.ruangan'])
                 ->where('user_id', $user->id)
+                ->whereIn('status', [
+                    \App\Enums\StatusPeminjamanRuangan::Disetujui,
+                    \App\Enums\StatusPeminjamanRuangan::Digunakan,
+                ])
                 ->latest()
+                ->limit(10)
                 ->get();
 
-            $peminjamanInventarisMhs = \App\Models\PeminjamanInventaris::with('details.inventaris')
+            $inventarisSedangDipinjam = \App\Models\PeminjamanInventaris::with('details.inventaris')
                 ->where('user_id', $user->id)
+                ->whereIn('status', [
+                    \App\Enums\StatusPeminjamanInventaris::Dipinjam,
+                    \App\Enums\StatusPeminjamanInventaris::Terlambat,
+                ])
                 ->latest()
+                ->limit(10)
                 ->get();
 
-            $peminjamanTerlambatMhs = $peminjamanInventarisMhs->filter(function ($p) {
-                return $p->status === \App\Enums\StatusPeminjamanInventaris::Terlambat
-                    || ($p->status instanceof \App\Enums\StatusPeminjamanInventaris && $p->status->value === 'terlambat')
-                    || $p->status === 'terlambat';
-            });
+            $peminjamanTerlambatMhs = $inventarisSedangDipinjam->filter(
+                fn ($p) => $p->status === \App\Enums\StatusPeminjamanInventaris::Terlambat
+            );
 
-            $ruanganAktif = $peminjamanRuanganMhs->filter(fn ($p) => in_array($p->status, [
-                \App\Enums\StatusPeminjamanRuangan::Diajukan,
-                \App\Enums\StatusPeminjamanRuangan::Disetujui,
-            ]));
-            $inventarisAktif = $peminjamanInventarisMhs->filter(fn ($p) => in_array($p->status, [
-                \App\Enums\StatusPeminjamanInventaris::Diajukan,
-                \App\Enums\StatusPeminjamanInventaris::Disetujui,
-                \App\Enums\StatusPeminjamanInventaris::Dipinjam,
-            ]));
-            $totalPeminjamanAktif = $ruanganAktif->count() + $inventarisAktif->count();
+            $peminjamanSedangDipinjamList = $ruanganSedangDipinjam
+                ->map(fn ($p) => ['jenis' => 'ruangan', 'model' => $p])
+                ->concat($inventarisSedangDipinjam->map(fn ($p) => ['jenis' => 'inventaris', 'model' => $p]))
+                ->sortByDesc(fn ($row) => $row['model']->updated_at?->timestamp ?? 0)
+                ->take(10)
+                ->values();
 
-            // Hitung jatuh tempo terdekat dari peminjaman aktif
-            foreach ($ruanganAktif as $pr) {
-                if ($pr->status === \App\Enums\StatusPeminjamanRuangan::Disetujui) {
-                    $waktuSelesai = \Carbon\Carbon::parse($pr->tanggal_pinjam->format('Y-m-d').' '.$pr->jam_selesai);
-                    if (! $jatuhTempoTerdekat || $waktuSelesai->lt($jatuhTempoTerdekat)) {
-                        $jatuhTempoTerdekat = $waktuSelesai;
-                    }
+            $totalPeminjamanAktif = $ruanganSedangDipinjam->count() + $inventarisSedangDipinjam->count();
+
+            if (\Illuminate\Support\Facades\Schema::hasTable('tagihan_mahasiswa')) {
+                $tagihanPerluBayarMhs = \App\Models\TagihanMahasiswa::query()
+                    ->with(['tagihan', 'tagihanProdi'])
+                    ->where('user_id', $user->id)
+                    ->whereIn('status', [
+                        \App\Enums\StatusTagihanMahasiswa::BelumLunas->value,
+                        \App\Enums\StatusTagihanMahasiswa::PerluRevisi->value,
+                    ])
+                    ->latest('id')
+                    ->limit(5)
+                    ->get();
+            }
+
+            foreach ($ruanganSedangDipinjam as $pr) {
+                $waktuSelesai = $pr->waktuSelesai();
+                if (! $jatuhTempoTerdekat || $waktuSelesai->lt($jatuhTempoTerdekat)) {
+                    $jatuhTempoTerdekat = $waktuSelesai;
                 }
             }
-            foreach ($inventarisAktif as $pi) {
-                if ($pi->status === \App\Enums\StatusPeminjamanInventaris::Disetujui || $pi->status === \App\Enums\StatusPeminjamanInventaris::Dipinjam) {
+            foreach ($inventarisSedangDipinjam as $pi) {
+                if ($pi->rencana_kembali) {
                     $waktuSelesai = \Carbon\Carbon::parse($pi->rencana_kembali->format('Y-m-d').' 17:00:00');
                     if (! $jatuhTempoTerdekat || $waktuSelesai->lt($jatuhTempoTerdekat)) {
                         $jatuhTempoTerdekat = $waktuSelesai;
@@ -343,6 +360,47 @@
         @endif
 
         <!-- Kartu Statistik Mahasiswa -->
+        @if(isset($tagihanPerluBayarMhs) && $tagihanPerluBayarMhs->isNotEmpty() && Route::has('dasbor.mahasiswa.tagihan.index'))
+            <div class="p-5 rounded-2xl bg-[#FFFDF8] border border-[#E5C891] shadow-xs space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-[#945B00]">Tagihan Aktif Fakultas</span>
+                        <h3 class="text-sm font-bold text-[#191919] mt-0.5">
+                            Anda Memiliki {{ $tagihanPerluBayarMhs->count() }} Tagihan Menunggu Pembayaran / Revisi
+                        </h3>
+                    </div>
+                    <a href="{{ route('dasbor.mahasiswa.tagihan.index') }}" class="text-xs font-bold text-[#BB080B] hover:underline shrink-0">
+                        Lihat Semua Tagihan →
+                    </a>
+                </div>
+                <div class="divide-y divide-[#C9C5BE]/60 bg-white rounded-xl border border-[#C9C5BE] overflow-hidden">
+                    @foreach($tagihanPerluBayarMhs as $tmItem)
+                        <div class="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                            <div class="space-y-0.5">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="font-bold text-[#191919]">{{ $tmItem->tagihan?->judul ?? 'Tagihan Fakultas' }}</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border {{ $tmItem->status->badgeClass() }}">{{ $tmItem->status->label() }}</span>
+                                </div>
+                                <p class="text-[11px] text-[#66625C] tabular-nums">
+                                    Nominal: <strong class="text-[#191919]">Rp {{ number_format($tmItem->nominal_total, 0, ',', '.') }}</strong>
+                                    &middot; {{ $tmItem->tagihanProdi?->nama_bank ?? '-' }} ({{ $tmItem->tagihanProdi?->nomor_rekening ?? '-' }})
+                                    @if($tmItem->batasBayarEfektif())
+                                        &middot; Batas bayar: <strong class="text-[#945B00]">{{ $tmItem->batasBayarEfektif()->translatedFormat('d M Y') }}</strong>
+                                    @endif
+                                </p>
+                            </div>
+                            <a
+                                href="{{ route('dasbor.mahasiswa.tagihan.show', $tmItem) }}"
+                                class="min-h-[38px] inline-flex items-center justify-center px-3.5 py-1.5 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-bold transition-colors shrink-0"
+                            >
+                                {{ $tmItem->status === \App\Enums\StatusTagihanMahasiswa::PerluRevisi ? 'Unggah Ulang Bukti' : 'Bayar Sekarang' }}
+                            </a>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @endif
+
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             @foreach($data['statistik'] as $stat)
                 <x-kartu-statistik 
@@ -444,57 +502,69 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Peminjaman Sarpras & Fasilitas Laboratorium</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Reservasi ruangan seminar, laboratorium komputer, dan peminjaman alat inventaris resmi FRS UTS.</p>
+                    <p class="text-xs text-neutral-500 mt-0.5">Ruangan dan inventaris yang sedang Anda pinjam atau pakai saat ini.</p>
                 </div>
                 <div class="flex items-center gap-2">
                     <a 
                         href="{{ route('dasbor.mahasiswa.peminjaman-ruangan') }}" 
-                        class="min-h-[44px] px-3.5 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-colors shadow-2xs flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                        class="min-h-[40px] px-3 py-1.5 rounded-xl text-[#BB080B] hover:bg-[#FDE8E8] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                     >
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
-                        <span>Peminjaman Ruangan</span>
-                    </a>
-                    <a 
-                        href="{{ route('dasbor.mahasiswa.peminjaman-inventaris') }}" 
-                        class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#E8E5DF] text-[#191919] text-xs font-semibold transition-colors shadow-2xs flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                    >
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
-                        <span>Peminjaman Alat/Inventaris</span>
+                        Ajukan / Lihat semua
                     </a>
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-                <!-- Kartu Ringkasan Ruangan -->
-                <div class="p-4 rounded-2xl bg-[#F0EDE8]/40 border border-[#C9C5BE] flex items-center justify-between gap-4">
-                    <div class="space-y-1">
-                        <span class="text-[10px] font-bold uppercase tracking-wider text-[#BB080B]">Fasilitas Ruang & Lab</span>
-                        <h3 class="text-sm font-bold text-[#191919]">Ruang Seminar & Laboratorium</h3>
-                        <p class="text-xs text-neutral-600">Periksa visual ketersediaan slot waktu dan ajukan permohonan dengan surat pengantar ormawa.</p>
-                    </div>
-                    <a 
-                        href="{{ route('dasbor.mahasiswa.peminjaman-ruangan') }}" 
-                        class="min-h-[44px] inline-flex items-center px-3.5 py-2 rounded-xl bg-white border border-[#C9C5BE] text-xs font-bold text-[#191919] hover:border-[#BB080B] hover:text-[#BB080B] transition-colors shrink-0 shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+            @if($peminjamanSedangDipinjamList->isEmpty())
+                <div class="py-8 text-center space-y-3">
+                    <p class="text-sm text-neutral-600">Belum ada ruangan atau inventaris yang sedang dipinjam.</p>
+                    <a
+                        href="{{ route('dasbor.mahasiswa.peminjaman-ruangan') }}"
+                        class="inline-flex min-h-[44px] items-center px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                     >
-                        Buka Formulir &rarr;
+                        Ajukan Peminjaman
                     </a>
                 </div>
-
-                <!-- Kartu Ringkasan Inventaris -->
-                <div class="p-4 rounded-2xl bg-[#F0EDE8]/40 border border-[#C9C5BE] flex items-center justify-between gap-4">
-                    <div class="space-y-1">
-                        <span class="text-[10px] font-bold uppercase tracking-wider text-[#BB080B]">Peralatan & Aset</span>
-                        <h3 class="text-sm font-bold text-[#191919]">Katalog Multi-Barang Inventaris</h3>
-                        <p class="text-xs text-neutral-600">Pilih alat penunjang praktikum, proyektor, atau sensor lab ke keranjang peminjaman.</p>
-                    </div>
-                    <a 
-                        href="{{ route('dasbor.mahasiswa.peminjaman-inventaris') }}" 
-                        class="min-h-[44px] inline-flex items-center px-3.5 py-2 rounded-xl bg-white border border-[#C9C5BE] text-xs font-bold text-[#191919] hover:border-[#BB080B] hover:text-[#BB080B] transition-colors shrink-0 shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                    >
-                        Buka Katalog &rarr;
-                    </a>
+            @else
+                <div class="divide-y divide-[#C9C5BE]">
+                    @foreach($peminjamanSedangDipinjamList as $baris)
+                        @php
+                            $p = $baris['model'];
+                            $isRuangan = $baris['jenis'] === 'ruangan';
+                            if ($isRuangan) {
+                                $namaFasilitas = $p->details->isNotEmpty()
+                                    ? $p->details->map(fn ($d) => $d->ruangan?->nama)->filter()->implode(', ')
+                                    : ($p->ruangan?->nama ?? 'Ruangan');
+                                $jadwal = $p->waktuMulai()->timezone('Asia/Makassar')->format('d/m/Y H.i')
+                                    .' – '.$p->waktuSelesai()->timezone('Asia/Makassar')->format('H.i').' WITA';
+                                $urlDetail = route('dasbor.mahasiswa.peminjaman-ruangan.show', $p->id);
+                            } else {
+                                $namaFasilitas = $p->details->map(fn ($d) => ($d->inventaris?->nama ?? 'Barang').' ×'.$d->jumlah_pinjam)->implode(', ');
+                                $jadwal = $p->rencana_kembali
+                                    ? 'Rencana kembali '.$p->rencana_kembali->timezone('Asia/Makassar')->format('d/m/Y')
+                                    : 'Jadwal belum ditetapkan';
+                                $urlDetail = route('dasbor.mahasiswa.peminjaman-inventaris.show', $p->id);
+                            }
+                        @endphp
+                        <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="min-w-0 space-y-1">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="font-mono text-xs font-bold text-[#191919]">{{ $p->nomor_peminjaman }}</span>
+                                    <x-lencana-status :status="$p->status" />
+                                    <span class="text-[10px] font-bold uppercase tracking-wider text-neutral-400">{{ $isRuangan ? 'Ruangan' : 'Inventaris' }}</span>
+                                </div>
+                                <p class="text-sm font-semibold text-[#191919] truncate">{{ $namaFasilitas }}</p>
+                                <p class="text-xs text-neutral-500">{{ $jadwal }}</p>
+                            </div>
+                            <a
+                                href="{{ $urlDetail }}"
+                                class="min-h-[40px] shrink-0 inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:border-[#BB080B] hover:text-[#BB080B] text-xs font-bold text-[#191919] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                            >
+                                Detail
+                            </a>
+                        </div>
+                    @endforeach
                 </div>
-            </div>
+            @endif
         </div>
 
         <!-- Grid "Ajukan Layanan" Menandai Layanan yang Sedang Dibuka Lengkap dengan Batas Periode -->

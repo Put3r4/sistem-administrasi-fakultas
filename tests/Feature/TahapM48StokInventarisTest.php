@@ -11,6 +11,7 @@ use App\Models\Dokumen;
 use App\Models\Inventaris;
 use App\Models\KategoriInventaris;
 use App\Models\PeminjamanInventaris;
+use App\Models\PeriodeAkademik;
 use App\Models\Ruangan;
 use App\Models\User;
 use App\Services\PeminjamanInventarisService;
@@ -53,6 +54,13 @@ class TahapM48StokInventarisTest extends TestCase
         $this->seed(PeranSeeder::class);
         $this->seed(ProdiSeeder::class);
         $this->seed(RuanganSeeder::class);
+
+        PeriodeAkademik::factory()->aktif()->create([
+            'nama' => 'Ganjil 2026/2027',
+            'tahun_mulai' => 2026,
+            'tahun_selesai' => 2027,
+            'semester' => 'ganjil',
+        ]);
 
         $this->mahasiswa = User::factory()->create([
             'nama' => 'Mahasiswa Pemohon M48',
