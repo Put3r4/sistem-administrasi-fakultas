@@ -122,6 +122,13 @@
     <!-- 2. Rincian Peminjaman Inventaris -->
     <div class="subjudul-bagian">II. Rincian Jadwal Peminjaman</div>
     <table class="tabel-rincian">
+        @if(!empty($nomor_peminjaman))
+        <tr>
+            <td class="label" style="width: 147px;">Kode Tiket Peminjaman</td>
+            <td class="titik-dua">:</td>
+            <td class="nilai" style="font-family: monospace;">{{ $nomor_peminjaman }}</td>
+        </tr>
+        @endif
         <tr>
             <td class="label" style="width: 147px;">Tanggal Pengambilan</td>
             <td class="titik-dua">:</td>

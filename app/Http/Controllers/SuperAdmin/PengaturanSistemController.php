@@ -76,6 +76,9 @@ class PengaturanSistemController extends Controller
             'kontak_peta_tautan' => ['nullable', 'url', 'regex:/^(https:\/\/)?(maps\.app\.goo\.gl|www\.google\.com\/maps|google\.com\/maps)/i'],
             'footer_teks' => ['nullable', 'string', 'max:500'],
             'bantuan_jam_layanan' => ['nullable', 'string', 'max:500'],
+            'rekening_fakultas_bank' => ['sometimes', 'nullable', 'string', 'max:80'],
+            'rekening_fakultas_nomor' => ['sometimes', 'nullable', 'string', 'max:50'],
+            'rekening_fakultas_atas_nama' => ['sometimes', 'nullable', 'string', 'max:150'],
         ], [
             'instansi_nama_fakultas.required' => 'Nama fakultas wajib diisi.',
             'instansi_nama_universitas.required' => 'Nama universitas wajib diisi.',
@@ -112,6 +115,24 @@ class PengaturanSistemController extends Controller
                     'baru' => $nilaiBaru,
                 ];
                 $service->set($kunci, $nilaiBaru, auth()->id());
+            }
+        }
+
+        foreach (['rekening_fakultas_bank', 'rekening_fakultas_nomor', 'rekening_fakultas_atas_nama'] as $kunciRek) {
+            if (! $request->has($kunciRek)) {
+                continue;
+            }
+            $nilaiBaru = trim((string) ($validated[$kunciRek] ?? ''));
+            if ($nilaiBaru === '') {
+                continue;
+            }
+            $nilaiLama = $service->get($kunciRek);
+            if ((string) $nilaiLama !== $nilaiBaru) {
+                $perubahan[$kunciRek] = [
+                    'lama' => $nilaiLama,
+                    'baru' => $nilaiBaru,
+                ];
+                $service->set($kunciRek, $nilaiBaru, auth()->id());
             }
         }
 

@@ -14,6 +14,7 @@ use App\Models\JabatanDosen;
 use App\Models\KategoriInventaris;
 use App\Models\PeminjamanInventaris;
 use App\Models\PeminjamanRuangan;
+use App\Models\PeriodeAkademik;
 use App\Models\Prodi;
 use App\Models\Ruangan;
 use App\Models\User;
@@ -65,6 +66,13 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
         $this->seed(PeranSeeder::class);
         $this->seed(ProdiSeeder::class);
         $this->seed(RuanganSeeder::class);
+
+        PeriodeAkademik::factory()->aktif()->create([
+            'nama' => 'Ganjil 2026/2027',
+            'tahun_mulai' => 2026,
+            'tahun_selesai' => 2027,
+            'semester' => 'ganjil',
+        ]);
 
         // Mahasiswa pemohon
         $this->mahasiswa = User::factory()->create([

@@ -36,6 +36,9 @@ QR_KHUSUS_MM = {
     "05-surat-permohonan-data-penelitian": 32,
     "05-surat-izin-kunjungan-industri": 28,
     "05-surat-rekomendasi-prodi": 28,
+    "10-formulir-cuti-akademik": 31.8,
+    "11-formulir-aktif-kembali": 31.8,
+    "12-formulir-pindah-universitas": 32.5,
     "13-surat-keterangan-hasil-uji-turnitin": 34,
     "disposisi-peminjaman-ruangan": 42,
     "disposisi-peminjaman-inventaris": 22,
@@ -477,6 +480,8 @@ class Converter:
             self.convert_list(element, container)
         elif "blok-ttd" in classes:
             self.convert_signature(element, container)
+        elif "ruang-ttd-basah" in classes:
+            self.convert_wet_signature_space(element, container)
         elif "blok-ttd-container" in classes:
             margin = self.element_margins(element)
             self.pending_before += margin[0]
@@ -575,6 +580,24 @@ class Converter:
         set_row_props(table.rows[0])
         self.convert_children(element, table.cell(0, 1), element)
         self.finish_table(0)
+
+    def convert_wet_signature_space(self, element, container):
+        """Sisipkan paragraf kosong agar ruang tanda tangan basah sejajar dengan blok QR."""
+        size = self.font_size(element)
+        height_pt = parse_length(self.style(element).get("height"), size) or (31.8 * 72 / 25.4)
+        margin = self.element_margins(element)
+        line_pt = max(size * 1.25, 12.8)
+        blank_lines = max(1, round(height_pt / line_pt))
+        self.pending_before += margin[0]
+        for index in range(blank_lines):
+            paragraph = self.new_paragraph(container)
+            self.apply_common(paragraph, element)
+            run = paragraph.add_run("")
+            run.font.size = Pt(round(size * 2) / 2)
+            set_run_font(run, self.font_family(element))
+            if index == blank_lines - 1:
+                paragraph.paragraph_format.space_after = Pt(margin[2])
+            self.last_par, self.last_was_table = paragraph, False
 
     # ----- Paragraf & inline --------------------------------------------
     def new_paragraph(self, container):

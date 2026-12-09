@@ -14,7 +14,7 @@
         $data = \App\Support\DataDasborNyata::pimpinan();
         $statistikProdi = $data['statistik_prodi'];
         $sarprasRingkasan = [
-            'reservasi_aktif' => \App\Models\PeminjamanRuangan::where('status', \App\Enums\StatusPeminjamanRuangan::Disetujui)->count(),
+            'reservasi_aktif' => \App\Models\PeminjamanRuangan::query()->menempatiKalender()->count(),
             'inventaris_dipinjam' => (int) \App\Models\DetailPeminjamanInventaris::whereHas('peminjaman', fn ($q) => $q->whereIn('status', [
                 \App\Enums\StatusPeminjamanInventaris::Disetujui,
                 \App\Enums\StatusPeminjamanInventaris::Dipinjam,

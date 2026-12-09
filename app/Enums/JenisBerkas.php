@@ -13,6 +13,8 @@ enum JenisBerkas: string
     case DokumenTerbit = 'dokumen_terbit';
     case SelfiePeminjaman = 'selfie_peminjaman';
     case BuktiPerubahanData = 'bukti_perubahan_data';
+    case DokumenOrmawa = 'dokumen_ormawa';
+    case BuktiPembayaranTagihan = 'bukti_pembayaran_tagihan';
     case Lainnya = 'lainnya';
 
     /**
@@ -30,6 +32,8 @@ enum JenisBerkas: string
             self::DokumenTerbit => 'Dokumen Terbit Resmi',
             self::SelfiePeminjaman => 'Foto Selfie Peminjaman (Privat)',
             self::BuktiPerubahanData => 'Bukti Pendukung Perubahan Data Identitas',
+            self::DokumenOrmawa => 'Dokumen Organisasi Mahasiswa (Ormawa)',
+            self::BuktiPembayaranTagihan => 'Bukti Pembayaran Tagihan',
             self::Lainnya => 'Berkas Lainnya',
         };
     }

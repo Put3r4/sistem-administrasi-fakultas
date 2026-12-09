@@ -119,6 +119,23 @@
                         <dt class="text-neutral-500 text-[11px]">Kode Klasifikasi:</dt>
                         <dd class="font-mono font-semibold text-[#191919]">{{ $dokumen->kode_surat->value ?? $dokumen->kode_surat }}</dd>
                     </div>
+                    @if($kategoriDok = $dokumen->kategoriNomorEfektif())
+                        @php
+                            $kelasKategoriDok = match ($kategoriDok) {
+                                \App\Enums\KategoriNomorSurat::Peminjaman => 'border-[#FEE685] bg-[#FFF8E6] text-[#78350F]',
+                                \App\Enums\KategoriNomorSurat::Keuangan => 'border-[#B6DFCA] bg-[#EAF5ED] text-[#1E6B37]',
+                                default => 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1B4D89]',
+                            };
+                        @endphp
+                        <div>
+                            <dt class="text-neutral-500 text-[11px]">Kategori Nomor Surat:</dt>
+                            <dd class="pt-0.5">
+                                <span class="inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold {{ $kelasKategoriDok }}">
+                                    {{ $kategoriDok->label() }}
+                                </span>
+                            </dd>
+                        </div>
+                    @endif
                     <div>
                         <dt class="text-neutral-500 text-[11px]">Pemohon:</dt>
                         <dd class="font-semibold text-[#191919]">

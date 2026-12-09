@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\KategoriNomorSurat;
 use App\Enums\KodeSurat;
 use App\Enums\PeranKode;
 use App\Enums\StatusDokumen;
@@ -375,11 +376,15 @@ class TahapM65PeminjamanGedungTest extends TestCase
         $dokumenPP = $peminjamanGedung->dokumenPengantar;
         $dokumenPIK = $peminjamanGedung->dokumenIzin;
 
-        // Verifikasi nomor surat dan klasifikasi berbeda
+        // Verifikasi nomor surat, kategori terpisah, dan klasifikasi berbeda
         $this->assertSame(KodeSurat::PP, $dokumenPP->kode_surat);
+        $this->assertSame(KategoriNomorSurat::Peminjaman, $dokumenPP->kategori_nomor);
+        $this->assertSame(1, $dokumenPP->nomor_urut);
         $this->assertStringContainsString('/PP/', $dokumenPP->nomor_surat);
 
         $this->assertSame(KodeSurat::PIK, $dokumenPIK->kode_surat);
+        $this->assertSame(KategoriNomorSurat::Permohonan, $dokumenPIK->kategori_nomor);
+        $this->assertSame(1, $dokumenPIK->nomor_urut);
         $this->assertStringContainsString('/PIK/', $dokumenPIK->nomor_surat);
 
         // Verifikasi status Sah

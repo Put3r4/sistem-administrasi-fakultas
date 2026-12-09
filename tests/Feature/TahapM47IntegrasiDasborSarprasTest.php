@@ -15,6 +15,7 @@ use App\Models\Layanan;
 use App\Models\PeminjamanInventaris;
 use App\Models\PeminjamanRuangan;
 use App\Models\Peran;
+use App\Models\PeriodeAkademik;
 use App\Models\Prodi;
 use App\Models\ProfilMahasiswa;
 use App\Models\Ruangan;
@@ -39,6 +40,13 @@ class TahapM47IntegrasiDasborSarprasTest extends TestCase
                 ['nama' => $peran->label()]
             );
         }
+
+        PeriodeAkademik::factory()->aktif()->create([
+            'nama' => 'Ganjil 2026/2027',
+            'tahun_mulai' => 2026,
+            'tahun_selesai' => 2027,
+            'semester' => 'ganjil',
+        ]);
     }
 
     protected function buatUserDenganPeran(PeranKode $peranKode, string $nama = 'Pengguna Uji'): User

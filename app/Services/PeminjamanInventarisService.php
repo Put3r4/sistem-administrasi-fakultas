@@ -4,16 +4,19 @@ namespace App\Services;
 
 use App\Enums\JenisJabatan;
 use App\Enums\PeranKode;
+use App\Enums\StatusDokumen;
 use App\Enums\StatusPeminjamanInventaris;
 use App\Models\AuditLog;
 use App\Models\Berkas;
 use App\Models\DetailPeminjamanInventaris;
+use App\Models\Dokumen;
 use App\Models\Inventaris;
 use App\Models\KelengkapanInventaris;
 use App\Models\KelengkapanPeminjamanInventaris;
 use App\Models\PeminjamanInventaris;
 use App\Models\RiwayatPeminjaman;
 use App\Models\User;
+use App\Notifications\PeminjamanDibatalkan;
 use App\Notifications\PeminjamanDikembalikan;
 use App\Notifications\PeminjamanDiputuskanAdmin;
 use App\Notifications\PeminjamanDiserahkan;
@@ -324,6 +327,9 @@ class PeminjamanInventarisService
             ]);
         }
 
+        $berkasIdSlot = collect(PenilaianBerkasPeminjaman::slotTersedia($peminjaman))
+            ->firstWhere('kunci', $kunci)['berkas_id'] ?? null;
+
         $penilaian = $status === 'batal'
             ? PenilaianBerkasPeminjaman::hapusPenilaianSlot($peminjaman->penilaian_berkas, $kunci)
             : PenilaianBerkasPeminjaman::gabungPenilaian(
@@ -331,7 +337,8 @@ class PeminjamanInventarisService
                 $kunci,
                 $status,
                 $catatan,
-                $petugas
+                $petugas,
+                $berkasIdSlot ? (int) $berkasIdSlot : null
             );
 
         $peminjaman->update(['penilaian_berkas' => $penilaian]);
@@ -382,6 +389,7 @@ class PeminjamanInventarisService
             $locked->update([
                 'status' => StatusPeminjamanInventaris::PerluRevisi,
                 'alasan_penolakan' => $catatan,
+                'penilaian_berkas' => PenilaianBerkasPeminjaman::kunciBerkasSaatKembalikan($locked, $petugas),
             ]);
 
             RiwayatPeminjaman::catat(
@@ -427,7 +435,10 @@ class PeminjamanInventarisService
             $dataUpdate = [
                 'status' => StatusPeminjamanInventaris::Diajukan,
                 'alasan_penolakan' => null,
-                'penilaian_berkas' => null,
+                'penilaian_berkas' => PenilaianBerkasPeminjaman::arsipkanSetelahKirimUlang(
+                    $locked->penilaian_berkas,
+                    $locked
+                ),
             ];
 
             if ($suratPengantarBerkasId !== null) {
@@ -461,7 +472,8 @@ class PeminjamanInventarisService
     }
 
     /**
-     * Batalkan peminjaman inventaris oleh pemohon sendiri (hanya selama status Diajukan).
+     * Batalkan peminjaman inventaris oleh pemohon sendiri
+     * (Diajukan, Perlu Revisi, atau Ditolak — selaras permohonan surat).
      *
      * @throws ValidationException
      */
@@ -470,9 +482,9 @@ class PeminjamanInventarisService
         return DB::transaction(function () use ($peminjaman, $pemohon, $alasan) {
             $locked = PeminjamanInventaris::lockForUpdate()->findOrFail($peminjaman->id);
 
-            if ($locked->status !== StatusPeminjamanInventaris::Diajukan) {
+            if (! $locked->status?->bisaDibatalkanPemohon()) {
                 throw ValidationException::withMessages([
-                    'status' => 'Peminjaman inventaris hanya dapat dibatalkan saat status masih Diajukan.',
+                    'status' => 'Peminjaman inventaris hanya dapat dibatalkan saat status Diajukan, Perlu Revisi, atau Ditolak.',
                 ]);
             }
 
@@ -502,6 +514,98 @@ class PeminjamanInventarisService
                 ],
                 $pemohon
             );
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Batalkan peminjaman inventaris oleh petugas verifikasi (Admin Fakultas / Kepala Lab).
+     * Status → Dibatalkan; stok yang menahan dipulihkan; dokumen Sah dicabut.
+     *
+     * @throws ValidationException
+     */
+    public function batalkanOlehPetugas(PeminjamanInventaris $peminjaman, User $petugas, string $alasan): PeminjamanInventaris
+    {
+        $alasan = trim($alasan);
+        if ($alasan === '') {
+            throw ValidationException::withMessages([
+                'alasan_pembatalan' => 'Alasan pembatalan wajib diisi.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($peminjaman, $petugas, $alasan) {
+            $locked = PeminjamanInventaris::with('details')->lockForUpdate()->findOrFail($peminjaman->id);
+
+            if (! $locked->status?->bisaDibatalkanPetugas()) {
+                throw ValidationException::withMessages([
+                    'status' => 'Peminjaman inventaris hanya dapat dibatalkan petugas saat status Perlu Revisi, Disetujui, atau Dipinjam.',
+                ]);
+            }
+
+            $statusLama = $locked->status->value;
+            $dokumenId = $locked->dokumen_id;
+
+            if (in_array($locked->status, [
+                StatusPeminjamanInventaris::Disetujui,
+                StatusPeminjamanInventaris::Dipinjam,
+            ], true)) {
+                $inventarisIds = $locked->details->pluck('inventaris_id')->unique()->sort()->values();
+                $lockedInventaris = Inventaris::whereIn('id', $inventarisIds)
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
+
+                foreach ($locked->details as $detail) {
+                    $inv = $lockedInventaris->get($detail->inventaris_id);
+                    if ($inv) {
+                        $inv->increment('tersedia', $detail->jumlah_pinjam);
+                    }
+                }
+            }
+
+            if ($dokumenId) {
+                $dokumen = Dokumen::lockForUpdate()->find($dokumenId);
+                if ($dokumen && $dokumen->status === StatusDokumen::Sah) {
+                    $dokumen->status = StatusDokumen::Dibatalkan;
+                    $dokumen->dibatalkan_oleh = $petugas->id;
+                    $dokumen->dibatalkan_pada = now();
+                    $dokumen->alasan_pembatalan = $alasan;
+                    $dokumen->save();
+                }
+            }
+
+            $locked->update([
+                'status' => StatusPeminjamanInventaris::Dibatalkan,
+                'alasan_penolakan' => $alasan,
+                'dokumen_id' => null,
+                'disetujui_oleh' => null,
+                'disetujui_pada' => null,
+            ]);
+
+            RiwayatPeminjaman::catat(
+                jenis: 'inventaris',
+                peminjamanId: $locked->id,
+                dari: $statusLama,
+                ke: StatusPeminjamanInventaris::Dibatalkan->value,
+                pelaku: $petugas,
+                catatan: "Dibatalkan oleh petugas: {$alasan}"
+            );
+
+            AuditLog::catat(
+                'batalkan_peminjaman_inventaris_petugas',
+                'peminjaman_inventaris',
+                (string) $locked->id,
+                [
+                    'nomor_peminjaman' => $locked->nomor_peminjaman,
+                    'alasan' => $alasan,
+                    'dokumen_dicabut' => $dokumenId,
+                ],
+                $petugas
+            );
+
+            $locked->user?->notify(new PeminjamanDibatalkan($locked, $alasan, 'pemohon'));
 
             return $locked;
         });

@@ -15,7 +15,12 @@
             deskripsi="Informasi terperinci permohonan reservasi ruangan beserta audit log riwayat status."
         >
             <x-slot:aksi>
-                <div class="flex items-center gap-2">
+                @php
+                    $userAksi = auth()->user();
+                    $isKalabAksi = $userAksi && $userAksi->punyaPeran(\App\Enums\PeranKode::Dosen) && ! $userAksi->punyaPeran([\App\Enums\PeranKode::AdminFakultas, \App\Enums\PeranKode::SuperAdmin]);
+                    $prefixBatalkan = $isKalabAksi ? 'dasbor.dosen.laboratorium' : 'dasbor.admin-fakultas.sarpras';
+                @endphp
+                <div class="flex flex-wrap items-center gap-2">
                     @if($peminjaman->dokumen_id)
                         <a 
                             href="{{ route('dokumen.unduh', $peminjaman->dokumen_id) }}" 
@@ -25,6 +30,33 @@
                             <span>Unduh Lembar Disposisi</span>
                         </a>
                     @endif
+                    @can('batalkanOlehPetugas', $peminjaman)
+                        <div x-data="{ buka: false }">
+                            <button type="button" @click="buka = true" class="px-4 py-2.5 rounded-xl border border-[#BB080B] bg-[#FDE8E8] text-[#BB080B] hover:bg-[#BB080B] hover:text-white text-xs font-bold transition-all">
+                                Batalkan Permohonan
+                            </button>
+                            <div x-show="buka" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+                                <div class="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4 border-2 border-[#BB080B]">
+                                    <h3 class="text-sm font-bold text-[#BB080B]">Batalkan Permohonan Permanen</h3>
+                                    <p class="text-xs text-neutral-600 leading-relaxed">
+                                        Permohonan {{ $peminjaman->nomor_peminjaman }} akan berstatus <strong>Dibatalkan</strong>.
+                                        @if($peminjaman->dokumen_id)
+                                            Lembar disposisi ber-QR ikut dicabut permanen.
+                                        @endif
+                                        Tindakan ini tidak dapat dibatalkan.
+                                    </p>
+                                    <form method="POST" action="{{ route($prefixBatalkan.'.ruangan.batalkan', $peminjaman) }}" class="space-y-3">
+                                        @csrf
+                                        <textarea name="alasan_pembatalan" rows="3" required minlength="5" maxlength="1000" class="w-full p-2.5 rounded-xl border border-[#C9C5BE] text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]" placeholder="Alasan pembatalan (wajib, min. 5 karakter)..."></textarea>
+                                        <div class="flex justify-end gap-2">
+                                            <button type="button" @click="buka = false" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-[#C9C5BE] text-xs font-semibold">Tidak</button>
+                                            <button type="submit" class="min-h-[40px] px-5 py-1.5 rounded-xl bg-[#BB080B] text-white text-xs font-bold">Ya, Batalkan</button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    @endcan
                     <a 
                         href="{{ route('dasbor.sarpras.pemantauan') }}" 
                         class="px-4 py-2.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-xs font-semibold text-[#191919] transition-all"
@@ -34,6 +66,23 @@
                 </div>
             </x-slot:aksi>
         </x-judul-halaman>
+
+        <x-stepper-peminjaman-ruangan :peminjaman="$peminjaman" />
+
+        @if(session('status'))
+            <x-alert tipe="sukses" :pesan="session('status')" />
+        @endif
+
+        @if($errors->any())
+            <div class="p-4 rounded-2xl bg-[#FDE8E8] border border-[#F8B4B4] text-xs text-[#BB080B] space-y-1">
+                <div class="font-bold">Terjadi kesalahan validasi:</div>
+                <ul class="list-disc list-inside">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <!-- Kolom Utama: Rincian Peminjaman -->
@@ -50,19 +99,14 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                         <div>
                             <span class="text-neutral-500 block">Ruangan</span>
-                            <span class="font-bold text-[#191919] text-sm">{{ $peminjaman->ruangan?->nama ?? '-' }}</span>
+                            <span class="font-bold text-[#191919] text-sm">{{ $peminjaman->labelRuangan() }}</span>
                             <span class="text-[11px] text-neutral-500 block">Kategori: {{ $peminjaman->ruangan?->jenis?->label() ?? 'Umum' }}</span>
                         </div>
 
-                        <div>
-                            <span class="text-neutral-500 block">Tanggal Pemakaian</span>
-                            <span class="font-bold text-[#191919] text-sm">{{ $peminjaman->tanggal_pinjam ? \Carbon\Carbon::parse($peminjaman->tanggal_pinjam)->translatedFormat('l, d F Y') : '-' }}</span>
-                        </div>
-
-                        <div>
-                            <span class="text-neutral-500 block">Rentang Jam & Durasi</span>
-                            <span class="font-bold font-mono text-[#191919]">{{ substr($peminjaman->jam_mulai, 0, 5) }} - {{ substr($peminjaman->jam_selesai, 0, 5) }} WITA</span>
-                            <span class="text-neutral-500 block">({{ $peminjaman->durasi_menit }} menit)</span>
+                        <div class="sm:col-span-2">
+                            <span class="text-neutral-500 block">Rentang Waktu &amp; Durasi</span>
+                            <span class="font-bold text-[#191919] text-sm">{{ $peminjaman->labelRentang() }}</span>
+                            <span class="font-semibold text-neutral-700 text-sm block">{{ $peminjaman->labelDurasi() }}</span>
                         </div>
 
                         <div>
@@ -82,18 +126,6 @@
                         <div class="p-3.5 rounded-2xl bg-purple-50/60 border border-purple-200 text-xs text-purple-900 space-y-1">
                             <span class="font-bold block">Peminjaman atas nama Ormawa / Lembaga:</span>
                             <p>{{ $peminjaman->nama_organisasi }}</p>
-                            @if($peminjaman->suratPengantar)
-                                <div class="mt-2 pt-2 border-t border-purple-200/60 flex items-center justify-between">
-                                    <span class="text-[11px]">Berkas Surat Pengantar Kegiatan:</span>
-                                    <a 
-                                        href="{{ route('berkas.unduh', $peminjaman->suratPengantar->id) }}" 
-                                        class="px-2.5 py-1 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-[11px] font-semibold transition-colors flex items-center gap-1.5"
-                                    >
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                                        <span>Unduh PDF</span>
-                                    </a>
-                                </div>
-                            @endif
                         </div>
                     @endif
 
@@ -114,28 +146,34 @@
 
                 <x-putusan-peminjaman :peminjaman="$peminjaman" jenis="ruangan" />
 
-                <!-- Bukti Swafoto Peminjam -->
-                <div class="p-6 rounded-3xl bg-white border border-[#E5E0D8] space-y-4 shadow-xs">
-                    <h4 class="text-xs font-bold text-[#191919] uppercase tracking-wider">Bukti Swafoto Penggunaan</h4>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                        @foreach([
-                            ['Mulai Penggunaan', $peminjaman->selfie_mulai_berkas_id, $peminjaman->selfieMulai],
-                            ['Selesai Penggunaan', $peminjaman->selfie_selesai_berkas_id, $peminjaman->selfieSelesai],
-                        ] as [$labelFoto, $idFoto, $berkasFoto])
-                            <div class="space-y-1.5">
-                                <span class="font-semibold text-[#191919] block">{{ $labelFoto }}</span>
-                                @if($idFoto)
-                                    <a href="{{ route('berkas.lihat', $idFoto) }}" target="_blank" rel="noopener" class="block">
-                                        <img src="{{ route('berkas.lihat', $idFoto) }}" alt="Swafoto {{ $labelFoto }}" class="max-h-56 w-auto rounded-xl border border-[#C9C5BE] bg-[#F0EDE8] object-contain">
-                                    </a>
-                                    <x-meta-swafoto :berkas="$berkasFoto" />
-                                @else
-                                    <p class="p-3 rounded-xl bg-[#F0EDE8]/40 border border-dashed border-[#C9C5BE] text-neutral-500">Belum diunggah</p>
-                                @endif
-                            </div>
-                        @endforeach
+                <x-verifikasi-penggunaan-ruangan :peminjaman="$peminjaman" />
+
+                @php
+                    $tampilPanelVerifikasi = auth()->user()?->can('verifikasiSelesai', $peminjaman)
+                        && in_array($peminjaman->status, [
+                            \App\Enums\StatusPeminjamanRuangan::Disetujui,
+                            \App\Enums\StatusPeminjamanRuangan::Digunakan,
+                            \App\Enums\StatusPeminjamanRuangan::MenungguVerifikasiSelesai,
+                        ], true);
+                @endphp
+
+                @if(! $tampilPanelVerifikasi)
+                    <!-- Bukti Swafoto Peminjam -->
+                    <div class="p-6 rounded-3xl bg-white border border-[#E5E0D8] space-y-4 shadow-xs">
+                        <h4 class="text-xs font-bold text-[#191919] uppercase tracking-wider">Bukti Swafoto Penggunaan</h4>
+                        <div class="space-y-1.5 text-xs">
+                            <span class="font-semibold text-[#191919] block">Swafoto Selesai Penggunaan</span>
+                            @if($peminjaman->selfie_selesai_berkas_id)
+                                <a href="{{ route('berkas.lihat', $peminjaman->selfie_selesai_berkas_id) }}" target="_blank" rel="noopener" class="block">
+                                    <img src="{{ route('berkas.lihat', $peminjaman->selfie_selesai_berkas_id) }}" alt="Swafoto Selesai Penggunaan" class="max-h-56 w-auto rounded-xl border border-[#C9C5BE] bg-[#F0EDE8] object-contain">
+                                </a>
+                                <x-meta-swafoto :berkas="$peminjaman->selfieSelesai" />
+                            @else
+                                <p class="p-3 rounded-xl bg-[#F0EDE8]/40 border border-dashed border-[#C9C5BE] text-neutral-500">Belum diunggah</p>
+                            @endif
+                        </div>
                     </div>
-                </div>
+                @endif
 
                 <!-- Informasi Pemohon -->
                 <div class="p-6 rounded-3xl bg-white border border-[#E5E0D8] space-y-3 shadow-xs">
@@ -169,8 +207,8 @@
                         @forelse($riwayat as $r)
                             <div class="relative text-xs space-y-1">
                                 <div class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-[#BB080B] ring-4 ring-white"></div>
-                                <div class="flex items-center justify-between">
-                                    <span class="font-bold uppercase tracking-wider text-[11px] text-[#191919]">{{ $r->ke }}</span>
+                                <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                    <x-badge :status="$r->ke" ukuran="sm" />
                                     <span class="text-[10px] text-neutral-400 font-mono">{{ $r->created_at ? $r->created_at->format('d/m/Y H:i') : '-' }}</span>
                                 </div>
                                 <div class="text-[11px] text-neutral-600 font-medium">

@@ -10,12 +10,14 @@ use App\Models\Berkas;
 use App\Models\Inventaris;
 use App\Models\KategoriInventaris;
 use App\Models\PeminjamanInventaris;
+use App\Models\PeriodeAkademik;
 use App\Models\Ruangan;
 use App\Models\User;
 use App\Notifications\PeminjamanDiajukan;
 use App\Notifications\PeminjamanPerluAksiVerifikator;
 use App\Services\BerkasService;
 use App\Services\PeminjamanInventarisService;
+use App\Services\PeminjamanRuanganService;
 use Database\Seeders\PeranSeeder;
 use Database\Seeders\ProdiSeeder;
 use Database\Seeders\RuanganSeeder;
@@ -49,6 +51,13 @@ class NotifikasiSwafotoPeminjamanTest extends TestCase
         $this->seed(PeranSeeder::class);
         $this->seed(ProdiSeeder::class);
         $this->seed(RuanganSeeder::class);
+
+        PeriodeAkademik::factory()->aktif()->create([
+            'nama' => 'Ganjil 2026/2027',
+            'tahun_mulai' => 2026,
+            'tahun_selesai' => 2027,
+            'semester' => 'ganjil',
+        ]);
 
         $this->service = app(PeminjamanInventarisService::class);
 
@@ -319,5 +328,73 @@ class NotifikasiSwafotoPeminjamanTest extends TestCase
         $penilaian = is_array($pinjam->penilaian_berkas) ? $pinjam->penilaian_berkas : [];
         $this->assertSame('sesuai', $penilaian['surat_pengantar']['status'] ?? null);
         $this->assertSame('sesuai', $penilaian['selfie_mulai']['status'] ?? null);
+    }
+
+    public function test_halaman_pemantauan_ormawa_tidak_menduplikasi_berkas_surat_pengantar(): void
+    {
+        $tanggal = now('Asia/Makassar')->addDays(2)->toDateString();
+        $ruangan = Ruangan::where('nama', 'Seminar Fakultas')->firstOrFail();
+
+        $suratRuangan = Berkas::factory()->create([
+            'jenis' => JenisBerkas::Pengajuan,
+            'diunggah_oleh' => $this->mahasiswa->id,
+            'mime' => 'application/pdf',
+            'nama_asli' => 'pengantar-ruangan.pdf',
+        ]);
+
+        $peminjamanRuangan = app(PeminjamanRuanganService::class)->ajukan($this->mahasiswa, [
+            'ruangan_id' => $ruangan->id,
+            'tanggal_pinjam' => $tanggal,
+            'tanggal_selesai' => $tanggal,
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '11:00',
+            'keperluan' => 'Musyawarah Kerja Ormawa',
+            'nama_organisasi' => 'Himpunan Mahasiswa Informatika (HMIT)',
+            'surat_pengantar_berkas_id' => $suratRuangan->id,
+        ]);
+
+        $this->actingAs($this->adminFakultas)
+            ->withSession(['peran_aktif' => 'admin_fakultas'])
+            ->get(route('dasbor.sarpras.pemantauan.ruangan', $peminjamanRuangan))
+            ->assertOk()
+            ->assertSee('Peminjaman atas nama Ormawa / Lembaga:')
+            ->assertSee('Himpunan Mahasiswa Informatika (HMIT)')
+            ->assertSee('Penilaian Berkas')
+            ->assertSee('Surat Pengantar Kegiatan')
+            ->assertSee('font-semibold text-neutral-700 text-sm block', false)
+            ->assertSee(route('berkas.lihat', $suratRuangan->id), false)
+            ->assertSee(route('berkas.unduh', $suratRuangan->id), false)
+            ->assertDontSee('Berkas Surat Pengantar Kegiatan:');
+
+        $suratInventaris = Berkas::factory()->create([
+            'jenis' => JenisBerkas::Pengajuan,
+            'diunggah_oleh' => $this->mahasiswa->id,
+            'mime' => 'application/pdf',
+            'nama_asli' => 'pengantar-inventaris.pdf',
+        ]);
+
+        $peminjamanInventaris = $this->ajukanInventarisDenganSelfie(
+            $this->mahasiswa,
+            [
+                'tanggal_pinjam' => $tanggal,
+                'rencana_kembali' => $tanggal,
+                'keperluan' => 'Peminjaman Alat Ormawa',
+                'nama_organisasi' => 'Himpunan Mahasiswa Informatika (HMIT)',
+                'surat_pengantar_berkas_id' => $suratInventaris->id,
+            ],
+            [['inventaris_id' => $this->lcd->id, 'jumlah' => 1]]
+        );
+
+        $this->actingAs($this->adminFakultas)
+            ->withSession(['peran_aktif' => 'admin_fakultas'])
+            ->get(route('dasbor.sarpras.pemantauan.inventaris', $peminjamanInventaris))
+            ->assertOk()
+            ->assertSee('Peminjaman atas nama Ormawa / Lembaga:')
+            ->assertSee('Himpunan Mahasiswa Informatika (HMIT)')
+            ->assertSee('Penilaian Berkas')
+            ->assertSee('Surat Pengantar Kegiatan')
+            ->assertSee(route('berkas.lihat', $suratInventaris->id), false)
+            ->assertSee(route('berkas.unduh', $suratInventaris->id), false)
+            ->assertDontSee('Berkas Surat Pengantar Kegiatan:');
     }
 }

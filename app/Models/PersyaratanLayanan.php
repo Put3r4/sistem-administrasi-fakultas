@@ -97,6 +97,14 @@ class PersyaratanLayanan extends Model
         return app(TemplatePersyaratanService::class)->pathUntuk($this, $pengguna);
     }
 
+    /**
+     * Path absolut pratinjau PDF template untuk pengguna tertentu (varian Prodi otomatis).
+     */
+    public function templatePratinjauUntuk(?User $pengguna = null): ?string
+    {
+        return app(TemplatePersyaratanService::class)->pathPratinjauUntuk($this, $pengguna);
+    }
+
     public function apakahWajib(array $formData = []): bool
     {
         if (! $this->wajib) {

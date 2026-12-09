@@ -5,12 +5,12 @@
 <div class="relative pl-6 space-y-6 before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-0.5 before:bg-[#C9C5BE]">
     @forelse($items as $i)
         @php
-            $statusKode = strtolower($i['status'] ?? 'diajukan');
+            $statusKode = str_replace(' ', '_', strtolower(trim((string) ($i['status'] ?? 'diajukan'))));
             $dotColor = match($statusKode) {
-                'disetujui', 'diterbitkan', 'sah', 'selesai', 'aktif' => 'bg-[#1E6B37] ring-[#B6DFCA]',
-                'ditolak', 'dibatalkan' => 'bg-[#BB080B] ring-[#F8B4B4]',
-                'perlu_revisi', 'menunggu' => 'bg-[#945B00] ring-[#F7DCB0]',
-                default => 'bg-[#1B4D89] ring-[#BCD8FA]', // info / diajukan / dalam_verifikasi
+                'disetujui', 'diterbitkan', 'sah', 'selesai', 'aktif', 'dikonfirmasi' => 'bg-[#1E6B37] ring-[#B6DFCA]',
+                'ditolak', 'dibatalkan', 'terlambat' => 'bg-[#BB080B] ring-[#F8B4B4]',
+                'perlu_revisi', 'menunggu', 'menunggu_verifikasi_selesai', 'menunggu_konfirmasi', 'dikembalikan', 'selesai_catatan' => 'bg-[#945B00] ring-[#F7DCB0]',
+                default => 'bg-[#1B4D89] ring-[#BCD8FA]', // info / diajukan / dalam_verifikasi / digunakan / dipinjam
             };
         @endphp
 
@@ -21,7 +21,7 @@
             <div class="bg-white border border-[#C9C5BE] rounded-xl p-4 shadow-xs">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-2">
                     <div class="flex items-center gap-2">
-                        <span class="text-sm font-semibold text-[#191919]">{{ $i['judul'] ?? ucfirst($i['status'] ?? 'Proses') }}</span>
+                        <span class="text-sm font-semibold text-[#191919]">{{ $i['judul'] ?? \Illuminate\Support\Str::title(str_replace('_', ' ', (string) ($i['status'] ?? 'Proses'))) }}</span>
                         @if(isset($i['status']))
                             <x-badge :status="$i['status']" ukuran="sm" />
                         @endif

@@ -173,6 +173,8 @@ class PenerimaSuratYthTest extends TestCase
         $this->assertStringNotContainsString('Pimpinan Dinas', $blokKunjungan);
         $this->assertStringContainsString('di Tempat', $blokKunjungan);
         $this->assertStringNotContainsString(self::ALAMAT, $blokKunjungan);
+        $this->assertStringContainsString('Alamat Instansi', $kunjungan);
+        $this->assertSame(1, substr_count($kunjungan, self::ALAMAT));
     }
 
     public function test_gedung_default_dppf_di_tempat_saja_tanpa_alamat_di_blok_penerima(): void
@@ -666,6 +668,90 @@ class PenerimaSuratYthTest extends TestCase
         $this->assertStringContainsString(PenerbitanService::PENERIMA_GEDUNG_DEFAULT, $teksDocxGedung);
         $this->assertStringNotContainsString('Pimpinan Pengelola', $teksDocxGedung);
         $this->assertStringNotContainsString('Kepala Bagian Umum', $teksDocxGedung);
+
+        $kunjungan = Layanan::where('kode', '05_kunjungan_industri')->firstOrFail();
+        $respKunjungan = $this->get(route('layanan.pratinjau-template', $kunjungan->slug));
+        $respKunjungan->assertOk();
+        $docxKunjungan = base_path('dokumen-template/surat-terbit/docx/05-surat-izin-kunjungan-industri.docx');
+        $this->assertFileExists($docxKunjungan);
+        $teksDocxKunjungan = $this->teksDocx($docxKunjungan);
+        $this->assertStringContainsString('Alamat Instansi', $teksDocxKunjungan);
+        $this->assertStringContainsString('Kawasan Industri Batu Hijau, Sumbawa Barat, Nusa Tenggara Barat', $teksDocxKunjungan);
+    }
+
+    public function test_kunjungan_industri_menyinkronkan_alamat_perusahaan_dari_form_ke_dokumen(): void
+    {
+        $layanan = Layanan::where('kode', '05_kunjungan_industri')->firstOrFail();
+        $penerbitanService = app(PenerbitanService::class);
+        $pemohon = $this->mahasiswa->fresh(['profilMahasiswa.prodi']);
+
+        $susunan = $penerbitanService->susunPratinjauPemohon($pemohon, $layanan, [
+            'atas_nama' => 'Perorangan',
+            'tempat_kunjungan' => 'PT Sumbawa Industri',
+            'alamat_perusahaan' => self::ALAMAT,
+            'tujuan_kunjungan' => 'Observasi proses manufaktur',
+            'tanggal_kunjungan' => '2026-12-20',
+        ]);
+
+        $html = view($susunan[0]['view'], $susunan[0]['data'])->render();
+        $blok = $this->blokPenerima($html);
+        $this->assertStringContainsString('PT Sumbawa Industri', $blok);
+        $this->assertStringContainsString('di Tempat', $blok);
+        $this->assertStringNotContainsString(self::ALAMAT, $blok);
+        $this->assertStringContainsString('Tempat', $html);
+        $this->assertStringContainsString('Alamat Instansi', $html);
+        $this->assertSame(1, substr_count($html, self::ALAMAT));
+
+        $susunanKosong = $penerbitanService->susunPratinjauPemohon($pemohon, $layanan, [
+            'atas_nama' => 'Perorangan',
+            'tempat_kunjungan' => 'PT Sumbawa Industri',
+            'alamat_perusahaan' => '   ',
+            'tujuan_kunjungan' => 'Observasi proses manufaktur',
+            'tanggal_kunjungan' => '2026-12-20',
+        ]);
+
+        $this->assertSame('-', $susunanKosong[0]['data']['alamat_perusahaan']);
+        $htmlKosong = view($susunanKosong[0]['view'], $susunanKosong[0]['data'])->render();
+        $this->assertMatchesRegularExpression('/Alamat Instansi.*?:\s*<\/td>\s*<td[^>]*>-<\/td>/s', $htmlKosong);
+
+        $pengajuan = Pengajuan::create([
+            'user_id' => $this->mahasiswa->id,
+            'layanan_id' => $layanan->id,
+            'status' => StatusPengajuan::Diajukan,
+            'nomor_tiket' => 'TKT-KJN-'.strtoupper(substr(uniqid(), -6)),
+            'snapshot_data' => [
+                'pemohon' => ['nama' => 'Siti Aminah', 'nim' => '2201010001', 'prodi' => 'Teknik Informatika'],
+                'data_form' => [
+                    'atas_nama' => 'Perorangan',
+                    'pencantuman_penerima' => 'instansi',
+                    'tempat_kunjungan' => 'PT Sumbawa Industri',
+                    'alamat_perusahaan' => 'Alamat Lama Sumbawa',
+                    'tujuan_kunjungan' => 'Observasi proses manufaktur',
+                    'tanggal_kunjungan' => '2026-12-20',
+                ],
+            ],
+        ]);
+
+        $alamatBaru = 'Kawasan Industri Benete No. 88, Sumbawa Barat';
+        $this->actingAs($this->admin)
+            ->from(route('dasbor.admin-fakultas.antrean.show', $pengajuan->id))
+            ->post(route('dasbor.admin-fakultas.antrean.edit-isian', $pengajuan->id), [
+                'pencantuman_penerima' => 'instansi',
+                'atas_nama' => 'Perorangan',
+                'tempat_kunjungan' => 'PT Sumbawa Industri',
+                'alamat_perusahaan' => $alamatBaru,
+                'tujuan_kunjungan' => 'Observasi proses manufaktur',
+                'tanggal_kunjungan' => '2026-12-20',
+            ])
+            ->assertRedirect(route('dasbor.admin-fakultas.antrean.show', $pengajuan->id).'#seksi-rincian-isian')
+            ->assertSessionHas('status_isian');
+
+        $pratinjau = $this->actingAs($this->admin)->get(route('dasbor.admin-fakultas.antrean.pratinjau', $pengajuan->id));
+        $pratinjau->assertOk();
+        $teksPdf = $this->teksPdf($pratinjau->getContent());
+        $this->assertStringContainsString('PT Sumbawa Industri', $teksPdf);
+        $this->assertStringContainsString($alamatBaru, $teksPdf);
+        $this->assertStringNotContainsString('Alamat Lama Sumbawa', $teksPdf);
     }
 
     private function teksDocx(string $path): string

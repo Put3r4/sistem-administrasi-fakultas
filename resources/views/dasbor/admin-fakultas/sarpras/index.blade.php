@@ -25,6 +25,7 @@
             tabAktif: @js($tabAwal),
             modalSetujui: false,
             modalTolak: false,
+            modalBatalkan: false,
             modalSerahTerima: false,
             modalKembali: false,
             konfirmasiKembali: false,
@@ -33,6 +34,7 @@
             urlSetujui: '',
             pesanSetujui: '',
             alasanTolak: '',
+            alasanBatalkan: '',
             catatanSerahTerima: '',
             catatanKembali: '',
             laporanKembaliItems: [],
@@ -47,6 +49,12 @@
                 this.tipeTarget = tipe;
                 this.alasanTolak = '';
                 this.modalTolak = true;
+            },
+            bukaBatalkan(item, tipe) {
+                this.targetItem = item;
+                this.tipeTarget = tipe;
+                this.alasanBatalkan = '';
+                this.modalBatalkan = true;
             },
             bukaSerahTerima(item) {
                 this.targetItem = item;
@@ -183,7 +191,7 @@
 
             <button 
                 type="button" 
-                @click="tabAktif = 'kalender'"
+                @click="tabAktif = 'kalender'; window.dispatchEvent(new CustomEvent('kalender-ruangan-refresh'))"
                 :class="tabAktif === 'kalender' ? 'border-[#BB080B] text-[#BB080B] font-bold' : 'border-transparent text-neutral-600 hover:text-[#191919]'"
                 class="px-4 py-3 border-b-2 text-xs font-semibold transition-all flex items-center gap-2"
             >
@@ -222,7 +230,7 @@
                             @endif
                         </td>
                         <td class="px-4 py-3.5 text-xs text-[#191919] whitespace-nowrap">
-                            <div class="font-semibold">{{ $p->ruangan?->nama ?? '-' }}</div>
+                            <div class="font-semibold">{{ $p->labelRuangan() }}</div>
                             @if(!empty($p->aset_terlampir) && is_array($p->aset_terlampir))
                                 <div class="text-[10px] text-neutral-500 mt-0.5 max-w-[200px] truncate" title="{{ collect($p->aset_terlampir)->map(fn($a) => ($a['nama'] ?? '-') . ' (' . ($a['jumlah'] ?? 1) . ')')->implode(', ') }}">
                                     Termasuk {{ count($p->aset_terlampir) }} aset ruangan
@@ -230,8 +238,8 @@
                             @endif
                         </td>
                         <td class="px-4 py-3.5 text-xs text-neutral-700 whitespace-nowrap">
-                            <div class="font-semibold">{{ $p->tanggal_pinjam ? \Carbon\Carbon::parse($p->tanggal_pinjam)->translatedFormat('d M Y') : '-' }}</div>
-                            <div class="text-[11px] font-mono text-neutral-500">{{ substr($p->jam_mulai, 0, 5) }} - {{ substr($p->jam_selesai, 0, 5) }} WITA ({{ $p->durasi_menit }} mnt)</div>
+                            <div class="font-semibold">{{ $p->labelRentang() }}</div>
+                            <div class="text-xs text-neutral-600">Durasi: {{ $p->labelDurasi() }}</div>
                         </td>
                         <td class="px-4 py-3.5 text-xs text-neutral-700 max-w-xs truncate" title="{{ $p->keperluan }}">
                             {{ $p->keperluan }}
@@ -255,7 +263,20 @@
                                 >
                                     Tolak
                                 </button>
+                            @elseif($p->status->value === 'menunggu_verifikasi_selesai')
+                                <a href="{{ route('dasbor.sarpras.pemantauan.ruangan', $p) }}#seksi-verifikasi-penggunaan" class="min-h-[40px] inline-flex items-center px-3.5 py-1.5 rounded-xl bg-[#191919] hover:bg-neutral-800 text-white text-xs font-semibold transition-colors">
+                                    Verifikasi Selesai
+                                </a>
                             @endif
+                            @can('batalkanOlehPetugas', $p)
+                                <button 
+                                    type="button" 
+                                    @click="bukaBatalkan({{ json_encode(['id' => $p->id, 'nomor_peminjaman' => $p->nomor_peminjaman]) }}, 'ruangan')"
+                                    class="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#BB080B] bg-[#FDE8E8] text-[#BB080B] hover:bg-[#BB080B] hover:text-white text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                >
+                                    Batalkan
+                                </button>
+                            @endcan
                             <a href="{{ route('dasbor.sarpras.pemantauan.ruangan', $p) }}" class="min-h-[40px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-xs font-semibold text-[#191919] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
                                 Periksa
                             </a>
@@ -351,6 +372,15 @@
                                     Verifikasi Pengembalian
                                 </button>
                             @endif
+                            @can('batalkanOlehPetugas', $inv)
+                                <button 
+                                    type="button" 
+                                    @click="bukaBatalkan({{ json_encode(['id' => $inv->id, 'nomor_peminjaman' => $inv->nomor_peminjaman]) }}, 'inventaris')"
+                                    class="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#BB080B] bg-[#FDE8E8] text-[#BB080B] hover:bg-[#BB080B] hover:text-white text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                >
+                                    Batalkan
+                                </button>
+                            @endcan
                             <a href="{{ route('dasbor.sarpras.pemantauan.inventaris', $inv) }}" class="min-h-[40px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-xs font-semibold text-[#191919] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
                                 Periksa
                             </a>
@@ -372,7 +402,55 @@
 
         <!-- TAB 3: KALENDER KETERSEDIAAN RUANGAN -->
         <div x-show="tabAktif === 'kalender'" class="space-y-4">
-            <x-kalender-ruangan :daftar-ruangan="$daftarRuangan" />
+            <x-kalender-ruangan :daftar-ruangan="$daftarRuangan" peran="admin_fakultas" />
+        </div>
+
+        <!-- MODAL BATALKAN PERMOHONAN (PERMANEN) -->
+        <div 
+            x-show="modalBatalkan" 
+            x-cloak 
+            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
+            @keydown.escape.window="modalBatalkan = false"
+        >
+            <div class="bg-white rounded-3xl p-6 max-w-md w-full space-y-4 shadow-xl border-2 border-[#BB080B]">
+                <h3 class="text-sm font-bold text-[#BB080B]">Batalkan Permohonan Permanen</h3>
+                <p class="text-xs text-neutral-600 leading-relaxed">
+                    Permohonan <span class="font-mono font-bold text-[#191919]" x-text="targetItem ? targetItem.nomor_peminjaman : ''"></span> akan berstatus <strong>Dibatalkan</strong>.
+                    Lembar disposisi ber-QR (jika ada) ikut dicabut. Tindakan ini tidak dapat dibatalkan.
+                </p>
+
+                <form 
+                    :action="tipeTarget === 'ruangan' 
+                        ? '{{ url('/dasbor/admin-fakultas/sarpras/ruangan') }}/' + (targetItem ? targetItem.id : '') + '/batalkan' 
+                        : '{{ url('/dasbor/admin-fakultas/sarpras/inventaris') }}/' + (targetItem ? targetItem.id : '') + '/batalkan'" 
+                    method="POST" 
+                    class="space-y-4"
+                >
+                    @csrf
+                    <div>
+                        <label class="block text-xs font-semibold text-neutral-700 mb-1">Alasan Pembatalan <span class="text-red-600">*</span></label>
+                        <textarea 
+                            name="alasan_pembatalan" 
+                            x-model="alasanBatalkan" 
+                            required 
+                            minlength="5" 
+                            maxlength="1000"
+                            rows="3" 
+                            class="w-full text-xs p-3 rounded-xl border border-[#C9C5BE] focus:border-[#BB080B] focus:ring-1 focus:ring-[#BB080B] outline-none"
+                            placeholder="Contoh: Jadwal bentrok dengan kegiatan fakultas yang mendesak..."
+                        ></textarea>
+                    </div>
+
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button type="button" @click="modalBatalkan = false" class="min-h-[44px] px-4 py-2 rounded-xl border border-[#C9C5BE] text-xs font-semibold text-neutral-700 hover:bg-[#F0EDE8] transition-colors">
+                            Tidak
+                        </button>
+                        <button type="submit" :disabled="alasanBatalkan.trim().length < 5" class="min-h-[44px] px-5 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold transition-colors">
+                            Ya, Batalkan
+                        </button>
+                    </div>
+                </form>
+            </div>
         </div>
 
         <!-- MODAL TOLAK PERMOHONAN -->

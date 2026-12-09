@@ -88,20 +88,27 @@
     <!-- 2. Rincian Fasilitas & Reservasi Jadwal -->
     <div class="subjudul-bagian">II. Rincian Fasilitas &amp; Reservasi Ruangan</div>
     <table class="tabel-rincian">
+        @if(!empty($nomor_peminjaman))
+        <tr>
+            <td class="label">Kode Tiket Peminjaman</td>
+            <td class="titik-dua">:</td>
+            <td class="nilai" style="font-family: monospace;">{{ $nomor_peminjaman }}</td>
+        </tr>
+        @endif
         <tr>
             <td class="label">Ruangan Fasilitas</td>
             <td class="titik-dua">:</td>
-            <td class="nilai"><strong>{{ $ruangan['nama'] }}</strong> (Kapasitas: {{ $ruangan['kapasitas'] ?? '-' }} orang)</td>
+            <td class="nilai"><strong>{{ $ruangan['nama'] }}</strong></td>
         </tr>
         <tr>
-            <td class="label">Tanggal Pemakaian</td>
+            <td class="label">Rentang Pemakaian</td>
             <td class="titik-dua">:</td>
             <td class="nilai"><strong>{{ $tanggal_pakai }}</strong></td>
         </tr>
         <tr>
-            <td class="label">Waktu Pemakaian</td>
+            <td class="label">Durasi</td>
             <td class="titik-dua">:</td>
-            <td class="nilai">{{ $jam_mulai }} - {{ $jam_selesai }} WITA (Durasi: {{ $durasi_menit }} menit)</td>
+            <td class="nilai">{{ $label_durasi ?? ($durasi_menit.' menit') }}</td>
         </tr>
         <tr>
             <td class="label">Keperluan Kegiatan</td>

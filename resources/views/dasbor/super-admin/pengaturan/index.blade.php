@@ -127,6 +127,51 @@
                         @enderror
                     </div>
                 </div>
+
+                <div class="pt-4 border-t border-[#C9C5BE]/60 space-y-4">
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-[#191919]">Rekening Default Fakultas (Tagihan Skripsi)</h3>
+                        <p class="text-[11px] text-[#66625C]">Otomatis digunakan dan dikunci pada setiap pembuatan tagihan kategori Skripsi.</p>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label for="rekening_fakultas_bank" class="block text-xs font-bold text-[#191919] mb-1.5">
+                                Nama Bank Fakultas
+                            </label>
+                            <input
+                                type="text"
+                                id="rekening_fakultas_bank"
+                                name="rekening_fakultas_bank"
+                                value="{{ old('rekening_fakultas_bank', $pengaturan['rekening_fakultas_bank'] ?? 'Bank Mandiri') }}"
+                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                            >
+                        </div>
+                        <div>
+                            <label for="rekening_fakultas_nomor" class="block text-xs font-bold text-[#191919] mb-1.5">
+                                Nomor Rekening Fakultas
+                            </label>
+                            <input
+                                type="text"
+                                id="rekening_fakultas_nomor"
+                                name="rekening_fakultas_nomor"
+                                value="{{ old('rekening_fakultas_nomor', $pengaturan['rekening_fakultas_nomor'] ?? '161-00-0766375-5') }}"
+                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs font-mono text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                            >
+                        </div>
+                        <div>
+                            <label for="rekening_fakultas_atas_nama" class="block text-xs font-bold text-[#191919] mb-1.5">
+                                Atas Nama Rekening
+                            </label>
+                            <input
+                                type="text"
+                                id="rekening_fakultas_atas_nama"
+                                name="rekening_fakultas_atas_nama"
+                                value="{{ old('rekening_fakultas_atas_nama', $pengaturan['rekening_fakultas_atas_nama'] ?? 'Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa') }}"
+                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                            >
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- TAB 2: KONTAK & PETA KAMPUS -->
@@ -203,40 +248,128 @@
                         @enderror
                     </div>
 
-                    <div>
-                        <label for="kontak_peta_lat" class="block text-xs font-bold text-[#191919] mb-1.5">
-                            Titik Lintang (Latitude)
-                        </label>
-                        <input 
-                            type="text" 
-                            id="kontak_peta_lat" 
-                            name="kontak_peta_lat" 
-                            value="{{ old('kontak_peta_lat', $pengaturan['kontak_peta_lat'] ?? '') }}" 
-                            placeholder="-8.570304281531843"
-                            class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs font-mono text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                        >
-                        <p class="text-[11px] text-[#66625C] mt-1">Nilai antara -90 hingga 90.</p>
-                        @error('kontak_peta_lat')
-                            <p class="text-[11px] text-[#BB080B] mt-1">{{ $message }}</p>
-                        @enderror
-                    </div>
+                    <div
+                        class="sm:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4"
+                        x-data="{
+                            sedangCari: false,
+                            status: '',
+                            akurasi: null,
+                            pencari: null,
+                            hentikan() {
+                                if (this.pencari && typeof this.pencari.hentikan === 'function') {
+                                    this.pencari.hentikan();
+                                }
+                                this.pencari = null;
+                                this.sedangCari = false;
+                            },
+                            perbaruiInput(data) {
+                                if (!data) { return; }
+                                if (this.$refs.latInput) { this.$refs.latInput.value = Number(data.lat).toFixed(6); }
+                                if (this.$refs.lngInput) { this.$refs.lngInput.value = Number(data.lng).toFixed(6); }
+                            },
+                            formatStatus(akurasi) {
+                                if (akurasi === null || !Number.isFinite(Number(akurasi))) {
+                                    return 'Lokasi diperoleh';
+                                }
+                                const n = Math.round(Number(akurasi));
+                                return n > 100 ? ('±' + n + ' m · pakai HP untuk presisi') : ('±' + n + ' m');
+                            },
+                            ambilLokasiKampus() {
+                                this.hentikan();
+                                if (!window.frsLokasiPresisi || typeof window.frsLokasiPresisi.ambil !== 'function') {
+                                    this.status = 'GPS tidak tersedia';
+                                    return;
+                                }
+                                this.pencari = window.frsLokasiPresisi.ambil({
+                                    targetAkurasi: 25,
+                                    maksDurasiMs: 12000,
+                                    timeoutMs: 20000,
+                                    onMulai: () => {
+                                        this.sedangCari = true;
+                                        this.status = 'Mencari…';
+                                    },
+                                    onUpdate: (data) => {
+                                        this.perbaruiInput(data);
+                                        this.akurasi = data.akurasi;
+                                        this.status = data.akurasi !== null && Number.isFinite(Number(data.akurasi))
+                                            ? ('Menyempurnakan (±' + Math.round(Number(data.akurasi)) + ' m)…')
+                                            : 'Menyempurnakan…';
+                                    },
+                                    onSelesai: (data) => {
+                                        this.sedangCari = false;
+                                        this.pencari = null;
+                                        if (data) {
+                                            this.perbaruiInput(data);
+                                            this.akurasi = data.akurasi;
+                                            this.status = this.formatStatus(data.akurasi);
+                                        }
+                                    },
+                                    onGagal: (err) => {
+                                        this.sedangCari = false;
+                                        this.pencari = null;
+                                        this.status = (err && err.pesan) ? err.pesan : 'Lokasi gagal diambil';
+                                    }
+                                });
+                            }
+                        }"
+                        @beforeunload.window="hentikan()"
+                    >
+                        <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-2 pt-1">
+                            <div class="flex flex-wrap items-center gap-2 text-xs">
+                                <span class="font-bold text-[#191919]">Koordinat Peta Kampus</span>
+                                <span
+                                    x-show="status"
+                                    x-cloak
+                                    x-text="status"
+                                    :class="akurasi !== null && Number(akurasi) > 100 ? 'text-[11px] font-medium text-[#945B00]' : 'text-[11px] font-medium text-[#1E6B37]'"
+                                ></span>
+                            </div>
+                            <button
+                                type="button"
+                                @click="ambilLokasiKampus()"
+                                :disabled="sedangCari"
+                                x-text="sedangCari ? 'Mencari…' : 'Ambil Lokasi Saat Ini'"
+                                class="min-h-[36px] px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/60 hover:bg-[#E8E5DF] text-xs font-semibold text-[#191919] transition-colors disabled:opacity-50"
+                            >
+                                Ambil Lokasi Saat Ini
+                            </button>
+                        </div>
 
-                    <div>
-                        <label for="kontak_peta_lng" class="block text-xs font-bold text-[#191919] mb-1.5">
-                            Titik Bujur (Longitude)
-                        </label>
-                        <input 
-                            type="text" 
-                            id="kontak_peta_lng" 
-                            name="kontak_peta_lng" 
-                            value="{{ old('kontak_peta_lng', $pengaturan['kontak_peta_lng'] ?? '') }}" 
-                            placeholder="117.43166316314387"
-                            class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs font-mono text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                        >
-                        <p class="text-[11px] text-[#66625C] mt-1">Nilai antara -180 hingga 180.</p>
-                        @error('kontak_peta_lng')
-                            <p class="text-[11px] text-[#BB080B] mt-1">{{ $message }}</p>
-                        @enderror
+                        <div>
+                            <label for="kontak_peta_lat" class="block text-xs font-bold text-[#191919] mb-1.5">
+                                Titik Lintang (Latitude)
+                            </label>
+                            <input 
+                                x-ref="latInput"
+                                type="text" 
+                                id="kontak_peta_lat" 
+                                name="kontak_peta_lat" 
+                                value="{{ old('kontak_peta_lat', $pengaturan['kontak_peta_lat'] ?? '') }}" 
+                                placeholder="-8.570304281531843"
+                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs font-mono text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                            >
+                            @error('kontak_peta_lat')
+                                <p class="text-[11px] text-[#BB080B] mt-1">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <div>
+                            <label for="kontak_peta_lng" class="block text-xs font-bold text-[#191919] mb-1.5">
+                                Titik Bujur (Longitude)
+                            </label>
+                            <input 
+                                x-ref="lngInput"
+                                type="text" 
+                                id="kontak_peta_lng" 
+                                name="kontak_peta_lng" 
+                                value="{{ old('kontak_peta_lng', $pengaturan['kontak_peta_lng'] ?? '') }}" 
+                                placeholder="117.43166316314387"
+                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs font-mono text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                            >
+                            @error('kontak_peta_lng')
+                                <p class="text-[11px] text-[#BB080B] mt-1">{{ $message }}</p>
+                            @enderror
+                        </div>
                     </div>
 
                     <div class="sm:col-span-2">

@@ -13,7 +13,7 @@
         $isPratinjau = $isPratinjau ?? (request()->routeIs('pratinjau*') || session('mode_pratinjau', false));
         $data = \App\Support\DataDasborNyata::adminFakultas();
 
-        $totalReservasiAktif = \App\Models\PeminjamanRuangan::where('status', \App\Enums\StatusPeminjamanRuangan::Disetujui->value)->count();
+        $totalReservasiAktif = \App\Models\PeminjamanRuangan::query()->menempatiKalender()->count();
         $totalBarangDipinjam = (int) \App\Models\DetailPeminjamanInventaris::whereHas('peminjaman', fn ($q) => $q->whereIn('status', \App\Enums\StatusPeminjamanInventaris::statusMenahanStok()))->sum('jumlah_pinjam');
         $antreanSarprasMenunggu = \App\Models\PeminjamanRuangan::where('status', \App\Enums\StatusPeminjamanRuangan::Diajukan->value)->count()
             + \App\Models\PeminjamanInventaris::where('status', \App\Enums\StatusPeminjamanInventaris::Diajukan->value)->count();
@@ -68,7 +68,7 @@
                 'identitas' => $p->user?->profilMahasiswa?->nim
                     ? 'NIM '.$p->user->profilMahasiswa->nim
                     : ($p->user?->profilDosen?->nidn ? 'NIDN '.$p->user->profilDosen->nidn : ($p->user?->email ?? '-')),
-                'ringkasan' => 'Ruangan: '.($p->ruangan?->nama ?? '-'),
+                'ringkasan' => 'Ruangan: '.$p->labelRuangan(),
                 'tanggal' => $p->created_at?->setTimezone('Asia/Makassar')->format('d/m/Y · H.i').' WITA',
                 'status' => $p->status,
                 'url' => route('dasbor.sarpras.pemantauan.ruangan', $p->id),

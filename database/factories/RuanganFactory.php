@@ -16,10 +16,32 @@ class RuanganFactory extends Factory
     public function definition(): array
     {
         return [
+            'parent_id' => null,
             'nama' => 'Ruangan '.fake()->unique()->words(2, true),
-            'jenis' => fake()->randomElement(JenisRuangan::cases()),
+            'jenis' => fake()->randomElement([
+                JenisRuangan::Laboratorium,
+                JenisRuangan::RuangSeminar,
+                JenisRuangan::RuangKelas,
+                JenisRuangan::Lainnya,
+            ]),
             'keterangan' => fake()->sentence(),
             'aktif' => true,
         ];
+    }
+
+    public function gedung(): static
+    {
+        return $this->state(fn () => [
+            'parent_id' => null,
+            'jenis' => JenisRuangan::Gedung,
+        ]);
+    }
+
+    public function anakDari(Ruangan $induk): static
+    {
+        return $this->state(fn () => [
+            'parent_id' => $induk->id,
+            'jenis' => JenisRuangan::RuangKelas,
+        ]);
     }
 }

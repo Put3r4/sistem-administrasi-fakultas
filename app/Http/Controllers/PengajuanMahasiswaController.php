@@ -94,9 +94,14 @@ class PengajuanMahasiswaController extends Controller
         }])->where('is_active', true)->orderBy('urutan');
 
         if ($audiensKatalog === 'dosen') {
-            $query->where(function ($q) {
+            $kodeTambahanDosen = ['05_peminjaman_gedung', '05_rekomendasi_prodi'];
+            if ($user && $user->apakahPimpinanProdiAktif()) {
+                $kodeTambahanDosen[] = '05_kunjungan_industri';
+            }
+
+            $query->where(function ($q) use ($kodeTambahanDosen) {
                 $q->whereIn('kelompok', ['dosen', 'fasilitas'])
-                    ->orWhereIn('kode', ['05_peminjaman_gedung', '05_data_penelitian', '05_kunjungan_industri', '05_rekomendasi_prodi']);
+                    ->orWhereIn('kode', $kodeTambahanDosen);
             });
         } elseif ($audiensKatalog === 'mahasiswa') {
             $query->where('kelompok', '!=', 'dosen');
@@ -168,7 +173,21 @@ class PengajuanMahasiswaController extends Controller
      */
     public function pratinjauTemplate(Request $request, Layanan $layanan, ContohDokumenRegistry $contohDokumen): BinaryFileResponse
     {
-        $varian = $request->query('varian', ContohDokumenRegistry::VARIAN_UTAMA);
+        $varian = $request->query('varian');
+
+        if ($varian === null || (is_string($varian) && trim($varian) === '')) {
+            $varian = ContohDokumenRegistry::VARIAN_UTAMA;
+            $audiens = $this->tentukanAudiensKatalog(Auth::user());
+
+            if ($audiens === 'dosen') {
+                if ($layanan->kode === '05_rekomendasi_prodi' && $contohDokumen->pathUntuk($layanan, 'dosen') !== null) {
+                    $varian = 'dosen';
+                } elseif ($layanan->kode === '05_kunjungan_industri' && $contohDokumen->pathUntuk($layanan, 'prodi') !== null) {
+                    $varian = 'prodi';
+                }
+            }
+        }
+
         $path = is_string($varian) ? $contohDokumen->pathUntuk($layanan, $varian) : null;
 
         if ($path === null) {
@@ -179,13 +198,22 @@ class PengajuanMahasiswaController extends Controller
     }
 
     /**
-     * Unduh template formulir kosong untuk slot persyaratan (siap diisi/TTD pihak luar).
-     * Memakai varian Prodi pemohon secara otomatis; hak akses: pengguna login.
+     * Unduh template formulir untuk slot persyaratan (siap diisi/TTD pihak luar).
+     * Khusus slot formulir aktif kembali (Layanan 11), PDF dibuat dinamis mengikuti isian pemohon
+     * dengan ruang QR TTD elektronik Dekan tetap dikosongkan sebelum diverifikasi & diterbitkan sah.
      */
-    public function unduhTemplate(PersyaratanLayanan $persyaratan, TemplatePersyaratanService $templateService): BinaryFileResponse
-    {
+    public function unduhTemplate(
+        Request $request,
+        PersyaratanLayanan $persyaratan,
+        TemplatePersyaratanService $templateService,
+        PenerbitanService $penerbitan
+    ): BinaryFileResponse|Response {
         $user = Auth::user();
         abort_unless($user, 403, 'Masuk terlebih dahulu untuk mengunduh template.');
+
+        if ($this->adalahTemplateDinamisAktifKembali($persyaratan)) {
+            return $this->responsFormulirAktifKembaliDinamis($request, $user, $persyaratan, $penerbitan, unduh: true);
+        }
 
         $path = $templateService->pathUntuk($persyaratan, $user);
         if ($path === null) {
@@ -198,6 +226,241 @@ class PengajuanMahasiswaController extends Controller
             'Content-Type' => $templateService->mimeUntuk($path),
             'Content-Disposition' => 'attachment; filename="'.$namaAsli.'"',
         ]);
+    }
+
+    /**
+     * Unduh PDF formulir dinamis dari isian yang sedang diubah di layar (tanpa menyimpan draf dan tanpa QR Dekan).
+     */
+    public function unduhTemplateDinamis(
+        Request $request,
+        PersyaratanLayanan $persyaratan,
+        PenerbitanService $penerbitan
+    ): Response {
+        $user = Auth::user();
+        abort_unless($user, 403, 'Masuk terlebih dahulu untuk mengunduh template.');
+        abort_unless($this->adalahTemplateDinamisAktifKembali($persyaratan), 404, 'Template dinamis tidak tersedia untuk persyaratan ini.');
+
+        return $this->responsFormulirAktifKembaliDinamis($request, $user, $persyaratan, $penerbitan, unduh: true);
+    }
+
+    /**
+     * Tampilkan pratinjau PDF template formulir untuk slot persyaratan secara inline di browser.
+     * Khusus slot formulir aktif kembali (Layanan 11), PDF dibuat dinamis mengikuti isian pemohon tanpa QR Dekan.
+     */
+    public function lihatTemplate(
+        Request $request,
+        PersyaratanLayanan $persyaratan,
+        TemplatePersyaratanService $templateService,
+        PenerbitanService $penerbitan
+    ): BinaryFileResponse|Response {
+        $user = Auth::user();
+        abort_unless($user, 403, 'Masuk terlebih dahulu untuk melihat template.');
+
+        if ($this->adalahTemplateDinamisAktifKembali($persyaratan)) {
+            return $this->responsFormulirAktifKembaliDinamis($request, $user, $persyaratan, $penerbitan, unduh: false);
+        }
+
+        $path = $templateService->pathPratinjauUntuk($persyaratan, $user);
+        if ($path === null) {
+            abort(404, "Pratinjau template untuk persyaratan '{$persyaratan->nama_persyaratan}' belum tersedia.");
+        }
+
+        $namaAsli = 'Template_'.str_replace(' ', '_', $persyaratan->kode_slot).'.pdf';
+
+        return response()->file($path, $this->headerPdfInline($namaAsli));
+    }
+
+    /**
+     * Render pratinjau PDF formulir dinamis dari isian di layar, simpan sementara,
+     * lalu arahkan dengan 303 ke URL GET agar penampil PDF Chrome dapat memuat ulang dengan aman.
+     */
+    public function lihatTemplateDinamis(
+        Request $request,
+        PersyaratanLayanan $persyaratan,
+        PenerbitanService $penerbitan
+    ): Response|RedirectResponse {
+        $user = Auth::user();
+        abort_unless($user, 403, 'Masuk terlebih dahulu untuk melihat template.');
+        abort_unless($this->adalahTemplateDinamisAktifKembali($persyaratan), 404, 'Template dinamis tidak tersedia untuk persyaratan ini.');
+
+        $hasil = $this->renderBinaryFormulirAktifKembali($request, $user, $persyaratan, $penerbitan);
+        if ($hasil instanceof Response) {
+            return $hasil;
+        }
+
+        $token = Str::random(40);
+        $disk = Storage::disk('local');
+        $disk->put($this->pathPratinjau($user->id, $token), $hasil['isi']);
+        $disk->put($this->pathNamaPratinjau($user->id, $token), $hasil['nama']);
+
+        return redirect()->route('layanan.template-lihat.tampil', [
+            'persyaratan' => $persyaratan,
+            'token' => $token,
+        ], 303);
+    }
+
+    /**
+     * Sajikan PDF formulir dinamis sementara lewat GET menggunakan token milik pemohon.
+     */
+    public function tampilTemplateDinamis(PersyaratanLayanan $persyaratan, string $token): Response
+    {
+        $user = Auth::user();
+        abort_unless($user, 403, 'Masuk terlebih dahulu untuk melihat template.');
+        abort_unless($this->adalahTemplateDinamisAktifKembali($persyaratan), 404, 'Template dinamis tidak tersedia untuk persyaratan ini.');
+
+        if (! preg_match('/^[A-Za-z0-9]{20,80}$/', $token)) {
+            return $this->responsPratinjauHilang();
+        }
+
+        $tersimpan = $this->ambilPratinjau($user->id, $token);
+        if ($tersimpan === null) {
+            return $this->responsPratinjauHilang();
+        }
+
+        return response($tersimpan['isi'], 200, $this->headerPdfInline($tersimpan['nama']));
+    }
+
+    private function adalahTemplateDinamisAktifKembali(PersyaratanLayanan $persyaratan): bool
+    {
+        $persyaratan->loadMissing('layanan');
+
+        return $persyaratan->kode_slot === 'aktif_formulir_ttd'
+            && $persyaratan->layanan?->kode === '11';
+    }
+
+    private function responsFormulirAktifKembaliDinamis(
+        Request $request,
+        User $user,
+        PersyaratanLayanan $persyaratan,
+        PenerbitanService $penerbitan,
+        bool $unduh
+    ): Response {
+        $hasil = $this->renderBinaryFormulirAktifKembali($request, $user, $persyaratan, $penerbitan);
+        if ($hasil instanceof Response) {
+            return $hasil;
+        }
+
+        if ($unduh) {
+            $namaAman = str_replace(['"', "\r", "\n"], '', $hasil['nama']);
+
+            return response($hasil['isi'], 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="'.$namaAman.'"',
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
+        $header = $this->headerPdfInline($hasil['nama']);
+        $header['Cache-Control'] = 'private, no-cache, must-revalidate';
+
+        return response($hasil['isi'], 200, $header);
+    }
+
+    /**
+     * @return array{isi: string, nama: string}|Response
+     */
+    private function renderBinaryFormulirAktifKembali(
+        Request $request,
+        User $user,
+        PersyaratanLayanan $persyaratan,
+        PenerbitanService $penerbitan
+    ): array|Response {
+        $persyaratan->loadMissing('layanan');
+        $layanan = $persyaratan->layanan;
+        abort_unless($layanan !== null, 404, 'Layanan untuk persyaratan ini tidak ditemukan.');
+
+        $pengajuanTersimpan = $this->cariPengajuanMilikPemohon($request, $user, $persyaratan);
+        $dataForm = $this->ekstrakDataFormulirAktifKembali($request);
+
+        try {
+            $binary = $penerbitan->pdfFormulirAktifKembaliPemohon($user, $layanan, $dataForm, $pengajuanTersimpan)->output();
+        } catch (\Throwable $e) {
+            report($e);
+
+            return response(
+                'Formulir PDF gagal dibuat. Periksa isian formulir lalu coba lagi.',
+                422,
+                ['Content-Type' => 'text/plain; charset=UTF-8', 'X-Content-Type-Options' => 'nosniff']
+            );
+        }
+
+        if (! str_starts_with($binary, '%PDF-')) {
+            return response(
+                'Formulir PDF gagal dibuat. Periksa isian formulir lalu coba lagi.',
+                422,
+                ['Content-Type' => 'text/plain; charset=UTF-8', 'X-Content-Type-Options' => 'nosniff']
+            );
+        }
+
+        return [
+            'isi' => $binary,
+            'nama' => $this->namaBerkasFormulirAktifKembali($user),
+        ];
+    }
+
+    private function cariPengajuanMilikPemohon(Request $request, User $user, PersyaratanLayanan $persyaratan): ?Pengajuan
+    {
+        $rawId = $request->input('pengajuan');
+        if (! is_scalar($rawId)) {
+            return null;
+        }
+
+        $teksId = trim((string) $rawId);
+        if ($teksId === '' || ! Str::isUuid($teksId)) {
+            return null;
+        }
+
+        return Pengajuan::query()
+            ->whereKey($teksId)
+            ->where('user_id', $user->id)
+            ->where('layanan_id', $persyaratan->layanan_id)
+            ->first();
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function ekstrakDataFormulirAktifKembali(Request $request): array
+    {
+        $batasKolom = [
+            'kategori_pemohon' => 120,
+            'nomor_surat_cuti' => 120,
+            'semester_aktif' => 30,
+            'tahun_akademik_aktif' => 30,
+            'alasan_pengaktifan' => 2000,
+            'alamat' => 500,
+        ];
+
+        $data = [];
+        foreach ($batasKolom as $kolom => $maksPanjang) {
+            if (! $request->exists($kolom)) {
+                continue;
+            }
+
+            $nilai = $request->input($kolom);
+            if ($nilai === null) {
+                $data[$kolom] = '';
+
+                continue;
+            }
+
+            if (! is_scalar($nilai)) {
+                continue;
+            }
+
+            $data[$kolom] = mb_substr(trim((string) $nilai), 0, $maksPanjang);
+        }
+
+        return $data;
+    }
+
+    private function namaBerkasFormulirAktifKembali(User $user): string
+    {
+        $user->loadMissing('profilMahasiswa');
+        $nim = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($user->profilMahasiswa?->nim ?? ''));
+
+        return 'Formulir_Aktif_Kuliah_Kembali'.($nim !== '' ? '_'.$nim : '').'.pdf';
     }
 
     /**
@@ -268,7 +531,16 @@ class PengajuanMahasiswaController extends Controller
         // Hitung ringkasan status
         $statistik = [
             'total' => Pengajuan::where('user_id', $user->id)->count(),
-            'berjalan' => Pengajuan::where('user_id', $user->id)->whereIn('status', [StatusPengajuan::Diajukan, StatusPengajuan::DalamVerifikasi])->count(),
+            'berjalan' => Pengajuan::where('user_id', $user->id)
+                ->where(function ($q): void {
+                    $q->whereIn('status', [StatusPengajuan::Diajukan, StatusPengajuan::DalamVerifikasi])
+                        ->orWhere(function ($sub): void {
+                            $sub->where('status', StatusPengajuan::Disetujui)
+                                ->whereHas('layanan', fn ($lq) => $lq->where('kerangka_pdf', '!=', 'tanpa_dokumen'))
+                                ->whereDoesntHave('dokumenSah');
+                        });
+                })
+                ->count(),
             'perlu_revisi' => Pengajuan::where('user_id', $user->id)->whereIn('status', [StatusPengajuan::PerluRevisi, StatusPengajuan::Ditolak])->count(),
             'selesai' => Pengajuan::where('user_id', $user->id)->where('status', StatusPengajuan::Diterbitkan)->count(),
         ];
@@ -309,12 +581,13 @@ class PengajuanMahasiswaController extends Controller
                 return redirect()->route("{$rutePrefix}.pengajuan.show", $pengajuan->id)
                     ->with('warning', 'Pengajuan ini telah diserahkan dan tidak dapat diubah sebagai draf.');
             }
-            $pengajuan->loadMissing(['berkasAktif', 'statusPersyaratan']);
+            $pengajuan->loadMissing(['berkasAktif', 'statusPersyaratan', 'pengajuanSebelumnya']);
         } else {
             // Cek apakah ada draf yang belum diajukan untuk layanan ini
             $pengajuan = Pengajuan::where('user_id', $user->id)
                 ->where('layanan_id', $layanan->id)
                 ->where('status', StatusPengajuan::Draf)
+                ->with(['berkasAktif', 'statusPersyaratan', 'pengajuanSebelumnya'])
                 ->latest()
                 ->first();
         }
@@ -327,21 +600,44 @@ class PengajuanMahasiswaController extends Controller
 
         $user->load(['profilMahasiswa.prodi', 'profilDosen.prodi']);
 
-        $layananAtasNamaProdi = in_array($layanan->kode, ['05_data_penelitian', '05_kunjungan_industri', '05_rekomendasi_prodi'], true);
-        $bolehAtasNamaProdi = $layananAtasNamaProdi && $user->punyaPeran(PeranKode::Dosen) && $user->jabatanAktif()->whereIn('jenis', [JenisJabatan::Kaprodi, JenisJabatan::Sekprodi])->exists();
+        $jabatanProdiAktif = $isDosen ? $user->jabatanPimpinanProdiAktif() : null;
+        $layananAtasNama = in_array($layanan->kode, ['05_data_penelitian', '05_kunjungan_industri', '05_rekomendasi_prodi'], true);
+        $kunciAtasNamaProdi = $isDosen && $layanan->kode === '05_kunjungan_industri' && $jabatanProdiAktif !== null;
+        $bolehPilihAtasNamaProdi = $isDosen && $layanan->kode === '05_rekomendasi_prodi' && $jabatanProdiAktif !== null;
 
-        if ($layananAtasNamaProdi && ! $bolehAtasNamaProdi) {
+        if ($layananAtasNama && ! $bolehPilihAtasNamaProdi) {
             $layanan->setRelation('kolom', $layanan->kolom->reject(fn ($kolom) => $kolom->nama_kolom === 'atas_nama')->values());
         }
 
+        $infoJabatanProdi = null;
+        if ($jabatanProdiAktif !== null) {
+            $jenisJabatan = $jabatanProdiAktif->jenis instanceof JenisJabatan
+                ? $jabatanProdiAktif->jenis
+                : JenisJabatan::from((string) $jabatanProdiAktif->jenis);
+            $infoJabatanProdi = [
+                'jabatan' => $jenisJabatan->label(),
+                'prodi' => $jabatanProdiAktif->prodi?->nama ?? $user->profilDosen?->prodi?->nama ?? '',
+            ];
+        }
+
         $riwayatPenolakanRevisi = $pengajuan ? $pengajuan->riwayatAlasanRevisiDanPenolakan() : [];
+        $kuotaCuti = ($layanan->kode === '10' || $layanan->slug === 'cuti-akademik')
+            ? $this->pengajuanService->ringkasanKuotaCuti($user, $layanan, $pengajuan?->id)
+            : null;
+        $pemeriksaanTurnitinKe = ($layanan->kode === '13' || $layanan->slug === 'cek-turnitin')
+            ? $this->pengajuanService->hitungPemeriksaanTurnitinKe($user, $layanan, $pengajuan)
+            : null;
 
         return view('dasbor.mahasiswa.buat-pengajuan', [
             'layanan' => $layanan,
             'pengajuan' => $pengajuan,
             'user' => $user,
             'riwayatPenolakanRevisi' => $riwayatPenolakanRevisi,
+            'kuotaCuti' => $kuotaCuti,
+            'pemeriksaanTurnitinKe' => $pemeriksaanTurnitinKe,
             'isDosen' => $isDosen,
+            'kunciAtasNamaProdi' => $kunciAtasNamaProdi,
+            'infoJabatanProdi' => $infoJabatanProdi,
             'rutePrefix' => $rutePrefix,
             'ruteDaftar' => $ruteDaftar,
         ]);
@@ -377,6 +673,15 @@ class PengajuanMahasiswaController extends Controller
         }
 
         $dataForm = $this->bersihkanIsian($request->except(['_token', 'berkas']));
+        $galatIpk = $this->pengajuanService->validasiIpkTerisi($layanan, $dataForm);
+        if ($galatIpk !== []) {
+            return response(
+                implode(' ', $galatIpk),
+                422,
+                ['Content-Type' => 'text/plain; charset=UTF-8', 'X-Content-Type-Options' => 'nosniff']
+            );
+        }
+
         $kunci = trim((string) $request->input('jenis_pratinjau', ''));
         if ($kunci === '') {
             if ($layanan->kode === '05_peminjaman_gedung') {
@@ -388,10 +693,12 @@ class PengajuanMahasiswaController extends Controller
             }
         }
 
+        $isDosen = $this->isKonteksDosen($user) || $layanan->kelompok === 'dosen';
+
         try {
             // output() merender di sini, bukan di dalam stream, supaya galat tidak
             // terkirim sebagai tubuh PDF yang rusak setelah header application/pdf.
-            $binary = $penerbitan->pdfPratinjauPemohon($user, $layanan, $dataForm, $kunci)->output();
+            $binary = $penerbitan->pdfPratinjauPemohon($user, $layanan, $dataForm, $kunci, $isDosen)->output();
         } catch (\Throwable $e) {
             report($e);
 
@@ -648,8 +955,10 @@ class PengajuanMahasiswaController extends Controller
             'user.profilDosen.prodi',
             'layanan.kolom' => fn ($q) => $q->orderBy('urutan'),
             'layanan.persyaratan' => fn ($q) => $q->orderBy('urutan'),
+            'pengajuanSebelumnya',
             'statusPersyaratan.persyaratan',
             'berkas.persyaratan',
+            'berkas.diunggahOleh',
             'anggotaKelompok',
             'linimasa.pelaku',
             'dokumenSah',
@@ -660,12 +969,16 @@ class PengajuanMahasiswaController extends Controller
         $isDosen = $this->isKonteksDosen($user) || $pengajuan->layanan?->kelompok === 'dosen';
         $rutePrefix = $isDosen ? 'dasbor.dosen' : 'dasbor.mahasiswa';
         $ruteDaftar = $isDosen ? 'dasbor.dosen.pengajuan' : 'dasbor.mahasiswa.layanan-saya';
+        $laporanTurnitin = $pengajuan->layanan?->kode === '13'
+            ? $pengajuan->resolusiLaporanTurnitin()
+            : ['aktif' => null, 'riwayat' => collect()];
 
         return view('dasbor.mahasiswa.detail-pengajuan', [
             'pengajuan' => $pengajuan,
             'layanan' => $pengajuan->layanan,
             'statusPersyaratan' => $pengajuan->statusPersyaratan->keyBy('persyaratan_id'),
             'berkasAktif' => $pengajuan->berkas->where('aktif', true)->keyBy('persyaratan_id'),
+            'laporanTurnitinAktif' => $laporanTurnitin['aktif'],
             'riwayatPenolakanRevisi' => $pengajuan->riwayatAlasanRevisiDanPenolakan(),
             'rincianForm' => $pengajuan->rincianFormUntukTampilan([
                 'nama',
@@ -743,7 +1056,8 @@ class PengajuanMahasiswaController extends Controller
             ])->with('status', 'Pengajuan ini berstatus Perlu Revisi. Silakan perbaiki langsung pada tiket yang sama tanpa membuat tiket baru.');
         }
 
-        $turnitinTidakLolos = ($pengajuan->snapshot_data['hasil_turnitin']['status_kelolosan'] ?? null) === 'TIDAK LOLOS';
+        $turnitinTidakLolos = $pengajuan->sudahSelesaiTurnitin()
+            && ($pengajuan->snapshot_data['hasil_turnitin']['status_kelolosan'] ?? null) === 'TIDAK LOLOS';
         if (! in_array($pengajuan->status, [StatusPengajuan::Ditolak, StatusPengajuan::Dibatalkan], true) && ! $turnitinTidakLolos) {
             return back()->with('error', 'Hanya pengajuan yang ditolak, dibatalkan, atau hasil Turnitin belum lolos yang dapat diajukan ulang sebagai tiket baru.');
         }
@@ -751,7 +1065,9 @@ class PengajuanMahasiswaController extends Controller
         $snapshotLama = $pengajuan->snapshot_data ?? [];
         $dataFormLama = $snapshotLama['data_form'] ?? [];
 
-        $pengajuanKe = ((int) ($dataFormLama['pengajuan_ke'] ?? 1)) + 1;
+        $pengajuanKe = ($layanan?->kode === '13' || $layanan?->slug === 'cek-turnitin')
+            ? $this->pengajuanService->hitungPemeriksaanTurnitinKe($user, $layanan)
+            : ((int) ($dataFormLama['pengajuan_ke'] ?? 1)) + 1;
         $dataFormBaru = $dataFormLama;
         $dataFormBaru['pengajuan_ke'] = $pengajuanKe;
         $dataFormBaru['pengajuan_sebelumnya_id'] = $pengajuan->id;

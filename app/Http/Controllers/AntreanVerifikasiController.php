@@ -13,10 +13,14 @@ use App\Models\Berkas;
 use App\Models\KolomLayanan;
 use App\Models\Layanan;
 use App\Models\LinimasaPengajuan;
+use App\Models\Ormawa;
 use App\Models\Pengajuan;
 use App\Models\PersyaratanLayanan;
+use App\Models\StatusPersyaratanPengajuan;
+use App\Services\BerkasService;
 use App\Services\NormalisasiService;
 use App\Services\PenerbitanService;
+use App\Services\PengajuanService;
 use App\Services\TransisiStatusService;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
@@ -24,6 +28,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -146,8 +151,10 @@ class AntreanVerifikasiController extends Controller
             'user.profilMahasiswa.prodi',
             'layanan.kolom' => fn ($q) => $q->orderBy('urutan'),
             'layanan.persyaratan' => fn ($q) => $q->orderBy('urutan'),
+            'pengajuanSebelumnya',
             'statusPersyaratan.persyaratan',
             'berkas.persyaratan',
+            'berkas.diunggahOleh',
             'anggotaKelompok',
             'linimasa.pelaku',
             'catatanInternal.user',
@@ -161,12 +168,32 @@ class AntreanVerifikasiController extends Controller
         $kolomIsianEditable = $this->kolomIsianBolehDieditAdmin($pengajuan);
         $layananBerYth = $this->layananBerYth($pengajuan->layanan?->kode);
         $bolehKoreksiIsian = $this->bolehKoreksiIsianFormulir($pengajuan, Auth::user());
+        $ormawaTerkait = null;
+        if ($pengajuan->layanan?->kode === 'sk-ormawa' || $pengajuan->layanan?->slug === 'sk-ormawa') {
+            $ormawaTerkait = Ormawa::query()
+                ->where('pengajuan_terakhir_id', $pengajuan->id)
+                ->orWhereHas('riwayat', fn ($q) => $q->where('pengajuan_id', $pengajuan->id))
+                ->first();
+        }
+        $laporanTurnitin = $pengajuan->layanan?->kode === '13'
+            ? $pengajuan->resolusiLaporanTurnitin()
+            : ['aktif' => null, 'riwayat' => collect()];
+        $slotLaporanAdmin = $pengajuan->layanan?->persyaratan
+            ->first(fn (PersyaratanLayanan $syarat): bool => $syarat->kelas_berkas === KelasBerkas::Admin);
+        $ukuranMaksLaporanTurnitinMb = max(1, (int) ($slotLaporanAdmin?->ukuran_maks_mb ?? KelasBerkas::Admin->ukuranMaksMb()));
 
         return view('dasbor.admin-fakultas.detail-antrean', [
             'pengajuan' => $pengajuan,
             'layanan' => $pengajuan->layanan,
+            'ormawaTerkait' => $ormawaTerkait,
             'statusPersyaratan' => $pengajuan->statusPersyaratan->keyBy('persyaratan_id'),
             'berkasAktif' => $pengajuan->berkas->where('aktif', true)->keyBy('persyaratan_id'),
+            'berkasPerSlot' => $pengajuan->berkas
+                ->sortBy('versi')
+                ->groupBy('persyaratan_id'),
+            'laporanTurnitinAktif' => $laporanTurnitin['aktif'],
+            'riwayatLaporanTurnitin' => $laporanTurnitin['riwayat'],
+            'ukuranMaksLaporanTurnitinMb' => $ukuranMaksLaporanTurnitinMb,
             'rincianForm' => $pengajuan->rincianFormUntukTampilan([
                 'nama',
                 'nim',
@@ -203,9 +230,13 @@ class AntreanVerifikasiController extends Controller
         };
         $catatan = $request->input('catatan_revisi');
 
-        $this->transisiStatusService->nilaiPersyaratan($pengajuan, $persyaratan, $statusEnum, $catatan, Auth::user());
+        $record = $this->transisiStatusService->nilaiPersyaratan($pengajuan, $persyaratan, $statusEnum, $catatan, Auth::user());
 
-        $labelStatus = $statusEnum === StatusPersyaratan::Menunggu ? 'Belum Ditandai' : 'Perlu Revisi';
+        $labelStatus = match ($record->status) {
+            StatusPersyaratan::Ditolak => 'Perlu Revisi',
+            StatusPersyaratan::Sesuai => 'Sesuai',
+            default => 'Belum Ditandai',
+        };
 
         return back()
             ->with('status_berkas', "Status persyaratan '{$persyaratan->nama_persyaratan}' berhasil diperbarui menjadi {$labelStatus}.")
@@ -246,12 +277,19 @@ class AntreanVerifikasiController extends Controller
             $catatan
         );
 
-        $pesan = $hasil['dokumen'] !== null
-            ? "Pengajuan tiket {$pengajuan->nomor_tiket} berhasil disetujui dan dokumen resmi langsung diterbitkan dengan nomor {$hasil['dokumen']->nomor_dokumen}."
-            : "Pengajuan tiket {$pengajuan->nomor_tiket} berhasil disetujui.";
+        $pengajuan->loadMissing('layanan');
+        $redirect = redirect()->route('dasbor.admin-fakultas.antrean.show', $pengajuan->id);
 
-        return redirect()->route('dasbor.admin-fakultas.antrean.show', $pengajuan->id)
-            ->with('status', $pesan);
+        if ($hasil['dokumen'] !== null) {
+            $pesan = "Pengajuan tiket {$pengajuan->nomor_tiket} berhasil disetujui dan dokumen resmi langsung diterbitkan dengan nomor {$hasil['dokumen']->nomor_dokumen}.";
+        } elseif ($pengajuan->adalahLayananTurnitin()) {
+            $pesan = "Berkas tiket {$pengajuan->nomor_tiket} telah disetujui (Sesuai). Silakan input hasil uji & unggah laporan Turnitin untuk menerbitkan surat keterangan.";
+            $redirect = $redirect->withFragment('seksi-turnitin');
+        } else {
+            $pesan = "Pengajuan tiket {$pengajuan->nomor_tiket} berhasil disetujui.";
+        }
+
+        return $redirect->with('status', $pesan);
     }
 
     /**
@@ -269,6 +307,7 @@ class AntreanVerifikasiController extends Controller
         if ($alasan === '') {
             $pengajuan->loadMissing(['layanan.persyaratan', 'statusPersyaratan']);
             $baris = $pengajuan->layanan?->persyaratan
+                ->reject(fn ($syarat) => $syarat->kelas_berkas === KelasBerkas::Admin)
                 ->filter(fn ($syarat) => ($pengajuan->statusPersyaratan->firstWhere('persyaratan_id', $syarat->id)?->status) === StatusPersyaratan::Ditolak)
                 ->values()
                 ->map(function ($syarat, $idx) use ($pengajuan) {
@@ -609,6 +648,33 @@ class AntreanVerifikasiController extends Controller
             abort(400, 'Tidak ada kolom isian yang dapat dikoreksi pada layanan ini.');
         }
 
+        if ($kodeLayanan === '10') {
+            $pengajuanService = app(PengajuanService::class);
+            $penggabungan = [];
+            if (trim((string) $request->input('durasi_semester', '')) === '') {
+                $penggabungan['durasi_semester'] = '1 Semester';
+            }
+            if ($request->filled('tahun_akademik_mulai')) {
+                $tahunNormal = $pengajuanService->normalisasiTahunAkademikCuti($request->input('tahun_akademik_mulai'));
+                if ($tahunNormal !== null) {
+                    $penggabungan['tahun_akademik_mulai'] = $tahunNormal;
+                }
+            }
+            if ($penggabungan !== []) {
+                $request->merge($penggabungan);
+            }
+        } elseif ($kodeLayanan === '11' && $request->filled('tahun_akademik_aktif')) {
+            $tahunNormal = app(PengajuanService::class)->normalisasiTahunAkademikCuti($request->input('tahun_akademik_aktif'));
+            if ($tahunNormal !== null) {
+                $request->merge(['tahun_akademik_aktif' => $tahunNormal]);
+            }
+        } elseif ($kodeLayanan === '12' && $request->filled('tahun_akademik_pindah')) {
+            $tahunNormal = app(PengajuanService::class)->normalisasiTahunAkademikCuti($request->input('tahun_akademik_pindah'));
+            if ($tahunNormal !== null) {
+                $request->merge(['tahun_akademik_pindah' => $tahunNormal]);
+            }
+        }
+
         $rules = [];
         $attributes = [];
         $labelTambahan = [];
@@ -624,22 +690,26 @@ class AntreanVerifikasiController extends Controller
         }
 
         foreach ($kolomEditable as $kolom) {
-            $aturan = $kolom->daftarAturanValidasi();
-            if ($aturan === []) {
-                $aturan = $kolom->wajib ? ['required', 'string'] : ['nullable', 'string'];
-            }
-
-            // Kolom bersyarat divalidasi wajib hanya saat kondisinya aktif.
-            if (! empty($kolom->kondisi_kolom)) {
-                $aturan = array_values(array_filter(
-                    $aturan,
-                    static fn (string $rule): bool => ! in_array($rule, ['required', 'required_if'], true)
-                        && ! str_starts_with($rule, 'required')
-                ));
+            if ($kolom->apakahKolomIpk()) {
+                $aturan = ['nullable'];
+            } else {
+                $aturan = $kolom->daftarAturanValidasi();
                 if ($aturan === []) {
-                    $aturan = ['nullable', 'string'];
-                } elseif (! in_array('nullable', $aturan, true)) {
-                    array_unshift($aturan, 'nullable');
+                    $aturan = $kolom->wajib ? ['required', 'string'] : ['nullable', 'string'];
+                }
+
+                // Kolom bersyarat divalidasi wajib hanya saat kondisinya aktif.
+                if (! empty($kolom->kondisi_kolom)) {
+                    $aturan = array_values(array_filter(
+                        $aturan,
+                        static fn (string $rule): bool => ! in_array($rule, ['required', 'required_if'], true)
+                            && ! str_starts_with($rule, 'required')
+                    ));
+                    if ($aturan === []) {
+                        $aturan = ['nullable', 'string'];
+                    } elseif (! in_array('nullable', $aturan, true)) {
+                        array_unshift($aturan, 'nullable');
+                    }
                 }
             }
 
@@ -662,16 +732,69 @@ class AntreanVerifikasiController extends Controller
                     continue;
                 }
 
-                if ($kolom->wajib && trim((string) $request->input($kolom->nama_kolom, '')) === '') {
+                $nilaiKolom = $request->input($kolom->nama_kolom);
+                if ($kolom->wajib && ($nilaiKolom === null || (is_scalar($nilaiKolom) && trim((string) $nilaiKolom) === ''))) {
                     $validator->errors()->add($kolom->nama_kolom, "{$kolom->label} wajib diisi.");
 
                     continue;
                 }
 
-                $pesan = $kolom->pesanGalatAturan($request->input($kolom->nama_kolom));
+                $pesan = $kolom->pesanGalatAturan($nilaiKolom);
                 if ($pesan !== null) {
                     $validator->errors()->add($kolom->nama_kolom, $pesan);
                 }
+            }
+
+            // Validasi rentang tanggal dan jam (format 24 jam WITA) lintas kolom
+            $tglMulaiStr = trim((string) $request->input('tanggal_mulai', ''));
+            $tglSelesaiStr = trim((string) $request->input('tanggal_selesai', ''));
+            $dtMulai = null;
+            $dtSelesai = null;
+
+            if ($tglMulaiStr !== '' && ! $validator->errors()->has('tanggal_mulai')) {
+                try {
+                    $dtMulai = Carbon::parse($tglMulaiStr);
+                } catch (\Throwable) {
+                    $validator->errors()->add('tanggal_mulai', 'Format tanggal mulai tidak valid.');
+                }
+            }
+
+            if ($tglSelesaiStr !== '' && ! $validator->errors()->has('tanggal_selesai')) {
+                try {
+                    $dtSelesai = Carbon::parse($tglSelesaiStr);
+                } catch (\Throwable) {
+                    $validator->errors()->add('tanggal_selesai', 'Format tanggal selesai tidak valid.');
+                }
+            }
+
+            if ($dtMulai !== null && $dtSelesai !== null && $dtSelesai->lt($dtMulai)) {
+                $validator->errors()->add('tanggal_selesai', 'Tanggal selesai tidak boleh sebelum tanggal mulai.');
+            }
+
+            $menitJam = [];
+            foreach (['waktu_mulai' => 'Jam mulai', 'waktu_selesai' => 'Jam selesai'] as $kunciJam => $labelJam) {
+                $nilaiJam = trim((string) $request->input($kunciJam, ''));
+                if ($nilaiJam === '' || $validator->errors()->has($kunciJam)) {
+                    continue;
+                }
+
+                if (! preg_match('/^([01]?\d|2[0-3])[.:]([0-5]\d)$/', $nilaiJam, $cocokJam)) {
+                    $validator->errors()->add($kunciJam, "{$labelJam} harus berformat 24 jam (HH.MM), contoh 08.30.");
+
+                    continue;
+                }
+
+                $menitJam[$kunciJam] = ((int) $cocokJam[1] * 60) + (int) $cocokJam[2];
+            }
+
+            if (
+                isset($menitJam['waktu_mulai'], $menitJam['waktu_selesai'])
+                && $menitJam['waktu_selesai'] <= $menitJam['waktu_mulai']
+                && $dtMulai !== null
+                && $dtSelesai !== null
+                && $dtMulai->isSameDay($dtSelesai)
+            ) {
+                $validator->errors()->add('waktu_selesai', 'Jam selesai harus lebih akhir dari jam mulai pada hari yang sama.');
             }
 
             if ($kodeLayanan === '05_peminjaman_gedung') {
@@ -760,6 +883,11 @@ class AntreanVerifikasiController extends Controller
                 $nilaiBaru = trim($nilaiBaru);
                 if ($nilaiBaru === '') {
                     $nilaiBaru = null;
+                } elseif (
+                    in_array($kunci, ['waktu_mulai', 'waktu_selesai'], true)
+                    && preg_match('/^([01]?\d|2[0-3])[.:]([0-5]\d)$/', $nilaiBaru, $cocokJam)
+                ) {
+                    $nilaiBaru = sprintf('%02d.%s', (int) $cocokJam[1], $cocokJam[2]);
                 }
             }
 
@@ -783,6 +911,10 @@ class AntreanVerifikasiController extends Controller
                 'sesudah' => $nilaiBaru,
             ];
             $dataFormLama[$kunci] = $nilaiBaru;
+        }
+
+        if ($kodeLayanan === '10') {
+            $dataFormLama['durasi_semester'] = '1 Semester';
         }
 
         if ($kodeLayanan === '05_peminjaman_gedung') {
@@ -899,8 +1031,16 @@ class AntreanVerifikasiController extends Controller
             TipeKolom::Persen,
         ];
 
+        $isTurnitin = $pengajuan->layanan->kode === '13' || $pengajuan->layanan->slug === 'cek-turnitin';
+
         return $pengajuan->layanan->kolom
-            ->filter(fn (KolomLayanan $kolom): bool => in_array($kolom->tipe_kolom, $tipeBoleh, true))
+            ->filter(function (KolomLayanan $kolom) use ($tipeBoleh, $isTurnitin): bool {
+                if ($isTurnitin && in_array($kolom->nama_kolom, ['pengajuan_ke', 'pengajuan_sebelumnya_id'], true)) {
+                    return false;
+                }
+
+                return in_array($kolom->tipe_kolom, $tipeBoleh, true);
+            })
             ->values();
     }
 
@@ -927,7 +1067,7 @@ class AntreanVerifikasiController extends Controller
     }
 
     /**
-     * Catat atau koreksi hasil pemeriksaan Turnitin oleh Admin Fakultas.
+     * Simpan hasil pemeriksaan Turnitin beserta laporan lengkap PDF dan langsung terbitkan SKT resmi (Tahap 2 -> Tahap 3).
      */
     public function catatHasilTurnitin(Request $request, Pengajuan $pengajuan): RedirectResponse
     {
@@ -938,45 +1078,99 @@ class AntreanVerifikasiController extends Controller
             abort(403, 'Hanya Admin Fakultas atau Pimpinan yang berwenang mencatat hasil Turnitin.');
         }
 
+        $pengajuan->loadMissing(['layanan.persyaratan', 'statusPersyaratan']);
+
+        if (in_array($pengajuan->status, [StatusPengajuan::Diterbitkan, StatusPengajuan::Selesai], true)) {
+            return back()
+                ->withErrors(['turnitin' => 'Hasil Turnitin terkunci karena Surat Keterangan resmi telah diterbitkan. Gunakan fitur Batalkan Dokumen terlebih dahulu jika perlu mengubah hasil.'])
+                ->withFragment('seksi-turnitin');
+        }
+
+        if ($pengajuan->status !== StatusPengajuan::Disetujui) {
+            return back()
+                ->withErrors(['turnitin' => 'Berkas persyaratan pemohon wajib disetujui terlebih dahulu sebelum menginput hasil uji Turnitin.'])
+                ->withFragment('seksi-turnitin');
+        }
+
+        $persyaratanPemohonIds = $pengajuan->layanan?->persyaratan
+            ->reject(fn (PersyaratanLayanan $syarat): bool => $syarat->kelas_berkas === KelasBerkas::Admin)
+            ->pluck('id')
+            ->all() ?? [];
+
+        $adaBerkasRevisi = $pengajuan->statusPersyaratan->contains(
+            fn ($item): bool => $item->status === StatusPersyaratan::Ditolak
+                && in_array($item->persyaratan_id, $persyaratanPemohonIds, true)
+        );
+
+        if ($adaBerkasRevisi) {
+            return back()
+                ->withErrors(['turnitin' => 'Masih ada berkas yang ditandai Revisi Berkas. Batalkan tanda revisi atau kembalikan pengajuan ke pemohon terlebih dahulu.'])
+                ->withFragment('seksi-turnitin');
+        }
+
         $snapshot = $pengajuan->snapshot_data ?? [];
         $hasilAda = $snapshot['hasil_turnitin'] ?? null;
 
+        $persyaratanAdmin = $pengajuan->layanan?->persyaratan
+            ->first(fn (PersyaratanLayanan $syarat): bool => $syarat->kelas_berkas === KelasBerkas::Admin);
+        $ukuranMaksMb = max(1, (int) ($persyaratanAdmin?->ukuran_maks_mb ?? KelasBerkas::Admin->ukuranMaksMb()));
+        $ukuranMaksKb = $ukuranMaksMb * 1024;
+
+        $laporanEksisting = $pengajuan->resolusiLaporanTurnitin()['aktif'];
+
         $rules = [
-            'persentase_similaritas' => 'required|numeric|min:0|max:100',
-            'tanggal_pemeriksaan' => 'required',
-            'laporan_turnitin' => 'nullable|file|mimes:pdf|max:10240',
-            'catatan' => 'nullable|string',
+            'persentase_similaritas' => ['required', 'integer', 'min:0', 'max:100'],
+            'tanggal_pemeriksaan' => ['required'],
+            'laporan_turnitin' => [
+                $laporanEksisting !== null ? 'nullable' : 'required',
+                'file',
+                'mimes:pdf',
+                'mimetypes:application/pdf,application/x-pdf',
+                "max:{$ukuranMaksKb}",
+            ],
+            'catatan' => ['nullable', 'string'],
         ];
 
         if ($hasilAda) {
-            $rules['alasan_koreksi'] = 'required|string|min:3';
+            $rules['alasan_koreksi'] = ['required', 'string', 'min:3'];
         }
 
-        $validated = $request->validate($rules, [
+        $validator = Validator::make($request->all(), $rules, [
             'persentase_similaritas.required' => 'Persentase kemiripan Turnitin wajib diisi.',
-            'persentase_similaritas.numeric' => 'Persentase kemiripan harus berupa angka.',
+            'persentase_similaritas.integer' => 'Persentase kemiripan harus berupa angka bulat tanpa koma.',
             'persentase_similaritas.min' => 'Persentase kemiripan minimal 0%.',
             'persentase_similaritas.max' => 'Persentase kemiripan maksimal 100%.',
             'tanggal_pemeriksaan.required' => 'Tanggal pemeriksaan Turnitin wajib diisi.',
+            'laporan_turnitin.required' => 'Laporan lengkap asli Turnitin (PDF hasil Turnitin + naskah) wajib diunggah.',
             'laporan_turnitin.mimes' => 'Laporan Turnitin harus berupa dokumen format PDF.',
-            'laporan_turnitin.max' => 'Ukuran file laporan Turnitin maksimal 10 MB.',
+            'laporan_turnitin.mimetypes' => 'Isi berkas laporan Turnitin harus berupa dokumen PDF yang sah.',
+            'laporan_turnitin.max' => "Ukuran file laporan Turnitin maksimal {$ukuranMaksMb} MB.",
             'alasan_koreksi.required' => 'Alasan koreksi persentase wajib dicatat untuk jejak audit.',
         ]);
 
-        $persen = round((float) $validated['persentase_similaritas'], 1);
-        $ambangBatas = (float) config('frs.turnitin.ambang_batas_lolos', 25.0);
+        if ($validator->fails()) {
+            return back()
+                ->withErrors($validator)
+                ->withInput()
+                ->withFragment('seksi-turnitin');
+        }
+
+        $validated = $validator->validated();
+
+        $persen = (int) $validated['persentase_similaritas'];
+        $ambangBatas = (int) round((float) config('frs.turnitin.ambang_batas_lolos', 25));
 
         $isLolos = ($persen <= $ambangBatas);
         $statusKelolosan = $isLolos ? 'LOLOS' : 'TIDAK LOLOS';
 
         // Hitung Kategori & Anjuran (Keputusan D7: 0–25, 26–49, 50–74, 75–100)
-        if ($persen <= 25.0) {
+        if ($persen <= 25) {
             $kategori = 'Tidak Terindikasi Plagiat';
             $anjuran = 'Naskah memenuhi syarat indeks kesamaan dan direkomendasikan untuk melanjutkan ke tahapan akademik berikutnya.';
-        } elseif ($persen <= 49.0) {
+        } elseif ($persen <= 49) {
             $kategori = 'Revisi Minor';
             $anjuran = 'Disarankan melakukan sitasi ulang dan parafrase pada bagian yang terindikasi memiliki kesamaan minor sebelum mengajukan pemeriksaan ulang.';
-        } elseif ($persen <= 74.0) {
+        } elseif ($persen <= 74) {
             $kategori = 'Revisi Mayor';
             $anjuran = 'Disarankan merekonstruksi paragraf dan pembahasan substansial bersama Dosen Pembimbing sebelum mengajukan pemeriksaan ulang.';
         } else {
@@ -984,123 +1178,201 @@ class AntreanVerifikasiController extends Controller
             $anjuran = 'Naskah memiliki tingkat kemiripan sangat tinggi. Mahasiswa wajib melakukan penulisan ulang naskah tugas akhir secara komprehensif.';
         }
 
-        $berkasId = null;
+        $tanggalPemeriksaan = $validated['tanggal_pemeriksaan'];
+        try {
+            $tanggalFormatted = Carbon::parse($tanggalPemeriksaan)->format('d/m/Y');
+        } catch (\Throwable) {
+            $tanggalFormatted = $tanggalPemeriksaan;
+        }
+
+        $berkasBaruDiunggah = null;
         if ($request->hasFile('laporan_turnitin')) {
             $file = $request->file('laporan_turnitin');
             $tahun = now()->year;
             $bulan = sprintf('%02d', now()->month);
             $namaFileAcak = 'TURNITIN_'.strtoupper(Str::random(12)).'.pdf';
-            $relPath = "turnitin/{$tahun}/{$bulan}/{$namaFileAcak}";
+            $relPath = Storage::disk('local')->putFileAs("turnitin/{$tahun}/{$bulan}", $file, $namaFileAcak);
 
-            $binary = file_get_contents($file->getRealPath());
-            Storage::disk('local')->put($relPath, $binary);
-            $hash = hash('sha256', $binary);
-
-            $persyaratanAdmin = $pengajuan->layanan?->persyaratan()
-                ->where('kelas_berkas', KelasBerkas::Admin)
-                ->first();
-
-            $berkas = Berkas::create([
-                'pengajuan_id' => $pengajuan->id,
-                'persyaratan_id' => $persyaratanAdmin?->id,
-                'jenis' => JenisBerkas::Persyaratan->value,
-                'nama_asli' => $file->getClientOriginalName(),
+            $berkasBaruDiunggah = [
+                'nama_asli' => app(BerkasService::class)->sanitasiNamaBerkas($file->getClientOriginalName(), 'pdf'),
                 'path_privat' => $relPath,
-                'mime' => 'application/pdf',
-                'ukuran' => strlen($binary),
-                'hash_sha256' => $hash,
-                'versi' => 1,
-                'aktif' => true,
-                'sensitif' => false,
-                'diunggah_oleh' => $user->id,
-            ]);
-
-            $berkasId = $berkas->id;
+                'ukuran' => (int) $file->getSize(),
+                'hash_sha256' => hash_file('sha256', $file->getRealPath()),
+            ];
         }
 
-        $tanggalPemeriksaan = $validated['tanggal_pemeriksaan'];
         try {
-            $tanggalFormatted = Carbon::parse($tanggalPemeriksaan)->format('d/m/Y');
-        } catch (\Throwable $e) {
-            $tanggalFormatted = $tanggalPemeriksaan;
-        }
+            $dokumen = DB::transaction(function () use (
+                $pengajuan,
+                $user,
+                $snapshot,
+                $hasilAda,
+                $persyaratanAdmin,
+                $persyaratanPemohonIds,
+                $laporanEksisting,
+                $berkasBaruDiunggah,
+                $persen,
+                $ambangBatas,
+                $statusKelolosan,
+                $kategori,
+                $tanggalFormatted,
+                $anjuran,
+                $validated
+            ) {
+                $berkasId = null;
+                $versiBaru = null;
 
-        $hasilBaru = [
-            'persentase_similaritas' => $persen,
-            'ambang_batas' => $ambangBatas,
-            'status_kelolosan' => $statusKelolosan,
-            'pernyataan' => $statusKelolosan,
-            'kategori' => $kategori,
-            'tanggal_pemeriksaan' => $tanggalFormatted,
-            'keterangan_anjuran' => $anjuran,
-            'catatan' => $validated['catatan'] ?? null,
-            'laporan_berkas_id' => $berkasId ?? ($hasilAda['laporan_berkas_id'] ?? null),
-            'dicatat_oleh' => $user->name,
-            'dicatat_pada' => now()->toIso8601String(),
-        ];
+                if ($berkasBaruDiunggah !== null) {
+                    $idsLama = collect([$laporanEksisting?->id, $hasilAda['laporan_berkas_id'] ?? null])
+                        ->filter()
+                        ->unique()
+                        ->values()
+                        ->all();
 
-        $snapshot['hasil_turnitin'] = $hasilBaru;
-        $snapshot['data_form']['hasil_turnitin'] = $hasilBaru;
-        $pengajuan->snapshot_data = $snapshot;
+                    $querySlot = Berkas::where('pengajuan_id', $pengajuan->id)
+                        ->where(function ($q) use ($persyaratanAdmin, $idsLama): void {
+                            if ($persyaratanAdmin !== null) {
+                                $q->where('persyaratan_id', $persyaratanAdmin->id);
+                                if ($idsLama !== []) {
+                                    $q->orWhereIn('id', $idsLama);
+                                }
+                            } elseif ($idsLama !== []) {
+                                $q->whereIn('id', $idsLama);
+                            } else {
+                                $q->whereRaw('1 = 0');
+                            }
+                        });
 
-        // Jika pengajuan dalam verifikasi dan berkas sudah disetujui, siap terbit
-        if ($pengajuan->status === StatusPengajuan::DalamVerifikasi) {
-            $pengajuan->status = StatusPengajuan::Disetujui;
-        }
-        $pengajuan->save();
+                    $maxVersi = (int) ((clone $querySlot)->max('versi') ?? 0);
+                    $versiBaru = $maxVersi + 1;
 
-        if ($hasilAda) {
-            AuditLog::catat(
-                'koreksi_hasil_turnitin',
-                'pengajuan',
-                (string) $pengajuan->id,
-                [
-                    'nomor_tiket' => $pengajuan->nomor_tiket,
-                    'persentase_lama' => $hasilAda['persentase_similaritas'],
-                    'persentase_baru' => $persen,
-                    'alasan' => $validated['alasan_koreksi'],
-                ],
-                $user
-            );
+                    if ($maxVersi > 0) {
+                        (clone $querySlot)->where('aktif', true)->update(['aktif' => false]);
+                    }
 
-            LinimasaPengajuan::create([
-                'pengajuan_id' => $pengajuan->id,
-                'status_dari' => $pengajuan->status->value,
-                'status_ke' => $pengajuan->status->value,
-                'pelaku_id' => $user->id,
-                'peran_pelaku' => 'admin_fakultas',
-                'aksi' => 'Koreksi Hasil Turnitin',
-                'catatan' => "Persentase Turnitin dikoreksi dari {$hasilAda['persentase_similaritas']}% menjadi {$persen}%. Alasan: {$validated['alasan_koreksi']}",
-                'created_at' => now(),
-            ]);
-        } else {
-            AuditLog::catat(
-                'catat_hasil_turnitin',
-                'pengajuan',
-                (string) $pengajuan->id,
-                [
-                    'nomor_tiket' => $pengajuan->nomor_tiket,
-                    'persentase' => $persen,
-                    'status' => $statusKelolosan,
+                    $berkas = Berkas::create([
+                        'pengajuan_id' => $pengajuan->id,
+                        'persyaratan_id' => $persyaratanAdmin?->id,
+                        'jenis' => JenisBerkas::Persyaratan->value,
+                        'nama_asli' => $berkasBaruDiunggah['nama_asli'],
+                        'path_privat' => $berkasBaruDiunggah['path_privat'],
+                        'mime' => 'application/pdf',
+                        'ukuran' => $berkasBaruDiunggah['ukuran'],
+                        'hash_sha256' => $berkasBaruDiunggah['hash_sha256'],
+                        'versi' => $versiBaru,
+                        'aktif' => true,
+                        'sensitif' => true,
+                        'diunggah_oleh' => $user->id,
+                    ]);
+
+                    $berkasId = $berkas->id;
+                }
+
+                // Pastikan seluruh berkas persyaratan pemohon tercatat Sesuai sebelum penerbitan
+                foreach ($persyaratanPemohonIds as $syaratId) {
+                    StatusPersyaratanPengajuan::updateOrCreate(
+                        [
+                            'pengajuan_id' => $pengajuan->id,
+                            'persyaratan_id' => $syaratId,
+                        ],
+                        [
+                            'status' => StatusPersyaratan::Sesuai,
+                            'catatan_revisi' => null,
+                            'diverifikasi_oleh' => $user->id,
+                            'diverifikasi_pada' => now(),
+                        ]
+                    );
+                }
+
+                $hasilBaru = [
+                    'persentase_similaritas' => $persen,
+                    'ambang_batas' => $ambangBatas,
+                    'status_kelolosan' => $statusKelolosan,
+                    'pernyataan' => $statusKelolosan,
                     'kategori' => $kategori,
-                ],
-                $user
-            );
+                    'tanggal_pemeriksaan' => $tanggalFormatted,
+                    'keterangan_anjuran' => $anjuran,
+                    'catatan' => $validated['catatan'] ?? null,
+                    'laporan_berkas_id' => $berkasId ?? $laporanEksisting?->id ?? ($hasilAda['laporan_berkas_id'] ?? null),
+                    'dicatat_oleh' => $user->name,
+                    'dicatat_pada' => now()->toIso8601String(),
+                ];
 
-            LinimasaPengajuan::create([
-                'pengajuan_id' => $pengajuan->id,
-                'status_dari' => StatusPengajuan::DalamVerifikasi->value,
-                'status_ke' => $pengajuan->status->value,
-                'pelaku_id' => $user->id,
-                'peran_pelaku' => 'admin_fakultas',
-                'aksi' => 'Catat Hasil Turnitin',
-                'catatan' => "Hasil pemeriksaan Turnitin dicatat: {$persen}% ({$statusKelolosan} - {$kategori}).",
-                'created_at' => now(),
-            ]);
+                $snapshot['hasil_turnitin'] = $hasilBaru;
+                $snapshot['data_form']['hasil_turnitin'] = $hasilBaru;
+                $pengajuan->snapshot_data = $snapshot;
+                $pengajuan->save();
+
+                if ($hasilAda) {
+                    $persentaseLama = Pengajuan::bulatkanPersentaseTurnitin($hasilAda['persentase_similaritas'] ?? null) ?? 0;
+
+                    AuditLog::catat(
+                        'koreksi_hasil_turnitin',
+                        'pengajuan',
+                        (string) $pengajuan->id,
+                        [
+                            'nomor_tiket' => $pengajuan->nomor_tiket,
+                            'persentase_lama' => $persentaseLama,
+                            'persentase_baru' => $persen,
+                            'alasan' => $validated['alasan_koreksi'],
+                            'laporan_diperbarui' => $berkasId !== null,
+                            'laporan_versi' => $versiBaru,
+                        ],
+                        $user
+                    );
+
+                    LinimasaPengajuan::create([
+                        'pengajuan_id' => $pengajuan->id,
+                        'status_dari' => StatusPengajuan::Disetujui->value,
+                        'status_ke' => StatusPengajuan::Disetujui->value,
+                        'pelaku_id' => $user->id,
+                        'peran_pelaku' => 'admin_fakultas',
+                        'aksi' => 'Koreksi Hasil Turnitin',
+                        'catatan' => "Persentase Turnitin dikoreksi dari {$persentaseLama}% menjadi {$persen}%."
+                            .($versiBaru !== null ? " Laporan lengkap diperbarui ke versi {$versiBaru}." : '')
+                            ." Alasan: {$validated['alasan_koreksi']}",
+                        'created_at' => now(),
+                    ]);
+                } else {
+                    AuditLog::catat(
+                        'catat_hasil_turnitin',
+                        'pengajuan',
+                        (string) $pengajuan->id,
+                        [
+                            'nomor_tiket' => $pengajuan->nomor_tiket,
+                            'persentase' => $persen,
+                            'status' => $statusKelolosan,
+                            'kategori' => $kategori,
+                            'laporan_berkas_id' => $hasilBaru['laporan_berkas_id'],
+                        ],
+                        $user
+                    );
+
+                    LinimasaPengajuan::create([
+                        'pengajuan_id' => $pengajuan->id,
+                        'status_dari' => StatusPengajuan::Disetujui->value,
+                        'status_ke' => StatusPengajuan::Disetujui->value,
+                        'pelaku_id' => $user->id,
+                        'peran_pelaku' => 'admin_fakultas',
+                        'aksi' => 'Catat Hasil Turnitin',
+                        'catatan' => "Hasil pemeriksaan Turnitin dicatat: {$persen}% ({$statusKelolosan} - {$kategori}).",
+                        'created_at' => now(),
+                    ]);
+                }
+
+                // 1 langkah atomik: langsung terbitkan Surat Keterangan Hasil Uji Kemiripan (Tahap 3: Selesai)
+                return $this->penerbitanService->terbitkan($pengajuan->fresh(), $user);
+            });
+        } catch (\Throwable $exception) {
+            if ($berkasBaruDiunggah !== null && Storage::disk('local')->exists($berkasBaruDiunggah['path_privat'])) {
+                Storage::disk('local')->delete($berkasBaruDiunggah['path_privat']);
+            }
+
+            throw $exception;
         }
 
         return back()
-            ->with('status_turnitin', "Hasil Turnitin berhasil dicatat: {$persen}% ({$statusKelolosan} - {$kategori}).")
+            ->with('status_turnitin', "Hasil Turnitin ({$persen}% — {$statusKelolosan} / {$kategori}) berhasil disimpan dan Surat Keterangan resmi {$dokumen->nomor_surat} telah diterbitkan ke mahasiswa.")
             ->withFragment('seksi-turnitin');
     }
 }

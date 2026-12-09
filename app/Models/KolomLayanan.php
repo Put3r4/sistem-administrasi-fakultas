@@ -17,6 +17,8 @@ class KolomLayanan extends Model
 
     protected $table = 'kolom_layanan';
 
+    public const POLA_IPK = '/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/';
+
     protected $fillable = [
         'layanan_id',
         'nama_kolom',
@@ -79,6 +81,47 @@ class KolomLayanan extends Model
         }
 
         return is_array($aturan) ? array_values(array_filter($aturan, 'is_string')) : [];
+    }
+
+    /**
+     * Kolom IPK numerik yang wajib mengikuti format desimal titik (.) tanpa nol di depan.
+     */
+    public function apakahKolomIpk(): bool
+    {
+        return $this->nama_kolom === 'ipk' && $this->ringkasanAturan()['numerik'];
+    }
+
+    /**
+     * Validasi format dan rentang nilai IPK (pemisah titik, maks 2 desimal, tanpa nol di depan).
+     */
+    public static function pesanGalatIpk(mixed $nilai, string $label, float $min = 0.0, float $max = 4.0): ?string
+    {
+        if ($nilai === null || $nilai === '') {
+            return null;
+        }
+
+        if (is_bool($nilai) || ! is_scalar($nilai)) {
+            return "{$label} hanya boleh berisi angka dengan pemisah titik (.) maksimal 2 desimal tanpa nol di depan, contoh 3.75.";
+        }
+
+        $teksIpk = trim((string) $nilai);
+        if ($teksIpk === '') {
+            return null;
+        }
+
+        if (! preg_match(self::POLA_IPK, $teksIpk)) {
+            return "{$label} hanya boleh berisi angka dengan pemisah titik (.) maksimal 2 desimal tanpa nol di depan, contoh 3.75.";
+        }
+
+        $nilaiIpk = (float) $teksIpk;
+        if ($nilaiIpk < $min || $nilaiIpk > $max) {
+            $minTeks = number_format($min, 2, '.', '');
+            $maxTeks = number_format($max, 2, '.', '');
+
+            return "{$label} harus bernilai antara {$minTeks} sampai {$maxTeks}.";
+        }
+
+        return null;
     }
 
     /**
@@ -147,7 +190,14 @@ class KolomLayanan extends Model
                     $ringkasan['pilihan'] = $parameter === null ? null : explode(',', $parameter);
                     break;
                 case 'regex':
-                    $ringkasan['pola'] = $parameter;
+                    if (is_string($parameter)) {
+                        $pola = trim($parameter);
+                        if (strlen($pola) >= 2 && $pola[0] === '/' && str_ends_with($pola, '/')) {
+                            $pola = substr($pola, 1, -1);
+                            $pola = str_replace('\/', '/', $pola);
+                        }
+                        $ringkasan['pola'] = $pola !== '' ? $pola : null;
+                    }
                     break;
                 case 'digits_between':
                     if (is_string($parameter)) {
@@ -208,14 +258,45 @@ class KolomLayanan extends Model
      */
     public function pesanGalatAturan(mixed $nilai): ?string
     {
-        if ($nilai === null || $nilai === '' || is_array($nilai)) {
+        if ($nilai === null || $nilai === '') {
             return null;
         }
 
         $ringkasan = $this->ringkasanAturan();
 
+        if ($this->nama_kolom === 'ipk' && $ringkasan['numerik']) {
+            return self::pesanGalatIpk(
+                $nilai,
+                $this->label,
+                (float) ($ringkasan['min'] ?? 0),
+                (float) ($ringkasan['max'] ?? 4),
+            );
+        }
+
+        if (is_array($nilai)) {
+            return null;
+        }
+
         if ($this->apakahKolomJumlahAnggota()) {
             return $this->pesanGalatJumlahAnggota($nilai, $ringkasan['min'], $ringkasan['max']);
+        }
+
+        if (in_array($this->nama_kolom, ['tahun_akademik_mulai', 'tahun_akademik_aktif', 'tahun_akademik_pindah'], true) && $ringkasan['pola'] !== null) {
+            $teksTahun = trim((string) $nilai);
+            if (preg_match('/^\d{4}$/', $teksTahun)) {
+                $tahunAwal = (int) $teksTahun;
+                if ($tahunAwal >= 2000 && $tahunAwal <= 2100) {
+                    return null;
+                }
+            } elseif (preg_match('/^(\d{4})\/(\d{4})$/', $teksTahun, $cocokTahun)) {
+                $tahunAwal = (int) $cocokTahun[1];
+                $tahunAkhir = (int) $cocokTahun[2];
+                if ($tahunAwal >= 2000 && $tahunAwal <= 2100 && $tahunAkhir === $tahunAwal + 1) {
+                    return null;
+                }
+            }
+
+            return "{$this->label} harus berupa angka tahun yang valid (contoh 2026/2027).";
         }
 
         $aturan = [];
@@ -247,7 +328,7 @@ class KolomLayanan extends Model
         }
 
         if ($ringkasan['pola'] !== null) {
-            $aturan[] = 'regex:/'.$ringkasan['pola'].'/';
+            $aturan[] = 'regex:~'.str_replace('~', '\~', $ringkasan['pola']).'~';
         }
 
         $validator = Validator::make(

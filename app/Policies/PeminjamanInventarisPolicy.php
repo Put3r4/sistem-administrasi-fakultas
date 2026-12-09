@@ -146,7 +146,7 @@ class PeminjamanInventarisPolicy
 
     /**
      * Tentukan apakah pengguna dapat membatalkan permohonan peminjaman inventaris.
-     * Pemohon hanya dapat membatalkan miliknya dan hanya selama status masih Diajukan.
+     * Pemohon (atau Super Admin) dapat membatalkan miliknya saat Diajukan, Perlu Revisi, atau Ditolak.
      */
     public function batalkan(User $user, PeminjamanInventaris $peminjaman): bool
     {
@@ -154,7 +154,19 @@ class PeminjamanInventarisPolicy
             return false;
         }
 
-        return $peminjaman->status === StatusPeminjamanInventaris::Diajukan;
+        return $peminjaman->status?->bisaDibatalkanPemohon() ?? false;
+    }
+
+    /**
+     * Petugas verifikasi (Admin Fakultas / Super Admin / Kepala Lab cakupan) membatalkan permohonan.
+     */
+    public function batalkanOlehPetugas(User $user, PeminjamanInventaris $peminjaman): bool
+    {
+        if (! ($peminjaman->status?->bisaDibatalkanPetugas() ?? false)) {
+            return false;
+        }
+
+        return $this->setujui($user, $peminjaman);
     }
 
     /**

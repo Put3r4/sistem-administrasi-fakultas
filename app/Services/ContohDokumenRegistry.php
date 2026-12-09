@@ -37,9 +37,12 @@ class ContohDokumenRegistry
         ],
         '05_kunjungan_industri' => [
             self::VARIAN_UTAMA => '05-surat-izin-kunjungan-industri',
+            'prodi' => '05-surat-izin-kunjungan-industri-prodi',
         ],
         '05_rekomendasi_prodi' => [
             self::VARIAN_UTAMA => '05-surat-rekomendasi-prodi',
+            'dosen' => '05-surat-rekomendasi-prodi-dosen',
+            'prodi' => '05-surat-rekomendasi-prodi-prodi',
         ],
         '05_peminjaman_gedung' => [
             // Dua lembar: permohonan peminjaman, lalu surat izin kegiatan.

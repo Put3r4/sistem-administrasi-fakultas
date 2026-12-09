@@ -38,19 +38,7 @@ class DataDasborNyata
      */
     public static function adminFakultas(): array
     {
-        $menungguVerifikasi = Pengajuan::query()
-            ->bukanDrafAtauDibatalkan()
-            ->where(function ($q) {
-                $q->whereIn('status', [
-                    StatusPengajuan::Diajukan,
-                    StatusPengajuan::DalamVerifikasi,
-                ])->orWhere(function ($sub) {
-                    $sub->where('status', StatusPengajuan::Disetujui)
-                        ->whereHas('layanan', fn ($lq) => $lq->where('kerangka_pdf', '!=', 'tanpa_dokumen'))
-                        ->whereDoesntHave('dokumenSah');
-                });
-            })
-            ->count();
+        $menungguVerifikasi = Pengajuan::query()->antreanVerifikasi()->count();
 
         $dokumenDiterbitkan = Pengajuan::query()->whereIn('status', [
             StatusPengajuan::Diterbitkan,
@@ -405,17 +393,7 @@ class DataDasborNyata
     {
         return Pengajuan::query()
             ->with(['layanan', 'user.profilMahasiswa', 'user.profilDosen'])
-            ->bukanDrafAtauDibatalkan()
-            ->where(function ($q) {
-                $q->whereIn('status', [
-                    StatusPengajuan::Diajukan,
-                    StatusPengajuan::DalamVerifikasi,
-                ])->orWhere(function ($sub) {
-                    $sub->where('status', StatusPengajuan::Disetujui)
-                        ->whereHas('layanan', fn ($lq) => $lq->where('kerangka_pdf', '!=', 'tanpa_dokumen'))
-                        ->whereDoesntHave('dokumenSah');
-                });
-            })
+            ->antreanVerifikasi()
             ->latest()
             ->take(10)
             ->get()
@@ -660,13 +638,18 @@ class DataDasborNyata
         }
 
         return Pengajuan::query()
-            ->with('layanan')
+            ->with(['layanan', 'dokumenSah'])
             ->where('user_id', $user->id)
             ->latest()
             ->take(5)
             ->get()
             ->map(function (Pengajuan $pengajuan) {
-                $statusVal = $pengajuan->status instanceof StatusPengajuan ? $pengajuan->status->value : (string) $pengajuan->status;
+                $statusEnum = $pengajuan->status instanceof StatusPengajuan
+                    ? $pengajuan->status
+                    : StatusPengajuan::tryFrom((string) $pengajuan->status);
+                $statusVal = $statusEnum?->value ?? (string) $pengajuan->status;
+                $dokumenSah = $pengajuan->dokumenSah;
+                $punyaBerkas = $dokumenSah?->punyaBerkasFisik() ?? false;
 
                 return [
                     'id' => $pengajuan->id,
@@ -674,7 +657,11 @@ class DataDasborNyata
                     'layanan' => $pengajuan->layanan?->nama ?? 'Layanan FRS',
                     'slug' => $pengajuan->layanan?->slug ?? '',
                     'status' => $statusVal,
+                    'status_kode' => strtolower(str_replace(' ', '_', $statusVal)),
+                    'status_label' => $statusEnum?->label() ?? $statusVal,
                     'is_draf' => $statusVal === StatusPengajuan::Draf->value,
+                    'dokumen_id' => $dokumenSah?->id,
+                    'punya_berkas' => $punyaBerkas,
                     'tanggal' => $pengajuan->created_at
                         ? $pengajuan->created_at->timezone('Asia/Makassar')->format('d/m/Y · H.i').' WITA'
                         : '-',

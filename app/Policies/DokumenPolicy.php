@@ -42,6 +42,10 @@ class DokumenPolicy
             return true;
         }
 
+        if ($dokumen->tagihanMahasiswa && (int) $dokumen->tagihanMahasiswa->user_id === (int) $user->id) {
+            return true;
+        }
+
         return false;
     }
 

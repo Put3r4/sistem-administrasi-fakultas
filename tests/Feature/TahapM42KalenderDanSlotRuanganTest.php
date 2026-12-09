@@ -8,6 +8,7 @@ use App\Enums\StatusAkun;
 use App\Enums\StatusPeminjamanRuangan;
 use App\Models\JabatanDosen;
 use App\Models\PeminjamanRuangan;
+use App\Models\PeriodeAkademik;
 use App\Models\Prodi;
 use App\Models\Ruangan;
 use App\Models\User;
@@ -47,6 +48,13 @@ class TahapM42KalenderDanSlotRuanganTest extends TestCase
         $this->seed(PeranSeeder::class);
         $this->seed(ProdiSeeder::class);
         $this->seed(RuanganSeeder::class);
+
+        PeriodeAkademik::factory()->aktif()->create([
+            'nama' => 'Ganjil 2026/2027',
+            'tahun_mulai' => 2026,
+            'tahun_selesai' => 2027,
+            'semester' => 'ganjil',
+        ]);
 
         $this->ruanganService = app(PeminjamanRuanganService::class);
         $this->tanggalUji = now('Asia/Makassar')->addDays(3)->toDateString();
@@ -96,9 +104,9 @@ class TahapM42KalenderDanSlotRuanganTest extends TestCase
         $this->ruangSeminar = Ruangan::where('nama', 'Seminar Fakultas')->firstOrFail();
     }
 
-    public function test_endpoint_ketersediaan_ruangan_sesuai_isi_basis_data_hanya_diajukan_dan_disetujui(): void
+    public function test_endpoint_ketersediaan_ruangan_hanya_menampilkan_yang_disetujui(): void
     {
-        // 1. Buat peminjaman Diajukan (08:00 - 10:00)
+        // 1. Peminjaman Diajukan (08:00 - 10:00) dan Perlu Revisi (12:00 - 13:00) TIDAK boleh tampil di kalender
         PeminjamanRuangan::create([
             'nomor_peminjaman' => 'PINJAM-R-TEST-0001',
             'user_id' => $this->mahasiswaAhmad->id,
@@ -109,6 +117,18 @@ class TahapM42KalenderDanSlotRuanganTest extends TestCase
             'durasi_menit' => 120,
             'keperluan' => 'Praktikum Pemrograman Web Dasar',
             'status' => StatusPeminjamanRuangan::Diajukan,
+        ]);
+
+        PeminjamanRuangan::create([
+            'nomor_peminjaman' => 'PINJAM-R-TEST-0006',
+            'user_id' => $this->mahasiswaAhmad->id,
+            'ruangan_id' => $this->labDasar->id,
+            'tanggal_pinjam' => $this->tanggalUji,
+            'jam_mulai' => '12:00:00',
+            'jam_selesai' => '13:00:00',
+            'durasi_menit' => 60,
+            'keperluan' => 'Peminjaman Perlu Revisi',
+            'status' => StatusPeminjamanRuangan::PerluRevisi,
         ]);
 
         // 2. Buat peminjaman Disetujui (13:00 - 15:00)
@@ -171,12 +191,13 @@ class TahapM42KalenderDanSlotRuanganTest extends TestCase
             ]);
 
         $blokTerisi = $response->json('data.blok_terisi');
-        // Hanya 2 item (Diajukan dan Disetujui) yang terambil
-        $this->assertCount(2, $blokTerisi);
+        // Hanya 1 item (Disetujui) yang terambil
+        $this->assertCount(1, $blokTerisi);
 
         $jamMulaiList = collect($blokTerisi)->pluck('jam_mulai')->all();
-        $this->assertContains('08:00', $jamMulaiList);
         $this->assertContains('13:00', $jamMulaiList);
+        $this->assertNotContains('08:00', $jamMulaiList);
+        $this->assertNotContains('12:00', $jamMulaiList);
         $this->assertNotContains('10:00', $jamMulaiList);
         $this->assertNotContains('11:00', $jamMulaiList);
         $this->assertNotContains('15:00', $jamMulaiList);
@@ -260,7 +281,7 @@ class TahapM42KalenderDanSlotRuanganTest extends TestCase
             'jam_selesai' => '11:00:00',
             'durasi_menit' => 120,
             'keperluan' => $keperluanPanjang,
-            'status' => StatusPeminjamanRuangan::Diajukan,
+            'status' => StatusPeminjamanRuangan::Disetujui,
         ]);
 
         // Pemohon lain mengakses endpoint ketersediaan

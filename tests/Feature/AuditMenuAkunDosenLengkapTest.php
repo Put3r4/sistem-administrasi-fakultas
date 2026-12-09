@@ -222,8 +222,9 @@ class AuditMenuAkunDosenLengkapTest extends TestCase
                 'tempat' => 'Surabaya',
                 'agenda' => 'Konferensi Nasional Rekayasa Sistem',
                 'tanggal_mulai' => '2026-12-20',
+                'waktu_mulai' => '08.00',
                 'tanggal_selesai' => '2026-12-21',
-                'waktu' => '08.00 - 16.00 WITA',
+                'waktu_selesai' => '16.00',
             ]);
 
         $draf = Pengajuan::where('user_id', $this->dosenMurni->id)->firstOrFail();
@@ -588,20 +589,6 @@ class AuditMenuAkunDosenLengkapTest extends TestCase
             ->get(route('dasbor.dosen.peminjaman-ruangan.show', $peminjaman->id))
             ->assertStatus(200)
             ->assertSee('Verifikasi Swafoto Penggunaan Ruangan')
-            ->assertSee('Unggah Swafoto &amp; Mulai Gunakan', false);
-
-        $this->actingAs($this->dosenMurni)
-            ->post(route('dasbor.dosen.peminjaman-ruangan.selfie-mulai', $peminjaman->id), [
-                'foto_selfie' => UploadedFile::fake()->image('mulai.jpg', 400, 400),
-            ])
-            ->assertRedirect();
-
-        $peminjaman->refresh();
-        $this->assertSame(StatusPeminjamanRuangan::Digunakan, $peminjaman->status);
-
-        $this->actingAs($this->dosenMurni)
-            ->get(route('dasbor.dosen.peminjaman-ruangan.show', $peminjaman->id))
-            ->assertStatus(200)
             ->assertSee('Unggah Swafoto &amp; Selesai Gunakan', false);
 
         $this->actingAs($this->dosenMurni)
@@ -687,7 +674,9 @@ class AuditMenuAkunDosenLengkapTest extends TestCase
         $this->actingAs($this->dosenPa)
             ->get(route('dasbor'))
             ->assertStatus(200)
-            ->assertSee('Pengajuan Saya Terbaru')
+            ->assertSee('Layanan Saya')
+            ->assertSee('Daftar permohonan surat dan status penanganan administratif aktif.')
+            ->assertDontSee('Pengajuan Saya Terbaru')
             ->assertSee('TIK-RINGKAS-01')
             ->assertSee('Dokumen Terbit Terbaru')
             ->assertSee('055/UTS/FRS/STD/XII/2026')

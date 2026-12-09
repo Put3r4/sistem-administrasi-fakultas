@@ -14,6 +14,10 @@
     'hapusUrl' => null,
     'unggahUrl' => null,
     'templateUrl' => null,
+    'templateLihatUrl' => null,
+    'templateDinamis' => false,
+    'templateLihatPostUrl' => null,
+    'templateUnduhPostUrl' => null,
     'dapatDiedit' => true,
 ])
 
@@ -289,17 +293,44 @@
                 <p class="text-xs text-neutral-500 leading-relaxed">{{ $deskripsiPersyaratan }}</p>
             @endif
         </div>
-        @if($templateUrl)
-            <a
-                href="{{ $templateUrl }}"
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#C9C5BE] bg-[#F0EDE8] text-[#191919] hover:bg-white hover:border-[#BB080B] transition-all shrink-0"
-                title="Unduh formulir kosong, isi dan tandatangani pihak terkait, lalu pindai dan unggah di sini."
-            >
-                <svg class="w-4 h-4 text-[#BB080B]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
-                </svg>
-                <span>Unduh Template</span>
-            </a>
+        @if($templateLihatUrl || $templateUrl)
+            <div class="flex items-center gap-1.5 shrink-0">
+                @if($templateLihatUrl)
+                    <a
+                        href="{{ $templateLihatUrl }}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        @if($templateDinamis)
+                            data-template-dinamis="lihat"
+                            @click.prevent="$dispatch('buka-template-dinamis', { mode: 'lihat', url: @js($templateLihatPostUrl ?? $templateLihatUrl) })"
+                        @endif
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-[#C9C5BE] bg-white text-[#191919] hover:bg-[#F0EDE8] hover:border-[#191919]/40 transition-colors"
+                        title="Lihat pratinjau template dokumen"
+                    >
+                        <svg class="w-3.5 h-3.5 text-neutral-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                        </svg>
+                        <span>Lihat</span>
+                    </a>
+                @endif
+                @if($templateUrl)
+                    <a
+                        href="{{ $templateUrl }}"
+                        @if($templateDinamis)
+                            data-template-dinamis="unduh"
+                            @click.prevent="$dispatch('buka-template-dinamis', { mode: 'unduh', url: @js($templateUnduhPostUrl ?? $templateUrl) })"
+                        @endif
+                        class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-[#C9C5BE] bg-[#F0EDE8] text-[#191919] hover:bg-white hover:border-[#BB080B] transition-colors"
+                        title="Unduh template dokumen"
+                    >
+                        <svg class="w-3.5 h-3.5 text-[#BB080B]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                        </svg>
+                        <span>Unduh</span>
+                    </a>
+                @endif
+            </div>
         @endif
     </div>
 

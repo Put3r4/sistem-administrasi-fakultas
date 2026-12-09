@@ -14,12 +14,19 @@
         }
     }
     if (empty($ruangans)) {
-        $ruangans = \App\Models\Ruangan::where('aktif', true)->get();
+        $ruangans = \App\Models\Ruangan::query()->untukKalenderUtama()->get();
     }
     $initialRuanganId = $ruanganId ?: ($ruangans->first()?->id ?? 1);
     $initialTanggal = now('Asia/Makassar')->toDateString();
     $initialBulan = now('Asia/Makassar')->format('Y-m');
     $mode = $peran === 'publik' ? 'publik' : 'internal';
+    $metaRuangan = collect($ruangans)->mapWithKeys(fn ($r) => [
+        (string) $r->id => [
+            'adalah_gedung' => method_exists($r, 'apakahGedung')
+                ? $r->apakahGedung()
+                : (($r->jenis?->value ?? $r->jenis) === 'gedung'),
+        ],
+    ])->all();
 @endphp
 
 <div 
@@ -33,9 +40,16 @@
         mode: '{{ $mode }}',
         peran: '{{ $peran }}',
         interaktif: {{ $interaktif ? 'true' : 'false' }},
+        metaRuangan: @js($metaRuangan),
 
         init() {
             this.muatSemua();
+            window.addEventListener('kalender-ruangan-refresh', () => this.muatSemua());
+            document.addEventListener('visibilitychange', () => {
+                if (document.visibilityState === 'visible') {
+                    this.muatSemua();
+                }
+            });
         },
 
         async muatSemua() {
@@ -45,7 +59,10 @@
         async ambilDataBulan() {
             this.memuat = true;
             try {
-                const res = await fetch(`/peminjaman-ruangan/ketersediaan?ruangan_id=${this.ruanganId}&bulan=${this.tahunBulan}&mode=${this.mode}`);
+                const res = await fetch(`/peminjaman-ruangan/ketersediaan?ruangan_id=${this.ruanganId}&bulan=${this.tahunBulan}&mode=${this.mode}`, {
+                    cache: 'no-store',
+                    headers: { Accept: 'application/json' },
+                });
                 const json = await res.json();
                 if (json.sukses && json.data) {
                     this.hariData = json.data.hari || {};
@@ -60,7 +77,10 @@
         async ambilDataHari() {
             this.memuat = true;
             try {
-                const res = await fetch(`/peminjaman-ruangan/ketersediaan?ruangan_id=${this.ruanganId}&tanggal=${this.tanggalDipilih}&mode=${this.mode}`);
+                const res = await fetch(`/peminjaman-ruangan/ketersediaan?ruangan_id=${this.ruanganId}&tanggal=${this.tanggalDipilih}&mode=${this.mode}`, {
+                    cache: 'no-store',
+                    headers: { Accept: 'application/json' },
+                });
                 const json = await res.json();
                 if (json.sukses && json.data) {
                     this.agendaHari = json.data.blok_terisi || [];
@@ -101,9 +121,11 @@
 
         klikSlotKosong(jamMulai, jamSelesai) {
             if (!this.interaktif) return;
+            const meta = this.metaRuangan[String(this.ruanganId)] || {};
             window.dispatchEvent(new CustomEvent('slot-kosong-dipilih', {
                 detail: {
                     ruangan_id: this.ruanganId,
+                    adalah_gedung: !!meta.adalah_gedung,
                     tanggal: this.tanggalDipilih,
                     jam_mulai: jamMulai,
                     jam_selesai: jamSelesai
@@ -142,25 +164,27 @@
 
             jamList.forEach(slot => {
                 // Periksa apakah slot beririsan dengan salah satu agenda terisi
-                const bentrok = this.agendaHari.find(agenda => {
-                    const agMulai = agenda.jam_mulai;
-                    const agSelesai = agenda.jam_selesai;
+                const bentrokList = this.agendaHari.filter(agenda => {
+                    const agMulai = agenda.jam_mulai_hari || agenda.jam_mulai;
+                    const agSelesai = agenda.jam_selesai_hari || agenda.jam_selesai;
                     return (agMulai < slot.selesai) && (agSelesai > slot.mulai);
                 });
 
-                if (bentrok) {
+                if (bentrokList.length > 0) {
                     slots.push({
                         mulai: slot.mulai,
                         selesai: slot.selesai,
                         status: 'terisi',
-                        agenda: bentrok
+                        agenda: bentrokList[0],
+                        agendas: bentrokList
                     });
                 } else {
                     slots.push({
                         mulai: slot.mulai,
                         selesai: slot.selesai,
                         status: 'kosong',
-                        agenda: null
+                        agenda: null,
+                        agendas: []
                     });
                 }
             });
@@ -178,7 +202,6 @@
                 <span class="text-xs font-bold uppercase tracking-wider text-[#BB080B]">Jadwal Ketersediaan Fasilitas</span>
             </div>
             <h2 class="text-xl font-bold text-[#191919] mt-1">Kalender &amp; Reservasi Ruangan</h2>
-            <p class="text-xs text-neutral-500 mt-0.5">Waktu dalam format 24 jam zona WITA (GMT+8). Jam operasional 08.00 - 17.00 WITA.</p>
         </div>
 
         <!-- Tab Pilihan Ruangan -->
@@ -311,22 +334,36 @@
                         </div>
 
                         <!-- Data Peminjam (Jika Internal) atau Aksi Pemesanan -->
-                        <div class="flex items-center gap-3 justify-between sm:justify-end">
-                            <template x-if="slot.status === 'terisi' && slot.agenda && mode !== 'publik'">
-                                <div class="text-right">
-                                    <p class="text-xs font-bold text-[#191919]" x-text="slot.agenda.peminjam"></p>
-                                    <p class="text-[11px] text-neutral-500 max-w-[200px] truncate" x-text="slot.agenda.keperluan"></p>
+                        <div class="flex flex-wrap items-center gap-3 justify-between sm:justify-end">
+                            <template x-if="slot.status === 'terisi' && slot.agendas.length > 0 && mode !== 'publik'">
+                                <div class="space-y-1 text-right">
+                                    <template x-for="ag in slot.agendas" :key="ag.id">
+                                        <div>
+                                            <p class="text-xs font-bold text-[#191919]">
+                                                <span x-text="ag.peminjam"></span>
+                                                <span class="font-mono text-[10px] font-normal text-neutral-500" x-text="'(' + (ag.jam_mulai_hari || ag.jam_mulai) + ' - ' + (ag.jam_selesai_hari || ag.jam_selesai) + ')'"></span>
+                                            </p>
+                                            <p class="text-[11px] text-neutral-500 max-w-[240px] truncate ml-auto" x-text="(metaRuangan[String(ruanganId)]?.adalah_gedung && ag.ruangan ? ag.ruangan + ' · ' : '') + ag.keperluan"></p>
+                                        </div>
+                                    </template>
                                 </div>
                             </template>
 
-                            <template x-if="slot.status === 'kosong' && interaktif">
+                            <template x-if="slot.status === 'terisi' && slot.agendas.length > 0 && mode === 'publik' && metaRuangan[String(ruanganId)]?.adalah_gedung">
+                                <div class="text-right space-y-0.5">
+                                    <template x-for="ag in slot.agendas" :key="ag.id">
+                                        <p class="text-[11px] font-semibold text-[#BB080B]" x-text="ag.ruangan"></p>
+                                    </template>
+                                </div>
+                            </template>
+
+                            <template x-if="interaktif && (slot.status === 'kosong' || metaRuangan[String(ruanganId)]?.adalah_gedung)">
                                 <button 
                                     type="button"
                                     @click="klikSlotKosong(slot.mulai, slot.selesai)"
                                     class="px-3 py-1.5 rounded-xl bg-[#BB080B] text-white text-xs font-semibold hover:bg-[#990609] transition-all focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
-                                >
-                                    Pilih Slot Ini
-                                </button>
+                                    x-text="slot.status === 'terisi' ? 'Pilih Sub-Ruang Lain' : 'Pilih Slot Ini'"
+                                ></button>
                             </template>
 
                             <template x-if="slot.status === 'kosong' && !interaktif && mode === 'publik'">

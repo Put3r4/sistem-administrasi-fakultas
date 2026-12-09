@@ -33,6 +33,11 @@
     @php
         $isProdi = $is_atas_nama_prodi ?? false;
         $isDosen = $is_dosen_pribadi ?? false;
+        $instansiMentah = array_key_exists('instansi_tujuan', get_defined_vars())
+            ? $instansi_tujuan
+            : ($nama_instansi ?? null);
+        $instansiDituju = trim((string) ($instansiMentah ?? ''));
+        $punyaInstansi = $instansiDituju !== '' && $instansiDituju !== '-';
     @endphp
 
     <!-- Judul & Nomor Surat Rekomendasi -->
@@ -121,11 +126,13 @@
                 <td class="nilai">{{ $semester ?? '-' }} / {{ $angkatan ?? '-' }}</td>
             </tr>
         @endif
-        <tr>
-            <td class="label">Instansi Dituju</td>
-            <td class="titik-dua">:</td>
-            <td class="nilai"><strong>{{ $instansi_tujuan ?? ($nama_instansi ?? '-') }}</strong></td>
-        </tr>
+        @if($punyaInstansi)
+            <tr>
+                <td class="label">Instansi Dituju</td>
+                <td class="titik-dua">:</td>
+                <td class="nilai"><strong>{{ $instansiDituju }}</strong></td>
+            </tr>
+        @endif
         <tr>
             <td class="label">Keperluan</td>
             <td class="titik-dua">:</td>
@@ -141,11 +148,26 @@
     <!-- Paragraf Pernyataan & Penutup -->
     <p style="text-align: justify;">
         @if($isProdi)
-            Program Studi {{ $nama_program_studi ?? $prodi ?? '-' }} yang mengajukan melalui {{ $jabatan_pengaju_prodi ?? 'Ketua Program Studi' }} tercatat aktif di Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa. Berdasarkan pertimbangan akademik dan kemahasiswaan, kami merekomendasikan pengajuan kepada <strong>{{ $instansi_tujuan ?? ($nama_instansi ?? 'instansi terkait') }}</strong> sesuai keperluan tersebut di atas.
+            Program Studi {{ $nama_program_studi ?? $prodi ?? '-' }} yang mengajukan melalui {{ $jabatan_pengaju_prodi ?? 'Ketua Program Studi' }} tercatat aktif di Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa. Berdasarkan pertimbangan akademik dan kemahasiswaan,
+            @if($punyaInstansi)
+                kami merekomendasikan pengajuan kepada <strong>{{ $instansiDituju }}</strong> sesuai keperluan tersebut di atas.
+            @else
+                kami merekomendasikan pengajuan dari Program Studi tersebut sesuai keperluan tersebut di atas.
+            @endif
         @elseif($isDosen)
-            Yang bersangkutan tercatat aktif sebagai Dosen Program Studi {{ $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa. Berdasarkan pertimbangan akademik, kami merekomendasikan yang bersangkutan untuk mengikuti dan/atau melengkapi persyaratan pada <strong>{{ $instansi_tujuan ?? ($nama_instansi ?? 'instansi terkait') }}</strong> sesuai keperluan tersebut di atas.
+            Yang bersangkutan tercatat aktif sebagai Dosen Program Studi {{ $prodi_dosen ?? $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa. Berdasarkan pertimbangan akademik,
+            @if($punyaInstansi)
+                kami merekomendasikan yang bersangkutan untuk mengikuti dan/atau melengkapi persyaratan pada <strong>{{ $instansiDituju }}</strong> sesuai keperluan tersebut di atas.
+            @else
+                kami merekomendasikan yang bersangkutan untuk dapat dipergunakan sesuai keperluan tersebut di atas.
+            @endif
         @else
-            Mahasiswa yang bersangkutan tercatat aktif di Program Studi {{ $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa serta berkelakuan baik. Berdasarkan pertimbangan akademik dan kemahasiswaan, kami merekomendasikan yang bersangkutan untuk mengikuti dan/atau melengkapi persyaratan pada <strong>{{ $instansi_tujuan ?? ($nama_instansi ?? 'instansi terkait') }}</strong> sesuai keperluan tersebut di atas.
+            Mahasiswa yang bersangkutan tercatat aktif di Program Studi {{ $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa serta berkelakuan baik. Berdasarkan pertimbangan akademik dan kemahasiswaan,
+            @if($punyaInstansi)
+                kami merekomendasikan yang bersangkutan untuk mengikuti dan/atau melengkapi persyaratan pada <strong>{{ $instansiDituju }}</strong> sesuai keperluan tersebut di atas.
+            @else
+                kami merekomendasikan yang bersangkutan untuk dapat dipergunakan sesuai keperluan tersebut di atas.
+            @endif
         @endif
     </p>
     <p style="text-align: justify;">

@@ -12,6 +12,8 @@ use App\Models\Pengajuan;
 use App\Models\PeriodeAkademik;
 use App\Models\PermohonanPerubahanData;
 use App\Models\RelasiAkademik;
+use App\Models\Tagihan;
+use App\Models\TagihanMahasiswa;
 use App\Models\User;
 use App\Policies\BerkasPolicy;
 use App\Policies\JabatanDosenPolicy;
@@ -20,6 +22,8 @@ use App\Policies\PeminjamanRuanganPolicy;
 use App\Policies\PengajuanPolicy;
 use App\Policies\PeriodeAkademikPolicy;
 use App\Policies\RelasiAkademikPolicy;
+use App\Policies\TagihanMahasiswaPolicy;
+use App\Policies\TagihanPolicy;
 use App\Services\PerubahanDataService;
 use App\Support\SesiKeamananHelper;
 use Illuminate\Auth\Events\Login;
@@ -74,6 +78,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(PeminjamanRuangan::class, PeminjamanRuanganPolicy::class);
         Gate::policy(PeminjamanInventaris::class, PeminjamanInventarisPolicy::class);
         Gate::policy(PeriodeAkademik::class, PeriodeAkademikPolicy::class);
+        Gate::policy(Tagihan::class, TagihanPolicy::class);
+        Gate::policy(TagihanMahasiswa::class, TagihanMahasiswaPolicy::class);
 
         // 1. Verifikasi akun (setujui/tolak): Super Admin
         Gate::define('verifikasi-akun', function (User $user) {
@@ -164,9 +170,14 @@ class AppServiceProvider extends ServiceProvider
                 || $user->punyaPeran(PeranKode::WakilDekan);
         });
 
-        // 11. Master data: Tambah, ubah, hapus (kelola) — prodi, ruangan, kategori, dll.
+        // 11. Master data: Tambah, ubah, hapus (kelola) — prodi, kategori, dll.
         Gate::define('kelola-master-data', function (User $user) {
             return $user->punyaPeran(PeranKode::SuperAdmin);
+        });
+
+        // 11a0. Master data ruangan/gedung + fasilitas tetap: Super Admin & Admin Fakultas
+        Gate::define('kelola-ruangan', function (User $user) {
+            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas]);
         });
 
         // 11a. Inventaris barang fakultas: Super Admin & Admin Fakultas (tambah/ubah/hapus/jumlah)
@@ -176,6 +187,11 @@ class AppServiceProvider extends ServiceProvider
 
         // 11b. Kelengkapan barang inventaris (kabel, remote, dll.): Super Admin & Admin Fakultas
         Gate::define('kelola-kelengkapan-inventaris', function (User $user) {
+            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas]);
+        });
+
+        // 11c. Master data Organisasi Mahasiswa (Ormawa) & arsip dokumennya: Super Admin & Admin Fakultas
+        Gate::define('kelola-ormawa', function (User $user) {
             return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas]);
         });
 
@@ -251,6 +267,28 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define('tugas-jabatan-dosen', function (User $user) {
             return $user->punyaPeran(PeranKode::Dosen) && $user->apakahPunyaTugasJabatan();
+        });
+
+        // 16. Modul Tagihan (Praktikum & Skripsi)
+        Gate::define('kelola-tagihan', function (User $user): bool {
+            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas]);
+        });
+
+        Gate::define('verifikasi-tagihan', function (User $user): bool {
+            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas]);
+        });
+
+        Gate::define('lihat-rekap-tagihan', function (User $user): bool {
+            return $user->punyaPeran([
+                PeranKode::SuperAdmin,
+                PeranKode::AdminFakultas,
+                PeranKode::Dekan,
+                PeranKode::WakilDekan,
+            ]);
+        });
+
+        Gate::define('kelola-master-tagihan', function (User $user): bool {
+            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas]);
         });
     }
 }

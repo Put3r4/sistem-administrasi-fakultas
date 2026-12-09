@@ -508,7 +508,9 @@ class PratinjauPemohonDanRenderUlangTest extends TestCase
             $response->assertHeader('content-type', 'application/pdf');
             $this->assertStringNotContainsString('no-store', (string) $response->headers->get('Cache-Control'));
             $this->assertStringStartsWith('%PDF-', $response->getContent());
-            $this->assertStringContainsString('PT Sumbawa Industri', $this->teksPdf($response->getContent()));
+            $teks = $this->teksPdf($response->getContent());
+            $this->assertStringContainsString('PT Sumbawa Industri', $teks);
+            $this->assertStringContainsString(self::ALAMAT, $teks);
         }
 
         $lain = User::factory()->mahasiswa()->create(['nama' => 'Budi Lain']);
@@ -524,6 +526,75 @@ class PratinjauPemohonDanRenderUlangTest extends TestCase
         $this->assertStringContainsString('text/plain', (string) $asing->headers->get('Content-Type'));
         $this->assertStringNotContainsString('%PDF-', $asing->getContent());
         $this->assertStringNotContainsString('<html', strtolower($asing->getContent()));
+    }
+
+    public function test_pratinjau_dan_output_cuti_akademik_muat_satu_halaman(): void
+    {
+        $layanan = Layanan::where('kode', '10')->firstOrFail();
+        $layanan->update(['is_active' => true]);
+
+        $isian = [
+            'sks_lulus' => 90,
+            'ipk' => '3.75',
+            'durasi_semester' => '1 Semester',
+            'semester_mulai' => 'Ganjil',
+            'tahun_akademik_mulai' => '2026/2027',
+            'alasan_cuti' => 'Mengikuti program pelatihan mandiri dan sertifikasi industri di luar kampus.',
+        ];
+
+        $pengalihan = $this->actingAs($this->mahasiswa)
+            ->post(route('dasbor.mahasiswa.ajukan.pratinjau', $layanan->slug), $isian + ['jenis_pratinjau' => 'utama']);
+        $pengalihan->assertStatus(303);
+
+        $respPratinjauPemohon = $this->actingAs($this->mahasiswa)->get((string) $pengalihan->headers->get('Location'));
+        $respPratinjauPemohon->assertOk();
+        $pdfPratinjauPemohon = $respPratinjauPemohon->getContent();
+        $this->assertStringStartsWith('%PDF-', $pdfPratinjauPemohon);
+        preg_match_all('/\/Type\s*\/Page(?!s)/', $pdfPratinjauPemohon, $halamanPemohon);
+        $this->assertCount(1, $halamanPemohon[0]);
+        $teksPemohon = $this->teksPdf($pdfPratinjauPemohon);
+        $this->assertStringContainsString('DRAF', $teksPemohon);
+        $this->assertStringContainsString('BELUM', $teksPemohon);
+        $this->assertStringContainsString('DITANDATANGANI', $teksPemohon);
+        $this->assertStringNotContainsString('Ditandatangani secara elektronik', $teksPemohon);
+
+        $pengajuan = Pengajuan::create([
+            'user_id' => $this->mahasiswa->id,
+            'layanan_id' => $layanan->id,
+            'status' => StatusPengajuan::Disetujui,
+            'snapshot_data' => [
+                'pemohon' => [
+                    'nama' => 'Siti Aminah',
+                    'nim' => '2201010001',
+                    'prodi' => 'Teknik Informatika',
+                    'semester' => 'V (Lima)',
+                    'tahun_akademik' => 'Ganjil 2026/2027',
+                    'kontak_cetak' => '081234567890',
+                    'alamat' => 'Jl. Raya Olat Maras, Batu Alang, Kec. Moyo Hulu, Kab. Sumbawa, NTB',
+                ],
+                'data_form' => $isian,
+            ],
+        ]);
+
+        $pdfAdmin = app(PenerbitanService::class)->pratinjau($pengajuan, $this->admin)->output();
+        $this->assertStringStartsWith('%PDF-', $pdfAdmin);
+        preg_match_all('/\/Type\s*\/Page(?!s)/', $pdfAdmin, $halamanAdmin);
+        $this->assertCount(1, $halamanAdmin[0]);
+        $teksAdmin = $this->teksPdf($pdfAdmin);
+        $this->assertStringContainsString('Dekan FRS', $teksAdmin);
+        $this->assertStringContainsString('Orang Tua / Wali Mahasiswa', $teksAdmin);
+        $this->assertStringContainsString('Tembusan', $teksAdmin);
+
+        $dokumen = app(PenerbitanService::class)->terbitkan($pengajuan, $this->admin);
+        $pdfResmi = Storage::disk('local')->get($dokumen->path_berkas);
+        $this->assertIsString($pdfResmi);
+        $this->assertStringStartsWith('%PDF-', $pdfResmi);
+        preg_match_all('/\/Type\s*\/Page(?!s)/', $pdfResmi, $halamanResmi);
+        $this->assertCount(1, $halamanResmi[0]);
+        $teksResmi = $this->teksPdf($pdfResmi);
+        $this->assertStringContainsString('Siti Aminah', $teksResmi);
+        $this->assertStringContainsString('Mengikuti program pelatihan mandiri', $teksResmi);
+        $this->assertStringContainsString('Tembusan', $teksResmi);
     }
 
     private function assertPratinjauDapatDimuatUlang(User $pemohon, string $rute, Layanan $layanan, array $payload, string $label): void

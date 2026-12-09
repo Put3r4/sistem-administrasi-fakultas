@@ -107,8 +107,10 @@ class MenuHelper
 
         $user = Auth::user();
 
-        // Saring item menu berdasarkan Gate otorisasi
-        return static::saringMenuBerdasarkanGate($menu, $user);
+        // Saring item menu berdasarkan Gate otorisasi, lalu sisipkan lencana aksi tertunda
+        $tersaring = static::saringMenuBerdasarkanGate($menu, $user);
+
+        return LencanaMenu::sisipkan($tersaring, $user instanceof User ? $user : null, $kode);
     }
 
     /**
@@ -287,9 +289,20 @@ class MenuHelper
                 'dasbor.super-admin.master-data.inventaris.*',
                 'dasbor.super-admin.master-data.ruangan',
                 'dasbor.super-admin.master-data.ruangan.*',
+                'dasbor.admin-fakultas.inventaris',
+                'dasbor.admin-fakultas.inventaris.*',
+                'dasbor.admin-fakultas.ruangan',
+                'dasbor.admin-fakultas.ruangan.*',
             ])
         ) {
             return false;
+        }
+
+        if (
+            in_array($rute, ['dasbor.admin-fakultas.ruangan', 'dasbor.admin-fakultas.inventaris'], true)
+            && Request::routeIs([$rute, $rute.'.*'])
+        ) {
+            return true;
         }
 
         if (! empty($rute) && $rute !== '#' && ! str_starts_with($rute, '#') && (Request::routeIs($rute) || Request::routeIs($rute.'.*'))) {

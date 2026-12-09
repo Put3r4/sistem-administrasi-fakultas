@@ -11,6 +11,7 @@ use App\Http\Controllers\DokumenController;
 use App\Http\Controllers\HalamanStatisController;
 use App\Http\Controllers\JabatanDosenController;
 use App\Http\Controllers\KetersediaanRuanganController;
+use App\Http\Controllers\KontakPublikController;
 use App\Http\Controllers\KontenBerandaController;
 use App\Http\Controllers\LaboratoriumKalabController;
 use App\Http\Controllers\LaporanController;
@@ -18,8 +19,10 @@ use App\Http\Controllers\MasterData\InventarisController;
 use App\Http\Controllers\MasterData\KategoriInventarisController;
 use App\Http\Controllers\MasterData\KelengkapanInventarisController;
 use App\Http\Controllers\MasterData\MasterDataOverviewController;
+use App\Http\Controllers\MasterData\OrmawaController;
 use App\Http\Controllers\MasterData\ProdiController;
 use App\Http\Controllers\MasterData\RuanganController;
+use App\Http\Controllers\MasterData\TagihanMasterController;
 use App\Http\Controllers\NotifikasiController;
 use App\Http\Controllers\PemantauanPeminjamanController;
 use App\Http\Controllers\PembayaranAdminController;
@@ -36,8 +39,11 @@ use App\Http\Controllers\SarprasAdminController;
 use App\Http\Controllers\SuperAdmin\KelolaAkunController;
 use App\Http\Controllers\SuperAdmin\PengaturanSistemController;
 use App\Http\Controllers\SuperAdmin\VerifikasiAkunController;
+use App\Http\Controllers\TagihanAdminController;
+use App\Http\Controllers\TagihanMahasiswaController;
 use App\Http\Controllers\TugasJabatanDosenController;
 use App\Http\Controllers\VerifikasiPublikController;
+use App\Http\Controllers\VerifikasiTagihanController;
 use App\Http\Controllers\YudisiumController;
 use App\Http\Controllers\YudisiumMahasiswaController;
 use App\Http\Controllers\YudisiumVerifikasiController;
@@ -99,6 +105,13 @@ Route::get('/tentang', function () {
 Route::get('/layanan', [PengajuanMahasiswaController::class, 'katalog'])->name('layanan');
 Route::get('/layanan/{layanan:slug}/pratinjau-template', [PengajuanMahasiswaController::class, 'pratinjauTemplate'])->name('layanan.pratinjau-template');
 Route::get('/layanan/persyaratan/{persyaratan}/template', [PengajuanMahasiswaController::class, 'unduhTemplate'])->name('layanan.template-unduh')->middleware('auth');
+Route::post('/layanan/persyaratan/{persyaratan}/template', [PengajuanMahasiswaController::class, 'unduhTemplateDinamis'])->name('layanan.template-unduh.dinamis')->middleware(['auth', 'throttle:60,1']);
+Route::get('/layanan/persyaratan/{persyaratan}/template/lihat', [PengajuanMahasiswaController::class, 'lihatTemplate'])->name('layanan.template-lihat')->middleware('auth');
+Route::post('/layanan/persyaratan/{persyaratan}/template/lihat', [PengajuanMahasiswaController::class, 'lihatTemplateDinamis'])->name('layanan.template-lihat.dinamis')->middleware(['auth', 'throttle:60,1']);
+Route::get('/layanan/persyaratan/{persyaratan}/template/lihat/{token}', [PengajuanMahasiswaController::class, 'tampilTemplateDinamis'])
+    ->where('token', '[A-Za-z0-9]{20,80}')
+    ->name('layanan.template-lihat.tampil')
+    ->middleware('auth');
 
 // Kalender Akademik Resmi FRS UTS
 Route::get('/kalender-akademik', function () {
@@ -140,9 +153,10 @@ Route::get('/peminjaman-ruangan/ketersediaan', [KetersediaanRuanganController::c
     ->middleware('throttle:60,1');
 
 // Pusat Kontak, Alamat & Saluran Bantuan Tata Usaha FRS
-Route::get('/kontak', function () {
-    return view('beranda.kontak');
-})->name('kontak');
+Route::get('/kontak', [KontakPublikController::class, 'index'])->name('kontak');
+Route::post('/kontak', [KontakPublikController::class, 'kirim'])
+    ->name('kontak.kirim')
+    ->middleware('throttle:10,1');
 
 // Verifikasi Keabsahan Dokumen Resmi Ber-QR Code Publik (Milestone 3 Live Engine)
 Route::get('/verifikasi/{token?}', [VerifikasiPublikController::class, 'index'])
@@ -434,8 +448,8 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::get('/dasbor/mahasiswa/peminjaman-ruangan/{peminjaman}', [PeminjamanRuanganPemohonController::class, 'show'])->name('dasbor.mahasiswa.peminjaman-ruangan.show');
     Route::post('/dasbor/mahasiswa/peminjaman-ruangan/{peminjaman}/batalkan', [PeminjamanRuanganPemohonController::class, 'batalkan'])->name('dasbor.mahasiswa.peminjaman-ruangan.batalkan');
     Route::post('/dasbor/mahasiswa/peminjaman-ruangan/{peminjaman}/kirim-ulang', [PeminjamanRuanganPemohonController::class, 'kirimUlang'])->name('dasbor.mahasiswa.peminjaman-ruangan.kirim-ulang');
-    Route::post('/dasbor/mahasiswa/peminjaman-ruangan/{peminjaman}/selfie-mulai', [PeminjamanRuanganPemohonController::class, 'selfieMulai'])->name('dasbor.mahasiswa.peminjaman-ruangan.selfie-mulai');
     Route::post('/dasbor/mahasiswa/peminjaman-ruangan/{peminjaman}/selfie-selesai', [PeminjamanRuanganPemohonController::class, 'selfieSelesai'])->name('dasbor.mahasiswa.peminjaman-ruangan.selfie-selesai');
+    Route::post('/dasbor/mahasiswa/peminjaman-ruangan/{peminjaman}/selfie-selesai/batal', [PeminjamanRuanganPemohonController::class, 'batalSelfieSelesai'])->name('dasbor.mahasiswa.peminjaman-ruangan.selfie-selesai.batal');
 
     Route::get('/dasbor/mahasiswa/peminjaman-inventaris', [PeminjamanInventarisPemohonController::class, 'index'])->name('dasbor.mahasiswa.peminjaman-inventaris');
     Route::post('/dasbor/mahasiswa/peminjaman-inventaris', [PeminjamanInventarisPemohonController::class, 'store'])->name('dasbor.mahasiswa.peminjaman-inventaris.store');
@@ -452,6 +466,11 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::get('/dasbor/mahasiswa/prestasi/{prestasi}', [PrestasiMahasiswaController::class, 'showMahasiswa'])->name('dasbor.mahasiswa.prestasi.show');
     Route::get('/dasbor/mahasiswa/prestasi/{prestasi}/edit', [PrestasiMahasiswaController::class, 'editMahasiswa'])->name('dasbor.mahasiswa.prestasi.edit');
     Route::put('/dasbor/mahasiswa/prestasi/{prestasi}', [PrestasiMahasiswaController::class, 'updateMahasiswa'])->name('dasbor.mahasiswa.prestasi.update');
+
+    // Modul Tagihan Mahasiswa (Praktikum & Skripsi)
+    Route::get('/dasbor/mahasiswa/tagihan', [TagihanMahasiswaController::class, 'index'])->name('dasbor.mahasiswa.tagihan.index');
+    Route::get('/dasbor/mahasiswa/tagihan/{tagihanMahasiswa}', [TagihanMahasiswaController::class, 'show'])->name('dasbor.mahasiswa.tagihan.show');
+    Route::post('/dasbor/mahasiswa/tagihan/{tagihanMahasiswa}/bayar', [TagihanMahasiswaController::class, 'bayar'])->name('dasbor.mahasiswa.tagihan.bayar');
 
     Route::get('/dasbor/mahasiswa/ajukan-relasi', function () {
         return view('dasbor.pengerjaan', [
@@ -508,10 +527,14 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::get('/dasbor/dosen/tugas/lab', fn () => redirect()->route('dasbor.dosen.laboratorium'))->name('dasbor.dosen.tugas.lab');
     Route::post('/dasbor/dosen/laboratorium/ruangan/{peminjaman}/setujui', [LaboratoriumKalabController::class, 'setujuiRuangan'])->name('dasbor.dosen.laboratorium.ruangan.setujui');
     Route::post('/dasbor/dosen/laboratorium/ruangan/{peminjaman}/tolak', [LaboratoriumKalabController::class, 'tolakRuangan'])->name('dasbor.dosen.laboratorium.ruangan.tolak');
+    Route::post('/dasbor/dosen/laboratorium/ruangan/{peminjaman}/batalkan', [LaboratoriumKalabController::class, 'batalkanRuangan'])->name('dasbor.dosen.laboratorium.ruangan.batalkan');
     Route::post('/dasbor/dosen/laboratorium/ruangan/{peminjaman}/nilai-berkas', [LaboratoriumKalabController::class, 'nilaiBerkasRuangan'])->name('dasbor.dosen.laboratorium.ruangan.nilai-berkas');
     Route::post('/dasbor/dosen/laboratorium/ruangan/{peminjaman}/minta-revisi', [LaboratoriumKalabController::class, 'mintaRevisiRuangan'])->name('dasbor.dosen.laboratorium.ruangan.minta-revisi');
+    Route::post('/dasbor/dosen/laboratorium/ruangan/{peminjaman}/verifikasi-selesai', [LaboratoriumKalabController::class, 'verifikasiSelesaiRuangan'])->name('dasbor.dosen.laboratorium.ruangan.verifikasi-selesai');
+    Route::post('/dasbor/dosen/laboratorium/ruangan/{peminjaman}/tolak-swafoto', [LaboratoriumKalabController::class, 'tolakSwafotoRuangan'])->name('dasbor.dosen.laboratorium.ruangan.tolak-swafoto');
     Route::post('/dasbor/dosen/laboratorium/inventaris/{peminjaman}/setujui', [LaboratoriumKalabController::class, 'setujuiInventaris'])->name('dasbor.dosen.laboratorium.inventaris.setujui');
     Route::post('/dasbor/dosen/laboratorium/inventaris/{peminjaman}/tolak', [LaboratoriumKalabController::class, 'tolakInventaris'])->name('dasbor.dosen.laboratorium.inventaris.tolak');
+    Route::post('/dasbor/dosen/laboratorium/inventaris/{peminjaman}/batalkan', [LaboratoriumKalabController::class, 'batalkanInventaris'])->name('dasbor.dosen.laboratorium.inventaris.batalkan');
     Route::post('/dasbor/dosen/laboratorium/inventaris/{peminjaman}/nilai-berkas', [LaboratoriumKalabController::class, 'nilaiBerkasInventaris'])->name('dasbor.dosen.laboratorium.inventaris.nilai-berkas');
     Route::post('/dasbor/dosen/laboratorium/inventaris/{peminjaman}/minta-revisi', [LaboratoriumKalabController::class, 'mintaRevisiInventaris'])->name('dasbor.dosen.laboratorium.inventaris.minta-revisi');
     Route::post('/dasbor/dosen/laboratorium/inventaris/{peminjaman}/serah-terima', [LaboratoriumKalabController::class, 'serahTerimaInventaris'])->name('dasbor.dosen.laboratorium.inventaris.serah-terima');
@@ -527,8 +550,8 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::get('/dasbor/dosen/peminjaman-ruangan/{peminjaman}', [PeminjamanRuanganPemohonController::class, 'show'])->name('dasbor.dosen.peminjaman-ruangan.show');
     Route::post('/dasbor/dosen/peminjaman-ruangan/{peminjaman}/batalkan', [PeminjamanRuanganPemohonController::class, 'batalkan'])->name('dasbor.dosen.peminjaman-ruangan.batalkan');
     Route::post('/dasbor/dosen/peminjaman-ruangan/{peminjaman}/kirim-ulang', [PeminjamanRuanganPemohonController::class, 'kirimUlang'])->name('dasbor.dosen.peminjaman-ruangan.kirim-ulang');
-    Route::post('/dasbor/dosen/peminjaman-ruangan/{peminjaman}/selfie-mulai', [PeminjamanRuanganPemohonController::class, 'selfieMulai'])->name('dasbor.dosen.peminjaman-ruangan.selfie-mulai');
     Route::post('/dasbor/dosen/peminjaman-ruangan/{peminjaman}/selfie-selesai', [PeminjamanRuanganPemohonController::class, 'selfieSelesai'])->name('dasbor.dosen.peminjaman-ruangan.selfie-selesai');
+    Route::post('/dasbor/dosen/peminjaman-ruangan/{peminjaman}/selfie-selesai/batal', [PeminjamanRuanganPemohonController::class, 'batalSelfieSelesai'])->name('dasbor.dosen.peminjaman-ruangan.selfie-selesai.batal');
 
     Route::get('/dasbor/dosen/peminjaman-inventaris', [PeminjamanInventarisPemohonController::class, 'index'])->name('dasbor.dosen.peminjaman-inventaris');
     Route::post('/dasbor/dosen/peminjaman-inventaris', [PeminjamanInventarisPemohonController::class, 'store'])->name('dasbor.dosen.peminjaman-inventaris.store');
@@ -564,37 +587,114 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::post('/dasbor/admin-fakultas/pembayaran/{pengajuan}/verifikasi', [PembayaranAdminController::class, 'verifikasi'])->name('dasbor.admin-fakultas.pembayaran.verifikasi');
     Route::post('/dasbor/admin-fakultas/pembayaran/{pengajuan}/tolak', [PembayaranAdminController::class, 'tolak'])->name('dasbor.admin-fakultas.pembayaran.tolak');
 
-    Route::get('/dasbor/admin-fakultas/inventaris', function () {
-        return view('dasbor.pengerjaan', [
-            'judul' => 'Inventaris Barang & Sarpras',
-            'modul' => 'M4 (Inventaris Sarana & Prasarana)',
-            'deskripsi' => 'Pencatatan proyektor, kabel konverter, mikrofon, dan peralatan laboratorium fakultas.',
-            'statusKode' => 'LIVE-SARPRAS',
-            'keteranganStatus' => 'Modul inventaris telah beroperasi penuh pada menu Master Data Inventaris dan Operasional Sarpras.',
-            'ikon' => 'inventaris',
-        ]);
-    })->name('dasbor.admin-fakultas.inventaris');
+    // Modul Tagihan (Admin Fakultas, Super Admin, Dekan & Wakil Dekan)
+    Route::get('/dasbor/tagihan', [TagihanAdminController::class, 'index'])
+        ->name('dasbor.tagihan.index')
+        ->middleware('can:lihat-rekap-tagihan');
+    Route::get('/dasbor/tagihan/ekspor', [TagihanAdminController::class, 'ekspor'])
+        ->name('dasbor.tagihan.ekspor')
+        ->middleware('can:lihat-rekap-tagihan');
+    Route::get('/dasbor/tagihan/buat', [TagihanAdminController::class, 'create'])
+        ->name('dasbor.tagihan.create')
+        ->middleware('can:kelola-tagihan');
+    Route::get('/dasbor/tagihan/pratinjau-penerima', [TagihanAdminController::class, 'pratinjauPenerima'])
+        ->name('dasbor.tagihan.pratinjau-penerima')
+        ->middleware('can:kelola-tagihan');
+    Route::get('/dasbor/tagihan/cari-mahasiswa', [TagihanAdminController::class, 'cariMahasiswa'])
+        ->name('dasbor.tagihan.cari-mahasiswa')
+        ->middleware('can:kelola-tagihan');
+    Route::get('/dasbor/tagihan/verifikasi', [VerifikasiTagihanController::class, 'index'])
+        ->name('dasbor.tagihan.verifikasi.index')
+        ->middleware('can:verifikasi-tagihan');
+    Route::get('/dasbor/tagihan/verifikasi/{tagihanMahasiswa}', [VerifikasiTagihanController::class, 'show'])
+        ->name('dasbor.tagihan.verifikasi.show')
+        ->middleware('can:verifikasi-tagihan');
+    Route::post('/dasbor/tagihan/verifikasi/{tagihanMahasiswa}/setujui', [VerifikasiTagihanController::class, 'setujui'])
+        ->name('dasbor.tagihan.verifikasi.setujui')
+        ->middleware('can:verifikasi-tagihan');
+    Route::post('/dasbor/tagihan/verifikasi/{tagihanMahasiswa}/revisi', [VerifikasiTagihanController::class, 'revisi'])
+        ->name('dasbor.tagihan.verifikasi.revisi')
+        ->middleware('can:verifikasi-tagihan');
+    Route::post('/dasbor/tagihan/verifikasi/{tagihanMahasiswa}/batalkan-kwitansi', [VerifikasiTagihanController::class, 'batalkanKwitansi'])
+        ->name('dasbor.tagihan.verifikasi.batalkan-kwitansi')
+        ->middleware('can:verifikasi-tagihan');
+    Route::post('/dasbor/tagihan', [TagihanAdminController::class, 'store'])
+        ->name('dasbor.tagihan.store')
+        ->middleware('can:kelola-tagihan');
+    Route::get('/dasbor/tagihan/{tagihan}', [TagihanAdminController::class, 'show'])
+        ->name('dasbor.tagihan.show')
+        ->middleware('can:lihat-rekap-tagihan');
+    Route::put('/dasbor/tagihan/{tagihan}', [TagihanAdminController::class, 'update'])
+        ->name('dasbor.tagihan.update')
+        ->middleware('can:kelola-tagihan');
+    Route::post('/dasbor/tagihan/{tagihan}/tutup', [TagihanAdminController::class, 'tutup'])
+        ->name('dasbor.tagihan.tutup')
+        ->middleware('can:kelola-tagihan');
+    Route::post('/dasbor/tagihan/{tagihan}/penerima', [TagihanAdminController::class, 'tambahPenerima'])
+        ->name('dasbor.tagihan.penerima.store')
+        ->middleware('can:kelola-tagihan');
+    Route::post('/dasbor/tagihan/{tagihan}/buka-akses', [TagihanAdminController::class, 'bukaAkses'])
+        ->name('dasbor.tagihan.buka-akses')
+        ->middleware('can:kelola-tagihan');
+    Route::put('/dasbor/tagihan/{tagihan}/penerima/{tagihanMahasiswa}/item', [TagihanAdminController::class, 'updateItemMahasiswa'])
+        ->name('dasbor.tagihan.penerima.item.update')
+        ->middleware('can:kelola-tagihan');
+    Route::post('/dasbor/tagihan/{tagihan}/penerima/{tagihanMahasiswa}/batalkan', [TagihanAdminController::class, 'batalkanMahasiswa'])
+        ->name('dasbor.tagihan.penerima.batalkan')
+        ->middleware('can:kelola-tagihan');
 
-    Route::get('/dasbor/admin-fakultas/ruangan', function () {
-        return view('dasbor.pengerjaan', [
-            'judul' => 'Manajemen Jadwal Ruangan',
-            'modul' => 'M4 (Jadwal Penggunaan Ruang & Lab)',
-            'deskripsi' => 'Penjadwalan penggunaan ruang kelas bersama, ruang sidang, dan laboratorium FRS.',
-            'statusKode' => 'LIVE-SARPRAS',
-            'keteranganStatus' => 'Modul ruangan telah beroperasi penuh pada menu Master Data Ruangan dan Peminjaman Sarpras.',
-            'ikon' => 'ruangan',
-        ]);
-    })->name('dasbor.admin-fakultas.ruangan');
+    // Master Inventaris & Ruangan untuk Admin Fakultas (CRUD via gate kelola-inventaris / kelola-ruangan)
+    Route::get('/dasbor/admin-fakultas/inventaris', [InventarisController::class, 'index'])
+        ->name('dasbor.admin-fakultas.inventaris')
+        ->middleware(['auth', 'can:lihat-master-data']);
+    Route::post('/dasbor/admin-fakultas/inventaris', [InventarisController::class, 'store'])
+        ->name('dasbor.admin-fakultas.inventaris.store')
+        ->middleware(['auth', 'can:kelola-inventaris']);
+    Route::put('/dasbor/admin-fakultas/inventaris/{inventaris}', [InventarisController::class, 'update'])
+        ->name('dasbor.admin-fakultas.inventaris.update')
+        ->middleware(['auth', 'can:kelola-inventaris']);
+    Route::patch('/dasbor/admin-fakultas/inventaris/{inventaris}/jumlah', [InventarisController::class, 'updateJumlahInline'])
+        ->name('dasbor.admin-fakultas.inventaris.update-jumlah')
+        ->middleware(['auth', 'can:kelola-inventaris']);
+    Route::delete('/dasbor/admin-fakultas/inventaris/{inventaris}', [InventarisController::class, 'destroy'])
+        ->name('dasbor.admin-fakultas.inventaris.destroy')
+        ->middleware(['auth', 'can:kelola-inventaris']);
+    Route::post('/dasbor/admin-fakultas/inventaris/{inventaris}/kelengkapan', [KelengkapanInventarisController::class, 'store'])
+        ->name('dasbor.admin-fakultas.inventaris.kelengkapan.store')
+        ->middleware(['auth', 'can:kelola-kelengkapan-inventaris']);
+    Route::put('/dasbor/admin-fakultas/inventaris/{inventaris}/kelengkapan/{kelengkapan}', [KelengkapanInventarisController::class, 'update'])
+        ->name('dasbor.admin-fakultas.inventaris.kelengkapan.update')
+        ->middleware(['auth', 'can:kelola-kelengkapan-inventaris']);
+    Route::delete('/dasbor/admin-fakultas/inventaris/{inventaris}/kelengkapan/{kelengkapan}', [KelengkapanInventarisController::class, 'destroy'])
+        ->name('dasbor.admin-fakultas.inventaris.kelengkapan.destroy')
+        ->middleware(['auth', 'can:kelola-kelengkapan-inventaris']);
+
+    Route::get('/dasbor/admin-fakultas/ruangan', [RuanganController::class, 'index'])
+        ->name('dasbor.admin-fakultas.ruangan')
+        ->middleware(['auth', 'can:lihat-master-data']);
+    Route::post('/dasbor/admin-fakultas/ruangan', [RuanganController::class, 'store'])
+        ->name('dasbor.admin-fakultas.ruangan.store')
+        ->middleware(['auth', 'can:kelola-ruangan']);
+    Route::put('/dasbor/admin-fakultas/ruangan/{ruangan}', [RuanganController::class, 'update'])
+        ->name('dasbor.admin-fakultas.ruangan.update')
+        ->middleware(['auth', 'can:kelola-ruangan']);
+    Route::delete('/dasbor/admin-fakultas/ruangan/{ruangan}', [RuanganController::class, 'destroy'])
+        ->name('dasbor.admin-fakultas.ruangan.destroy')
+        ->middleware(['auth', 'can:kelola-ruangan']);
 
     // Operasional & Persetujuan Sarpras Admin Fakultas (Milestone 4)
     Route::get('/dasbor/admin-fakultas/sarpras', [SarprasAdminController::class, 'index'])->name('dasbor.admin-fakultas.sarpras');
     Route::get('/dasbor/admin-fakultas/peminjaman', [SarprasAdminController::class, 'index'])->name('dasbor.admin-fakultas.peminjaman');
     Route::post('/dasbor/admin-fakultas/sarpras/ruangan/{peminjaman}/setujui', [SarprasAdminController::class, 'setujuiRuangan'])->name('dasbor.admin-fakultas.sarpras.ruangan.setujui');
     Route::post('/dasbor/admin-fakultas/sarpras/ruangan/{peminjaman}/tolak', [SarprasAdminController::class, 'tolakRuangan'])->name('dasbor.admin-fakultas.sarpras.ruangan.tolak');
+    Route::post('/dasbor/admin-fakultas/sarpras/ruangan/{peminjaman}/batalkan', [SarprasAdminController::class, 'batalkanRuangan'])->name('dasbor.admin-fakultas.sarpras.ruangan.batalkan');
     Route::post('/dasbor/admin-fakultas/sarpras/ruangan/{peminjaman}/nilai-berkas', [SarprasAdminController::class, 'nilaiBerkasRuangan'])->name('dasbor.admin-fakultas.sarpras.ruangan.nilai-berkas');
     Route::post('/dasbor/admin-fakultas/sarpras/ruangan/{peminjaman}/minta-revisi', [SarprasAdminController::class, 'mintaRevisiRuangan'])->name('dasbor.admin-fakultas.sarpras.ruangan.minta-revisi');
+    Route::post('/dasbor/admin-fakultas/sarpras/ruangan/{peminjaman}/verifikasi-selesai', [SarprasAdminController::class, 'verifikasiSelesaiRuangan'])->name('dasbor.admin-fakultas.sarpras.ruangan.verifikasi-selesai');
+    Route::post('/dasbor/admin-fakultas/sarpras/ruangan/{peminjaman}/tolak-swafoto', [SarprasAdminController::class, 'tolakSwafotoRuangan'])->name('dasbor.admin-fakultas.sarpras.ruangan.tolak-swafoto');
     Route::post('/dasbor/admin-fakultas/sarpras/inventaris/{peminjaman}/setujui', [SarprasAdminController::class, 'setujuiInventaris'])->name('dasbor.admin-fakultas.sarpras.inventaris.setujui');
     Route::post('/dasbor/admin-fakultas/sarpras/inventaris/{peminjaman}/tolak', [SarprasAdminController::class, 'tolakInventaris'])->name('dasbor.admin-fakultas.sarpras.inventaris.tolak');
+    Route::post('/dasbor/admin-fakultas/sarpras/inventaris/{peminjaman}/batalkan', [SarprasAdminController::class, 'batalkanInventaris'])->name('dasbor.admin-fakultas.sarpras.inventaris.batalkan');
     Route::post('/dasbor/admin-fakultas/sarpras/inventaris/{peminjaman}/nilai-berkas', [SarprasAdminController::class, 'nilaiBerkasInventaris'])->name('dasbor.admin-fakultas.sarpras.inventaris.nilai-berkas');
     Route::post('/dasbor/admin-fakultas/sarpras/inventaris/{peminjaman}/minta-revisi', [SarprasAdminController::class, 'mintaRevisiInventaris'])->name('dasbor.admin-fakultas.sarpras.inventaris.minta-revisi');
     Route::post('/dasbor/admin-fakultas/sarpras/inventaris/{peminjaman}/serah-terima', [SarprasAdminController::class, 'serahTerimaInventaris'])->name('dasbor.admin-fakultas.sarpras.inventaris.serah-terima');
@@ -723,13 +823,13 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
         ->middleware(['auth', 'can:lihat-master-data']);
     Route::post('/dasbor/super-admin/master-data/ruangan', [RuanganController::class, 'store'])
         ->name('dasbor.super-admin.master-data.ruangan.store')
-        ->middleware(['auth', 'can:kelola-master-data']);
+        ->middleware(['auth', 'can:kelola-ruangan']);
     Route::put('/dasbor/super-admin/master-data/ruangan/{ruangan}', [RuanganController::class, 'update'])
         ->name('dasbor.super-admin.master-data.ruangan.update')
-        ->middleware(['auth', 'can:kelola-master-data']);
+        ->middleware(['auth', 'can:kelola-ruangan']);
     Route::delete('/dasbor/super-admin/master-data/ruangan/{ruangan}', [RuanganController::class, 'destroy'])
         ->name('dasbor.super-admin.master-data.ruangan.destroy')
-        ->middleware(['auth', 'can:kelola-master-data']);
+        ->middleware(['auth', 'can:kelola-ruangan']);
 
     // Master Data Kategori Inventaris
     Route::get('/dasbor/super-admin/master-data/kategori', [KategoriInventarisController::class, 'index'])
@@ -772,6 +872,52 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::delete('/dasbor/super-admin/master-data/inventaris/{inventaris}/kelengkapan/{kelengkapan}', [KelengkapanInventarisController::class, 'destroy'])
         ->name('dasbor.super-admin.master-data.inventaris.kelengkapan.destroy')
         ->middleware(['auth', 'can:kelola-kelengkapan-inventaris']);
+
+    // Master Data Organisasi Mahasiswa (Ormawa) & Arsip Dokumen / Perubahan
+    Route::get('/dasbor/super-admin/master-data/ormawa', [OrmawaController::class, 'index'])
+        ->name('dasbor.super-admin.master-data.ormawa')
+        ->middleware(['auth', 'can:lihat-master-data']);
+    Route::post('/dasbor/super-admin/master-data/ormawa', [OrmawaController::class, 'store'])
+        ->name('dasbor.super-admin.master-data.ormawa.store')
+        ->middleware(['auth', 'can:kelola-ormawa']);
+    Route::get('/dasbor/super-admin/master-data/ormawa/{ormawa}', [OrmawaController::class, 'show'])
+        ->name('dasbor.super-admin.master-data.ormawa.show')
+        ->middleware(['auth', 'can:lihat-master-data']);
+    Route::put('/dasbor/super-admin/master-data/ormawa/{ormawa}', [OrmawaController::class, 'update'])
+        ->name('dasbor.super-admin.master-data.ormawa.update')
+        ->middleware(['auth', 'can:kelola-ormawa']);
+    Route::delete('/dasbor/super-admin/master-data/ormawa/{ormawa}', [OrmawaController::class, 'destroy'])
+        ->name('dasbor.super-admin.master-data.ormawa.destroy')
+        ->middleware(['auth', 'can:kelola-ormawa']);
+    Route::post('/dasbor/super-admin/master-data/ormawa/{ormawa}/dokumen', [OrmawaController::class, 'simpanDokumen'])
+        ->name('dasbor.super-admin.master-data.ormawa.dokumen.store')
+        ->middleware(['auth', 'can:kelola-ormawa']);
+    Route::delete('/dasbor/super-admin/master-data/ormawa/{ormawa}/dokumen/{dokumen}', [OrmawaController::class, 'hapusDokumen'])
+        ->name('dasbor.super-admin.master-data.ormawa.dokumen.destroy')
+        ->middleware(['auth', 'can:kelola-ormawa']);
+
+    // Master Data Tagihan (Rekening Default Fakultas, Rekening Prodi, Katalog Item Tarif & Panel Ekspor)
+    Route::get('/dasbor/super-admin/master-data/tagihan', [TagihanMasterController::class, 'index'])
+        ->name('dasbor.super-admin.master-data.tagihan')
+        ->middleware(['auth', 'can:lihat-master-data']);
+    Route::put('/dasbor/super-admin/master-data/tagihan/rekening-fakultas', [TagihanMasterController::class, 'updateRekeningFakultas'])
+        ->name('dasbor.super-admin.master-data.tagihan.rekening-fakultas')
+        ->middleware(['auth', 'can:akses-super-admin']);
+    Route::post('/dasbor/super-admin/master-data/tagihan/rekening-prodi', [TagihanMasterController::class, 'storeRekeningProdi'])
+        ->name('dasbor.super-admin.master-data.tagihan.rekening-prodi.store')
+        ->middleware(['auth', 'can:kelola-master-tagihan']);
+    Route::delete('/dasbor/super-admin/master-data/tagihan/rekening-prodi/{rekening}', [TagihanMasterController::class, 'destroyRekeningProdi'])
+        ->name('dasbor.super-admin.master-data.tagihan.rekening-prodi.destroy')
+        ->middleware(['auth', 'can:kelola-master-tagihan']);
+    Route::post('/dasbor/super-admin/master-data/tagihan/item', [TagihanMasterController::class, 'storeItem'])
+        ->name('dasbor.super-admin.master-data.tagihan.item.store')
+        ->middleware(['auth', 'can:kelola-master-tagihan']);
+    Route::put('/dasbor/super-admin/master-data/tagihan/item/{item}', [TagihanMasterController::class, 'updateItem'])
+        ->name('dasbor.super-admin.master-data.tagihan.item.update')
+        ->middleware(['auth', 'can:kelola-master-tagihan']);
+    Route::delete('/dasbor/super-admin/master-data/tagihan/item/{item}', [TagihanMasterController::class, 'destroyItem'])
+        ->name('dasbor.super-admin.master-data.tagihan.item.destroy')
+        ->middleware(['auth', 'can:kelola-master-tagihan']);
 
     // Manajemen Berita & Pengumuman Beranda Super Admin (M7-2)
     Route::get('/dasbor/super-admin/konten-beranda', [KontenBerandaController::class, 'index'])

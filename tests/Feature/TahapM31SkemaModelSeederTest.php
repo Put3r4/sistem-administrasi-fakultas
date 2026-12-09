@@ -107,7 +107,11 @@ class TahapM31SkemaModelSeederTest extends TestCase
         $this->assertSame(0, $tiketCounter->nomor_terakhir);
 
         $suratCounter = PenghitungNomorSurat::where('tahun', 2026)->get();
-        $this->assertCount(1, $suratCounter, 'Tahun akademik 2026 hanya memiliki satu penghitung nomor surat.');
+        $this->assertCount(2, $suratCounter, 'Tahun akademik 2026 memiliki tepat 2 penghitung kategori nomor surat.');
+        $this->assertEqualsCanonicalizing(
+            ['permohonan', 'peminjaman'],
+            $suratCounter->pluck('kategori_nomor')->map(fn ($v) => $v->value ?? (string) $v)->all()
+        );
         $this->assertGreaterThanOrEqual(0, $suratCounter->first()->nomor_terakhir);
         $this->assertSame(1, $suratCounter->first()->nomor_awal);
     }

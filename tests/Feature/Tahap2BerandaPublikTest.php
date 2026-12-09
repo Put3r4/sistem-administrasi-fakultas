@@ -181,6 +181,9 @@ class Tahap2BerandaPublikTest extends TestCase
         $response->assertSee('frs@uts.ac.id');
         $response->assertSee('08.00 &ndash; 16.00 WITA', false);
         $response->assertSee('Peta Lokasi FRS UTS');
+        $response->assertSee('Kirim Pesan &amp; Pengajuan Kerja Sama', false);
+        $response->assertSee('Asal Instansi / Lembaga');
+        $response->assertSee('Pengajuan Kerja Sama &amp; Kemitraan', false);
 
         $response->assertDontSee('siakad.uts.ac.id');
     }

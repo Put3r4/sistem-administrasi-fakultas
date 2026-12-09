@@ -284,6 +284,27 @@ class User extends Authenticatable
     }
 
     /**
+     * Ambil jabatan pimpinan program studi aktif (Kaprodi atau Sekprodi) beserta relasi prodi.
+     */
+    public function jabatanPimpinanProdiAktif(): ?JabatanDosen
+    {
+        return $this->jabatanAktif()
+            ->with('prodi')
+            ->whereIn('jenis', [JenisJabatan::Kaprodi->value, JenisJabatan::Sekprodi->value])
+            ->first();
+    }
+
+    /**
+     * Periksa apakah pengguna sedang menjabat sebagai Kaprodi atau Sekprodi aktif.
+     */
+    public function apakahPimpinanProdiAktif(): bool
+    {
+        return $this->jabatanAktif()
+            ->whereIn('jenis', [JenisJabatan::Kaprodi->value, JenisJabatan::Sekprodi->value])
+            ->exists();
+    }
+
+    /**
      * Periksa apakah pengguna adalah Sekprodi aktif dari program studi mahasiswa tertentu.
      */
     public function apakahSekprodiDari(User $mahasiswa): bool

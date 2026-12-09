@@ -170,7 +170,7 @@ $umum = array_merge($pejabat, [
     'pembimbing_1_nama' => 'Ahmad Dahlan, S.T., M.T.',
     'pembimbing_2_nama' => 'Yuliadi, M.Kom',
     'hasil_turnitin' => [
-        'persentase_similaritas' => 15.0,
+        'persentase_similaritas' => 15,
         'status_kelolosan' => 'LOLOS',
         'pernyataan' => 'LOLOS',
         'kategori' => 'Tidak Terindikasi Plagiat',
@@ -247,12 +247,46 @@ $gedung = [
 
 /** @var array<string, array{view: string, data: array<string, mixed>}> */
 $dokumen = [
-    '05-surat-tugas-dosen' => ['pdf.layanan-surat-tugas-dosen', ['nomor_surat' => '0124/UTS/FRS/ST/XI/2026']],
+    '05-surat-tugas-dosen' => ['pdf.layanan-surat-tugas-dosen', [
+        'nomor_surat' => '0124/UTS/FRS/ST/XI/2026',
+        'waktu' => '10 Desember 2026, 08.00 – 16.00 WITA',
+    ]],
     '05-surat-izin-penelitian-dosen' => ['pdf.layanan-izin-penelitian-dosen', ['nomor_surat' => '0129/UTS/FRS/AK/XI/2026']],
     '05-surat-izin-pengabdian-dosen' => ['pdf.layanan-izin-pengabdian-dosen', ['nomor_surat' => '0130/UTS/FRS/SPP/XI/2026']],
     '05-surat-permohonan-data-penelitian' => ['pdf.layanan-05-data-penelitian', ['nomor_surat' => '0131/UTS/FRS/SPP/XI/2026']],
     '05-surat-izin-kunjungan-industri' => ['pdf.layanan-05-kunjungan-industri', ['nomor_surat' => '0132/UTS/FRS/SPP/XI/2026']],
+    '05-surat-izin-kunjungan-industri-prodi' => ['pdf.layanan-05-kunjungan-industri', [
+        'nomor_surat' => '0132/UTS/FRS/SPP/XI/2026',
+        'atas_nama' => 'Program Studi',
+        'is_atas_nama_prodi' => true,
+        'is_dosen_pribadi' => false,
+        'nama_program_studi' => 'Teknik Informatika',
+        'jabatan_pengaju_prodi' => 'Ketua Program Studi',
+        'nama_pengaju_prodi' => 'Rodianto, S.Kom., M.Kom',
+        'nidn_pengaju_prodi' => '0812345678',
+    ]],
     '05-surat-rekomendasi-prodi' => ['pdf.layanan-05-rekomendasi-prodi', ['nomor_surat' => '0133/UTS/FRS/SPP/XI/2026']],
+    '05-surat-rekomendasi-prodi-dosen' => ['pdf.layanan-05-rekomendasi-prodi', [
+        'nomor_surat' => '0133/UTS/FRS/SPP/XI/2026',
+        'atas_nama' => 'Perorangan',
+        'is_atas_nama_prodi' => false,
+        'is_dosen_pribadi' => true,
+        'nama_dosen' => 'Ahmad Dahlan, S.T., M.T.',
+        'nidn_dosen' => '0812345678',
+        'prodi_dosen' => 'Teknik Informatika',
+        'keperluan_rekomendasi' => 'Mengikuti seleksi hibah penelitian dan kegiatan visiting lecturer',
+    ]],
+    '05-surat-rekomendasi-prodi-prodi' => ['pdf.layanan-05-rekomendasi-prodi', [
+        'nomor_surat' => '0133/UTS/FRS/SPP/XI/2026',
+        'atas_nama' => 'Program Studi',
+        'is_atas_nama_prodi' => true,
+        'is_dosen_pribadi' => false,
+        'nama_program_studi' => 'Teknik Informatika',
+        'jabatan_pengaju_prodi' => 'Ketua Program Studi',
+        'nama_pengaju_prodi' => 'Rodianto, S.Kom., M.Kom',
+        'nidn_pengaju_prodi' => '0812345678',
+        'keperluan_rekomendasi' => 'Pengajuan kerja sama program studi dan pendampingan akreditasi',
+    ]],
     '06-surat-pengantar-penelitian-tugas-akhir' => ['pdf.layanan-06-penelitian-ta', []],
     '07-surat-pengantar-observasi-mata-kuliah-personal' => ['pdf.layanan-observasi', ['jenis_pengajuan' => 'Mandiri']],
     '07-surat-pengantar-observasi-mata-kuliah-kelompok' => ['pdf.layanan-observasi', ['jenis_pengajuan' => 'Kelompok', 'anggota_kelompok' => $anggota]],
@@ -270,7 +304,7 @@ $dokumen = [
         'judul_dokumen' => 'Lembar Disposisi Peminjaman Ruangan',
         'nomor_surat' => 'DISP-R-2026-0001',
         'pemohon' => $pemohonDisposisi,
-        'ruangan' => ['nama' => 'Ruang Seminar FRS', 'kapasitas' => 60],
+        'ruangan' => ['nama' => 'Ruang Seminar FRS'],
         'tanggal_pakai' => '15/12/2026',
         'jam_mulai' => '08:00',
         'jam_selesai' => '12:00',
@@ -303,13 +337,34 @@ $dokumen = [
     ]],
 ];
 
-foreach ($dokumen as $nama => [$view, $data]) {
+/** @var array<string, array{0: string, 1: array<string, mixed>}> */
+$formulirUnduh = [
+    'formulir-aktif-kembali' => ['pdf.layanan-11-aktif-kembali', [
+        'judul_dokumen' => 'Formulir Aktif Kuliah Kembali FRS UTS',
+        'is_formulir_kosong' => true,
+        'qr_base64' => '',
+        'keterangan_an' => null,
+        'nomor_surat' => null,
+    ]],
+    'formulir-pindah-universitas' => ['pdf.layanan-12-pindah-universitas', [
+        'judul_dokumen' => 'Formulir Pindah Universitas FRS UTS',
+        'is_formulir_kosong' => true,
+        'qr_base64' => '',
+        'keterangan_an' => null,
+        'nomor_surat' => null,
+    ]],
+];
+
+$mode = $argv[2] ?? null;
+$target = $mode === 'formulir-unduh' ? $formulirUnduh : $dokumen;
+
+foreach ($target as $nama => [$view, $data]) {
     $payload = array_merge($umum, $data);
     $payload['judul_dokumen'] = $payload['judul_dokumen'] === 'Dokumen' ? $nama : $payload['judul_dokumen'];
 
     file_put_contents($keluaran.'/'.$nama.'.html', view($view, $payload)->render());
 
-    if (($argv[2] ?? null) === 'pdf') {
+    if ($mode === 'pdf') {
         Pdf::loadView($view, $payload)
             ->setPaper('a4', 'portrait')
             ->setOptions(['isRemoteEnabled' => true, 'isHtml5ParserEnabled' => true, 'dpi' => 96, 'defaultFont' => 'Times-Roman'])

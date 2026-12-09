@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\JenisBerkas;
+use App\Enums\KategoriNomorSurat;
 use App\Enums\KodeSurat;
 use App\Enums\StatusDokumen;
 use Database\Factories\DokumenFactory;
@@ -27,6 +28,7 @@ class Dokumen extends Model
         'jenis_dokumen',
         'nomor_surat',
         'kode_surat',
+        'kategori_nomor',
         'nomor_urut',
         'tahun',
         'tahun_akademik',
@@ -56,6 +58,7 @@ class Dokumen extends Model
         return [
             'status' => StatusDokumen::class,
             'kode_surat' => KodeSurat::class,
+            'kategori_nomor' => KategoriNomorSurat::class,
             'penandatangan_snapshot' => 'array',
             'tembusan' => 'array',
             'diterbitkan_pada' => 'datetime',
@@ -97,6 +100,11 @@ class Dokumen extends Model
     public function peminjamanInventaris(): HasOne
     {
         return $this->hasOne(PeminjamanInventaris::class, 'dokumen_id');
+    }
+
+    public function tagihanMahasiswa(): HasOne
+    {
+        return $this->hasOne(TagihanMahasiswa::class, 'dokumen_id');
     }
 
     public function peminjamanGedungPengantar(): HasOne
@@ -173,6 +181,39 @@ class Dokumen extends Model
     }
 
     /**
+     * Tentukan kategori deret nomor surat efektif untuk dokumen bernomor.
+     */
+    public function kategoriNomorEfektif(): ?KategoriNomorSurat
+    {
+        if (! filled($this->nomor_surat)) {
+            return null;
+        }
+
+        if ($this->kategori_nomor instanceof KategoriNomorSurat) {
+            return $this->kategori_nomor;
+        }
+
+        if ($this->kode_surat instanceof KodeSurat) {
+            return $this->kode_surat->kategoriNomor();
+        }
+
+        $jenis = strtolower((string) $this->jenis_dokumen);
+        if (in_array($jenis, ['disposisi_ruangan', 'disposisi_inventaris'], true)) {
+            return KategoriNomorSurat::Peminjaman;
+        }
+        if ($jenis === 'kwitansi_tagihan') {
+            return KategoriNomorSurat::Keuangan;
+        }
+
+        $kode = strtoupper((string) $this->getRawOriginal('kode_surat'));
+        if ($kode === 'SPY') {
+            return null;
+        }
+
+        return KodeSurat::tryFrom($kode)?->kategoriNomor() ?? KategoriNomorSurat::Permohonan;
+    }
+
+    /**
      * Cek apakah dokumen memiliki berkas fisik PDF yang dapat dilihat/diunduh.
      */
     public function punyaBerkasFisik(): bool
@@ -190,7 +231,17 @@ class Dokumen extends Model
         }
 
         if ($this->peminjamanInventaris) {
-            return 'Lembar Disposisi Peminjaman Inventaris ('.$this->peminjamanInventaris->nomor_peminjaman.')';
+            // Nomor peminjaman sudah menjadi segmen pertama namaFileUnduhan(); jangan diulang di kategori.
+            return 'Lembar Disposisi Peminjaman Inventaris';
+        }
+
+        if ($this->tagihanMahasiswa || strtolower((string) ($this->jenis_dokumen ?? '')) === 'kwitansi_tagihan') {
+            $tm = $this->tagihanMahasiswa;
+            $kategoriTagihan = $tm?->tagihan?->kategori?->label();
+
+            return $kategoriTagihan
+                ? "Kwitansi {$kategoriTagihan}"
+                : 'Kwitansi Pembayaran Tagihan';
         }
 
         $jenisTersimpan = trim((string) ($this->jenis_dokumen ?? ''));
@@ -221,7 +272,8 @@ class Dokumen extends Model
     {
         return $this->pengajuan?->user
             ?? $this->peminjamanRuangan?->user
-            ?? $this->peminjamanInventaris?->user;
+            ?? $this->peminjamanInventaris?->user
+            ?? $this->tagihanMahasiswa?->user;
     }
 
     /**
@@ -236,6 +288,8 @@ class Dokumen extends Model
             'peminjamanRuangan.ruangan',
             'peminjamanRuangan.user',
             'peminjamanInventaris.user',
+            'tagihanMahasiswa.tagihan',
+            'tagihanMahasiswa.user',
         ]);
 
         $nomor = $this->bersihkanSegmenNamaFile(

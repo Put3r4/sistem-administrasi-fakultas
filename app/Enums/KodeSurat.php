@@ -17,6 +17,8 @@ enum KodeSurat: string
     case SKL = 'SKL';
     case OB = 'OB';
     case AK = 'AK';
+    case PA = 'PA';
+    case SR = 'SR';
 
     /**
      * Label resmi klasifikasi surat dinas FRS UTS.
@@ -37,6 +39,20 @@ enum KodeSurat: string
             self::SKL => 'Surat Keterangan Lulus (SKL)',
             self::OB => 'Surat Izin Observasi (OB)',
             self::AK => 'Permohonan Izin Penelitian Dosen (AK)',
+            self::PA => 'Kwitansi Pembayaran Praktikum (PA)',
+            self::SR => 'Kwitansi Pembayaran Skripsi (SR)',
+        };
+    }
+
+    /**
+     * Kategori deret penomoran surat untuk kode klasifikasi ini.
+     */
+    public function kategoriNomor(): KategoriNomorSurat
+    {
+        return match ($this) {
+            self::PP, self::DISP => KategoriNomorSurat::Peminjaman,
+            self::PA, self::SR => KategoriNomorSurat::Keuangan,
+            default => KategoriNomorSurat::Permohonan,
         };
     }
 }

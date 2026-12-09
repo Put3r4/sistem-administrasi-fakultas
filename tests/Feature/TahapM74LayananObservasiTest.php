@@ -164,7 +164,7 @@ class TahapM74LayananObservasiTest extends TestCase
             'jenis_pengajuan' => 'Kelompok',
             'jumlah_anggota' => 3,
             'mata_kuliah' => 'Sistem Informasi Enterprise',
-            'dosen_pengampu' => 'Dosen Tamu Industri (Manual)',
+            'dosen_pengampu_id' => $this->dosen->id,
             'judul_tugas' => 'Audit Keamanan Sistem Perbankan Daerah',
             'nama_instansi' => 'Bank NTB Syariah Cabang Sumbawa',
             'alamat_instansi' => 'Jl. Kartini No. 10 Sumbawa',
@@ -202,7 +202,7 @@ class TahapM74LayananObservasiTest extends TestCase
         $payloadNimGanda = [
             'jenis_pengajuan' => 'Kelompok',
             'mata_kuliah' => 'Jaringan Komputer',
-            'dosen_pengampu' => 'Dosen Pengampu',
+            'dosen_pengampu_id' => $this->dosen->id,
             'judul_tugas' => 'Topik Observasi',
             'nama_instansi' => 'Instansi',
             'alamat_instansi' => 'Alamat',
@@ -224,7 +224,7 @@ class TahapM74LayananObservasiTest extends TestCase
         $payloadBanyak = [
             'jenis_pengajuan' => 'Kelompok',
             'mata_kuliah' => 'Jaringan Komputer',
-            'dosen_pengampu' => 'Dosen Pengampu',
+            'dosen_pengampu_id' => $this->dosen->id,
             'judul_tugas' => 'Topik Observasi',
             'nama_instansi' => 'Instansi',
             'alamat_instansi' => 'Alamat',
@@ -256,7 +256,7 @@ class TahapM74LayananObservasiTest extends TestCase
         $payload = [
             'jenis_pengajuan' => 'Mandiri',
             'mata_kuliah' => 'Rekayasa Perangkat Lunak',
-            'dosen_pengampu' => 'Ir. Muhammad Jamil, M.T.',
+            'dosen_pengampu_id' => $this->dosen->id,
             'judul_tugas' => 'Analisis Tata Kelola Layanan IT',
             'nama_instansi' => 'Diskominfo Sumbawa',
             'alamat_instansi' => 'Jl. Garuda No. 1 Sumbawa',
@@ -435,7 +435,7 @@ class TahapM74LayananObservasiTest extends TestCase
         $payload = [
             'jenis_pengajuan' => 'Mandiri',
             'mata_kuliah' => 'Rekayasa Perangkat Lunak',
-            'dosen_pengampu' => 'Ir. Muhammad Jamil, M.T.',
+            'dosen_pengampu_id' => $this->dosen->id,
             'judul_tugas' => 'Analisis Tata Kelola Layanan IT',
             'nama_instansi' => 'Diskominfo Sumbawa',
             'alamat_instansi' => 'Jl. Garuda No. 1 Sumbawa',
@@ -457,5 +457,89 @@ class TahapM74LayananObservasiTest extends TestCase
             ->post(route('dasbor.mahasiswa.ajukan.kirim', ['layanan' => $this->layanan07->slug]), $payload);
 
         $respJadwalTutup->assertForbidden();
+    }
+
+    /**
+     * 9. Uji Form Observasi Hanya Menampilkan Pemilih Dosen Wajib Tanpa Isian Manual.
+     */
+    public function test_form_observasi_hanya_menampilkan_pemilih_dosen_wajib_tanpa_isian_manual(): void
+    {
+        $responseForm = $this->actingAs($this->mahasiswa)
+            ->get(route('dasbor.mahasiswa.ajukan.buat', ['layanan' => $this->layanan07->slug]));
+
+        $responseForm->assertOk();
+        $responseForm->assertDontSee('Nama Dosen Pengampu (Manual / Luar Sistem)');
+        $responseForm->assertDontSee('name="dosen_pengampu"', false);
+        $responseForm->assertSee('Dosen Pengampu');
+        $responseForm->assertSee('name="dosen_pengampu_id"', false);
+
+        $payloadTanpaPemilihDosen = [
+            'jenis_pengajuan' => 'Mandiri',
+            'mata_kuliah' => 'Rekayasa Perangkat Lunak',
+            'dosen_pengampu' => 'Dosen Manual Luar Sistem',
+            'judul_tugas' => 'Analisis Tata Kelola Layanan IT',
+            'nama_instansi' => 'Diskominfo Sumbawa',
+            'alamat_instansi' => 'Jl. Garuda No. 1 Sumbawa',
+            'tanggal_mulai' => '2026-12-01',
+            'tanggal_selesai' => '2026-12-15',
+            'data_yang_dihimpun' => 'Data arsitektur sistem',
+        ];
+
+        $responseSubmit = $this->actingAs($this->mahasiswa)
+            ->post(route('dasbor.mahasiswa.ajukan.kirim', ['layanan' => $this->layanan07->slug]), $payloadTanpaPemilihDosen);
+
+        $responseSubmit->assertSessionHasErrors('dosen_pengampu_id');
+    }
+
+    /**
+     * 10. Uji Kolom Topik / Judul Tugas Observasi Memakai Lebar Penuh (md:col-span-2) Secara Konsisten.
+     */
+    public function test_kolom_judul_tugas_observasi_menggunakan_lebar_penuh_konsisten(): void
+    {
+        $responseForm = $this->actingAs($this->mahasiswa)
+            ->get(route('dasbor.mahasiswa.ajukan.buat', ['layanan' => $this->layanan07->slug]));
+
+        $responseForm->assertOk();
+
+        $htmlForm = $responseForm->getContent();
+        $this->assertMatchesRegularExpression(
+            '/<div\s+class="space-y-1\.5\s+md:col-span-2"[^>]*:data-field-error="galat\(\'judul_tugas\'\)[^"]*"[^>]*>/s',
+            $htmlForm
+        );
+
+        $pengajuan = Pengajuan::create([
+            'nomor_tiket' => 'FRS-2026-OBS-WIDTH-001',
+            'user_id' => $this->mahasiswa->id,
+            'layanan_id' => $this->layanan07->id,
+            'periode_id' => $this->periode->id,
+            'status' => StatusPengajuan::Diajukan,
+            'langkah_saat_ini' => 1,
+            'diajukan_pada' => now(),
+            'snapshot_data' => [
+                'data_form' => [
+                    'jenis_pengajuan' => 'Mandiri',
+                    'mata_kuliah' => 'Rekayasa Perangkat Lunak',
+                    'dosen_pengampu_id' => $this->dosen->id,
+                    'judul_tugas' => 'Analisis Tata Kelola Layanan IT',
+                    'nama_instansi' => 'Diskominfo Sumbawa',
+                    'alamat_instansi' => 'Jl. Garuda No. 1 Sumbawa',
+                    'tanggal_mulai' => '2026-12-01',
+                    'tanggal_selesai' => '2026-12-15',
+                    'data_yang_dihimpun' => 'Data arsitektur sistem',
+                ],
+            ],
+        ]);
+
+        $rincian = collect($pengajuan->rincianFormUntukTampilan())->keyBy('kunci');
+        $this->assertTrue($rincian->get('judul_tugas')['lebar_penuh']);
+
+        $responseAntrean = $this->actingAs($this->adminFakultas)
+            ->get(route('dasbor.admin-fakultas.antrean.show', $pengajuan->id));
+
+        $responseAntrean->assertOk();
+        $this->assertMatchesRegularExpression(
+            '/<div\s+class="md:col-span-2"\s*>.*?for="isian_judul_tugas"/s',
+            $responseAntrean->getContent()
+        );
     }
 }

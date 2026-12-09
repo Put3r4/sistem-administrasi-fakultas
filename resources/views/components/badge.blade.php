@@ -16,6 +16,12 @@
         'diterbitkan' => ['label' => 'Diterbitkan', 'varian' => 'sukses'],
         'selesai' => ['label' => 'Selesai', 'varian' => 'sukses'],
         'selesai_catatan' => ['label' => 'Selesai (Catatan)', 'varian' => 'peringatan'],
+        'digunakan' => ['label' => 'Sedang Digunakan', 'varian' => 'info'],
+        'menunggu_verifikasi_selesai' => ['label' => 'Menunggu Verifikasi Selesai', 'varian' => 'peringatan'],
+        'dikembalikan' => ['label' => 'Dikembalikan', 'varian' => 'peringatan'],
+        'menunggu_konfirmasi' => ['label' => 'Menunggu Konfirmasi', 'varian' => 'peringatan'],
+        'dikonfirmasi' => ['label' => 'Dikonfirmasi', 'varian' => 'sukses'],
+        'berakhir' => ['label' => 'Berakhir', 'varian' => 'netral'],
         'dipinjam' => ['label' => 'Dipinjam', 'varian' => 'info'],
         'terlambat' => ['label' => 'Terlambat', 'varian' => 'bahaya'],
         'ditolak' => ['label' => 'Ditolak', 'varian' => 'bahaya'],
@@ -31,11 +37,14 @@
         'sesuai' => ['label' => 'Sesuai', 'varian' => 'sukses'],
     ];
 
-    $statusKey = strtolower((string)$status);
+    $statusKey = str_replace(' ', '_', strtolower(trim((string) $status)));
     $config = $mapStatus[$statusKey] ?? null;
 
     $finalVarian = $varian ?? ($config['varian'] ?? 'netral');
-    $finalLabel = $label ?? ($config['label'] ?? ($status ?: $slot));
+    $fallbackLabel = $status !== null && trim((string) $status) !== ''
+        ? \Illuminate\Support\Str::title(str_replace('_', ' ', trim((string) $status)))
+        : $slot;
+    $finalLabel = $label ?? ($config['label'] ?? $fallbackLabel);
 
     $colorClasses = match($finalVarian) {
         'sukses' => 'bg-[#EAF5ED] text-[#1E6B37] border-[#B6DFCA]',

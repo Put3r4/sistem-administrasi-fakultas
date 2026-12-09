@@ -48,14 +48,14 @@
                     </a>
                 @endif
 
-                @if($peminjaman->status === \App\Enums\StatusPeminjamanInventaris::Diajukan)
+                @can('batalkan', $peminjaman)
                     <form method="POST" action="{{ route($peran === 'mahasiswa' ? 'dasbor.mahasiswa.peminjaman-inventaris.batalkan' : 'dasbor.dosen.peminjaman-inventaris.batalkan', $peminjaman->id) }}" onsubmit="return confirm('Apakah Anda yakin ingin membatalkan peminjaman inventaris ini?');" class="inline">
                         @csrf
                         <button type="submit" class="px-4 py-2.5 rounded-xl border border-[#F8B4B4] bg-[#FDE8E8] text-[#BB080B] text-xs font-bold hover:bg-[#BB080B] hover:text-white transition-all">
                             Batalkan Permohonan
                         </button>
                     </form>
-                @endif
+                @endcan
             </div>
         </div>
 
@@ -216,10 +216,8 @@
                                         &bull;
                                     </div>
                                     <div class="text-xs space-y-0.5 flex-1 bg-[#F0EDE8]/40 p-3 rounded-xl border border-[#C9C5BE]/50">
-                                        <div class="flex items-center justify-between">
-                                            <span class="font-bold uppercase text-[11px] text-[#191919]">
-                                                {{ $r->ke }}
-                                            </span>
+                                        <div class="flex flex-wrap items-center justify-between gap-1.5">
+                                            <x-badge :status="$r->ke" ukuran="sm" />
                                             <span class="text-[10px] text-neutral-500 font-mono">
                                                 {{ $r->created_at ? $r->created_at->setTimezone('Asia/Makassar')->format('d/m/Y H:i') : '-' }} WITA
                                             </span>

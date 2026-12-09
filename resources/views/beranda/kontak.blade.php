@@ -13,7 +13,7 @@
                 Kontak & Alamat Tata Usaha Fakultas
             </h1>
             <p class="text-xs sm:text-sm text-[#403E3B] mt-1 max-w-2xl">
-                Hubungi petugas administrasi Fakultas Rekayasa Sistem untuk konsultasi persyaratan, kendala akun, dan verifikasi dokumen resmi.
+                Hubungi Fakultas Rekayasa Sistem untuk pengajuan kerja sama, informasi umum, konsultasi layanan akademik, kendala akun, maupun verifikasi dokumen resmi.
             </p>
         </div>
 
@@ -131,121 +131,165 @@
                 </div>
             </div>
 
-            <!-- Kolom Kanan: Formulir Kirim Pesan Cepat Interaktif (5 Kolom - sama tinggi) -->
+            <!-- Kolom Kanan: Formulir Kirim Pesan Resmi (5 Kolom - sama tinggi) -->
             <div 
+                id="formulir-pesan"
                 x-data="{
-                    nama: '',
-                    surel: '',
-                    perihal: 'pertanyaan_layanan',
-                    pesan: '',
-                    terkirim: false,
-                    kirimPesan() {
-                        if (!this.nama || !this.surel || !this.pesan) {
-                            alert('Harap lengkapi semua kolom wajib.');
-                            return;
-                        }
-                        this.terkirim = true;
-                    }
+                    perihal: @js(old('perihal', '')),
+                    mengirim: false
                 }"
                 class="lg:col-span-5 bg-white rounded-2xl border border-[#C9C5BE] p-6 lg:p-7 shadow-xs flex flex-col justify-between h-full space-y-5"
             >
                 <div class="border-b border-[#C9C5BE] pb-4">
                     <span class="text-xs font-bold text-[#BB080B] uppercase tracking-wider">Formulir Pesan</span>
-                    <h3 class="text-base sm:text-lg font-bold text-[#191919] mt-0.5">Kirim Pertanyaan Langsung</h3>
+                    <h3 class="text-base sm:text-lg font-bold text-[#191919] mt-0.5">Kirim Pesan &amp; Pengajuan Kerja Sama</h3>
                     <p class="text-xs text-[#66625C] mt-1">
-                        Sampaikan kendala teknis atau pertanyaan administrasi kepada petugas piket fakultas.
+                        Sampaikan pengajuan kerja sama instansi, pertanyaan layanan akademik, kendala sistem, atau informasi umum lainnya kepada tim Fakultas Rekayasa Sistem.
                     </p>
                 </div>
 
-                <!-- Keadaan Berhasil Kirim -->
-                <div x-show="terkirim" x-cloak class="p-6 rounded-xl bg-[#EAF5ED] border border-[#B6DFCA] text-center space-y-3">
-                    <div class="w-10 h-10 rounded-full bg-[#1E6B37] text-white flex items-center justify-center mx-auto">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                    </div>
-                    <h4 class="text-sm font-bold text-[#1E6B37]">Pesan Anda Berhasil Terkirim!</h4>
-                    <p class="text-xs text-[#403E3B]">
-                        Terima kasih <span class="font-bold text-[#191919]" x-text="nama"></span>. Salinan pesan telah dicatat oleh sistem antarmuka FRS. Tim administrasi akan membalas melalui surel dalam waktu 1x24 jam kerja.
-                    </p>
-                    <button 
-                        type="button" 
-                        @click="terkirim = false; nama = ''; surel = ''; pesan = ''"
-                        class="min-h-[44px] text-xs font-semibold text-[#BB080B] hover:underline pt-2 inline-flex items-center justify-center mx-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                    >
-                        Kirim Pesan Lain
-                    </button>
-                </div>
-
-                <!-- Formulir Input -->
-                <form x-show="!terkirim" @submit.prevent="kirimPesan" class="space-y-4 text-xs">
-                    <div>
-                        <label for="input-nama" class="font-bold text-[#191919] block mb-1">
-                            Nama Lengkap <span class="text-[#BB080B]">*</span>
-                        </label>
-                        <input 
-                            id="input-nama" 
-                            type="text" 
-                            x-model="nama"
-                            placeholder="Contoh: Muhammad Ihsan" 
-                            required
-                            class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:border-[#BB080B]"
+                @if (session('kontak_terkirim'))
+                    @php
+                        $pesanTerkirim = session('kontak_terkirim');
+                    @endphp
+                    <!-- Keadaan Berhasil Kirim -->
+                    <div class="p-6 rounded-xl bg-[#EAF5ED] border border-[#B6DFCA] text-center space-y-3 my-auto">
+                        <div class="w-10 h-10 rounded-full bg-[#1E6B37] text-white flex items-center justify-center mx-auto">
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                        </div>
+                        <h4 class="text-sm font-bold text-[#1E6B37]">Pesan Anda Berhasil Diteruskan!</h4>
+                        <p class="text-xs text-[#403E3B] leading-relaxed">
+                            Terima kasih <span class="font-bold text-[#191919]">{{ $pesanTerkirim['nama'] ?? '' }}</span>@if(! empty($pesanTerkirim['instansi'])) (<span class="font-semibold text-[#191919]">{{ $pesanTerkirim['instansi'] }}</span>)@endif.
+                            Pesan Anda telah diteruskan ke surel resmi fakultas (<span class="font-semibold text-[#191919]">{{ $pesanTerkirim['tujuan'] ?? setting('kontak_email_tu', 'frs@uts.ac.id') }}</span>). Tanggapan akan dikirimkan ke surel Anda dalam waktu 1x24 jam kerja.
+                        </p>
+                        <a 
+                            href="{{ route('kontak') }}#formulir-pesan"
+                            class="min-h-[44px] text-xs font-semibold text-[#BB080B] hover:underline pt-2 inline-flex items-center justify-center mx-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                         >
+                            Kirim Pesan Lain
+                        </a>
                     </div>
+                @else
+                    <!-- Formulir Input -->
+                    <form method="POST" action="{{ route('kontak.kirim') }}#formulir-pesan" @submit="mengirim = true" class="space-y-4 text-xs">
+                        @csrf
 
-                    <div>
-                        <label for="input-surel" class="font-bold text-[#191919] block mb-1">
-                            Alamat Surel Aktif <span class="text-[#BB080B]">*</span>
-                        </label>
-                        <input 
-                            id="input-surel" 
-                            type="email" 
-                            x-model="surel"
-                            placeholder="nama@uts.ac.id atau email pribadi" 
-                            required
-                            class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:border-[#BB080B]"
+                        @if (session('kontak_galat'))
+                            <x-alert tipe="bahaya" judul="Pengiriman Gagal">
+                                {{ session('kontak_galat') }}
+                            </x-alert>
+                        @endif
+
+                        <div>
+                            <label for="input-nama" class="font-bold text-[#191919] block mb-1">
+                                Nama Lengkap / PIC <span class="text-[#BB080B]">*</span>
+                            </label>
+                            <input 
+                                id="input-nama" 
+                                type="text" 
+                                name="nama"
+                                value="{{ old('nama') }}"
+                                required
+                                maxlength="120"
+                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border {{ $errors->has('nama') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40' }} text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:border-[#BB080B]"
+                            >
+                            @error('nama')
+                                <p class="mt-1 text-[11px] font-medium text-[#BB080B]">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <div>
+                            <label for="input-instansi" class="font-bold text-[#191919] block mb-1">
+                                Asal Instansi / Lembaga
+                                <span x-show="perihal === 'pengajuan_kerjasama'" x-cloak class="text-[#BB080B]">*</span>
+                                <span x-show="perihal !== 'pengajuan_kerjasama'" class="font-normal text-[#66625C]">(Opsional)</span>
+                            </label>
+                            <input 
+                                id="input-instansi" 
+                                type="text" 
+                                name="instansi"
+                                value="{{ old('instansi') }}"
+                                :required="perihal === 'pengajuan_kerjasama'"
+                                maxlength="150"
+                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border {{ $errors->has('instansi') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40' }} text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:border-[#BB080B]"
+                            >
+                            @error('instansi')
+                                <p class="mt-1 text-[11px] font-medium text-[#BB080B]">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <div>
+                            <label for="input-surel" class="font-bold text-[#191919] block mb-1">
+                                Alamat Surel Aktif <span class="text-[#BB080B]">*</span>
+                            </label>
+                            <input 
+                                id="input-surel" 
+                                type="email" 
+                                name="surel"
+                                value="{{ old('surel') }}"
+                                required
+                                maxlength="150"
+                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border {{ $errors->has('surel') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40' }} text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:border-[#BB080B]"
+                            >
+                            @error('surel')
+                                <p class="mt-1 text-[11px] font-medium text-[#BB080B]">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <div>
+                            <label for="input-perihal" class="font-bold text-[#191919] block mb-1">
+                                Perihal / Keperluan <span class="text-[#BB080B]">*</span>
+                            </label>
+                            <select 
+                                id="input-perihal" 
+                                name="perihal"
+                                x-model="perihal"
+                                required
+                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border {{ $errors->has('perihal') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40' }} text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:border-[#BB080B]"
+                            >
+                                <option value="">Pilih perihal pesan atau pengajuan...</option>
+                                @foreach(\App\Enums\PerihalKontak::cases() as $opsiPerihal)
+                                    <option value="{{ $opsiPerihal->value }}" @selected(old('perihal') === $opsiPerihal->value)>
+                                        {{ $opsiPerihal->label() }}
+                                    </option>
+                                @endforeach
+                            </select>
+                            @error('perihal')
+                                <p class="mt-1 text-[11px] font-medium text-[#BB080B]">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <div>
+                            <label for="input-pesan" class="font-bold text-[#191919] block mb-1">
+                                Isi Pesan / Rincian <span class="text-[#BB080B]">*</span>
+                            </label>
+                            <textarea 
+                                id="input-pesan" 
+                                name="pesan"
+                                rows="4" 
+                                required
+                                minlength="10"
+                                maxlength="3000"
+                                class="w-full px-3.5 py-2.5 rounded-xl border {{ $errors->has('pesan') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40' }} text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:border-[#BB080B]"
+                            >{{ old('pesan') }}</textarea>
+                            @error('pesan')
+                                <p class="mt-1 text-[11px] font-medium text-[#BB080B]">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <button 
+                            type="submit" 
+                            :disabled="mengirim"
+                            class="w-full min-h-[44px] py-3 rounded-xl bg-[#BB080B] text-white font-semibold hover:bg-[#990609] disabled:opacity-60 disabled:cursor-not-allowed transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] shadow-2xs"
                         >
-                    </div>
-
-                    <div>
-                        <label for="input-perihal" class="font-bold text-[#191919] block mb-1">
-                            Perihal Pesan <span class="text-[#BB080B]">*</span>
-                        </label>
-                        <select 
-                            id="input-perihal" 
-                            x-model="perihal"
-                            class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:border-[#BB080B]"
-                        >
-                            <option value="pertanyaan_layanan">Pertanyaan Persyaratan Layanan</option>
-                            <option value="verifikasi_dokumen">Kendala Verifikasi QR Code</option>
-                            <option value="peminjaman_fasilitas">Konfirmasi Peminjaman Lab / Ruangan</option>
-                            <option value="kendala_akun">Kendala Akun & Login</option>
-                            <option value="lainnya">Lainnya / Saran Fakultas</option>
-                        </select>
-                    </div>
-
-                    <div>
-                        <label for="input-pesan" class="font-bold text-[#191919] block mb-1">
-                            Isi Pesan / Pertanyaan <span class="text-[#BB080B]">*</span>
-                        </label>
-                        <textarea 
-                            id="input-pesan" 
-                            x-model="pesan"
-                            rows="4" 
-                            placeholder="Tuliskan pertanyaan atau deskripsi kendala Anda secara jelas..." 
-                            required
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:border-[#BB080B]"
-                        ></textarea>
-                    </div>
-
-                    <button 
-                        type="submit" 
-                        class="w-full min-h-[44px] py-3 rounded-xl bg-[#BB080B] text-white font-semibold hover:bg-[#990609] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] shadow-2xs"
-                    >
-                        Kirim Pesan Sekarang
-                    </button>
-                    <p class="text-[10px] text-[#66625C] text-center">
-                        Pesan Anda dijaga kerahasiaannya dan hanya diakses oleh petugas TU FRS UTS.
-                    </p>
-                </form>
+                            <span x-show="!mengirim">Kirim Pesan Sekarang</span>
+                            <span x-show="mengirim" x-cloak>Mengirim Pesan...</span>
+                        </button>
+                        <p class="text-[10px] text-[#66625C] text-center">
+                            Pesan akan diteruskan langsung ke surel resmi fakultas ({{ setting('kontak_email_tu', 'frs@uts.ac.id') }}) dan ditindaklanjuti oleh tim terkait.
+                        </p>
+                    </form>
+                @endif
             </div>
         </div>
 

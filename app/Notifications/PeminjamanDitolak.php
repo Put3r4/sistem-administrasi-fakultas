@@ -17,7 +17,9 @@ class PeminjamanDitolak extends Notification
 
     public function __construct(
         public PeminjamanRuangan|PeminjamanInventaris $peminjaman,
-        public string $alasan
+        public string $alasan,
+        public ?string $judulKustom = null,
+        public ?string $pesanKustom = null
     ) {}
 
     /**
@@ -39,11 +41,14 @@ class PeminjamanDitolak extends Notification
         $perluRevisi = $this->peminjaman->status === StatusPeminjamanRuangan::PerluRevisi
             || $this->peminjaman->status === StatusPeminjamanInventaris::PerluRevisi;
 
+        $judulDefault = $perluRevisi ? 'Permohonan Peminjaman Perlu Revisi' : 'Permohonan Peminjaman Ditolak';
+        $pesanDefault = $perluRevisi
+            ? "Permohonan {$nomor} dikembalikan untuk perbaikan. Catatan: {$this->alasan}"
+            : "Permohonan {$nomor} ditolak. Alasan: {$this->alasan}.";
+
         return [
-            'judul' => $perluRevisi ? 'Permohonan Peminjaman Perlu Revisi' : 'Permohonan Peminjaman Ditolak',
-            'pesan' => $perluRevisi
-                ? "Permohonan {$nomor} dikembalikan untuk perbaikan. Catatan: {$this->alasan}"
-                : "Permohonan {$nomor} ditolak. Alasan: {$this->alasan}.",
+            'judul' => $this->judulKustom ?? $judulDefault,
+            'pesan' => $this->pesanKustom ?? $pesanDefault,
             'peminjaman_id' => $this->peminjaman->id,
             'nomor_peminjaman' => $nomor,
             'alasan' => $this->alasan,

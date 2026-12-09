@@ -24,6 +24,7 @@
             ? 'Semua Jabatan'
             : (($user && \App\Support\MenuHelper::validasiTampilan($user, 'Dosen')) ? 'Dosen' : 'Semua Jabatan');
         $peminjamanTerlambatDosen = collect();
+        $peminjamanSedangDipinjamList = collect();
         $isKepalaLab = false;
         $tugasKalab = [
             'permohonan_menunggu' => 0,
@@ -32,10 +33,37 @@
         ];
 
         if ($user) {
-            // Peminjaman Sarpras Milik Dosen Sendiri (M4)
-            $peminjamanTerlambatDosen = \App\Models\PeminjamanInventaris::where('user_id', $user->id)
-                ->where('status', \App\Enums\StatusPeminjamanInventaris::Terlambat->value)
+            // Peminjaman Sarpras yang sedang dipinjam / dipakai (M4)
+            $ruanganSedangDipinjamDosen = \App\Models\PeminjamanRuangan::with(['ruangan', 'details.ruangan'])
+                ->where('user_id', $user->id)
+                ->whereIn('status', [
+                    \App\Enums\StatusPeminjamanRuangan::Disetujui,
+                    \App\Enums\StatusPeminjamanRuangan::Digunakan,
+                ])
+                ->latest()
+                ->limit(10)
                 ->get();
+
+            $inventarisSedangDipinjamDosen = \App\Models\PeminjamanInventaris::with('details.inventaris')
+                ->where('user_id', $user->id)
+                ->whereIn('status', [
+                    \App\Enums\StatusPeminjamanInventaris::Dipinjam,
+                    \App\Enums\StatusPeminjamanInventaris::Terlambat,
+                ])
+                ->latest()
+                ->limit(10)
+                ->get();
+
+            $peminjamanTerlambatDosen = $inventarisSedangDipinjamDosen->filter(
+                fn ($p) => $p->status === \App\Enums\StatusPeminjamanInventaris::Terlambat
+            );
+
+            $peminjamanSedangDipinjamList = $ruanganSedangDipinjamDosen
+                ->map(fn ($p) => ['jenis' => 'ruangan', 'model' => $p])
+                ->concat($inventarisSedangDipinjamDosen->map(fn ($p) => ['jenis' => 'inventaris', 'model' => $p]))
+                ->sortByDesc(fn ($row) => $row['model']->updated_at?->timestamp ?? 0)
+                ->take(10)
+                ->values();
 
             // Tugas Kepala Laboratorium (M4)
             if (method_exists($user, 'apakahKepalaLabAktif') && $user->apakahKepalaLabAktif()) {
@@ -133,7 +161,7 @@
 
                 <div class="flex flex-wrap gap-2.5 shrink-0">
                     <a 
-                        href="{{ route('dasbor.dosen.pengajuan') }}" 
+                        href="{{ route('dasbor.dosen.ajukan') }}" 
                         class="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-all shadow-xs flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:ring-offset-2"
                     >
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
@@ -169,6 +197,196 @@
                 </p>
             </div>
         @endif
+
+        <!-- Layanan Saya (penuh lebar, tepat di atas Peminjaman Sarpras) -->
+        <section class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
+                <div>
+                    <h2 class="text-base font-bold text-[#191919]">Layanan Saya</h2>
+                    <p class="text-xs text-neutral-500 mt-0.5">Daftar permohonan surat dan status penanganan administratif aktif.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-3 shrink-0">
+                    <a
+                        href="{{ route('dasbor.dosen.ajukan') }}"
+                        class="min-h-[40px] inline-flex items-center px-3.5 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                    >
+                        + Ajukan
+                    </a>
+                    <a
+                        href="{{ route('dasbor.dosen.pengajuan') }}"
+                        class="text-xs font-semibold text-[#BB080B] hover:underline flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] rounded-lg px-1 py-1"
+                    >
+                        <span>Lihat Semua Riwayat</span>
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    </a>
+                </div>
+            </div>
+
+            @if(count($pengajuanTerbaru) > 0)
+                <x-tabel>
+                    <x-slot:header>
+                        <tr>
+                            <th class="px-4 py-3 text-left">No. Tiket</th>
+                            <th class="px-4 py-3 text-left">Layanan</th>
+                            <th class="px-4 py-3 text-left">Tanggal</th>
+                            <th class="px-4 py-3 text-left">Status</th>
+                            <th class="px-4 py-3 text-right">Aksi</th>
+                        </tr>
+                    </x-slot:header>
+
+                    @foreach($pengajuanTerbaru as $pt)
+                        @php
+                            $statusKode = $pt['status_kode'] ?? strtolower(str_replace(' ', '_', (string) $pt['status']));
+                            $statusLabel = $pt['status_label'] ?? $pt['status'];
+                            $urlDetail = ! empty($pt['id'])
+                                ? route('dasbor.dosen.pengajuan.show', $pt['id'])
+                                : route('dasbor.dosen.pengajuan');
+                            $bisaUnduh = ! empty($pt['dokumen_id']) && ($pt['punya_berkas'] ?? false);
+                            $urlLihat = $bisaUnduh
+                                ? route('dokumen.lihat', $pt['dokumen_id'])
+                                : $urlDetail;
+                        @endphp
+                        <tr>
+                            <td class="px-4 py-3.5 font-mono text-xs font-bold text-[#BB080B] whitespace-nowrap">
+                                {{ $pt['nomor_tiket'] }}
+                            </td>
+                            <td class="px-4 py-3.5">
+                                <p class="font-semibold text-xs text-[#191919]">{{ $pt['layanan'] }}</p>
+                            </td>
+                            <td class="px-4 py-3.5 text-xs text-neutral-600 whitespace-nowrap tabular-nums">
+                                {{ $pt['tanggal'] }}
+                            </td>
+                            <td class="px-4 py-3.5 whitespace-nowrap">
+                                <x-badge :status="$statusKode" :label="$statusLabel" ukuran="sm" />
+                            </td>
+                            <td class="px-4 py-3.5 text-right whitespace-nowrap">
+                                <div class="inline-flex items-center justify-end gap-2">
+                                    @if(($pt['is_draf'] ?? false) && ! empty($pt['slug']))
+                                        <a
+                                            href="{{ route('dasbor.dosen.ajukan.edit', ['layanan' => $pt['slug'], 'pengajuan' => $pt['id']]) }}"
+                                            class="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#1B4D89] text-white hover:bg-[#153D6D] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4D89]"
+                                        >
+                                            <span>Lanjutkan</span>
+                                        </a>
+                                    @elseif($statusKode === 'perlu_revisi' && ! empty($pt['id']))
+                                        <a
+                                            href="{{ $urlDetail }}"
+                                            class="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#BB080B] text-white hover:bg-[#990609] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                        >
+                                            <span>Unggah Ulang</span>
+                                        </a>
+                                    @endif
+
+                                    @if(! ($pt['is_draf'] ?? false))
+                                        <a
+                                            href="{{ $urlLihat }}"
+                                            @if($bisaUnduh) target="_blank" @endif
+                                            class="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-[#C9C5BE] bg-white text-[#191919] hover:bg-[#E8E5DF] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                            title="{{ $bisaUnduh ? 'Buka pratinjau dokumen PDF' : 'Buka detail pengajuan' }}"
+                                        >
+                                            <svg class="w-3.5 h-3.5 text-neutral-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                            <span>Lihat</span>
+                                        </a>
+                                    @endif
+
+                                    @if($bisaUnduh)
+                                        <a
+                                            href="{{ route('dokumen.unduh', $pt['dokumen_id']) }}"
+                                            class="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#BB080B] text-white hover:bg-[#990609] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                            title="Unduh salinan berkas PDF resmi"
+                                        >
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                            <span>Unduh</span>
+                                        </a>
+                                    @endif
+                                </div>
+                            </td>
+                        </tr>
+                    @endforeach
+                </x-tabel>
+            @else
+                <div class="p-6 rounded-2xl bg-[#F0EDE8]/45 border border-[#C9C5BE]/70 text-center space-y-2.5">
+                    <p class="text-xs font-bold text-[#191919]">Belum Ada Pengajuan Layanan</p>
+                    <p class="text-xs text-neutral-500 max-w-sm mx-auto">
+                        Anda belum pernah mengajukan permohonan Surat Tugas Dosen atau persuratan lainnya.
+                    </p>
+                    <a
+                        href="{{ route('dasbor.dosen.ajukan') }}"
+                        class="min-h-[40px] inline-flex items-center px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-colors"
+                    >
+                        Ajukan Surat Tugas Dosen
+                    </a>
+                </div>
+            @endif
+        </section>
+
+        <!-- Peminjaman Sarpras yang sedang dipinjam (Dosen sebagai pemohon) -->
+        <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
+                <div>
+                    <h2 class="text-base font-bold text-[#191919]">Peminjaman Sarpras & Fasilitas Laboratorium</h2>
+                    <p class="text-xs text-neutral-500 mt-0.5">Ruangan dan inventaris yang sedang Anda pinjam atau pakai saat ini.</p>
+                </div>
+                <a
+                    href="{{ route('dasbor.dosen.peminjaman-ruangan') }}"
+                    class="min-h-[40px] px-3 py-1.5 rounded-xl text-[#BB080B] hover:bg-[#FDE8E8] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                >
+                    Ajukan / Lihat semua
+                </a>
+            </div>
+
+            @if($peminjamanSedangDipinjamList->isEmpty())
+                <div class="py-8 text-center space-y-3">
+                    <p class="text-sm text-neutral-600">Belum ada ruangan atau inventaris yang sedang dipinjam.</p>
+                    <a
+                        href="{{ route('dasbor.dosen.peminjaman-ruangan') }}"
+                        class="inline-flex min-h-[44px] items-center px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                    >
+                        Ajukan Peminjaman
+                    </a>
+                </div>
+            @else
+                <div class="divide-y divide-[#C9C5BE]">
+                    @foreach($peminjamanSedangDipinjamList as $baris)
+                        @php
+                            $p = $baris['model'];
+                            $isRuangan = $baris['jenis'] === 'ruangan';
+                            if ($isRuangan) {
+                                $namaFasilitas = $p->details->isNotEmpty()
+                                    ? $p->details->map(fn ($d) => $d->ruangan?->nama)->filter()->implode(', ')
+                                    : ($p->ruangan?->nama ?? 'Ruangan');
+                                $jadwal = $p->waktuMulai()->timezone('Asia/Makassar')->format('d/m/Y H.i')
+                                    .' – '.$p->waktuSelesai()->timezone('Asia/Makassar')->format('H.i').' WITA';
+                                $urlDetail = route('dasbor.dosen.peminjaman-ruangan.show', $p->id);
+                            } else {
+                                $namaFasilitas = $p->details->map(fn ($d) => ($d->inventaris?->nama ?? 'Barang').' ×'.$d->jumlah_pinjam)->implode(', ');
+                                $jadwal = $p->rencana_kembali
+                                    ? 'Rencana kembali '.$p->rencana_kembali->timezone('Asia/Makassar')->format('d/m/Y')
+                                    : 'Jadwal belum ditetapkan';
+                                $urlDetail = route('dasbor.dosen.peminjaman-inventaris.show', $p->id);
+                            }
+                        @endphp
+                        <div class="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="min-w-0 space-y-1">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <span class="font-mono text-xs font-bold text-[#191919]">{{ $p->nomor_peminjaman }}</span>
+                                    <x-lencana-status :status="$p->status" />
+                                    <span class="text-[10px] font-bold uppercase tracking-wider text-neutral-400">{{ $isRuangan ? 'Ruangan' : 'Inventaris' }}</span>
+                                </div>
+                                <p class="text-sm font-semibold text-[#191919] truncate">{{ $namaFasilitas }}</p>
+                                <p class="text-xs text-neutral-500">{{ $jadwal }}</p>
+                            </div>
+                            <a
+                                href="{{ $urlDetail }}"
+                                class="min-h-[40px] shrink-0 inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:border-[#BB080B] hover:text-[#BB080B] text-xs font-bold text-[#191919] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                            >
+                                Detail
+                            </a>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </div>
 
         <!-- Panel Tugas Kepala Laboratorium (Milestone 4) -->
         @if($isKepalaLab && ($tampilanAktif === 'Semua Jabatan' || $tampilanAktif === 'Dosen' || str_starts_with(strtolower($tampilanAktif), 'kepala lab')))
@@ -406,82 +624,9 @@
 
         <!-- Ringkasan Informasi Terkini Dosen (2 Kolom) -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-            <!-- Kolom Kiri (7 Kolom): Pengajuan Saya Terbaru & Dokumen Terbit Terbaru -->
+            <!-- Kolom Kiri (7 Kolom): Dokumen Terbit Terbaru -->
             <div class="lg:col-span-7 space-y-6">
-                <!-- 1. Pengajuan Saya Terbaru -->
-                <section class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#C9C5BE]">
-                        <div>
-                            <h2 class="text-base font-bold text-[#191919]">Pengajuan Saya Terbaru</h2>
-                            <p class="text-xs text-neutral-500 mt-0.5">Riwayat permohonan surat tugas dosen dan layanan administrasi terbaru Anda.</p>
-                        </div>
-                        <div class="flex items-center gap-2 shrink-0">
-                            <a
-                                href="{{ route('dasbor.dosen.ajukan') }}"
-                                class="min-h-[38px] inline-flex items-center px-3 py-1.5 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-colors"
-                            >
-                                + Ajukan
-                            </a>
-                            <a
-                                href="{{ route('dasbor.dosen.pengajuan') }}"
-                                class="min-h-[38px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-[#191919] text-xs font-semibold transition-colors"
-                            >
-                                Lihat Semua
-                            </a>
-                        </div>
-                    </div>
-
-                    @if(count($pengajuanTerbaru) > 0)
-                        <div class="divide-y divide-[#C9C5BE]/50">
-                            @foreach($pengajuanTerbaru as $pt)
-                                <div class="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                                    <div class="min-w-0 space-y-0.5">
-                                        <div class="flex items-center gap-2 flex-wrap">
-                                            <span class="font-mono text-[11px] font-bold text-[#191919] px-2 py-0.5 rounded bg-[#F0EDE8]">
-                                                {{ $pt['nomor_tiket'] }}
-                                            </span>
-                                            <x-badge :status="$pt['status']" ukuran="sm" />
-                                        </div>
-                                        <p class="text-xs font-bold text-[#191919] truncate pt-0.5">{{ $pt['layanan'] }}</p>
-                                        <p class="text-[11px] text-neutral-500 tabular-nums">{{ $pt['tanggal'] }}</p>
-                                    </div>
-                                    <div class="shrink-0">
-                                        @if($pt['is_draf'] && $pt['slug'])
-                                            <a
-                                                href="{{ route('dasbor.dosen.ajukan.edit', ['layanan' => $pt['slug'], 'pengajuan' => $pt['id']]) }}"
-                                                class="min-h-[36px] inline-flex items-center px-3 py-1.5 rounded-xl bg-[#1B4D89] hover:bg-[#153D6D] text-white text-xs font-semibold transition-colors"
-                                            >
-                                                Lanjutkan
-                                            </a>
-                                        @else
-                                            <a
-                                                href="{{ route('dasbor.dosen.pengajuan.show', $pt['id']) }}"
-                                                class="min-h-[36px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#E8E5DF] text-xs font-semibold text-[#191919] transition-colors"
-                                            >
-                                                Detail
-                                            </a>
-                                        @endif
-                                    </div>
-                                </div>
-                            @endforeach
-                        </div>
-                    @else
-                        <div class="p-6 rounded-2xl bg-[#F0EDE8]/45 border border-[#C9C5BE]/70 text-center space-y-2.5">
-                            <p class="text-xs font-bold text-[#191919]">Belum Ada Pengajuan Layanan</p>
-                            <p class="text-xs text-neutral-500 max-w-sm mx-auto">
-                                Anda belum pernah mengajukan permohonan Surat Tugas Dosen atau persuratan lainnya.
-                            </p>
-                            <a
-                                href="{{ route('dasbor.dosen.ajukan') }}"
-                                class="min-h-[40px] inline-flex items-center px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-colors"
-                            >
-                                Ajukan Surat Tugas Dosen
-                            </a>
-                        </div>
-                    @endif
-                </section>
-
-                <!-- 2. Dokumen Terbit Terbaru -->
+                <!-- Dokumen Terbit Terbaru -->
                 <section class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
                     <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#C9C5BE]">
                         <div>

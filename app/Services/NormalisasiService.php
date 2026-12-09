@@ -395,6 +395,90 @@ class NormalisasiService
     }
 
     /**
+     * Ubah bilangan bulat Rupiah menjadi teks terbilang bahasa Indonesia.
+     */
+    public function formatTerbilang(int $angka): string
+    {
+        if ($angka === 0) {
+            return 'Nol rupiah';
+        }
+
+        $prefiks = '';
+        if ($angka < 0) {
+            $prefiks = 'minus ';
+            $angka = abs($angka);
+        }
+
+        $teks = $this->bersihkanSpasi($prefiks.$this->terbilangInt($angka));
+
+        return ucfirst(strtolower($teks)).' rupiah';
+    }
+
+    /**
+     * Konversi rekursif bilangan bulat non-negatif menjadi rangkaian kata bahasa Indonesia.
+     */
+    protected function terbilangInt(int $angka): string
+    {
+        $satuan = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas'];
+
+        if ($angka < 12) {
+            return $satuan[$angka];
+        }
+
+        if ($angka < 20) {
+            return $this->terbilangInt($angka - 10).' belas';
+        }
+
+        if ($angka < 100) {
+            $puluh = intdiv($angka, 10);
+            $sisa = $angka % 10;
+
+            return trim($this->terbilangInt($puluh).' puluh '.$this->terbilangInt($sisa));
+        }
+
+        if ($angka < 200) {
+            return trim('seratus '.$this->terbilangInt($angka - 100));
+        }
+
+        if ($angka < 1000) {
+            $ratus = intdiv($angka, 100);
+            $sisa = $angka % 100;
+
+            return trim($this->terbilangInt($ratus).' ratus '.$this->terbilangInt($sisa));
+        }
+
+        if ($angka < 2000) {
+            return trim('seribu '.$this->terbilangInt($angka - 1000));
+        }
+
+        if ($angka < 1000000) {
+            $ribu = intdiv($angka, 1000);
+            $sisa = $angka % 1000;
+
+            return trim($this->terbilangInt($ribu).' ribu '.$this->terbilangInt($sisa));
+        }
+
+        if ($angka < 1000000000) {
+            $juta = intdiv($angka, 1000000);
+            $sisa = $angka % 1000000;
+
+            return trim($this->terbilangInt($juta).' juta '.$this->terbilangInt($sisa));
+        }
+
+        if ($angka < 1000000000000) {
+            $miliar = intdiv($angka, 1000000000);
+            $sisa = $angka % 1000000000;
+
+            return trim($this->terbilangInt($miliar).' miliar '.$this->terbilangInt($sisa));
+        }
+
+        $triliun = intdiv($angka, 1000000000000);
+        $sisa = $angka % 1000000000000;
+
+        return trim($this->terbilangInt($triliun).' triliun '.$this->terbilangInt($sisa));
+    }
+
+    /**
      * Cadangan tampilan bila parse gagal: teks mentah yang disanitasi, atau '-'.
      */
     protected function teksTanggalCadangan(CarbonInterface|string|null $date): string

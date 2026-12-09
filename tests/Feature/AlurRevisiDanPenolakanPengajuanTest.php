@@ -527,10 +527,18 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
             ]), ['status' => 'Sesuai']);
         }
 
+        // Tahap 1 -> Tahap 2: Setujui berkas memindahkan Turnitin ke Disetujui (Diproses) tanpa menerbitkan dokumen
+        $this->actingAs($this->adminFakultas)
+            ->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuanTurnitin->id))
+            ->assertSessionHasNoErrors();
+        $this->assertSame(StatusPengajuan::Disetujui, $pengajuanTurnitin->fresh()->status);
+        $this->assertNull($pengajuanTurnitin->fresh()->dokumenSah);
+
+        // Tahap 2 -> Tahap 3 tanpa hasil & laporan Turnitin wajib ditolak (rollback atomik)
         $resTurnitin = $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuanTurnitin->id));
         $resTurnitin->assertSessionHasErrors('turnitin');
-        $this->assertSame(StatusPengajuan::DalamVerifikasi, $pengajuanTurnitin->fresh()->status);
+        $this->assertSame(StatusPengajuan::Disetujui, $pengajuanTurnitin->fresh()->status);
         $this->assertNull($pengajuanTurnitin->fresh()->dokumenSah);
 
         // B. Layanan tanpa_dokumen (remedial) disetujui tanpa error penerbitan
@@ -597,29 +605,31 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
             ],
         ]);
 
-        // Catat Turnitin -> status menjadi Disetujui
+        // Tahap 1 -> Tahap 2: Setujui berkas dahulu -> status menjadi Disetujui (Diproses Uji Turnitin), belum terbit
+        $this->actingAs($this->adminFakultas)
+            ->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan->id))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(StatusPengajuan::Disetujui, $pengajuan->fresh()->status);
+        $this->assertNull($pengajuan->fresh()->dokumenSah);
+
+        // Pada Tahap 2 (Diproses), hanya ada 1 tombol Simpan Hasil & Terbitkan (tanpa Setujui Permohonan / SIAP DITERBITKAN)
+        $resShow = $this->actingAs($this->adminFakultas)
+            ->get(route('dasbor.admin-fakultas.antrean.show', $pengajuan->id));
+        $resShow->assertOk();
+        $resShow->assertSee('Simpan Hasil & Terbitkan');
+        $resShow->assertDontSee('SIAP DITERBITKAN');
+        $resShow->assertDontSee('Terbitkan Dokumen Resmi Sekarang');
+
+        // Tahap 2 -> Tahap 3: Simpan Hasil & Terbitkan (1 langkah atomik) -> langsung Diterbitkan
         $this->actingAs($this->adminFakultas)->post(
             route('dasbor.admin-fakultas.antrean.catat-turnitin', $pengajuan->id),
             [
                 'persentase_similaritas' => 14.0,
                 'tanggal_pemeriksaan' => now()->format('Y-m-d'),
+                'laporan_turnitin' => UploadedFile::fake()->create('laporan_turnitin.pdf', 512, 'application/pdf'),
             ]
         )->assertSessionHasNoErrors();
-
-        $this->assertSame(StatusPengajuan::Disetujui, $pengajuan->fresh()->status);
-
-        // Tidak ada panel SIAP DITERBITKAN / tombol terbitkan terpisah; hanya Setujui Permohonan
-        $resShow = $this->actingAs($this->adminFakultas)
-            ->get(route('dasbor.admin-fakultas.antrean.show', $pengajuan->id));
-        $resShow->assertOk();
-        $resShow->assertSee('Setujui Permohonan');
-        $resShow->assertDontSee('SIAP DITERBITKAN');
-        $resShow->assertDontSee('Terbitkan Dokumen Resmi Sekarang');
-
-        // Tekan Ya pada Setujui Permohonan -> langsung terbit
-        $this->actingAs($this->adminFakultas)
-            ->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan->id))
-            ->assertSessionHasNoErrors();
 
         $pengajuan->refresh();
         $this->assertSame(StatusPengajuan::Diterbitkan, $pengajuan->status);
@@ -824,12 +834,13 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
         $this->assertSame(StatusPeminjamanRuangan::Diajukan, $pRuangan->fresh()->status);
         $this->assertNull($pRuangan->fresh()->dokumen_id);
 
-        // Setujui ulang -> terbit disposisi #2 tanpa bentrok unique nomor_surat
+        // Setujui ulang -> terbit disposisi #2 dengan nomor urut berikutnya tanpa bentrok unique nomor_surat
         $ruanganService->setujui($pRuangan->fresh(), $this->adminFakultas);
         $dokRuangan2 = Dokumen::findOrFail($pRuangan->fresh()->dokumen_id);
         $this->assertSame(StatusDokumen::Sah, $dokRuangan2->status);
         $this->assertNotSame($dokRuangan1->id, $dokRuangan2->id);
-        $this->assertStringEndsWith('-R2', $dokRuangan2->nomor_surat);
+        $this->assertSame($dokRuangan1->nomor_urut + 1, $dokRuangan2->nomor_urut);
+        $this->assertStringContainsString('/UTS/FRS/DISP/', $dokRuangan2->nomor_surat);
 
         // B. Disposisi Peminjaman Inventaris (termasuk pemulihan & realokasi stok)
         $inventarisService = app(PeminjamanInventarisService::class);
@@ -855,11 +866,12 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
         $this->assertSame(5, $barang->fresh()->tersedia);
         $this->assertSame(StatusPeminjamanInventaris::Diajukan, $pInv->fresh()->status);
 
-        // Setujui ulang -> stok berkurang kembali & disposisi #2 terbit dengan akhiran -R2
+        // Setujui ulang -> stok berkurang kembali & disposisi #2 terbit dengan nomor urut berikutnya
         $inventarisService->setujui($pInv->fresh(), $this->adminFakultas);
         $this->assertSame(3, $barang->fresh()->tersedia);
         $dokInv2 = Dokumen::findOrFail($pInv->fresh()->dokumen_id);
         $this->assertSame(StatusDokumen::Sah, $dokInv2->status);
-        $this->assertStringEndsWith('-R2', $dokInv2->nomor_surat);
+        $this->assertSame($dokInv1->nomor_urut + 1, $dokInv2->nomor_urut);
+        $this->assertStringContainsString('/UTS/FRS/DISP/', $dokInv2->nomor_surat);
     }
 }

@@ -63,7 +63,7 @@ class KetersediaanRuanganController extends Controller
                 'sukses' => true,
                 'mode' => 'bulan',
                 'data' => $data,
-            ]);
+            ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
         }
 
         // 2. Mode Harian (Default ke hari ini jika tanggal tidak diisi)
@@ -74,6 +74,6 @@ class KetersediaanRuanganController extends Controller
             'sukses' => true,
             'mode' => 'tanggal',
             'data' => $data,
-        ]);
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
 }

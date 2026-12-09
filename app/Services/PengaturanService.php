@@ -31,6 +31,9 @@ class PengaturanService
         'kontak_peta_tautan' => 'https://maps.app.goo.gl/WHgEa5Gvd6cE2tDf7',
         'footer_teks' => 'Dokumen ini diterbitkan secara sah melalui Sistem Informasi Administrasi Terpadu FRS UTS.',
         'bantuan_jam_layanan' => '08.00 - 16.00 WITA',
+        'rekening_fakultas_bank' => 'Bank Mandiri',
+        'rekening_fakultas_nomor' => '161-00-0766375-5',
+        'rekening_fakultas_atas_nama' => 'Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa',
     ];
 
     /**
@@ -245,5 +248,66 @@ class PengaturanService
         }
 
         return null;
+    }
+
+    /**
+     * Hitung jarak Haversine dalam meter dari titik koordinat kampus pada pengaturan sistem.
+     */
+    public function jarakDariKampusMeter(float $lat, float $lng): ?int
+    {
+        $kampusLat = $this->get('kontak_peta_lat');
+        $kampusLng = $this->get('kontak_peta_lng');
+
+        if (! is_numeric($kampusLat) || ! is_numeric($kampusLng)) {
+            return null;
+        }
+
+        $lat1 = deg2rad((float) $kampusLat);
+        $lng1 = deg2rad((float) $kampusLng);
+        $lat2 = deg2rad($lat);
+        $lng2 = deg2rad($lng);
+
+        $dLat = $lat2 - $lat1;
+        $dLng = $lng2 - $lng1;
+
+        $a = sin($dLat / 2) ** 2 + cos($lat1) * cos($lat2) * (sin($dLng / 2) ** 2);
+        $c = 2 * atan2(sqrt($a), sqrt(1 - $a));
+        $radiusBumi = 6371000.0;
+
+        return (int) round($radiusBumi * $c);
+    }
+
+    /**
+     * Ambil konfigurasi rekening default Fakultas Rekayasa Sistem (khusus tagihan Skripsi).
+     *
+     * @return array{nama_bank: string, nomor_rekening: string, atas_nama_rekening: string}
+     */
+    public function rekeningFakultas(): array
+    {
+        $bank = trim((string) $this->get('rekening_fakultas_bank', static::$defaultValues['rekening_fakultas_bank']));
+        $nomor = trim((string) $this->get('rekening_fakultas_nomor', static::$defaultValues['rekening_fakultas_nomor']));
+        $atasNama = trim((string) $this->get('rekening_fakultas_atas_nama', static::$defaultValues['rekening_fakultas_atas_nama']));
+
+        return [
+            'nama_bank' => $bank !== '' ? $bank : static::$defaultValues['rekening_fakultas_bank'],
+            'nomor_rekening' => $nomor !== '' ? $nomor : static::$defaultValues['rekening_fakultas_nomor'],
+            'atas_nama_rekening' => $atasNama !== '' ? $atasNama : static::$defaultValues['rekening_fakultas_atas_nama'],
+        ];
+    }
+
+    /**
+     * Format jarak dalam meter menjadi label ringkas (m atau km).
+     */
+    public static function formatJarakMeter(?int $meter): ?string
+    {
+        if ($meter === null || $meter < 0) {
+            return null;
+        }
+
+        if ($meter < 1000) {
+            return "{$meter} m";
+        }
+
+        return number_format($meter / 1000, 1, ',', '.').' km';
     }
 }

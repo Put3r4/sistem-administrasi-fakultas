@@ -96,6 +96,23 @@ class PengajuanPolicy
                 return false;
             }
 
+            // Pembatasan layanan 05_* khusus untuk konteks peran Dosen
+            $ruteDosen = request()->routeIs('dasbor.dosen.*');
+            $ruteMahasiswa = request()->routeIs('dasbor.mahasiswa.*');
+            $peranAktif = str_replace('-', '_', strtolower((string) session('peran_aktif', '')));
+            $sebagaiDosen = $user->punyaPeran(PeranKode::Dosen) && (
+                $ruteDosen
+                || (! $ruteMahasiswa && ! ($user->punyaPeran(PeranKode::Mahasiswa) && $peranAktif === 'mahasiswa'))
+            );
+
+            if ($sebagaiDosen && $layanan->kode === '05_data_penelitian') {
+                return false;
+            }
+
+            if ($sebagaiDosen && $layanan->kode === '05_kunjungan_industri' && ! $user->apakahPimpinanProdiAktif()) {
+                return false;
+            }
+
             // Validasi jadwal operasional layanan
             if ($layanan->butuh_periode && ! $layanan->apakahTerbuka()) {
                 return false;

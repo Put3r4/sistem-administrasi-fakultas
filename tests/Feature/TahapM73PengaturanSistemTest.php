@@ -68,6 +68,7 @@ class TahapM73PengaturanSistemTest extends TestCase
         $respSA->assertOk();
         $respSA->assertSee('Pengaturan Terpusat Institusi');
         $respSA->assertSee('Dekanat');
+        $respSA->assertSee('Ambil Lokasi Saat Ini');
 
         // B. Peran lain dilarang keras (403 Forbidden)
         $penggunaDilarang = [$this->adminFakultas, $this->mahasiswa, $this->dosen, $this->dekan];
@@ -220,5 +221,28 @@ class TahapM73PengaturanSistemTest extends TestCase
         $this->assertEquals('Muhamad Hidayat, Ph.D', $dokumenSegar->penandatangan_snapshot['nama']);
         $this->assertEquals('0803097102', $dokumenSegar->penandatangan_snapshot['nidn']);
         $this->assertEquals('Dekan Fakultas Rekayasa Sistem', $dokumenSegar->penandatangan_snapshot['jabatan']);
+    }
+
+    /**
+     * 6. Uji Perhitungan & Format Jarak Haversine ke Koordinat Kampus.
+     */
+    public function test_perhitungan_dan_format_jarak_dari_kampus(): void
+    {
+        $this->service->set('kontak_peta_lat', '-8.570304', $this->superAdmin->id);
+        $this->service->set('kontak_peta_lng', '117.431663', $this->superAdmin->id);
+
+        $this->assertSame(0, $this->service->jarakDariKampusMeter(-8.570304, 117.431663));
+        $this->assertSame('0 m', PengaturanService::formatJarakMeter(0));
+        $this->assertSame('350 m', PengaturanService::formatJarakMeter(350));
+
+        $jarakJauh = $this->service->jarakDariKampusMeter(-8.584, 116.117);
+        $this->assertNotNull($jarakJauh);
+        $this->assertGreaterThan(100000, $jarakJauh);
+        $this->assertStringEndsWith(' km', (string) PengaturanService::formatJarakMeter($jarakJauh));
+
+        $this->service->set('kontak_peta_lat', null, $this->superAdmin->id);
+        $this->service->set('kontak_peta_lng', null, $this->superAdmin->id);
+        $this->assertNull($this->service->jarakDariKampusMeter(-8.570304, 117.431663));
+        $this->assertNull(PengaturanService::formatJarakMeter(null));
     }
 }

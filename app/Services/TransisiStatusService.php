@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\KelasBerkas;
 use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
 use App\Enums\StatusPersyaratan;
@@ -15,6 +16,7 @@ use App\Models\PersyaratanLayanan;
 use App\Models\StatusPersyaratanPengajuan;
 use App\Models\User;
 use App\Notifications\BerkasDiunggahUlang;
+use App\Notifications\NotifikasiTurnitinMahasiswa;
 use App\Notifications\PengajuanDiproses;
 use App\Notifications\PengajuanDisetujui;
 use App\Notifications\PengajuanDitolak;
@@ -135,9 +137,19 @@ class TransisiStatusService
             abort(403, 'Anda tidak memiliki wewenang untuk menilai persyaratan berkas.');
         }
 
-        if (! in_array($pengajuan->status, [StatusPengajuan::Diajukan, StatusPengajuan::DalamVerifikasi], true)) {
+        $pengajuan->loadMissing('layanan');
+        $bolehNilai = in_array($pengajuan->status, [StatusPengajuan::Diajukan, StatusPengajuan::DalamVerifikasi], true)
+            || $pengajuan->sedangDiprosesTurnitin();
+
+        if (! $bolehNilai) {
             throw ValidationException::withMessages([
                 'status' => "Persyaratan pengajuan dengan status '{$pengajuan->status->value}' tidak dapat dinilai.",
+            ]);
+        }
+
+        if ($persyaratan->kelas_berkas === KelasBerkas::Admin) {
+            throw ValidationException::withMessages([
+                'persyaratan' => 'Dokumen unggahan admin bukan bagian dari berkas verifikasi pemohon.',
             ]);
         }
 
@@ -153,14 +165,19 @@ class TransisiStatusService
             ]);
         }
 
+        // Saat membatalkan tanda revisi pada Turnitin tahap Diproses (berkas sudah disetujui), kembalikan ke Sesuai.
+        $statusSimpan = ($pengajuan->sedangDiprosesTurnitin() && $status === StatusPersyaratan::Menunggu)
+            ? StatusPersyaratan::Sesuai
+            : $status;
+
         $record = StatusPersyaratanPengajuan::updateOrCreate(
             [
                 'pengajuan_id' => $pengajuan->id,
                 'persyaratan_id' => $persyaratan->id,
             ],
             [
-                'status' => $status,
-                'catatan_revisi' => $status === StatusPersyaratan::Ditolak ? trim((string) $catatanRevisi) : null,
+                'status' => $statusSimpan,
+                'catatan_revisi' => $statusSimpan === StatusPersyaratan::Ditolak ? trim((string) $catatanRevisi) : null,
                 'diverifikasi_oleh' => $admin->id,
                 'diverifikasi_pada' => now(),
             ]
@@ -172,7 +189,7 @@ class TransisiStatusService
             (string) $persyaratan->id,
             [
                 'pengajuan_id' => $pengajuan->id,
-                'status' => $status->value,
+                'status' => $statusSimpan->value,
                 'catatan_revisi' => $catatanRevisi,
             ],
             $admin
@@ -202,16 +219,25 @@ class TransisiStatusService
             /** @var Pengajuan $locked */
             $locked = Pengajuan::where('id', $pengajuan->id)->lockForUpdate()->firstOrFail();
 
-            if (! in_array($locked->status, [StatusPengajuan::Diajukan, StatusPengajuan::DalamVerifikasi], true)) {
+            $locked->loadMissing(['layanan.persyaratan', 'statusPersyaratan']);
+
+            $bolehRevisi = in_array($locked->status, [StatusPengajuan::Diajukan, StatusPengajuan::DalamVerifikasi], true)
+                || $locked->sedangDiprosesTurnitin();
+
+            if (! $bolehRevisi) {
                 throw ValidationException::withMessages([
                     'status' => "Pengajuan dengan status '{$locked->status->value}' tidak dapat diminta revisi.",
                 ]);
             }
 
-            $locked->loadMissing(['layanan.persyaratan', 'statusPersyaratan']);
-            if ($locked->layanan?->persyaratan->isNotEmpty()) {
+            $persyaratanPemohonIds = $locked->layanan?->persyaratan
+                ->reject(fn (PersyaratanLayanan $syarat): bool => $syarat->kelas_berkas === KelasBerkas::Admin)
+                ->pluck('id')
+                ->all() ?? [];
+            if ($persyaratanPemohonIds !== []) {
                 $adaRevisi = $locked->statusPersyaratan
-                    ->contains(fn ($item) => $item->status === StatusPersyaratan::Ditolak);
+                    ->contains(fn ($item) => $item->status === StatusPersyaratan::Ditolak
+                        && in_array($item->persyaratan_id, $persyaratanPemohonIds, true));
                 if (! $adaRevisi) {
                     throw ValidationException::withMessages([
                         'penilaian_berkas' => 'Tandai minimal satu berkas sebagai Revisi Berkas (dengan catatan) sebelum mengembalikan ke pemohon.',
@@ -221,9 +247,12 @@ class TransisiStatusService
 
             $statusAwal = $locked->status->value;
             $locked->status = StatusPengajuan::PerluRevisi;
+            $locked->langkah_saat_ini = 'verifikasi_admin';
             $locked->alasan_penolakan = $alasanBersih;
             $locked->diproses_oleh = null;
             $locked->diproses_pada = null;
+            $locked->disetujui_oleh = null;
+            $locked->disetujui_pada = null;
             $locked->save();
 
             LinimasaPengajuan::create([
@@ -335,10 +364,22 @@ class TransisiStatusService
         return DB::transaction(function () use ($pengajuan, $penyetuju, $penerbitanService, $catatan) {
             $pengajuan->loadMissing('layanan');
             $layanan = $pengajuan->layanan;
+            $adalahTurnitin = $pengajuan->adalahLayananTurnitin();
 
-            if ($layanan?->kode === '13' && empty($pengajuan->snapshot_data['hasil_turnitin'])) {
+            // Layanan 13 (Turnitin) memakai alur 3 tahap:
+            // Tahap 1 (Diajukan/Dalam Verifikasi) -> Setujui berkas saja -> Tahap 2 (Diproses / Disetujui).
+            if ($adalahTurnitin && in_array($pengajuan->status, [StatusPengajuan::Diajukan, StatusPengajuan::DalamVerifikasi], true)) {
+                $disetujui = $this->setujui($pengajuan, $penyetuju, $catatan, false);
+
+                return [
+                    'pengajuan' => $disetujui->fresh(),
+                    'dokumen' => null,
+                ];
+            }
+
+            if ($adalahTurnitin && (empty($pengajuan->snapshot_data['hasil_turnitin']) || $pengajuan->resolusiLaporanTurnitin()['aktif'] === null)) {
                 throw ValidationException::withMessages([
-                    'turnitin' => 'Hasil uji kemiripan Turnitin wajib dicatat terlebih dahulu sebelum menyetujui dan menerbitkan dokumen.',
+                    'turnitin' => 'Input persentase kemiripan dan unggah laporan lengkap Turnitin (PDF) wajib dilengkapi pada panel Hasil Uji Kemiripan sebelum menerbitkan dokumen.',
                 ]);
             }
 
@@ -379,7 +420,7 @@ class TransisiStatusService
 
         return DB::transaction(function () use ($pengajuan, $penyetuju, $catatan, $kirimNotifikasi) {
             /** @var Pengajuan $locked */
-            $locked = Pengajuan::with(['layanan.persyaratan', 'statusPersyaratan'])->where('id', $pengajuan->id)->lockForUpdate()->firstOrFail();
+            $locked = Pengajuan::with(['user', 'layanan.persyaratan', 'statusPersyaratan'])->where('id', $pengajuan->id)->lockForUpdate()->firstOrFail();
 
             if (! in_array($locked->status, [StatusPengajuan::DalamVerifikasi, StatusPengajuan::Diajukan], true)) {
                 throw ValidationException::withMessages([
@@ -387,7 +428,24 @@ class TransisiStatusService
                 ]);
             }
 
+            if (($locked->layanan?->kode === '10' || $locked->layanan?->slug === 'cuti-akademik') && $locked->user !== null) {
+                $pengajuanService = app(PengajuanService::class);
+                $kuotaCuti = $pengajuanService->ringkasanKuotaCuti($locked->user, $locked->layanan, $locked->id);
+                if ($kuotaCuti['batas_maksimal'] !== null) {
+                    $durasiDiminta = $pengajuanService->parseDurasiSemesterCuti($locked->snapshot_data['data_form']['durasi_semester'] ?? '1 Semester');
+                    if (($kuotaCuti['total_terpakai'] + $durasiDiminta) > $kuotaCuti['batas_maksimal']) {
+                        throw ValidationException::withMessages([
+                            'durasi_semester' => "Akumulasi cuti akademik maksimal adalah {$kuotaCuti['batas_maksimal']} semester. Riwayat cuti mahasiswa telah mencapai {$kuotaCuti['total_terpakai']} semester.",
+                        ]);
+                    }
+                }
+            }
+
             foreach ($locked->layanan->persyaratan as $syarat) {
+                if ($syarat->kelas_berkas === KelasBerkas::Admin) {
+                    continue;
+                }
+
                 StatusPersyaratanPengajuan::updateOrCreate(
                     [
                         'pengajuan_id' => $locked->id,
@@ -402,8 +460,12 @@ class TransisiStatusService
                 );
             }
 
+            $adalahTurnitin = $locked->adalahLayananTurnitin();
             $statusAwal = $locked->status->value;
             $locked->status = StatusPengajuan::Disetujui;
+            if ($adalahTurnitin) {
+                $locked->langkah_saat_ini = 'uji_turnitin';
+            }
             $locked->disetujui_oleh = $penyetuju->id;
             $locked->disetujui_pada = now();
             $locked->save();
@@ -414,8 +476,10 @@ class TransisiStatusService
                 'status_ke' => StatusPengajuan::Disetujui->value,
                 'pelaku_id' => $penyetuju->id,
                 'peran_pelaku' => $penyetuju->perans->first()?->kode ?? 'pejabat',
-                'aksi' => 'Pengajuan Disetujui',
-                'catatan' => $catatan ?: 'Seluruh persyaratan ditandai Sesuai otomatis dan permohonan telah disetujui untuk diterbitkan.',
+                'aksi' => $adalahTurnitin ? 'Berkas Disetujui — Proses Uji Turnitin' : 'Pengajuan Disetujui',
+                'catatan' => $catatan ?: ($adalahTurnitin
+                    ? 'Seluruh berkas persyaratan dinyatakan Sesuai. Pengajuan masuk tahap Diproses untuk uji plagiasi Turnitin.'
+                    : 'Seluruh persyaratan ditandai Sesuai otomatis dan permohonan telah disetujui untuk diterbitkan.'),
                 'created_at' => now(),
             ]);
 
@@ -430,8 +494,14 @@ class TransisiStatusService
                 $penyetuju
             );
 
-            // Beritahu pemohon jika tidak langsung dilanjutkan ke penerbitan dokumen
-            if ($kirimNotifikasi) {
+            if ($locked->layanan?->kode === 'sk-ormawa' || $locked->layanan?->slug === 'sk-ormawa') {
+                app(OrmawaService::class)->sinkronkanDariPengajuanDisetujui($locked, $penyetuju, $catatan);
+            }
+
+            // Beritahu pemohon
+            if ($adalahTurnitin) {
+                $locked->user?->notify(new NotifikasiTurnitinMahasiswa($locked, 'diproses'));
+            } elseif ($kirimNotifikasi) {
                 $locked->user?->notify(new PengajuanDisetujui($locked));
             }
 

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\JenisBerkas;
 use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
 use App\Enums\StatusPeminjamanInventaris;
@@ -11,6 +12,7 @@ use App\Models\KategoriInventaris;
 use App\Models\KelengkapanInventaris;
 use App\Models\KelengkapanPeminjamanInventaris;
 use App\Models\PeminjamanInventaris;
+use App\Models\PeriodeAkademik;
 use App\Models\Ruangan;
 use App\Models\User;
 use App\Services\PeminjamanInventarisService;
@@ -52,6 +54,13 @@ class KelengkapanDanSwafotoInventarisTest extends TestCase
         $this->seed(PeranSeeder::class);
         $this->seed(ProdiSeeder::class);
         $this->seed(RuanganSeeder::class);
+
+        PeriodeAkademik::factory()->aktif()->create([
+            'nama' => 'Ganjil 2026/2027',
+            'tahun_mulai' => 2026,
+            'tahun_selesai' => 2027,
+            'semester' => 'ganjil',
+        ]);
 
         $this->service = app(PeminjamanInventarisService::class);
 
@@ -444,6 +453,46 @@ class KelengkapanDanSwafotoInventarisTest extends TestCase
         $this->actingAs($this->mahasiswaLain)->get(route('berkas.lihat', $berkasId))->assertForbidden();
     }
 
+    public function test_admin_dapat_melihat_dan_mengunduh_surat_pengantar_peminjaman_inventaris(): void
+    {
+        $surat = Berkas::factory()->create([
+            'jenis' => JenisBerkas::Pengajuan,
+            'pengajuan_id' => null,
+            'diunggah_oleh' => $this->mahasiswa->id,
+            'mime' => 'application/pdf',
+            'nama_asli' => 'surat-pengantar.pdf',
+        ]);
+        Storage::disk('local')->put($surat->path_privat, '%PDF-1.4 surat');
+
+        $tanggal = now('Asia/Makassar')->toDateString();
+        $pinjam = $this->ajukanNilaiDanSetujuiInventaris(
+            $this->mahasiswa,
+            $this->adminFakultas,
+            [
+                'tanggal_pinjam' => $tanggal,
+                'rencana_kembali' => $tanggal,
+                'keperluan' => 'Kegiatan HIMA',
+                'nama_organisasi' => 'HIMA FRS',
+                'surat_pengantar_berkas_id' => $surat->id,
+            ],
+            [['inventaris_id' => $this->lcd->id, 'jumlah' => 1]]
+        );
+
+        $this->assertSame($surat->id, $pinjam->surat_pengantar_berkas_id);
+
+        $this->actingAs($this->adminFakultas)
+            ->withSession(['peran_aktif' => 'admin_fakultas'])
+            ->get(route('berkas.lihat', $surat))
+            ->assertOk();
+        $this->actingAs($this->adminFakultas)
+            ->withSession(['peran_aktif' => 'admin_fakultas'])
+            ->get(route('berkas.unduh', $surat))
+            ->assertOk();
+        $this->actingAs($this->mahasiswaLain)
+            ->get(route('berkas.lihat', $surat))
+            ->assertForbidden();
+    }
+
     public function test_katalog_pemohon_menampilkan_tombol_lihat_kelengkapan(): void
     {
         $this->tambahKelengkapanLcd();
@@ -491,6 +540,8 @@ class KelengkapanDanSwafotoInventarisTest extends TestCase
             ->assertOk()
             ->assertSee('Setujui')
             ->assertSee('Periksa')
+            ->assertSee('Lihat Peta')
+            ->assertSee('akurasi')
             ->assertSee('Termasuk: Kabel HDMI, Remote, Kabel Power');
 
         $this->tandaiBerkasInventarisSiapDisetujui($pinjam, $this->adminFakultas);

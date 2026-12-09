@@ -36,6 +36,9 @@
     @php
         $isProdi = $is_atas_nama_prodi ?? false;
         $isDosen = $is_dosen_pribadi ?? false;
+        $alamatKunjungan = filled($alamat_perusahaan ?? null)
+            ? trim((string) $alamat_perusahaan)
+            : (filled($alamat_instansi ?? null) ? trim((string) $alamat_instansi) : '-');
     @endphp
 
     <!-- Header Surat Keluar -->
@@ -129,6 +132,11 @@
             <td class="label">Tempat</td>
             <td class="titik-dua">:</td>
             <td class="nilai"><strong>{{ $tempat_kunjungan ?? ($nama_instansi ?? '-') }}</strong></td>
+        </tr>
+        <tr>
+            <td class="label">Alamat Instansi</td>
+            <td class="titik-dua">:</td>
+            <td class="nilai">{{ $alamatKunjungan }}</td>
         </tr>
         <tr>
             <td class="label">Tanggal Pelaksanaan</td>

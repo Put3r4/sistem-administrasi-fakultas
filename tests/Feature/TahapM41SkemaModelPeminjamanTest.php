@@ -9,6 +9,7 @@ use App\Enums\StatusPeminjamanRuangan;
 use App\Models\Inventaris;
 use App\Models\KategoriInventaris;
 use App\Models\PeminjamanInventaris;
+use App\Models\PeriodeAkademik;
 use App\Models\Ruangan;
 use App\Models\User;
 use App\Services\PeminjamanInventarisService;
@@ -43,6 +44,13 @@ class TahapM41SkemaModelPeminjamanTest extends TestCase
 
         $this->seed(PeranSeeder::class);
         $this->seed(RuanganSeeder::class);
+
+        PeriodeAkademik::factory()->aktif()->create([
+            'nama' => 'Ganjil 2026/2027',
+            'tahun_mulai' => 2026,
+            'tahun_selesai' => 2027,
+            'semester' => 'ganjil',
+        ]);
 
         $this->ruanganService = app(PeminjamanRuanganService::class);
         $this->inventarisService = app(PeminjamanInventarisService::class);
@@ -136,14 +144,15 @@ class TahapM41SkemaModelPeminjamanTest extends TestCase
     {
         $besok = now('Asia/Makassar')->addDays(1)->toDateString();
 
-        // Peminjaman 1: 09:00 - 11:00
-        $this->ruanganService->ajukan($this->mahasiswa, [
+        // Peminjaman 1: 09:00 - 11:00 (hanya bentrok setelah disetujui)
+        $p1 = $this->ruanganService->ajukan($this->mahasiswa, [
             'ruangan_id' => $this->ruanganSeminar->id,
             'tanggal_pinjam' => $besok,
             'jam_mulai' => '09:00',
             'jam_selesai' => '11:00',
             'keperluan' => 'Peminjaman Sesi 1',
         ]);
+        $this->ruanganService->setujui($p1, $this->adminFakultas);
 
         // Peminjaman 2: 10:00 - 12:00 (Irisan waktu jam 10:00 - 11:00) -> Wajib Ditolak
         $this->expectException(ValidationException::class);

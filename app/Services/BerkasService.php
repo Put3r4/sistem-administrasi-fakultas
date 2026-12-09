@@ -6,6 +6,7 @@ use App\Enums\JenisBerkas;
 use App\Enums\KelasBerkas;
 use App\Models\AuditLog;
 use App\Models\Berkas;
+use App\Models\Ormawa;
 use App\Models\Pengajuan;
 use App\Models\PersyaratanLayanan;
 use App\Models\User;
@@ -319,7 +320,7 @@ class BerkasService
      * Normalisasi metadata swafoto dari request. GPS kosong tetap lolos.
      *
      * @param  array<string, mixed>|null  $metadata
-     * @return array{lat: float|null, lng: float|null, akurasi: float|null, waktu_lokal: string|null, lokasi_tersedia: bool}
+     * @return array{lat: float|null, lng: float|null, akurasi: float|null, waktu_lokal: string|null, lokasi_tersedia: bool, jarak_kampus_m: int|null}
      */
     public function bersihkanMetadataSelfie(?array $metadata): array
     {
@@ -343,12 +344,17 @@ class BerkasService
             $lng = null;
         }
 
+        $jarakKampusM = ($lat !== null && $lng !== null)
+            ? app(PengaturanService::class)->jarakDariKampusMeter($lat, $lng)
+            : null;
+
         return [
             'lat' => $lat,
             'lng' => $lng,
             'akurasi' => $akurasi,
             'waktu_lokal' => $waktuLokal,
             'lokasi_tersedia' => $lat !== null && $lng !== null,
+            'jarak_kampus_m' => $jarakKampusM,
         ];
     }
 
@@ -434,6 +440,201 @@ class BerkasService
                     'nama_asli' => $sanitizedName,
                     'ukuran' => $ukuran,
                     'hash_sha256' => $hashSha256,
+                ],
+                pelaku: $user
+            );
+
+            return $berkas;
+        });
+    }
+
+    /**
+     * Simpan dokumen arsip organisasi mahasiswa (Ormawa) ke penyimpanan privat.
+     * Format: PDF, DOC, DOCX, JPG, JPEG, PNG (maksimal 10 MB).
+     *
+     * @throws ValidationException
+     */
+    public function simpanBerkasOrmawa(
+        UploadedFile $file,
+        Ormawa $ormawa,
+        string $jenisDokumen,
+        ?User $pengunggah = null,
+    ): Berkas {
+        $user = $pengunggah ?? (auth()->check() ? auth()->user() : null);
+        if (! $user) {
+            throw ValidationException::withMessages([
+                'berkas' => 'Pengguna tidak terautentikasi.',
+            ]);
+        }
+
+        if (! $file->isValid()) {
+            throw ValidationException::withMessages([
+                'berkas' => 'Berkas gagal diunggah atau rusak. Silakan coba lagi.',
+            ]);
+        }
+
+        if ($file->getSize() <= 0) {
+            throw ValidationException::withMessages([
+                'berkas' => 'Berkas kosong (0 bita) tidak diizinkan.',
+            ]);
+        }
+
+        $ukuranMaksBita = 10 * 1024 * 1024;
+        if ($file->getSize() > $ukuranMaksBita) {
+            throw ValidationException::withMessages([
+                'berkas' => 'Ukuran berkas melebihi batas maksimal 10 MB.',
+            ]);
+        }
+
+        $ext = strtolower($file->getClientOriginalExtension());
+        if (! in_array($ext, ['pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png'], true)) {
+            throw ValidationException::withMessages([
+                'berkas' => "Format berkas .{$ext} tidak diizinkan. Gunakan PDF, DOC, DOCX, JPG, atau PNG.",
+            ]);
+        }
+
+        $mimeSebenarnya = $file->getMimeType();
+        $mimeValid = $this->petaMimeEkstensi[$ext] ?? [];
+        $cocokDocx = $ext === 'docx' && ($mimeSebenarnya === 'application/zip' || str_contains((string) $mimeSebenarnya, 'officedocument'));
+        if (! $cocokDocx && (empty($mimeValid) || ! in_array($mimeSebenarnya, $mimeValid, true))) {
+            throw ValidationException::withMessages([
+                'berkas' => "Isi berkas tidak cocok dengan ekstensi .{$ext}. Berkas dicurigai rusak atau ekstensinya dipalsukan.",
+            ]);
+        }
+
+        return DB::transaction(function () use ($file, $ormawa, $jenisDokumen, $user, $ext, $mimeSebenarnya) {
+            $sanitizedName = $this->sanitasiNamaBerkas($file->getClientOriginalName(), $ext);
+            $ukuran = $file->getSize();
+            $hashSha256 = hash_file('sha256', $file->getRealPath());
+
+            $namaFisikAcak = (string) Str::uuid().'.bin';
+            $subfolder = "berkas_privat/ormawa/{$ormawa->id}/{$jenisDokumen}";
+            $pathPrivat = $file->storeAs($subfolder, $namaFisikAcak, 'local');
+
+            $berkas = Berkas::create([
+                'pengajuan_id' => null,
+                'persyaratan_id' => null,
+                'jenis' => JenisBerkas::DokumenOrmawa,
+                'versi' => 1,
+                'aktif' => true,
+                'path_privat' => $pathPrivat,
+                'nama_asli' => $sanitizedName,
+                'mime' => $mimeSebenarnya,
+                'ukuran' => $ukuran,
+                'hash_sha256' => $hashSha256,
+                'sensitif' => false,
+                'diunggah_oleh' => $user->id,
+            ]);
+
+            AuditLog::catat(
+                aksi: 'unggah_berkas_ormawa',
+                objekTipe: 'berkas',
+                objekId: (string) $berkas->id,
+                data: [
+                    'ormawa_id' => $ormawa->id,
+                    'jenis_dokumen' => $jenisDokumen,
+                    'nama_asli' => $sanitizedName,
+                    'ukuran' => $ukuran,
+                    'hash_sha256' => $hashSha256,
+                ],
+                pelaku: $user
+            );
+
+            return $berkas;
+        });
+    }
+
+    /**
+     * Simpan berkas persyaratan pembayaran tagihan (KRS atau bukti transfer bank).
+     * Format: PDF, JPG, JPEG, PNG (maksimal 2 MB, validasi magic bytes).
+     *
+     * @param  array<string, mixed>|null  $metadata
+     *
+     * @throws ValidationException
+     */
+    public function simpanBerkasTagihan(
+        UploadedFile $file,
+        JenisBerkas $jenis,
+        string $slot = 'bukti_transfer',
+        ?User $pengunggah = null,
+        ?array $metadata = null,
+    ): Berkas {
+        $user = $pengunggah ?? (auth()->check() ? auth()->user() : null);
+        if (! $user) {
+            throw ValidationException::withMessages([
+                $slot => 'Pengguna tidak terautentikasi.',
+            ]);
+        }
+
+        if (! $file->isValid()) {
+            throw ValidationException::withMessages([
+                $slot => "Berkas {$slot} gagal diunggah atau rusak.",
+            ]);
+        }
+
+        $ukuranMaksMb = KelasBerkas::Bukti->ukuranMaksMb();
+        $ukuranMaks = $ukuranMaksMb * 1024 * 1024;
+        if ($file->getSize() > $ukuranMaks) {
+            throw ValidationException::withMessages([
+                $slot => "Ukuran berkas melebihi batas maksimal {$ukuranMaksMb} MB.",
+            ]);
+        }
+
+        $ext = strtolower($file->getClientOriginalExtension());
+        if (! in_array($ext, ['pdf', 'jpg', 'jpeg', 'png'], true)) {
+            throw ValidationException::withMessages([
+                $slot => 'Berkas harus berformat PDF, JPG, atau PNG.',
+            ]);
+        }
+
+        $mimeSebenarnya = $file->getMimeType();
+        $mimeValid = $this->petaMimeEkstensi[$ext] ?? ['application/pdf', 'image/jpeg', 'image/png'];
+        if (! in_array($mimeSebenarnya, $mimeValid, true)) {
+            throw ValidationException::withMessages([
+                $slot => "Isi biner berkas tidak cocok dengan format {$ext} yang sah. Berkas dicurigai rusak atau dipalsukan.",
+            ]);
+        }
+
+        return DB::transaction(function () use ($file, $jenis, $slot, $user, $ext, $metadata) {
+            $sanitizedName = $this->sanitasiNamaBerkas($file->getClientOriginalName(), $ext);
+            $mime = $file->getMimeType();
+            $ukuran = $file->getSize();
+            $hashSha256 = hash_file('sha256', $file->getRealPath());
+
+            $tahun = now()->year;
+            $bulan = sprintf('%02d', now()->month);
+            $hashNama = Str::random(32).'.'.$ext;
+            $folder = "berkas_privat/tagihan/{$tahun}/{$bulan}";
+            $relPath = "{$folder}/{$hashNama}";
+
+            Storage::disk('local')->putFileAs($folder, $file, $hashNama);
+
+            $berkas = Berkas::create([
+                'pengajuan_id' => null,
+                'persyaratan_id' => null,
+                'jenis' => $jenis->value,
+                'versi' => 1,
+                'aktif' => true,
+                'path_privat' => $relPath,
+                'nama_asli' => $sanitizedName,
+                'mime' => $mime,
+                'ukuran' => $ukuran,
+                'hash_sha256' => $hashSha256,
+                'sensitif' => false,
+                'metadata' => $metadata,
+                'diunggah_oleh' => $user->id,
+            ]);
+
+            AuditLog::catat(
+                aksi: "unggah_berkas_tagihan_{$slot}",
+                objekTipe: 'berkas',
+                objekId: (string) $berkas->id,
+                data: [
+                    'nama_asli' => $sanitizedName,
+                    'jenis' => $jenis->value,
+                    'ukuran' => $ukuran,
+                    'hash_sha256' => $hashSha256,
+                    'metadata' => $metadata,
                 ],
                 pelaku: $user
             );
@@ -574,6 +775,12 @@ class BerkasService
         $batasWaktu = now()->subDays($hari);
 
         $berkasYatim = Berkas::whereNull('pengajuan_id')
+            ->where('jenis', '!=', JenisBerkas::DokumenOrmawa->value)
+            ->where('jenis', '!=', JenisBerkas::BuktiPembayaranTagihan->value)
+            ->where(function ($q): void {
+                $q->whereNull('path_privat')
+                    ->orWhere('path_privat', 'not like', 'berkas_privat/tagihan/%');
+            })
             ->where('created_at', '<', $batasWaktu)
             ->get();
 

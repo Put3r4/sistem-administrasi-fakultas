@@ -33,11 +33,14 @@
                     <select name="status" class="w-full min-h-[40px] text-xs px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
                         <option value="">Semua Status</option>
                         <option value="diajukan" {{ request('status') === 'diajukan' ? 'selected' : '' }}>Diajukan</option>
+                        <option value="perlu_revisi" {{ request('status') === 'perlu_revisi' ? 'selected' : '' }}>Perlu Revisi</option>
                         <option value="disetujui" {{ request('status') === 'disetujui' ? 'selected' : '' }}>Disetujui</option>
                         <option value="dipinjam" {{ request('status') === 'dipinjam' ? 'selected' : '' }}>Dipinjam</option>
+                        <option value="menunggu_verifikasi_selesai" {{ request('status') === 'menunggu_verifikasi_selesai' ? 'selected' : '' }}>Menunggu Verifikasi Selesai</option>
+                        <option value="dikembalikan" {{ request('status') === 'dikembalikan' ? 'selected' : '' }}>Dikembalikan</option>
                         <option value="terlambat" {{ request('status') === 'terlambat' ? 'selected' : '' }}>Terlambat</option>
                         <option value="selesai" {{ request('status') === 'selesai' ? 'selected' : '' }}>Selesai</option>
-                        <option value="selesai_catatan" {{ request('status') === 'selesai_catatan' ? 'selected' : '' }}>Selesai Catatan</option>
+                        <option value="selesai_catatan" {{ request('status') === 'selesai_catatan' ? 'selected' : '' }}>Selesai (Catatan)</option>
                         <option value="ditolak" {{ request('status') === 'ditolak' ? 'selected' : '' }}>Ditolak</option>
                         <option value="dibatalkan" {{ request('status') === 'dibatalkan' ? 'selected' : '' }}>Dibatalkan</option>
                     </select>
@@ -132,7 +135,7 @@
                     </td>
                     <td class="px-4 py-3.5 text-xs text-neutral-700">
                         @if($isRuangan)
-                            <div class="font-bold text-[#191919]">{{ $item->ruangan?->nama ?? '-' }}</div>
+                            <div class="font-bold text-[#191919]">{{ $item instanceof \App\Models\PeminjamanRuangan ? $item->labelRuangan() : ($item->ruangan?->nama ?? '-') }}</div>
                             <div class="text-[11px] text-neutral-500">{{ $item->keperluan }}</div>
                         @else
                             <ul class="space-y-0.5">
@@ -144,8 +147,8 @@
                     </td>
                     <td class="px-4 py-3.5 text-xs text-neutral-700 whitespace-nowrap">
                         @if($isRuangan)
-                            <div class="font-semibold">{{ $item->tanggal_pinjam ? \Carbon\Carbon::parse($item->tanggal_pinjam)->translatedFormat('d M Y') : '-' }}</div>
-                            <div class="text-[11px] font-mono text-neutral-500">{{ substr($item->jam_mulai, 0, 5) }} - {{ substr($item->jam_selesai, 0, 5) }} WITA</div>
+                            <div class="font-semibold">{{ $item->labelRentang() }}</div>
+                            <div class="text-xs text-neutral-600">{{ $item->labelDurasi() }}</div>
                         @else
                             <div class="font-semibold">{{ $item->tanggal_pinjam ? \Carbon\Carbon::parse($item->tanggal_pinjam)->format('d/m/Y') : '-' }}</div>
                         @endif
@@ -156,7 +159,7 @@
                         @else
                             <div>Rencana: <span class="font-semibold {{ $isTerlambat ? 'text-[#BB080B] font-bold' : '' }}">{{ $item->rencana_kembali ? \Carbon\Carbon::parse($item->rencana_kembali)->format('d/m/Y') : '-' }}</span></div>
                             @if($item->tanggal_realisasi_kembali)
-                                <div class="text-[11px] text-green-700 font-medium">Realisasi: {{ \Carbon\Carbon::parse($item->tanggal_realisasi_kembali)->format('d/m/Y H:i') }}</div>
+                                <div class="text-xs text-green-700 font-medium">Realisasi: {{ \Carbon\Carbon::parse($item->tanggal_realisasi_kembali)->format('d/m/Y H:i') }}</div>
                             @elseif($isTerlambat)
                                 <span class="inline-block mt-0.5 px-2 py-0.5 rounded text-[10px] font-bold bg-red-100 text-red-700">TERLAMBAT</span>
                             @endif

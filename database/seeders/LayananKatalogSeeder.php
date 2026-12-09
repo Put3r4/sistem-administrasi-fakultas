@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Enums\KategoriNomorSurat;
 use App\Enums\KelasBerkas;
 use App\Enums\KodeSurat;
 use App\Enums\ModePenandatanganan;
@@ -661,8 +662,8 @@ class LayananKatalogSeeder extends Seeder
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
                 'ukuran_maks_mb' => 2,
-                'template_path' => 'surat-terbit/docx/11-formulir-aktif-kembali.docx',
-                'template_varian' => json_encode(['pdf' => 'surat-terbit/pdf/11-formulir-aktif-kembali.pdf']),
+                'template_path' => 'formulir-unduh/aktif-kembali/formulir-aktif-kembali.docx',
+                'template_varian' => json_encode(['pdf' => 'formulir-unduh/aktif-kembali/formulir-aktif-kembali.pdf']),
                 'urutan' => 3,
             ],
             [
@@ -709,8 +710,8 @@ class LayananKatalogSeeder extends Seeder
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
                 'ukuran_maks_mb' => 2,
-                'template_path' => 'surat-terbit/docx/12-formulir-pindah-universitas.docx',
-                'template_varian' => json_encode(['pdf' => 'surat-terbit/pdf/12-formulir-pindah-universitas.pdf']),
+                'template_path' => 'formulir-unduh/pindah-universitas/formulir-pindah-universitas.docx',
+                'template_varian' => json_encode(['pdf' => 'formulir-unduh/pindah-universitas/formulir-pindah-universitas.pdf']),
                 'urutan' => 3,
             ],
 
@@ -919,9 +920,9 @@ class LayananKatalogSeeder extends Seeder
             [
                 'layanan_kode' => '05_surat_tugas_dosen',
                 'kode_slot' => 'undangan_kegiatan',
-                'nama_persyaratan' => 'Surat Undangan Resmi Kegiatan',
-                'deskripsi' => 'Surat undangan resmi dari pihak penyelenggara kegiatan',
-                'wajib' => true,
+                'nama_persyaratan' => 'Surat Undangan Resmi Kegiatan (Opsional)',
+                'deskripsi' => 'Surat undangan resmi dari pihak penyelenggara kegiatan (jika tersedia)',
+                'wajib' => false,
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
                 'ukuran_maks_mb' => 2,
@@ -1689,7 +1690,7 @@ class LayananKatalogSeeder extends Seeder
             ],
             [
                 'nama_kolom' => 'sks_lulus',
-                'label' => 'Jumlah SKS Lulus',
+                'label' => 'Jumlah SKS yang Sudah Ditempuh',
                 'tipe_kolom' => TipeKolom::Angka,
                 'aturan_validasi' => json_encode(['required', 'integer', 'min:0', 'max:160']),
                 'nilai_pilihan' => null,
@@ -1700,7 +1701,7 @@ class LayananKatalogSeeder extends Seeder
                 'nama_kolom' => 'ipk',
                 'label' => 'IPK Terakhir',
                 'tipe_kolom' => TipeKolom::Teks,
-                'aturan_validasi' => json_encode(['required', 'string', 'max:10']),
+                'aturan_validasi' => json_encode(['required', 'numeric', 'min:0', 'max:4', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/']),
                 'nilai_pilihan' => null,
                 'urutan' => 6,
                 'wajib' => true,
@@ -1709,8 +1710,8 @@ class LayananKatalogSeeder extends Seeder
                 'nama_kolom' => 'durasi_semester',
                 'label' => 'Durasi Cuti',
                 'tipe_kolom' => TipeKolom::Pilihan,
-                'aturan_validasi' => json_encode(['required', 'in:1 Semester,2 Semester']),
-                'nilai_pilihan' => ['1 Semester', '2 Semester'],
+                'aturan_validasi' => json_encode(['required', 'in:1 Semester']),
+                'nilai_pilihan' => ['1 Semester'],
                 'urutan' => 7,
                 'wajib' => true,
             ],
@@ -1727,7 +1728,7 @@ class LayananKatalogSeeder extends Seeder
                 'nama_kolom' => 'tahun_akademik_mulai',
                 'label' => 'Tahun Akademik Cuti',
                 'tipe_kolom' => TipeKolom::Teks,
-                'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                'aturan_validasi' => json_encode(['required', 'regex:/^\d{4}\/\d{4}$/']),
                 'nilai_pilihan' => null,
                 'urutan' => 9,
                 'wajib' => true,
@@ -1869,7 +1870,7 @@ class LayananKatalogSeeder extends Seeder
                 'nama_kolom' => 'tahun_akademik_aktif',
                 'label' => 'Tahun Akademik Aktif',
                 'tipe_kolom' => TipeKolom::Teks,
-                'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                'aturan_validasi' => json_encode(['required', 'regex:/^\d{4}\/\d{4}$/']),
                 'nilai_pilihan' => null,
                 'urutan' => 8,
                 'wajib' => true,
@@ -1982,7 +1983,7 @@ class LayananKatalogSeeder extends Seeder
             ],
             [
                 'nama_kolom' => 'sks_lulus',
-                'label' => 'Jumlah SKS Lulus',
+                'label' => 'Jumlah SKS yang Sudah Ditempuh',
                 'tipe_kolom' => TipeKolom::Angka,
                 'aturan_validasi' => json_encode(['required', 'integer', 'min:0', 'max:160']),
                 'nilai_pilihan' => null,
@@ -1993,7 +1994,7 @@ class LayananKatalogSeeder extends Seeder
                 'nama_kolom' => 'ipk',
                 'label' => 'IPK Kumulatif Terakhir',
                 'tipe_kolom' => TipeKolom::Teks,
-                'aturan_validasi' => json_encode(['required', 'string', 'max:10']),
+                'aturan_validasi' => json_encode(['required', 'numeric', 'min:0', 'max:4', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/']),
                 'nilai_pilihan' => null,
                 'urutan' => 6,
                 'wajib' => true,
@@ -2029,7 +2030,7 @@ class LayananKatalogSeeder extends Seeder
                 'nama_kolom' => 'tahun_akademik_pindah',
                 'label' => 'Tahun Akademik Pindah',
                 'tipe_kolom' => TipeKolom::Teks,
-                'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                'aturan_validasi' => json_encode(['required', 'regex:/^\d{4}\/\d{4}$/']),
                 'nilai_pilihan' => null,
                 'urutan' => 10,
                 'wajib' => true,
@@ -2471,12 +2472,12 @@ class LayananKatalogSeeder extends Seeder
                 ],
                 [
                     'nama_kolom' => 'instansi_tujuan',
-                    'label' => 'Instansi / Lembaga yang Dituju',
+                    'label' => 'Instansi / Lembaga yang Dituju (Opsional)',
                     'tipe_kolom' => TipeKolom::Teks,
-                    'aturan_validasi' => json_encode(['required', 'string', 'max:255']),
+                    'aturan_validasi' => json_encode(['nullable', 'string', 'max:255']),
                     'nilai_pilihan' => null,
                     'urutan' => 2,
-                    'wajib' => true,
+                    'wajib' => false,
                 ],
                 [
                     'nama_kolom' => 'keperluan_rekomendasi',
@@ -2666,8 +2667,8 @@ class LayananKatalogSeeder extends Seeder
                 [
                     'nama_kolom' => 'no_hp',
                     'label' => 'Nomor WhatsApp Aktif',
-                    'tipe_kolom' => TipeKolom::Teks,
-                    'aturan_validasi' => json_encode(['required', 'string', 'digits_between:1,13']),
+                    'tipe_kolom' => TipeKolom::OtomatisDariAkun,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:30']),
                     'nilai_pilihan' => null,
                     'urutan' => 4,
                     'wajib' => true,
@@ -2718,24 +2719,37 @@ class LayananKatalogSeeder extends Seeder
                     'wajib' => true,
                 ],
                 [
-                    'nama_kolom' => 'tanggal_selesai',
-                    'label' => 'Tanggal Selesai Kegiatan',
-                    'tipe_kolom' => TipeKolom::Tanggal,
-                    'aturan_validasi' => json_encode(['required', 'date']),
+                    'nama_kolom' => 'waktu_mulai',
+                    'label' => 'Jam Mulai Kegiatan (WITA)',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
                     'nilai_pilihan' => null,
                     'urutan' => 10,
                     'wajib' => true,
                 ],
                 [
-                    'nama_kolom' => 'waktu',
-                    'label' => 'Waktu / Jam Kegiatan WITA',
-                    'tipe_kolom' => TipeKolom::Teks,
-                    'aturan_validasi' => json_encode(['required', 'string', 'max:50']),
+                    'nama_kolom' => 'tanggal_selesai',
+                    'label' => 'Tanggal Selesai Kegiatan',
+                    'tipe_kolom' => TipeKolom::Tanggal,
+                    'aturan_validasi' => json_encode(['required', 'date']),
                     'nilai_pilihan' => null,
                     'urutan' => 11,
                     'wajib' => true,
                 ],
+                [
+                    'nama_kolom' => 'waktu_selesai',
+                    'label' => 'Jam Selesai Kegiatan (WITA)',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 12,
+                    'wajib' => true,
+                ],
             ];
+
+            KolomLayanan::where('layanan_id', $layananStd->id)
+                ->where('nama_kolom', 'waktu')
+                ->delete();
 
             foreach ($kolomStd as $k) {
                 KolomLayanan::updateOrCreate(
@@ -2787,7 +2801,7 @@ class LayananKatalogSeeder extends Seeder
             ['nama_kolom' => 'nama', 'label' => 'Nama Lengkap & Gelar', 'tipe_kolom' => TipeKolom::OtomatisDariAkun, 'aturan' => ['required', 'string', 'max:150'], 'wajib' => true],
             ['nama_kolom' => 'nidn', 'label' => 'NIDN Dosen', 'tipe_kolom' => TipeKolom::OtomatisDariAkun, 'aturan' => ['required', 'string', 'max:20'], 'wajib' => true],
             ['nama_kolom' => 'prodi', 'label' => 'Program Studi', 'tipe_kolom' => TipeKolom::OtomatisDariAkun, 'aturan' => ['required', 'string', 'max:100'], 'wajib' => true],
-            ['nama_kolom' => 'no_hp', 'label' => 'Nomor WhatsApp Aktif', 'tipe_kolom' => TipeKolom::Teks, 'aturan' => ['required', 'string', 'digits_between:1,13'], 'wajib' => true],
+            ['nama_kolom' => 'no_hp', 'label' => 'Nomor WhatsApp Aktif', 'tipe_kolom' => TipeKolom::OtomatisDariAkun, 'aturan' => ['required', 'string', 'max:30'], 'wajib' => true],
         ];
 
         $konfigurasiSuratDosen = [
@@ -3277,16 +3291,21 @@ class LayananKatalogSeeder extends Seeder
             );
         }
 
-        // 12. Satu penghitung nomor surat untuk seluruh kode pada tahun akademik 2026/2027
+        // 12. Dua kategori penghitung nomor surat (Permohonan & Peminjaman) untuk tahun akademik 2026/2027
         $tahunSekarang = 2026;
-        PenghitungNomorSurat::firstOrCreate(
-            ['tahun' => $tahunSekarang],
-            [
-                'kode_surat' => '',
-                'nomor_terakhir' => 0,
-                'nomor_awal' => 1,
-            ]
-        );
+        foreach (KategoriNomorSurat::cases() as $kategori) {
+            PenghitungNomorSurat::firstOrCreate(
+                [
+                    'kategori_nomor' => $kategori->value,
+                    'tahun' => $tahunSekarang,
+                ],
+                [
+                    'kode_surat' => '',
+                    'nomor_terakhir' => 0,
+                    'nomor_awal' => 1,
+                ]
+            );
+        }
 
         PenghitungNomorTiket::firstOrCreate(
             ['tahun' => $tahunSekarang],
