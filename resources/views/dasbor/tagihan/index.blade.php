@@ -10,8 +10,8 @@
 
     <div class="space-y-6">
         <x-judul-halaman
-            judul="Manajemen Tagihan (Praktikum &amp; Skripsi)"
-            deskripsi="Rekapitulasi pembayaran mahasiswa per angkatan &amp; program studi, pembuatan tagihan massal, serta pemantauan antrean verifikasi."
+            judul="Manajemen Tagihan (Praktikum & Skripsi)"
+            deskripsi="Rekapitulasi pembayaran mahasiswa per angkatan & program studi, pembuatan tagihan massal, serta pemantauan antrean verifikasi."
         >
             <x-slot:aksi>
                 <div class="flex flex-wrap items-center gap-2.5">

@@ -329,6 +329,21 @@ class RelasiAkademikService
     }
 
     /**
+     * Ambil Dosen PA aktif (dikonfirmasi) milik mahasiswa, atau null bila belum ada relasi.
+     */
+    public function dosenPaAktifMahasiswa(User $mahasiswa): ?User
+    {
+        $relasi = RelasiAkademik::query()
+            ->where('mahasiswa_id', $mahasiswa->id)
+            ->where('jenis', JenisRelasi::Pa->value)
+            ->aktif()
+            ->with('dosen.profilDosen')
+            ->first();
+
+        return $relasi?->dosen;
+    }
+
+    /**
      * Method Pembaca: apakah dosen tertentu adalah Dosen PA aktif dari mahasiswa.
      */
     public function apakahDosenPaDari(User $dosen, User $mahasiswa): bool

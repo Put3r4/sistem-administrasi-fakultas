@@ -58,6 +58,7 @@ class KoreksiIsianFormulirAdminTest extends TestCase
     {
         return [
             'judul_penelitian' => 'Analisis Sistem Lama dengan Typo',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'nama_instansi' => 'Dinas Komunikasi',
             'alamat_instansi' => 'Jl. Pendidikan No. 1',
             'tanggal_mulai' => '2026-01-10',
@@ -98,6 +99,7 @@ class KoreksiIsianFormulirAdminTest extends TestCase
                 'nama_pimpinan_tujuan' => 'Ir. Bambang',
                 'jabatan_pimpinan_tujuan' => 'Kepala Direktorat',
                 'judul_penelitian' => 'Analisis Sistem Administrasi Fakultas',
+                'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                 'nama_instansi' => 'Dinas Komunikasi dan Informatika',
                 'alamat_instansi' => 'Jl. Pendidikan No. 1',
                 'tanggal_mulai' => '2026-01-10',
@@ -142,6 +144,7 @@ class KoreksiIsianFormulirAdminTest extends TestCase
             ->post(route('dasbor.admin-fakultas.antrean.edit-isian', $pengajuan->id), [
                 'pencantuman_penerima' => 'instansi',
                 'judul_penelitian' => 'Analisis Sistem Lama dengan Typo',
+                'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                 'nama_instansi' => 'Dinas Komunikasi',
                 'alamat_instansi' => 'Jl. Pendidikan No. 1',
                 'tanggal_mulai' => '2026-01-10',
@@ -179,6 +182,7 @@ class KoreksiIsianFormulirAdminTest extends TestCase
             ->post(route('dasbor.admin-fakultas.antrean.edit-isian', $pengajuan->id), [
                 'pencantuman_penerima' => 'instansi',
                 'judul_penelitian' => 'Judul Baru',
+                'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                 'nama_instansi' => 'Dinas Komunikasi',
                 'alamat_instansi' => 'Jl. Pendidikan No. 1',
                 'tanggal_mulai' => '2026-01-10',
@@ -192,6 +196,7 @@ class KoreksiIsianFormulirAdminTest extends TestCase
             ->post(route('dasbor.admin-fakultas.antrean.edit-isian', $pengajuanTerbit->id), [
                 'pencantuman_penerima' => 'instansi',
                 'judul_penelitian' => 'Judul Baru',
+                'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                 'nama_instansi' => 'Dinas Komunikasi',
                 'alamat_instansi' => 'Jl. Pendidikan No. 1',
                 'tanggal_mulai' => '2026-01-10',

@@ -4,10 +4,12 @@ namespace Tests\Feature;
 
 use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
+use App\Enums\StatusOrmawa;
 use App\Enums\StatusPeminjamanInventaris;
 use App\Enums\StatusPeminjamanRuangan;
 use App\Models\Inventaris;
 use App\Models\KategoriInventaris;
+use App\Models\Ormawa;
 use App\Models\PeminjamanInventaris;
 use App\Models\PeminjamanRuangan;
 use App\Models\PeriodeAkademik;
@@ -48,6 +50,8 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
 
     protected string $tanggalUji;
 
+    protected Ormawa $ormawaBem;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -67,6 +71,13 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
         ]);
 
         $this->tanggalUji = now('Asia/Makassar')->addDays(3)->toDateString();
+
+        $this->ormawaBem = Ormawa::create([
+            'nama' => 'BEM FRS UTS',
+            'jenis' => 'BEM',
+            'status' => StatusOrmawa::Aktif,
+            'nomor_sk' => 'SK/BEM/FRS/2026',
+        ]);
 
         $this->mahasiswaA = User::factory()->create([
             'nama' => 'Ahmad Dahlan',
@@ -159,23 +170,21 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
         Notification::assertSentTo($this->adminFakultas, PeminjamanDiajukan::class);
     }
 
-    public function test_durasi_peminjaman_ruangan_lebih_dari_240_menit_diperbolehkan(): void
+    public function test_durasi_peminjaman_ruangan_lebih_dari_240_menit_ditolak(): void
     {
         $response = $this->actingAs($this->mahasiswaA)->post('/dasbor/mahasiswa/peminjaman-ruangan', [
             'ruangan_id' => $this->ruangSeminar->id,
             'tanggal_pinjam' => $this->tanggalUji,
             'tanggal_selesai' => $this->tanggalUji,
             'jam_mulai' => '08:00',
-            'jam_selesai' => '13:00', // 5 jam — tanpa batas maksimal, dinilai petugas
+            'jam_selesai' => '13:00', // 5 jam melebihi batas 4 jam
             'keperluan' => 'Acara Lebih Dari Empat Jam',
             'kategori' => 'pribadi',
         ]);
 
-        $peminjaman = PeminjamanRuangan::where('keperluan', 'Acara Lebih Dari Empat Jam')->first();
-        $this->assertNotNull($peminjaman);
-        $response->assertRedirect("/dasbor/mahasiswa/peminjaman-ruangan/{$peminjaman->id}");
-        $this->assertSame(300, $peminjaman->durasi_menit);
-        $this->assertSame('5 jam', $peminjaman->labelDurasi());
+        $response->assertRedirect(route('dasbor.mahasiswa.peminjaman-ruangan').'#form-wizard-peminjaman');
+        $response->assertSessionHasErrors(['durasi_menit']);
+        $this->assertNull(PeminjamanRuangan::where('keperluan', 'Acara Lebih Dari Empat Jam')->first());
     }
 
     public function test_pengajuan_ruangan_slot_bentrok_ditolak(): void
@@ -467,7 +476,7 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
             'jam_selesai' => '11:00',
             'keperluan' => 'Pelantikan Pengurus BEM',
             'kategori' => 'ormawa',
-            'nama_organisasi' => 'BEM FRS UTS',
+            'ormawa_id' => $this->ormawaBem->id,
             'jumlah_peserta' => 60,
             'surat_pengantar' => $this->buatPdfSuratPengantarSah(),
         ]);
@@ -497,18 +506,18 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
             'jam_selesai' => '12:00',
             'keperluan' => 'Rapat Kerja Tahunan BEM',
             'kategori' => 'ormawa',
-            'nama_organisasi' => 'BEM FRS UTS',
+            'ormawa_id' => $this->ormawaBem->id,
             'jumlah_peserta' => 45,
             'surat_pengantar' => $this->buatPdfSuratPengantarSah(),
         ]);
 
         $response->assertRedirect(route('dasbor.mahasiswa.peminjaman-ruangan').'#form-wizard-peminjaman');
         $response->assertSessionHasErrors(['jam_mulai']);
-        $response->assertSessionDoesntHaveErrors(['surat_pengantar']);
+        $response->assertSessionDoesntHaveErrors(['surat_pengantar', 'ormawa_id']);
 
         $oldInput = session('_old_input');
         $this->assertSame('Rapat Kerja Tahunan BEM', $oldInput['keperluan'] ?? null);
-        $this->assertSame('BEM FRS UTS', $oldInput['nama_organisasi'] ?? null);
+        $this->assertEquals($this->ormawaBem->id, $oldInput['ormawa_id'] ?? null);
         $this->assertSame('ormawa', $oldInput['kategori'] ?? null);
         $this->assertEquals(45, $oldInput['jumlah_peserta'] ?? null);
         $berkasId = $oldInput['surat_pengantar_berkas_id'] ?? null;
@@ -524,7 +533,7 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
                 'jam_selesai' => '12:00',
                 'keperluan' => 'Rapat Kerja Tahunan BEM',
                 'kategori' => 'ormawa',
-                'nama_organisasi' => 'BEM FRS UTS',
+                'ormawa_id' => $this->ormawaBem->id,
                 'jumlah_peserta' => 45,
                 'surat_pengantar' => $this->buatPdfSuratPengantarSah(),
             ]);
@@ -557,7 +566,7 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
             'jam_selesai' => '15:00',
             'keperluan' => 'Rapat Kerja Tahunan BEM',
             'kategori' => 'ormawa',
-            'nama_organisasi' => 'BEM FRS UTS',
+            'ormawa_id' => $this->ormawaBem->id,
             'jumlah_peserta' => 45,
             'surat_pengantar_berkas_id' => $berkasTersimpanId,
         ]);

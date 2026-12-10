@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\StatusOrmawa;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -49,6 +50,38 @@ class Ormawa extends Model
     public static function daftarJenis(): array
     {
         return ['BEM', 'DPM', 'Himpunan', 'UKM', 'Ormawa', 'Lainnya'];
+    }
+
+    /**
+     * Ormawa aktif dengan SK terverifikasi yang boleh dipilih pada form atas nama Ormawa.
+     *
+     * @param  Builder<static>  $query
+     * @return Builder<static>
+     */
+    public function scopeTerverifikasiUntukPilihan($query)
+    {
+        return $query
+            ->where('status', StatusOrmawa::Aktif)
+            ->where(function ($sub) {
+                $sub->whereNotNull('pengajuan_terakhir_id')
+                    ->orWhere(function ($sk) {
+                        $sk->whereNotNull('nomor_sk')->where('nomor_sk', '!=', '');
+                    });
+            })
+            ->orderBy('nama');
+    }
+
+    /**
+     * Opsi dropdown ormawa terverifikasi [id => nama].
+     *
+     * @return array<int, string>
+     */
+    public static function opsiTerverifikasi(): array
+    {
+        return static::query()
+            ->terverifikasiUntukPilihan()
+            ->pluck('nama', 'id')
+            ->all();
     }
 
     /**

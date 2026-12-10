@@ -7,6 +7,7 @@ use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
 use App\Models\Inventaris;
 use App\Models\KategoriInventaris;
+use App\Models\Ormawa;
 use App\Models\PeminjamanInventaris;
 use App\Models\RiwayatPeminjaman;
 use App\Models\User;
@@ -91,7 +92,7 @@ class PeminjamanInventarisPemohonController extends Controller
             'rencana_kembali' => ['required', 'date_format:Y-m-d', 'after_or_equal:tanggal_pinjam'],
             'keperluan' => ['required', 'string', 'max:1000'],
             'kategori' => ['required', 'in:pribadi,ormawa'],
-            'nama_organisasi' => ['required_if:kategori,ormawa', 'nullable', 'string', 'max:150'],
+            'ormawa_id' => ['required_if:kategori,ormawa', 'nullable', 'integer', 'exists:ormawa,id'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.inventaris_id' => ['required', 'exists:inventaris,id'],
             'items.*.jumlah' => ['required', 'integer', 'min:1'],
@@ -108,7 +109,7 @@ class PeminjamanInventarisPemohonController extends Controller
             'keperluan.required' => 'Keperluan peminjaman wajib diisi.',
             'items.required' => 'Minimal satu barang inventaris harus dipilih dalam keranjang.',
             'items.min' => 'Minimal satu barang inventaris harus dipilih dalam keranjang.',
-            'nama_organisasi.required_if' => 'Nama organisasi / ormawa wajib diisi jika peminjaman atas nama Ormawa.',
+            'ormawa_id.required_if' => 'Organisasi mahasiswa wajib dipilih jika peminjaman atas nama Ormawa.',
             'foto_selfie.required' => 'Swafoto pemohon wajib dilampirkan saat mengajukan.',
             'foto_selfie.image' => 'Berkas swafoto harus berupa gambar.',
             'foto_selfie.max' => 'Ukuran swafoto maksimal 5 MB.',
@@ -126,6 +127,22 @@ class PeminjamanInventarisPemohonController extends Controller
             ]);
         }
 
+        $ormawaId = null;
+        $namaOrganisasi = null;
+        if ($request->input('kategori') === 'ormawa') {
+            $ormawa = Ormawa::query()
+                ->terverifikasiUntukPilihan()
+                ->whereKey((int) $request->input('ormawa_id'))
+                ->first();
+            if (! $ormawa) {
+                throw ValidationException::withMessages([
+                    'ormawa_id' => 'Organisasi mahasiswa yang dipilih belum terverifikasi atau SK kepengurusannya belum sah.',
+                ]);
+            }
+            $ormawaId = $ormawa->id;
+            $namaOrganisasi = $ormawa->nama;
+        }
+
         $selfieBerkas = $this->berkasService->simpanSelfie(
             $request->file('foto_selfie'),
             $user,
@@ -141,7 +158,8 @@ class PeminjamanInventarisPemohonController extends Controller
             'tanggal_pinjam' => $request->input('tanggal_pinjam'),
             'rencana_kembali' => $request->input('rencana_kembali'),
             'keperluan' => $request->input('keperluan'),
-            'nama_organisasi' => $request->input('kategori') === 'ormawa' ? $request->input('nama_organisasi') : null,
+            'ormawa_id' => $ormawaId,
+            'nama_organisasi' => $namaOrganisasi,
             'surat_pengantar_berkas_id' => $suratPengantarBerkasId,
             'selfie_mulai_berkas_id' => $selfieBerkas->id,
         ];

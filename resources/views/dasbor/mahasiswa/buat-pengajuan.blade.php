@@ -21,8 +21,16 @@
         $kunciAtasNamaProdi = $kunciAtasNamaProdi ?? false;
         $infoJabatanProdi = $infoJabatanProdi ?? null;
         $draftData = $pengajuan?->snapshot_data['data_form'] ?? [];
-        $persyaratanPemohon = $layanan->persyaratan->where('kelas_berkas', '!=', \App\Enums\KelasBerkas::Admin);
+        $persyaratanPemohon = $layanan->persyaratan
+            ->where('kelas_berkas', '!=', \App\Enums\KelasBerkas::Admin)
+            ->sortBy('urutan')
+            ->values();
         $hasPersyaratan = $persyaratanPemohon->count() > 0;
+        $dosenPaRelasiAktif = app(\App\Services\RelasiAkademikService::class)->dosenPaAktifMahasiswa($user);
+        $dosenPaRelasiId = $dosenPaRelasiAktif?->id;
+        $dosenPaRelasiNama = $dosenPaRelasiAktif
+            ? \App\Support\DaftarDosenPilihan::namaUntukArsip($dosenPaRelasiAktif)
+            : null;
         $isLayananTurnitin = ($layanan->kode ?? null) === '13' || ($layanan->slug ?? null) === 'cek-turnitin';
         $nilaiPemeriksaanTurnitinKe = (int) ($pemeriksaanTurnitinKe ?? 1);
 
@@ -82,6 +90,10 @@
                 $nilaiAwal[$kolomItem->nama_kolom] = $nilaiScalar($nilaiOtomatis($kolomItem));
             } else {
                 $nilaiAwal[$kolomItem->nama_kolom] = $nilaiScalar(old($kolomItem->nama_kolom, $draftData[$kolomItem->nama_kolom] ?? ''));
+            }
+
+            if (($layanan->kode ?? null) === '15_16' && $kolomItem->nama_kolom === 'dosen_pa_id' && $dosenPaRelasiId) {
+                $nilaiAwal['dosen_pa_id'] = (string) $dosenPaRelasiId;
             }
         }
         if (($nilaiAwal['jenis_pengajuan'] ?? null) === '') {
@@ -160,6 +172,21 @@
             ['nama' => '', 'nim' => '', 'kontak' => '', 'is_ketua' => false],
         ]);
 
+        $rincianMkAwal = old('rincian_mk', null);
+        if ($rincianMkAwal === null) {
+            $mkDraft = $draftData['rincian_mk'] ?? $draftData['mata_kuliah'] ?? null;
+            if (is_array($mkDraft)) {
+                $rincianMkAwal = $mkDraft;
+            } elseif (is_string($mkDraft) && $mkDraft !== '') {
+                $decodedMk = json_decode($mkDraft, true);
+                $rincianMkAwal = is_array($decodedMk)
+                    ? $decodedMk
+                    : [['nama' => $mkDraft, 'kode' => '', 'sks' => '']];
+            } else {
+                $rincianMkAwal = [['nama' => '', 'kode' => '', 'sks' => '']];
+            }
+        }
+
         $galatServer = collect($errors->messages())->map(fn ($pesan) => $pesan[0] ?? '')->all();
         $galatUmum = collect($galatServer)->except(array_keys($aturanKlien))->values();
         $adaGalatBerkas = collect($galatServer)->keys()->contains(fn ($kunci) => str_starts_with($kunci, 'berkas_'));
@@ -174,6 +201,7 @@
             'berkasTerisi' => $berkasTerisi,
             'galatServer' => $galatServer,
             'anggotaList' => array_values($anggotaAwal),
+            'rincianMkList' => array_values($rincianMkAwal),
             'batasAnggota' => $layanan->batasAnggota(),
             'isLayananCuti' => $isLayananCuti,
             'tahunAkademikAwal' => $tahunAkademikAwal,
@@ -199,6 +227,7 @@
         @berkas-berubah="berkasBerubah($event.detail)"
         @buka-template-dinamis="bukaTemplateDinamis($event.detail)"
         @pengajuan-tersimpan.window="perbaruiPengajuan($event.detail)"
+        @dosen-opsi-digambar.window="jadwalkanSinkronEksklusifDosen()"
         class="max-w-4xl mx-auto space-y-6"
     >
         <!-- Header Formulir -->
@@ -259,8 +288,15 @@
                 <div class="font-bold">Yudisium — tahap saat ini: {{ $tahapYudisium }}</div>
                 <p class="text-neutral-700">
                     @if($tahapYudisium === 'Persiapan')
-                        Unggah berkas, pilih bukti Turnitin dari Layanan 13, lalu kirim ke Dosen PA.
-                        @if($dosenPaNama) Dosen PA Anda: <strong>{{ $dosenPaNama }}</strong>. @endif
+                        Unggah berkas, lalu kirim ke Dosen PA. Uji Plagiasi Turnitin bersifat opsional.
+                        @if($dosenPaRelasiNama)
+                            Dosen PA Anda (dari relasi akademik): <strong>{{ $dosenPaRelasiNama }}</strong>.
+                        @elseif($dosenPaNama)
+                            Dosen PA Anda: <strong>{{ $dosenPaNama }}</strong>.
+                        @else
+                            Anda belum memiliki relasi Dosen PA yang dikonfirmasi —
+                            <a href="{{ route('dasbor.mahasiswa.ajukan-relasi') }}" class="font-semibold underline hover:text-[#7A4500]">ajukan relasi dulu</a>.
+                        @endif
                         @if($pembimbingNama) Pembimbing TA: <strong>{{ $pembimbingNama }}</strong> (tersinkron dari relasi akademik). @endif
                     @elseif($tahapYudisium === 'VerifikasiPa')
                         Berkas sedang diverifikasi Dosen PA satu per satu. Ajukan ke Fakultas terkunci sampai PA & Kaprodi menyetujui.
@@ -623,7 +659,7 @@
                                             class="w-full px-3.5 py-2.5 rounded-xl border text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B] focus:border-[#BB080B] transition-all"
                                         >
                                         @if($isKolomIpk)
-                                            <p class="text-[11px] text-neutral-500">Rentang 0.00–4.00. Gunakan titik (.) sebagai pemisah desimal, maks 2 angka desimal (contoh: 3.75).</p>
+                                            <p class="text-[11px] text-neutral-500">Gunakan titik (.) sebagai pemisah desimal</p>
                                         @endif
                                     @endif
                                     <x-galat-kolom :nama="$namaKolom" />
@@ -631,6 +667,34 @@
 
                             <!-- Kolom Teks Panjang (Area Teks) -->
                             @elseif($kolom->tipe_kolom->value === 'area_teks' || $kolom->tipe_kolom->value === 'teks_panjang')
+                                @if($namaKolom === 'mata_kuliah' && ($layanan->kode === '17_18' || $layanan->slug === 'remedial'))
+                                    <div class="space-y-3 md:col-span-2 border-t border-[#C9C5BE]/60 pt-4" {!! $atributKondisi !!} :data-field-error="galat('{{ $namaKolom }}') ? 'true' : 'false'">
+                                        <div class="flex items-center justify-between gap-3">
+                                            <div>
+                                                <label class="block text-xs font-bold text-[#191919]">
+                                                    {{ $kolom->label }}
+                                                    @if($kolom->wajib) <span class="text-[#BB080B] font-bold">*</span> @endif
+                                                </label>
+                                                <p class="text-[11px] text-neutral-500">Tambah baris untuk setiap mata kuliah remedial yang diajukan.</p>
+                                            </div>
+                                            <button type="button" @click="tambahRincianMk('{{ $namaKolom }}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#1B4D89] text-white hover:bg-[#153D6D]">
+                                                + Tambah
+                                            </button>
+                                        </div>
+                                        <div class="space-y-3">
+                                            <template x-for="(mk, idx) in rincianMkList" :key="idx">
+                                                <div class="p-3 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/30 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                                                    <input type="text" :name="'rincian_mk[' + idx + '][nama]'" x-model="mk.nama" @input="sinkronRincianMk('{{ $namaKolom }}')" placeholder="Nama mata kuliah" class="sm:col-span-6 px-3 py-1.5 rounded-lg border border-[#C9C5BE] bg-white text-xs">
+                                                    <input type="text" :name="'rincian_mk[' + idx + '][kode]'" x-model="mk.kode" @input="sinkronRincianMk('{{ $namaKolom }}')" placeholder="Kode (opsional)" class="sm:col-span-3 px-3 py-1.5 rounded-lg border border-[#C9C5BE] bg-white text-xs font-mono">
+                                                    <input type="number" min="1" max="6" :name="'rincian_mk[' + idx + '][sks]'" x-model="mk.sks" @input="sinkronRincianMk('{{ $namaKolom }}')" placeholder="SKS" class="sm:col-span-2 px-3 py-1.5 rounded-lg border border-[#C9C5BE] bg-white text-xs">
+                                                    <button type="button" @click="hapusRincianMk(idx, '{{ $namaKolom }}')" x-show="rincianMkList.length > 1" class="sm:col-span-1 text-xs text-red-600 hover:underline">Hapus</button>
+                                                </div>
+                                            </template>
+                                        </div>
+                                        <input type="hidden" name="mata_kuliah" :value="JSON.stringify(rincianMkList)">
+                                        <x-galat-kolom :nama="$namaKolom" />
+                                    </div>
+                                @else
                                 <div class="space-y-1.5 md:col-span-2" {!! $atributKondisi !!} :data-field-error="galat('{{ $namaKolom }}') ? 'true' : 'false'">
                                     <label class="block text-xs font-semibold text-neutral-700">
                                         {{ $kolom->label }}
@@ -649,6 +713,7 @@
                                     ></textarea>
                                     <x-galat-kolom :nama="$namaKolom" />
                                 </div>
+                                @endif
 
                             <!-- Kolom Pilihan Dropdown -->
                             @elseif($kolom->tipe_kolom->value === 'pilihan')
@@ -677,29 +742,61 @@
                                             class="w-full px-3.5 py-2.5 rounded-xl border text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
                                         >
                                             <option value="">-- Pilih {{ $kolom->label }} --</option>
-                                            @foreach($kolom->opsiPilihan() as $opsi)
-                                                <option value="{{ $opsi }}" {{ ($nilaiAwal[$namaKolom] ?? '') === $opsi ? 'selected' : '' }}>{{ $opsi }}</option>
-                                            @endforeach
+                                            @if($namaKolom === 'ormawa_id')
+                                                @foreach(\App\Models\Ormawa::opsiTerverifikasi() as $ormawaId => $ormawaNama)
+                                                    <option value="{{ $ormawaId }}" {{ (string) ($nilaiAwal[$namaKolom] ?? '') === (string) $ormawaId ? 'selected' : '' }}>{{ $ormawaNama }}</option>
+                                                @endforeach
+                                            @else
+                                                @foreach($kolom->opsiPilihan() as $opsi)
+                                                    <option value="{{ $opsi }}" {{ ($nilaiAwal[$namaKolom] ?? '') === $opsi ? 'selected' : '' }}>{{ $opsi }}</option>
+                                                @endforeach
+                                            @endif
                                         </select>
+                                        @if($namaKolom === 'ormawa_id')
+                                            <p class="text-[11px] text-neutral-500">Hanya Ormawa dengan SK kepengurusan terverifikasi. Surat pengantar Ormawa tetap diunggah/diisi seperti biasa.</p>
+                                        @endif
                                     @endif
                                     <x-galat-kolom :nama="$namaKolom" />
                                 </div>
 
                             <!-- Kolom Pilih Dosen -->
                             @elseif($kolom->tipe_kolom->value === 'pilih_dosen')
-                                <div class="space-y-1.5 md:col-span-2" {!! $atributKondisi !!} :data-field-error="galat('{{ $namaKolom }}') ? 'true' : 'false'">
-                                    <x-pemilih-dosen
-                                        :name="$namaKolom"
-                                        :label="$kolom->label"
-                                        :wajib="$kolom->wajib"
-                                        :selected="$nilaiAwal[$namaKolom] ?? null"
-                                        :prodi-id="$user->profilMahasiswa?->prodi_id ?? $user->profilDosen?->prodi_id"
-                                        x-model="nilai['{{ $namaKolom }}']"
-                                        @change="sentuhField('{{ $namaKolom }}'); ubahField('{{ $namaKolom }}')"
-                                        @blur="sentuhField('{{ $namaKolom }}')"
-                                        x-bind:class="galat('{{ $namaKolom }}') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : ''"
-                                    />
-                                    <x-galat-kolom :nama="$namaKolom" />
+                                <div class="space-y-1.5 md:col-span-2" {!! $atributKondisi !!} :data-field-error="galat('{{ $namaKolom }}') ? 'true' : 'false'" data-dosen-slot="{{ $namaKolom }}">
+                                    @if($adalahYudisium && $namaKolom === 'dosen_pa_id')
+                                        <label class="block text-xs font-semibold text-neutral-700">
+                                            {{ $kolom->label }}
+                                            @if($kolom->wajib) <span class="text-[#BB080B] font-bold">*</span> @endif
+                                            <span class="text-[10px] text-neutral-400 font-normal">(Dari Relasi Akademik)</span>
+                                        </label>
+                                        <input type="hidden" name="dosen_pa_id" value="{{ $dosenPaRelasiId ?? '' }}">
+                                        <input
+                                            type="text"
+                                            value="{{ $dosenPaRelasiNama ?? '' }}"
+                                            readonly
+                                            placeholder="Belum ada Dosen PA yang dikonfirmasi"
+                                            class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/60 text-neutral-600 text-xs font-medium cursor-not-allowed focus:outline-none"
+                                        >
+                                        @if(! $dosenPaRelasiId)
+                                            <p class="text-[11px] text-[#BB080B]">
+                                                Relasi Dosen PA wajib dibuat dan dikonfirmasi terlebih dahulu.
+                                                <a href="{{ route('dasbor.mahasiswa.ajukan-relasi') }}" class="font-semibold underline hover:text-[#990609]">Ajukan relasi Dosen PA</a>.
+                                            </p>
+                                        @endif
+                                        <x-galat-kolom :nama="$namaKolom" />
+                                    @else
+                                        <x-pemilih-dosen
+                                            :name="$namaKolom"
+                                            :label="$kolom->label"
+                                            :wajib="$kolom->wajib"
+                                            :selected="$nilaiAwal[$namaKolom] ?? null"
+                                            :prodi-id="$user->profilMahasiswa?->prodi_id ?? $user->profilDosen?->prodi_id"
+                                            x-model="nilai['{{ $namaKolom }}']"
+                                            @change="sentuhField('{{ $namaKolom }}'); ubahField('{{ $namaKolom }}'); sinkronEksklusifDosen()"
+                                            @blur="sentuhField('{{ $namaKolom }}')"
+                                            x-bind:class="galat('{{ $namaKolom }}') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : ''"
+                                        />
+                                        <x-galat-kolom :nama="$namaKolom" />
+                                    @endif
                                 </div>
 
                             <!-- Kolom Angka -->
@@ -942,9 +1039,12 @@
                                         @php $penTurnitin = $pengajuan?->penilaianPa?->firstWhere('persyaratan_id', $syarat->id); @endphp
                                         <form method="POST" action="{{ $pengajuan ? route('dasbor.mahasiswa.yudisium.pilih-turnitin', $pengajuan) : '#' }}" class="p-4 rounded-xl border border-[#C9C5BE] bg-white space-y-2">
                                             @csrf
-                                            <label class="block text-sm font-medium">Bukti Turnitin — pilih dari pengajuan Layanan 13 Anda (manual)</label>
-                                            <select name="pengajuan_turnitin_id" required class="w-full border border-[#C9C5BE] rounded-lg px-3 py-2 text-sm">
-                                                <option value="">— Pilih pengajuan Turnitin —</option>
+                                            <label class="block text-sm font-medium">
+                                                Uji Plagiasi Turnitin — pilih dari pengajuan Layanan 13 Anda
+                                                <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-500">(Opsional)</span>
+                                            </label>
+                                            <select name="pengajuan_turnitin_id" class="w-full border border-[#C9C5BE] rounded-lg px-3 py-2 text-sm">
+                                                <option value="">— Lewati / belum memilih —</option>
                                                 @foreach($daftarTurnitin as $item)
                                                     <option value="{{ $item['pengajuan']->id }}" @disabled(!$item['layak']) @selected($pendaftaranYudisium?->pengajuan_turnitin_id == $item['pengajuan']->id)>
                                                         {{ $item['pengajuan']->nomor_tiket }} — {{ $item['judul'] ?: 'Tanpa judul' }} @if(!$item['layak']) ({{ $item['alasan_tidak_layak'] }}) @endif
@@ -963,7 +1063,11 @@
                                         </form>
                                     @else
                                     @php
-                                        $isTemplateDinamis = $syarat->kode_slot === 'aktif_formulir_ttd' && $layanan->kode === '11';
+                                        $isTemplateDinamis = (
+                                            ($syarat->kode_slot === 'aktif_formulir_ttd' && $layanan->kode === '11')
+                                            || ($syarat->kode_slot === 'cuti_formulir_ttd' && $layanan->kode === '10')
+                                            || ($syarat->kode_slot === 'pindah_formulir_paraf' && $layanan->kode === '12')
+                                        );
                                         $punyaTemplate = $isTemplateDinamis || $syarat->templateUntuk($user) !== null;
                                         $punyaPratinjauTemplate = $isTemplateDinamis || ($punyaTemplate && $syarat->templatePratinjauUntuk($user) !== null);
                                         $paramTemplate = ($isTemplateDinamis && $pengajuan)
@@ -1141,6 +1245,7 @@
                     berkasTerisi: konfigurasi.berkasTerisi,
                     galatServer: konfigurasi.galatServer,
                     anggotaList: konfigurasi.anggotaList,
+                    rincianMkList: konfigurasi.rincianMkList || [{ nama: '', kode: '', sks: '' }],
                     batasAnggota: konfigurasi.batasAnggota,
                     isLayananCuti: Boolean(konfigurasi.isLayananCuti),
                     tahunAkademikAwal: konfigurasi.tahunAkademikAwal ?? '',
@@ -1152,6 +1257,7 @@
                         if (this.aturan.jumlah_anggota) {
                             this.nilai.jumlah_anggota = String(this.anggotaList.length);
                         }
+                        this.$nextTick(() => this.sinkronEksklusifDosen());
                         if (Object.keys(this.galatServer).length > 0) {
                             this.$nextTick(() => setTimeout(() => this.gulirKeGalatPertama(), 150));
                         }
@@ -1483,6 +1589,74 @@
                         }
                     },
 
+                    slotDosenEksklusif() {
+                        return [
+                            'pembimbing_1_id', 'pembimbing_2_id', 'pembimbing_nama',
+                            'penguji_1_nama', 'penguji_2_nama', 'penguji_1_id', 'penguji_2_id',
+                            'kaprodi_id', 'sekprodi_id',
+                        ];
+                    },
+
+                    _sinkronDosenRaf: null,
+
+                    jadwalkanSinkronEksklusifDosen() {
+                        if (this._sinkronDosenRaf !== null) {
+                            return;
+                        }
+                        this._sinkronDosenRaf = requestAnimationFrame(() => {
+                            this._sinkronDosenRaf = null;
+                            this.sinkronEksklusifDosen();
+                        });
+                    },
+
+                    sinkronEksklusifDosen() {
+                        const slot = this.slotDosenEksklusif();
+                        const terpakai = {};
+                        const nilaiTerpakai = new Set();
+
+                        slot.forEach((nama) => {
+                            const select = this.$root.querySelector(`[data-dosen-slot="${nama}"] select`);
+                            let nilai = String(this.nilai[nama] ?? '').trim();
+                            if (select) {
+                                nilai = String(select.value ?? '').trim();
+                            }
+
+                            if (nilai === '') {
+                                this.nilai[nama] = '';
+                                return;
+                            }
+
+                            if (nilaiTerpakai.has(nilai)) {
+                                this.nilai[nama] = '';
+                                if (select) {
+                                    select.value = '';
+                                }
+                                return;
+                            }
+
+                            this.nilai[nama] = nilai;
+                            terpakai[nama] = nilai;
+                            nilaiTerpakai.add(nilai);
+                        });
+
+                        this.$root.querySelectorAll('[data-dosen-slot] select').forEach((select) => {
+                            const namaSlot = select.closest('[data-dosen-slot]')?.getAttribute('data-dosen-slot');
+                            if (!namaSlot || !slot.includes(namaSlot)) {
+                                return;
+                            }
+
+                            const nilaiSaya = String(terpakai[namaSlot] ?? '');
+                            Array.from(select.options).forEach((opt) => {
+                                if (!opt.value) {
+                                    opt.disabled = false;
+                                    return;
+                                }
+                                const id = String(opt.value);
+                                opt.disabled = nilaiTerpakai.has(id) && id !== nilaiSaya;
+                            });
+                        });
+                    },
+
                     berkasBerubah(detail) {
                         const nama = 'berkas_' + detail.slot;
                         this.berkasTerisi[nama] = detail.terisi;
@@ -1529,6 +1703,28 @@
                             this.ubahField(nama);
                             this.sinkronJumlahKeDaftar();
                         }
+                    },
+
+                    tambahRincianMk(nama) {
+                        this.rincianMkList.push({ nama: '', kode: '', sks: '' });
+                        this.sinkronRincianMk(nama);
+                    },
+
+                    hapusRincianMk(indeks, nama) {
+                        if (this.rincianMkList.length > 1) {
+                            this.rincianMkList.splice(indeks, 1);
+                            this.sinkronRincianMk(nama);
+                        }
+                    },
+
+                    sinkronRincianMk(nama) {
+                        this.nilai[nama] = JSON.stringify(this.rincianMkList);
+                        const total = this.rincianMkList.reduce((acc, mk) => acc + (Number(mk.sks) || 0), 0);
+                        if (this.nilai.total_sks !== undefined) {
+                            this.nilai.total_sks = total > 0 ? String(total) : this.nilai.total_sks;
+                        }
+                        this.ubahField(nama);
+                        this.sentuhField(nama);
                     },
 
                     menitDariJam(jam) {

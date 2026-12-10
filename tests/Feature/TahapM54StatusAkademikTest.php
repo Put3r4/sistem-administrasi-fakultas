@@ -7,8 +7,10 @@ use App\Enums\JenisRelasi;
 use App\Enums\PeranKode;
 use App\Enums\StatusDokumen;
 use App\Enums\StatusPengajuan;
+use App\Enums\StatusPersyaratan;
 use App\Enums\StatusRelasi;
 use App\Models\Berkas;
+use App\Models\CutiMahasiswa;
 use App\Models\Dokumen;
 use App\Models\JabatanDosen;
 use App\Models\JadwalLayanan;
@@ -387,29 +389,37 @@ class TahapM54StatusAkademikTest extends TestCase
             'catatan_revisi' => 'Hasil pindai buram tidak terbaca.',
         ]);
 
-        // Butir 2 tetap dapat dinilai Sesuai (tidak terblokir)
+        // Butir 2 tetap dapat ditandai Revisi Berkas (tidak terblokir oleh butir 1)
         $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.nilai', [
             'pengajuan' => $pengajuan->id,
             'persyaratan' => $syaratKedua->id,
         ]), [
-            'status' => 'Sesuai',
+            'status' => 'Ditolak',
+            'catatan_revisi' => 'Nomor rekening pada bukti pembayaran tidak terbaca.',
         ]);
 
-        // Upaya menyetujui pengajuan gagal karena butir 1 belum Sesuai
-        $respSetujuiGagal = $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan->id));
-        $respSetujuiGagal->assertSessionHasErrors('persyaratan');
+        $this->assertDatabaseHas('status_persyaratan_pengajuan', [
+            'pengajuan_id' => $pengajuan->id,
+            'persyaratan_id' => $syaratPertama->id,
+            'status' => StatusPersyaratan::Ditolak->value,
+        ]);
+        $this->assertDatabaseHas('status_persyaratan_pengajuan', [
+            'pengajuan_id' => $pengajuan->id,
+            'persyaratan_id' => $syaratKedua->id,
+            'status' => StatusPersyaratan::Ditolak->value,
+        ]);
         $pengajuan->refresh();
-        $this->assertNotEquals(StatusPengajuan::Disetujui, $pengajuan->status);
+        $this->assertEquals(StatusPengajuan::Diajukan, $pengajuan->status);
 
-        // Nilai seluruh berkas wajib menjadi Sesuai
+        // Batalkan tanda revisi pada seluruh berkas wajib (kembali Menunggu) sebelum persetujuan akhir
         foreach ($syaratWajibList as $syarat) {
             $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.nilai', [
                 'pengajuan' => $pengajuan->id,
                 'persyaratan' => $syarat->id,
-            ]), ['status' => 'Sesuai']);
+            ]), ['status' => 'Menunggu']);
         }
 
-        // Sekarang Dekan berhasil menyetujui -> langsung menerbitkan dokumen resmi
+        // Dekan menyetujui menandai semua berkas Sesuai otomatis lalu menerbitkan dokumen resmi
         $respSetujuiSukses = $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan->id));
         $respSetujuiSukses->assertSessionHasNoErrors();
         $pengajuan->refresh();
@@ -463,6 +473,17 @@ class TahapM54StatusAkademikTest extends TestCase
         $this->layanan10->update(['is_active' => true]);
         $this->layanan11->update(['is_active' => true]);
 
+        CutiMahasiswa::query()->create([
+            'user_id' => $this->mahasiswa->id,
+            'jenis' => CutiMahasiswa::JENIS_CUTI_MANDIRI,
+            'status' => CutiMahasiswa::STATUS_BERLANGSUNG,
+            'semester_mulai' => 'Ganjil',
+            'tahun_akademik_mulai' => '2026/2027',
+            'durasi_semester' => 1,
+            'alasan' => 'Cuti uji tautan aktif kembali',
+            'dimulai_pada' => now()->subMonth(),
+        ]);
+
         // Buat pengajuan cuti sebelumnya yang sudah disetujui / terbit
         $pengajuanCuti = Pengajuan::create([
             'user_id' => $this->mahasiswa->id,
@@ -494,6 +515,7 @@ class TahapM54StatusAkademikTest extends TestCase
             'pengajuan' => $pengajuanAktif->id,
         ]), [
             'kategori_pemohon' => 'Cuti Resmi',
+            'nomor_surat_cuti' => '0101/UTS/FRS/FCA/IX/2026',
             'semester_aktif' => 'Ganjil',
             'tahun_akademik_aktif' => '2027/2028',
             'alasan_pengaktifan' => 'Mengaktifkan kembali perkuliahan.',

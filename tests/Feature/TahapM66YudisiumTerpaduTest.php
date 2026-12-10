@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\JenisRelasi;
 use App\Enums\KodeSurat;
 use App\Enums\PeranKode;
 use App\Enums\StatusDokumen;
@@ -12,6 +13,7 @@ use App\Models\Prodi;
 use App\Models\ProfilDosen;
 use App\Models\ProfilMahasiswa;
 use App\Models\ProfilPejabat;
+use App\Models\RelasiAkademik;
 use App\Models\User;
 use App\Services\PenerbitanService;
 use App\Services\YudisiumService;
@@ -87,6 +89,13 @@ class TahapM66YudisiumTerpaduTest extends TestCase
             'nip_nidn' => '0811223344',
             'prodi_id' => $this->prodi->id,
             'gelar' => 'M.T.',
+        ]);
+
+        RelasiAkademik::factory()->dikonfirmasi()->create([
+            'mahasiswa_id' => $this->mahasiswa->id,
+            'dosen_id' => $this->dosenPa->id,
+            'jenis' => JenisRelasi::Pa,
+            'diajukan_oleh' => $this->mahasiswa->id,
         ]);
 
         // 3. Dosen Lain (Bukan PA)

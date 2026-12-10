@@ -4,19 +4,30 @@ namespace App\Http\Controllers;
 
 use App\Enums\PeranKode;
 use App\Enums\StatusPersyaratan;
+use App\Enums\StatusTagihanMahasiswa;
 use App\Models\AuditLog;
 use App\Models\LinimasaPengajuan;
 use App\Models\Pengajuan;
 use App\Models\StatusPersyaratanPengajuan;
+use App\Models\TagihanMahasiswa;
 use App\Services\PengajuanService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class PembayaranAdminController extends Controller
 {
     /**
-     * Tampilkan antrean dan rekapitulasi verifikasi bukti pembayaran layanan administrasi.
+     * Kode layanan yang difokuskan pada menu verifikasi pembayaran.
+     *
+     * @var list<string>
+     */
+    public const KODE_LAYANAN_FOKUS = ['17_18', '15_16'];
+
+    /**
+     * Tampilkan antrean dan rekapitulasi verifikasi bukti pembayaran layanan administrasi
+     * serta antrean Tagihan Praktikum/Skripsi.
      */
     public function index(Request $request): View
     {
@@ -25,7 +36,12 @@ class PembayaranAdminController extends Controller
             abort(403, 'Akses ditolak. Anda tidak berwenang mengakses antrean pembayaran.');
         }
 
-        // Kueri pengajuan berbayar (khususnya remedial atau yang memiliki slot berkas bayar)
+        $sumber = $request->input('sumber', 'layanan');
+        if (! in_array($sumber, ['layanan', 'tagihan'], true)) {
+            $sumber = 'layanan';
+        }
+
+        // Kueri pengajuan berbayar: fokus Remedial & Yudisium
         $query = Pengajuan::with([
             'user.profilMahasiswa.prodi',
             'layanan',
@@ -33,9 +49,12 @@ class PembayaranAdminController extends Controller
             'statusPersyaratan.persyaratan',
         ])->bukanDrafAtauDibatalkan()->where(function ($q) {
             $q->whereHas('layanan', function ($l) {
-                $l->where('slug', 'remedial')->orWhere('kode', '17_18');
+                $l->whereIn('kode', self::KODE_LAYANAN_FOKUS)
+                    ->orWhere('slug', 'remedial')
+                    ->orWhere('slug', 'yudisium');
             })->orWhereHas('statusPersyaratan.persyaratan', function ($p) {
-                $p->where('kode_slot', 'like', '%bayar%');
+                $p->whereIn('kode_slot', ['remedial_bukti_bayar', 'bukti_bayar_yudisium'])
+                    ->orWhere('kode_slot', 'like', '%bayar%');
             });
         });
 
@@ -72,11 +91,13 @@ class PembayaranAdminController extends Controller
 
         $daftarPengajuan = $query->latest()->paginate(15)->withQueryString();
 
-        // Hitung Statistik (hanya pengajuan resmi yang bukan Draf maupun Dibatalkan)
+        // Statistik layanan (Remedial & Yudisium)
         $semuaPengajuanBayar = Pengajuan::bukanDrafAtauDibatalkan()->where(function ($q) {
-            $q->whereHas('layanan', fn ($l) => $l->where('slug', 'remedial')->orWhere('kode', '17_18'))
+            $q->whereHas('layanan', fn ($l) => $l->whereIn('kode', self::KODE_LAYANAN_FOKUS)
+                ->orWhere('slug', 'remedial')
+                ->orWhere('slug', 'yudisium'))
                 ->orWhereHas('statusPersyaratan.persyaratan', fn ($p) => $p->where('kode_slot', 'like', '%bayar%'));
-        })->with(['statusPersyaratan.persyaratan'])->get();
+        })->with(['statusPersyaratan.persyaratan', 'layanan'])->get();
 
         $menungguCount = 0;
         $lunasCount = 0;
@@ -85,10 +106,7 @@ class PembayaranAdminController extends Controller
 
         foreach ($semuaPengajuanBayar as $p) {
             $statusBayar = $this->ambilStatusBayar($p);
-            $nominal = (int) ($p->kolom_kustom['nominal_bayar'] ?? 0);
-            if ($nominal === 0 && isset($p->kolom_kustom['total_sks'])) {
-                $nominal = PengajuanService::hitungBiayaRemedial((int) $p->kolom_kustom['total_sks']);
-            }
+            $nominal = $this->nominalPembayaranPengajuan($p);
 
             if ($statusBayar === 'lunas') {
                 $lunasCount++;
@@ -100,12 +118,52 @@ class PembayaranAdminController extends Controller
             }
         }
 
+        // Statistik + antrean Tagihan Praktikum / Skripsi
+        $tagihanMenungguCount = 0;
+        $tagihanLunasCount = 0;
+        $tagihanNominalLunas = 0;
+        $antreanTagihan = collect();
+
+        if (Schema::hasTable('tagihan_mahasiswa')) {
+            $tagihanMenungguCount = TagihanMahasiswa::query()
+                ->where('status', StatusTagihanMahasiswa::MenungguVerifikasi->value)
+                ->count();
+            $tagihanLunasCount = TagihanMahasiswa::query()
+                ->where('status', StatusTagihanMahasiswa::Lunas->value)
+                ->count();
+            $tagihanNominalLunas = (int) TagihanMahasiswa::query()
+                ->where('status', StatusTagihanMahasiswa::Lunas->value)
+                ->sum('nominal_total');
+
+            $antreanTagihan = TagihanMahasiswa::query()
+                ->with(['tagihan.periode', 'tagihanProdi.prodi', 'user.profilMahasiswa'])
+                ->whereIn('status', [
+                    StatusTagihanMahasiswa::MenungguVerifikasi->value,
+                    StatusTagihanMahasiswa::PerluRevisi->value,
+                ])
+                ->when($request->filled('q'), function ($q) use ($request) {
+                    $cari = trim((string) $request->input('q'));
+                    $q->whereHas('user', function ($u) use ($cari): void {
+                        $u->where('nama', 'like', "%{$cari}%")
+                            ->orWhereHas('profilMahasiswa', fn ($m) => $m->where('nim', 'like', "%{$cari}%"));
+                    });
+                })
+                ->orderByRaw("CASE WHEN status = 'menunggu_verifikasi' THEN 0 ELSE 1 END")
+                ->orderByDesc('diajukan_pada')
+                ->limit(20)
+                ->get();
+        }
+
         return view('dasbor.admin-fakultas.pembayaran', [
             'daftarPengajuan' => $daftarPengajuan,
-            'menungguCount' => $menungguCount,
-            'lunasCount' => $lunasCount,
+            'menungguCount' => $menungguCount + $tagihanMenungguCount,
+            'lunasCount' => $lunasCount + $tagihanLunasCount,
             'ditolakCount' => $ditolakCount,
-            'nominalLunasTotal' => $nominalLunasTotal,
+            'nominalLunasTotal' => $nominalLunasTotal + $tagihanNominalLunas,
+            'menungguLayananCount' => $menungguCount,
+            'menungguTagihanCount' => $tagihanMenungguCount,
+            'antreanTagihan' => $antreanTagihan,
+            'sumber' => $sumber,
             'statusFilter' => $statusFilter,
             'cari' => $request->input('q', ''),
         ]);
@@ -135,10 +193,7 @@ class PembayaranAdminController extends Controller
             ]);
         }
 
-        $nominal = (int) ($pengajuan->kolom_kustom['nominal_bayar'] ?? 0);
-        if ($nominal === 0 && isset($pengajuan->kolom_kustom['total_sks'])) {
-            $nominal = PengajuanService::hitungBiayaRemedial((int) $pengajuan->kolom_kustom['total_sks']);
-        }
+        $nominal = $this->nominalPembayaranPengajuan($pengajuan);
         $nominalFormatted = number_format($nominal, 0, ',', '.');
 
         $peranPelaku = $user->perans->first()?->kode ?? 'admin_fakultas';
@@ -256,5 +311,25 @@ class PembayaranAdminController extends Controller
         }
 
         return 'menunggu';
+    }
+
+    /**
+     * Hitung nominal pembayaran layanan (Remedial dinamis / Yudisium tetap).
+     */
+    protected function nominalPembayaranPengajuan(Pengajuan $pengajuan): int
+    {
+        $kolom = $pengajuan->kolom_kustom ?? [];
+        $snapshot = $pengajuan->snapshot_data['data_form'] ?? [];
+        $nominal = (int) ($kolom['nominal_bayar'] ?? $snapshot['nominal_bayar'] ?? 0);
+
+        if ($nominal === 0 && isset($kolom['total_sks'])) {
+            $nominal = PengajuanService::hitungBiayaRemedial((int) $kolom['total_sks']);
+        }
+
+        if ($nominal === 0 && ($pengajuan->layanan?->kode === '15_16' || $pengajuan->layanan?->slug === 'yudisium')) {
+            $nominal = 500000;
+        }
+
+        return $nominal;
     }
 }

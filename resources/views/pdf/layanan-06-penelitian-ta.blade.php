@@ -35,10 +35,10 @@
     <!-- Paragraf Pembuka -->
     <p style="margin-bottom: 8px;">Dengan hormat,</p>
     <p style="margin-bottom: 10px; text-align: justify;">
-        Sehubungan dengan dilaksanakannya Penelitian Tugas Akhir Skripsi bagi mahasiswa Program Studi {{ $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa dengan judul penelitian : “<strong>{{ $judul_penelitian ?? '-' }}</strong>”, dengan ini kami menerangkan bahwa :
+        Sehubungan dengan pelaksanaan kegiatan penelitian bagi mahasiswa Program Studi {{ $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa, dengan ini kami mengajukan permohonan data penelitian dengan rincian berikut:
     </p>
 
-    <!-- Tabel Biodata Mahasiswa -->
+    <!-- Tabel Biodata Mahasiswa & Rincian Data -->
     <table class="tabel-rincian" style="margin: 6px 0 10px 0;">
         <tr>
             <td class="label">Nama</td>
@@ -56,30 +56,40 @@
             <td class="nilai">{{ $prodi ?? '-' }}</td>
         </tr>
         <tr>
+            <td class="label">Judul Penelitian</td>
+            <td class="titik-dua">:</td>
+            <td class="nilai"><strong>&ldquo;{{ $judul_penelitian ?? '-' }}&rdquo;</strong></td>
+        </tr>
+        <tr>
+            <td class="label">Instansi Tujuan</td>
+            <td class="titik-dua">:</td>
+            <td class="nilai">{{ $nama_instansi ?? '-' }}</td>
+        </tr>
+        <tr>
+            <td class="label">Alamat Instansi</td>
+            <td class="titik-dua">:</td>
+            <td class="nilai">{{ $alamat_instansi ?? '-' }}</td>
+        </tr>
+        <tr>
             <td class="label">Periode Penelitian</td>
             <td class="titik-dua">:</td>
             <td class="nilai">{{ $periode_penelitian ?? '-' }}</td>
         </tr>
         <tr>
-            <td class="label">Lokasi Penelitian</td>
+            <td class="label">Rincian Data</td>
             <td class="titik-dua">:</td>
-            <td class="nilai">{{ $nama_instansi ?? '-' }} ({{ $alamat_instansi ?? '-' }})</td>
+            <td class="nilai">{{ $rincian_data ?? '-' }}</td>
         </tr>
         <tr>
-            <td class="label">Narahubung</td>
+            <td class="label">Nomor Kontak</td>
             <td class="titik-dua">:</td>
-            <td class="nilai">{{ $nama_mahasiswa ?? '-' }} ({{ $kontak_cetak ?? '-' }})</td>
+            <td class="nilai">{{ $kontak_cetak ?? '-' }}</td>
         </tr>
     </table>
 
-    <!-- Paragraf Permohonan Izin -->
-    <p style="margin-bottom: 8px; text-align: justify;">
-        Dengan ini kami mohon agar Bapak/Ibu berkenan untuk memberikan izin penelitian dan pengambilan data kepada mahasiswa kami tersebut di atas guna penyusunan tugas akhir.
-    </p>
-
-    <!-- Paragraf Penutup -->
+    <!-- Paragraf Permohonan & Penutup -->
     <p style="margin-bottom: 12px; text-align: justify;">
-        Demikian surat pengantar penelitian ini kami sampaikan, atas perhatian dan kerja sama yang baik kami ucapkan terima kasih.
+        Dengan ini kami mohon kesediaan Bapak/Ibu memberikan izin penelitian dan pengambilan data sebagaimana rincian di atas. Demikian surat ini kami sampaikan, atas perhatian dan kerja samanya kami ucapkan terima kasih.
     </p>
 @endsection
 

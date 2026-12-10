@@ -640,6 +640,7 @@ class DataDasborNyata
         return Pengajuan::query()
             ->with(['layanan', 'dokumenSah'])
             ->where('user_id', $user->id)
+            ->where('status', '!=', StatusPengajuan::Dibatalkan)
             ->latest()
             ->take(5)
             ->get()

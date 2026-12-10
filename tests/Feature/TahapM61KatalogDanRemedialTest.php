@@ -105,6 +105,7 @@ class TahapM61KatalogDanRemedialTest extends TestCase
         $layananPenelitian = Layanan::where('slug', 'surat-permohonan-data-penelitian')->first();
         $responsePenelitian = $this->post("/dasbor/mahasiswa/ajukan/{$layananPenelitian->slug}/kirim", [
             'judul_penelitian' => 'Analisis Kinerja Algoritma Deep Learning',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'instansi_tujuan' => 'PT Teknologi Masa Depan',
             'alamat_instansi' => 'Jl. Pendidikan No. 1 Sumbawa',
             'rincian_data' => 'Data log server 2025-2026',

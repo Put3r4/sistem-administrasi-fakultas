@@ -101,7 +101,7 @@ class ValidasiIpkSemuaLayananTest extends TestCase
         $response->assertSee('inputmode="decimal"', false);
         $response->assertSee('maxlength="4"', false);
         $response->assertSee('blokirNonDesimalTitik($event)', false);
-        $response->assertSee('Rentang 0.00–4.00. Gunakan titik (.) sebagai pemisah desimal');
+        $response->assertSee('Gunakan titik (.) sebagai pemisah desimal');
     }
 
     public function test_validasi_ipk_pindah_universitas_menolak_format_dan_rentang_tidak_valid(): void
@@ -255,7 +255,7 @@ class ValidasiIpkSemuaLayananTest extends TestCase
         $tampil->assertOk();
         $tampil->assertSee('id="isian_ipk"', false);
         $tampil->assertSee('inputmode="decimal"', false);
-        $tampil->assertSee('Rentang 0.00–4.00. Gunakan titik (.) sebagai pemisah desimal');
+        $tampil->assertSee('Gunakan titik (.) sebagai pemisah desimal');
 
         foreach (['3,75', '03.5', '3.123'] as $formatSalah) {
             $resp = $this->actingAs($this->admin)->post(
@@ -323,7 +323,7 @@ class ValidasiIpkSemuaLayananTest extends TestCase
         $this->assertStringContainsString('type="text"', $bagianKonten);
         $this->assertStringContainsString('inputmode="decimal"', $bagianKonten);
         $this->assertStringNotContainsString('name="ipk_riil" type="number"', $bagianKonten);
-        $this->assertStringContainsString('Rentang 2.00–4.00, gunakan titik (.)', $bagianKonten);
+        $this->assertStringContainsString('Gunakan titik (.) sebagai pemisah desimal', $bagianKonten);
 
         $payloadDasar = [
             'keputusan' => 'setujui',

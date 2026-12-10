@@ -17,7 +17,7 @@
             </p>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             <!-- Kolom Kiri: Rincian Kontak Resmi (7 Kolom) -->
             <div class="lg:col-span-7 flex flex-col gap-6">
                 <!-- Kartu WhatsApp Utama (One Click Direct Chat) -->
@@ -49,7 +49,7 @@
                 @endif
 
                 <!-- Kartu Informasi Kontak Terperinci -->
-                <div class="bg-white rounded-2xl border border-[#C9C5BE] p-6 shadow-xs flex-1 flex flex-col justify-between space-y-6">
+                <div class="bg-white rounded-2xl border border-[#C9C5BE] p-6 shadow-xs flex flex-col space-y-6">
                     <!-- Alamat Kampus -->
                     @if(setting('kontak_alamat'))
                         <div class="flex items-start gap-3.5">
@@ -138,7 +138,7 @@
                     perihal: @js(old('perihal', '')),
                     mengirim: false
                 }"
-                class="lg:col-span-5 bg-white rounded-2xl border border-[#C9C5BE] p-6 lg:p-7 shadow-xs flex flex-col justify-between h-full space-y-5"
+                class="lg:col-span-5 bg-white rounded-2xl border border-[#C9C5BE] p-6 lg:p-7 shadow-xs flex flex-col space-y-5"
             >
                 <div class="border-b border-[#C9C5BE] pb-4">
                     <span class="text-xs font-bold text-[#BB080B] uppercase tracking-wider">Formulir Pesan</span>

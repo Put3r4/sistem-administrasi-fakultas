@@ -195,6 +195,14 @@ class TahapM48StokInventarisTest extends TestCase
         );
         $this->assertEquals(5, $this->proyektor->fresh()->tersedia);
 
+        $service->nilaiBerkas(
+            $pinjam1->fresh(),
+            $this->adminFakultas,
+            'selfie_mulai',
+            'revisi',
+            'Jadwal bertepatan dengan akreditasi prodi.'
+        );
+
         $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.sarpras.inventaris.tolak', $pinjam1), [
                 'alasan_penolakan' => 'Jadwal bertepatan dengan akreditasi prodi.',

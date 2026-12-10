@@ -207,6 +207,7 @@ class TahapM56IntegrasiLayananTest extends TestCase
             'alasan_penolakan' => 'Proposal penelitian belum dilengkapi lembar persetujuan Dosen Pembimbing.',
             'snapshot_data' => [
                 'judul_penelitian' => 'Analisis IoT Smart Campus UTS',
+                'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             ],
         ]);
 
@@ -273,7 +274,7 @@ class TahapM56IntegrasiLayananTest extends TestCase
 
         // Verifikasi badge penanda Turnitin
         $response->assertSee('Menunggu Hasil Turnitin');
-        $response->assertSee('Turnitin: 18.5% (Lolos)');
+        $response->assertSee('Turnitin: 19% (Lolos)');
 
         // Verifikasi filter layanan_id
         $responseFilterLayanan = $this->actingAs($this->adminFakultas)
@@ -409,6 +410,7 @@ class TahapM56IntegrasiLayananTest extends TestCase
         // 3. Kirim pengajuan
         $payloadKirim = [
             'judul_penelitian' => 'Pengembangan Sistem Pertanian Presisi Berbasis Kecerdasan Buatan',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'pembimbing_1_id' => $this->dosenPembimbing->id,
             'nama_instansi' => 'Dinas Pertanian Kabupaten Sumbawa',
             'jabatan_tujuan' => 'Kepala Dinas',

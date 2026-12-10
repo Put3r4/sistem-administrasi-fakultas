@@ -1,10 +1,17 @@
-@extends('layouts.app')
+<x-layouts.app>
+    <x-slot:title>Pendaftaran Yudisium - FRS UTS</x-slot:title>
 
-@section('konten')
+    <x-slot:breadcrumbs>
+        [
+            ['label' => 'Dasbor', 'url' => route('dasbor')],
+            ['label' => 'Pendaftaran Yudisium']
+        ]
+    </x-slot:breadcrumbs>
+
 <div class="max-w-5xl mx-auto py-6 space-y-6">
     <div>
         <h1 class="text-xl font-bold text-[#191919]">Pendaftaran Yudisium</h1>
-        <p class="text-sm text-neutral-600">Unggah berkas, pilih Turnitin, kirim ke Dosen PA, lalu ajukan ke Fakultas setelah PA dan Kaprodi menyetujui.</p>
+        <p class="text-sm text-neutral-600">Unggah berkas, opsional pilih Turnitin, kirim ke Dosen PA (wajib ada relasi PA), lalu ajukan ke Fakultas setelah PA dan Kaprodi menyetujui.</p>
     </div>
 
     @if(session('status'))
@@ -73,4 +80,4 @@
         <a href="{{ route('dasbor.mahasiswa.ajukan.edit', ['yudisium', $pengajuan]) }}" class="text-sm underline">Buka form pengajuan & unggah berkas</a>
     @endif
 </div>
-@endsection
+</x-layouts.app>

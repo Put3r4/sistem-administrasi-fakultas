@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Enums\PeranKode;
 use App\Enums\StatusDokumen;
 use App\Enums\StatusPengajuan;
-use App\Enums\StatusPersyaratan;
 use App\Models\Berkas;
 use App\Models\Dokumen;
 use App\Models\Layanan;
@@ -155,13 +154,6 @@ class TahapM37IntegrasiAuditDanMutuTest extends TestCase
 
         // 2. ADMIN FAKULTAS MEMERIKSA BERKAS DAN MENYETUJUI PERMOHONAN
         $transisiService->mulaiVerifikasi($pengajuan, $this->adminFakultas);
-        $transisiService->nilaiPersyaratan(
-            $pengajuan,
-            $syaratKtm,
-            StatusPersyaratan::Sesuai,
-            null,
-            $this->adminFakultas
-        );
         $transisiService->setujui($pengajuan, $this->adminFakultas);
 
         $this->assertEquals(StatusPengajuan::Disetujui, $pengajuan->fresh()->status);

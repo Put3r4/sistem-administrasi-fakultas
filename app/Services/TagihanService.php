@@ -11,6 +11,7 @@ use App\Enums\StatusTagihanMahasiswa;
 use App\Models\AuditLog;
 use App\Models\ItemTagihan;
 use App\Models\Prodi;
+use App\Models\ProfilMahasiswa;
 use App\Models\RiwayatTagihanMahasiswa;
 use App\Models\Tagihan;
 use App\Models\TagihanMahasiswa;
@@ -34,6 +35,43 @@ class TagihanService
         protected PengaturanService $pengaturanService,
         protected BerkasService $berkasService,
     ) {}
+
+    /**
+     * Daftar tahun angkatan yang tersedia dari mahasiswa aktif, dikelompokkan per program studi.
+     *
+     * @param  array<int, int|string>  $prodiIds
+     * @return array<string, list<string>>
+     */
+    public function daftarAngkatanAktifPerProdi(array $prodiIds = []): array
+    {
+        $prodiIdsInt = $this->normalisasiIdInt($prodiIds);
+
+        return ProfilMahasiswa::query()
+            ->select('prodi_id', 'angkatan')
+            ->whereNotNull('angkatan')
+            ->where('angkatan', '!=', '')
+            ->when($prodiIdsInt !== [], fn ($q) => $q->whereIn('prodi_id', $prodiIdsInt))
+            ->whereHas('user', function ($q): void {
+                $q->where('status_akun', StatusAkun::Aktif->value)
+                    ->whereNull('dianonimkan_pada')
+                    ->whereHas('perans', fn ($p) => $p->where('kode', PeranKode::Mahasiswa->value));
+            })
+            ->distinct()
+            ->orderByDesc('angkatan')
+            ->get()
+            ->groupBy(fn (ProfilMahasiswa $profil): string => (string) $profil->prodi_id)
+            ->map(function (Collection $items): array {
+                return $items
+                    ->pluck('angkatan')
+                    ->map(fn ($angkatan): string => trim((string) $angkatan))
+                    ->filter(fn (string $angkatan): bool => $angkatan !== '')
+                    ->unique()
+                    ->sortDesc()
+                    ->values()
+                    ->all();
+            })
+            ->all();
+    }
 
     /**
      * Cari mahasiswa berstatus aktif pada program studi terpilih berdasarkan nama atau NIM.

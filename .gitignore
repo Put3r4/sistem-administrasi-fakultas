@@ -23,9 +23,21 @@
 /vendor
 _ide_helper.php
 
-# Bahan kerja lokal: template, arsip, rancangan, prompt, dan rekap.
+# Bahan kerja lokal: template, arsip, rancangan, prompt, rekap, dan residu panduan.
 /bahan-kerja/
 credentials.json
+/Rekap-*.md
+/**/Rekap-*.md
+/REKAP-*.md
+/**/REKAP-*.md
+/Prompt*.md
+/**/Prompt*.md
+/PROMPT*.md
+/**/PROMPT*.md
+/tmp-*.php
+/tmp-*.txt
+*.tmp
+/persiapan-production/Konfigurasi*.md
 
 # Cadangan sementara draw.io
 *.drawio.bkp

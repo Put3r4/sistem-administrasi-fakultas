@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\StatusPengajuan;
+use App\Models\CutiMahasiswa;
 use App\Models\Dokumen;
 use App\Models\Layanan;
 use App\Models\Pengajuan;
@@ -80,6 +81,22 @@ class ValidasiFormAktifKembaliTest extends TestCase
             'tanggal_selesai' => now()->addMonths(5),
             'is_active' => true,
         ]);
+
+        $this->catatCutiBerlangsung($this->mahasiswa);
+    }
+
+    private function catatCutiBerlangsung(User $mahasiswa): void
+    {
+        CutiMahasiswa::query()->create([
+            'user_id' => $mahasiswa->id,
+            'jenis' => CutiMahasiswa::JENIS_CUTI_MANDIRI,
+            'status' => CutiMahasiswa::STATUS_BERLANGSUNG,
+            'semester_mulai' => 'Ganjil',
+            'tahun_akademik_mulai' => '2026/2027',
+            'durasi_semester' => 1,
+            'alasan' => 'Cuti uji aktif kembali',
+            'dimulai_pada' => now()->subMonth(),
+        ]);
     }
 
     public function test_tampilan_formulir_aktif_kembali_memakai_input_angka_empat_digit_tahun(): void
@@ -92,6 +109,44 @@ class ValidasiFormAktifKembaliTest extends TestCase
         $response->assertSee('inputmode="numeric"', false);
         $response->assertSee('maxlength="4"', false);
         $response->assertSee('Masukkan 4 digit angka tahun mulai');
+    }
+
+    public function test_nomor_surat_cuti_hanya_tampil_dan_wajib_untuk_cuti_resmi(): void
+    {
+        $kolomNomor = $this->layanan11->kolom()->where('nama_kolom', 'nomor_surat_cuti')->firstOrFail();
+        $this->assertTrue($kolomNomor->wajib);
+        $this->assertSame('kategori_pemohon', $kolomNomor->kondisi_kolom);
+        $this->assertSame('Cuti Resmi', $kolomNomor->kondisi_nilai);
+        $this->assertTrue($kolomNomor->apakahAktif(['kategori_pemohon' => 'Cuti Resmi']));
+        $this->assertFalse($kolomNomor->apakahAktif(['kategori_pemohon' => 'Dicutikan Kampus / Non-Aktif']));
+
+        $halaman = $this->actingAs($this->mahasiswa)
+            ->get(route('dasbor.mahasiswa.ajukan.buat', $this->layanan11->slug));
+        $halaman->assertOk();
+        $halaman->assertSee('Nomor Surat Persetujuan Cuti Lalu');
+        $halaman->assertSee("kolomAktif('nomor_surat_cuti')", false);
+
+        $pengajuanWajib = $this->buatDrafDenganBerkas();
+        $this->actingAs($this->mahasiswa)->post(route('dasbor.mahasiswa.ajukan.kirim', [
+            'layanan' => $this->layanan11->slug,
+            'pengajuan' => $pengajuanWajib->id,
+        ]), $this->isianValid([
+            'kategori_pemohon' => 'Cuti Resmi',
+            'nomor_surat_cuti' => '',
+        ]))->assertSessionHasErrors(['nomor_surat_cuti']);
+
+        $pengajuanDicutikan = $this->buatDrafDenganBerkas();
+        $this->actingAs($this->mahasiswa)->post(route('dasbor.mahasiswa.ajukan.kirim', [
+            'layanan' => $this->layanan11->slug,
+            'pengajuan' => $pengajuanDicutikan->id,
+        ]), $this->isianValid([
+            'kategori_pemohon' => 'Dicutikan Kampus / Non-Aktif',
+            'nomor_surat_cuti' => '',
+        ]))->assertSessionHasNoErrors();
+
+        $dataForm = $pengajuanDicutikan->fresh()->snapshot_data['data_form'] ?? [];
+        $this->assertSame('Dicutikan Kampus / Non-Aktif', $dataForm['kategori_pemohon'] ?? null);
+        $this->assertArrayNotHasKey('nomor_surat_cuti', $dataForm);
     }
 
     public function test_validasi_tahun_akademik_aktif_menolak_non_angka_dan_menormalisasi_empat_digit(): void
@@ -120,6 +175,7 @@ class ValidasiFormAktifKembaliTest extends TestCase
             'nim' => '2201010002',
             'angkatan' => '2022',
         ]);
+        $this->catatCutiBerlangsung($mahasiswaLain);
         $pengajuanRentang = $this->buatDrafDenganBerkas($mahasiswaLain);
         $this->actingAs($mahasiswaLain)->post(route('dasbor.mahasiswa.ajukan.kirim', [
             'layanan' => $this->layanan11->slug,
@@ -241,9 +297,9 @@ class ValidasiFormAktifKembaliTest extends TestCase
         $this->assertStringNotContainsString('DRAF BELUM DITANDATANGANI', $teksAwal);
 
         // 2. Ubah isian di layar -> Unduh dinamis harus langsung mengikuti perubahan tanpa QR
+        //    Nomor surat cuti tidak ikut ditampilkan untuk Dicutikan Kampus / Non-Aktif
         $isianBaru = [
             'kategori_pemohon' => 'Dicutikan Kampus / Non-Aktif',
-            'nomor_surat_cuti' => '0222/UTS/FRS/FCA/II/2027',
             'semester_aktif' => 'Genap',
             'tahun_akademik_aktif' => '2028',
             'alasan_pengaktifan' => 'Administrasi registrasi ulang sudah diselesaikan seluruhnya.',
@@ -262,7 +318,8 @@ class ValidasiFormAktifKembaliTest extends TestCase
 
         $teksBaru = $this->teksPdf($pdfBaru);
         $this->assertStringContainsString('Dicutikan Kampus / Non-Aktif', $teksBaru);
-        $this->assertStringContainsString('0222/UTS/FRS/FCA/II/2027', $teksBaru);
+        $this->assertStringNotContainsString('Surat Persetujuan Cuti Lalu', $teksBaru);
+        $this->assertStringNotContainsString('0222/UTS/FRS/FCA/II/2027', $teksBaru);
         $this->assertStringContainsString('Genap', $teksBaru);
         $this->assertStringContainsString('2028/2029', $teksBaru);
         $this->assertStringContainsString('Administrasi registrasi ulang sudah diselesaikan seluruhnya.', $teksBaru);

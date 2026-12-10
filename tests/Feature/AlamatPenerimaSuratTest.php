@@ -28,6 +28,7 @@ class AlamatPenerimaSuratTest extends TestCase
                     'jabatan_tujuan' => 'Kepala Dinas',
                     'prodi' => 'Teknik Informatika',
                     'judul_penelitian' => 'Sistem Antrian Layanan',
+                    'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                     'nama_mahasiswa' => 'Siti Aminah',
                     'nim' => '2201010001',
                     'periode_penelitian' => '1 s.d. 30 Desember 2026',

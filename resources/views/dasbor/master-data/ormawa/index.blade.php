@@ -308,6 +308,65 @@
             </x-tabel>
         </div>
 
+        <!-- ================= SEKSI: DAFTAR SURAT PENGAJUAN OLEH ORMAWA ================= -->
+        <div id="tabel-surat-ormawa" class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
+                <div>
+                    <h2 class="text-base font-bold text-[#191919]">Daftar Surat Pengajuan oleh Ormawa</h2>
+                    <p class="text-xs text-neutral-500 mt-0.5">Sinkronisasi pengajuan yang mengatasnamakan Ormawa terdaftar (Gedung, Ruangan, Inventaris).</p>
+                </div>
+                <form method="GET" action="{{ route('dasbor.super-admin.master-data.ormawa') }}#tabel-surat-ormawa" class="flex items-center gap-2 text-xs">
+                    @foreach(request()->except(['surat_ormawa_id', 'page', 'riwayat_page']) as $kunci => $nilai)
+                        @if(is_scalar($nilai))
+                            <input type="hidden" name="{{ $kunci }}" value="{{ $nilai }}">
+                        @endif
+                    @endforeach
+                    <select name="surat_ormawa_id" onchange="this.form.submit()" class="px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
+                        <option value="">Semua Ormawa</option>
+                        @foreach($semuaOrmawaRingkas as $opt)
+                            <option value="{{ $opt->id }}" @selected((string) ($filterSuratOrmawaId ?? '') === (string) $opt->id)>{{ $opt->nama }}</option>
+                        @endforeach
+                    </select>
+                </form>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-xs">
+                    <thead class="bg-[#F0EDE8] text-left">
+                        <tr>
+                            <th class="px-4 py-3">Jenis</th>
+                            <th class="px-4 py-3">Ormawa</th>
+                            <th class="px-4 py-3">Nomor</th>
+                            <th class="px-4 py-3">Pemohon</th>
+                            <th class="px-4 py-3">Status</th>
+                            <th class="px-4 py-3">Tanggal</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-[#E8E5DF]">
+                        @forelse($daftarSuratOrmawa as $surat)
+                            <tr>
+                                <td class="px-4 py-3">{{ $surat['jenis'] }}</td>
+                                <td class="px-4 py-3 font-semibold text-[#191919]">{{ $surat['ormawa'] }}</td>
+                                <td class="px-4 py-3">
+                                    @if(!empty($surat['tautan']))
+                                        <a href="{{ $surat['tautan'] }}" class="text-[#1B4D89] font-semibold hover:underline">{{ $surat['nomor'] }}</a>
+                                    @else
+                                        {{ $surat['nomor'] }}
+                                    @endif
+                                </td>
+                                <td class="px-4 py-3">{{ $surat['pemohon'] }}</td>
+                                <td class="px-4 py-3">{{ $surat['status'] }}</td>
+                                <td class="px-4 py-3 whitespace-nowrap">{{ $surat['tanggal'] ?? '-' }} WITA</td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="6" class="px-4 py-8 text-center text-neutral-500">Belum ada pengajuan yang mengatasnamakan Ormawa terdaftar.</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
         <!-- ================= SEKSI 2: TABEL CATATAN PERUBAHAN & DOKUMEN YANG DIBERIKAN ================= -->
         <div id="tabel-catatan-perubahan" class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">

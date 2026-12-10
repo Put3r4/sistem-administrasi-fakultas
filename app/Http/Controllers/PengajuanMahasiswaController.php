@@ -211,8 +211,8 @@ class PengajuanMahasiswaController extends Controller
         $user = Auth::user();
         abort_unless($user, 403, 'Masuk terlebih dahulu untuk mengunduh template.');
 
-        if ($this->adalahTemplateDinamisAktifKembali($persyaratan)) {
-            return $this->responsFormulirAktifKembaliDinamis($request, $user, $persyaratan, $penerbitan, unduh: true);
+        if ($this->adalahTemplateDinamisFormulirTtd($persyaratan)) {
+            return $this->responsFormulirTtdDinamis($request, $user, $persyaratan, $penerbitan, unduh: true);
         }
 
         $path = $templateService->pathUntuk($persyaratan, $user);
@@ -238,9 +238,9 @@ class PengajuanMahasiswaController extends Controller
     ): Response {
         $user = Auth::user();
         abort_unless($user, 403, 'Masuk terlebih dahulu untuk mengunduh template.');
-        abort_unless($this->adalahTemplateDinamisAktifKembali($persyaratan), 404, 'Template dinamis tidak tersedia untuk persyaratan ini.');
+        abort_unless($this->adalahTemplateDinamisFormulirTtd($persyaratan), 404, 'Template dinamis tidak tersedia untuk persyaratan ini.');
 
-        return $this->responsFormulirAktifKembaliDinamis($request, $user, $persyaratan, $penerbitan, unduh: true);
+        return $this->responsFormulirTtdDinamis($request, $user, $persyaratan, $penerbitan, unduh: true);
     }
 
     /**
@@ -256,8 +256,8 @@ class PengajuanMahasiswaController extends Controller
         $user = Auth::user();
         abort_unless($user, 403, 'Masuk terlebih dahulu untuk melihat template.');
 
-        if ($this->adalahTemplateDinamisAktifKembali($persyaratan)) {
-            return $this->responsFormulirAktifKembaliDinamis($request, $user, $persyaratan, $penerbitan, unduh: false);
+        if ($this->adalahTemplateDinamisFormulirTtd($persyaratan)) {
+            return $this->responsFormulirTtdDinamis($request, $user, $persyaratan, $penerbitan, unduh: false);
         }
 
         $path = $templateService->pathPratinjauUntuk($persyaratan, $user);
@@ -281,9 +281,9 @@ class PengajuanMahasiswaController extends Controller
     ): Response|RedirectResponse {
         $user = Auth::user();
         abort_unless($user, 403, 'Masuk terlebih dahulu untuk melihat template.');
-        abort_unless($this->adalahTemplateDinamisAktifKembali($persyaratan), 404, 'Template dinamis tidak tersedia untuk persyaratan ini.');
+        abort_unless($this->adalahTemplateDinamisFormulirTtd($persyaratan), 404, 'Template dinamis tidak tersedia untuk persyaratan ini.');
 
-        $hasil = $this->renderBinaryFormulirAktifKembali($request, $user, $persyaratan, $penerbitan);
+        $hasil = $this->renderBinaryFormulirTtd($request, $user, $persyaratan, $penerbitan);
         if ($hasil instanceof Response) {
             return $hasil;
         }
@@ -306,7 +306,7 @@ class PengajuanMahasiswaController extends Controller
     {
         $user = Auth::user();
         abort_unless($user, 403, 'Masuk terlebih dahulu untuk melihat template.');
-        abort_unless($this->adalahTemplateDinamisAktifKembali($persyaratan), 404, 'Template dinamis tidak tersedia untuk persyaratan ini.');
+        abort_unless($this->adalahTemplateDinamisFormulirTtd($persyaratan), 404, 'Template dinamis tidak tersedia untuk persyaratan ini.');
 
         if (! preg_match('/^[A-Za-z0-9]{20,80}$/', $token)) {
             return $this->responsPratinjauHilang();
@@ -320,22 +320,25 @@ class PengajuanMahasiswaController extends Controller
         return response($tersimpan['isi'], 200, $this->headerPdfInline($tersimpan['nama']));
     }
 
-    private function adalahTemplateDinamisAktifKembali(PersyaratanLayanan $persyaratan): bool
+    private function adalahTemplateDinamisFormulirTtd(PersyaratanLayanan $persyaratan): bool
     {
         $persyaratan->loadMissing('layanan');
+        $kode = $persyaratan->layanan?->kode;
+        $slot = $persyaratan->kode_slot;
 
-        return $persyaratan->kode_slot === 'aktif_formulir_ttd'
-            && $persyaratan->layanan?->kode === '11';
+        return ($slot === 'aktif_formulir_ttd' && $kode === '11')
+            || ($slot === 'cuti_formulir_ttd' && $kode === '10')
+            || ($slot === 'pindah_formulir_paraf' && $kode === '12');
     }
 
-    private function responsFormulirAktifKembaliDinamis(
+    private function responsFormulirTtdDinamis(
         Request $request,
         User $user,
         PersyaratanLayanan $persyaratan,
         PenerbitanService $penerbitan,
         bool $unduh
     ): Response {
-        $hasil = $this->renderBinaryFormulirAktifKembali($request, $user, $persyaratan, $penerbitan);
+        $hasil = $this->renderBinaryFormulirTtd($request, $user, $persyaratan, $penerbitan);
         if ($hasil instanceof Response) {
             return $hasil;
         }
@@ -360,7 +363,7 @@ class PengajuanMahasiswaController extends Controller
     /**
      * @return array{isi: string, nama: string}|Response
      */
-    private function renderBinaryFormulirAktifKembali(
+    private function renderBinaryFormulirTtd(
         Request $request,
         User $user,
         PersyaratanLayanan $persyaratan,
@@ -371,10 +374,15 @@ class PengajuanMahasiswaController extends Controller
         abort_unless($layanan !== null, 404, 'Layanan untuk persyaratan ini tidak ditemukan.');
 
         $pengajuanTersimpan = $this->cariPengajuanMilikPemohon($request, $user, $persyaratan);
-        $dataForm = $this->ekstrakDataFormulirAktifKembali($request);
+        $dataForm = $this->ekstrakDataFormulirTtd($request, $persyaratan);
 
         try {
-            $binary = $penerbitan->pdfFormulirAktifKembaliPemohon($user, $layanan, $dataForm, $pengajuanTersimpan)->output();
+            $binary = match ($persyaratan->kode_slot) {
+                'aktif_formulir_ttd' => $penerbitan->pdfFormulirAktifKembaliPemohon($user, $layanan, $dataForm, $pengajuanTersimpan)->output(),
+                'cuti_formulir_ttd' => $penerbitan->pdfFormulirCutiPemohon($user, $layanan, $dataForm, $pengajuanTersimpan)->output(),
+                'pindah_formulir_paraf' => $penerbitan->pdfFormulirPindahPemohon($user, $layanan, $dataForm, $pengajuanTersimpan)->output(),
+                default => throw new \RuntimeException('Slot formulir dinamis tidak dikenali.'),
+            };
         } catch (\Throwable $e) {
             report($e);
 
@@ -395,7 +403,7 @@ class PengajuanMahasiswaController extends Controller
 
         return [
             'isi' => $binary,
-            'nama' => $this->namaBerkasFormulirAktifKembali($user),
+            'nama' => $this->namaBerkasFormulirTtd($user, $persyaratan),
         ];
     }
 
@@ -421,16 +429,38 @@ class PengajuanMahasiswaController extends Controller
     /**
      * @return array<string, string>
      */
-    private function ekstrakDataFormulirAktifKembali(Request $request): array
+    private function ekstrakDataFormulirTtd(Request $request, PersyaratanLayanan $persyaratan): array
     {
-        $batasKolom = [
-            'kategori_pemohon' => 120,
-            'nomor_surat_cuti' => 120,
-            'semester_aktif' => 30,
-            'tahun_akademik_aktif' => 30,
-            'alasan_pengaktifan' => 2000,
-            'alamat' => 500,
-        ];
+        $batasKolom = match ($persyaratan->kode_slot) {
+            'aktif_formulir_ttd' => [
+                'kategori_pemohon' => 120,
+                'nomor_surat_cuti' => 120,
+                'semester_aktif' => 30,
+                'tahun_akademik_aktif' => 30,
+                'alasan_pengaktifan' => 2000,
+                'alamat' => 500,
+            ],
+            'cuti_formulir_ttd' => [
+                'sks_lulus' => 10,
+                'ipk' => 10,
+                'durasi_semester' => 30,
+                'semester_mulai' => 30,
+                'tahun_akademik_mulai' => 30,
+                'alasan_cuti' => 2000,
+                'alamat' => 500,
+            ],
+            'pindah_formulir_paraf' => [
+                'sks_lulus' => 10,
+                'ipk' => 10,
+                'universitas_tujuan' => 200,
+                'prodi_tujuan' => 200,
+                'semester_pindah' => 30,
+                'tahun_akademik_pindah' => 30,
+                'alasan_pindah' => 2000,
+                'alamat' => 500,
+            ],
+            default => [],
+        };
 
         $data = [];
         foreach ($batasKolom as $kolom => $maksPanjang) {
@@ -455,12 +485,17 @@ class PengajuanMahasiswaController extends Controller
         return $data;
     }
 
-    private function namaBerkasFormulirAktifKembali(User $user): string
+    private function namaBerkasFormulirTtd(User $user, PersyaratanLayanan $persyaratan): string
     {
         $user->loadMissing('profilMahasiswa');
         $nim = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($user->profilMahasiswa?->nim ?? ''));
+        $awalan = match ($persyaratan->kode_slot) {
+            'cuti_formulir_ttd' => 'Formulir_Cuti_Akademik',
+            'pindah_formulir_paraf' => 'Formulir_Pindah_Universitas',
+            default => 'Formulir_Aktif_Kuliah_Kembali',
+        };
 
-        return 'Formulir_Aktif_Kuliah_Kembali'.($nim !== '' ? '_'.$nim : '').'.pdf';
+        return $awalan.($nim !== '' ? '_'.$nim : '').'.pdf';
     }
 
     /**
@@ -515,6 +550,9 @@ class PengajuanMahasiswaController extends Controller
 
         if ($status && $status !== 'semua') {
             $query->where('status', $status);
+        } else {
+            // Filter Semua: sembunyikan riwayat Dibatalkan (buka lewat filter Arsip).
+            $query->where('status', '!=', StatusPengajuan::Dibatalkan);
         }
 
         if ($cari) {
@@ -530,7 +568,9 @@ class PengajuanMahasiswaController extends Controller
 
         // Hitung ringkasan status
         $statistik = [
-            'total' => Pengajuan::where('user_id', $user->id)->count(),
+            'total' => Pengajuan::where('user_id', $user->id)
+                ->where('status', '!=', StatusPengajuan::Dibatalkan)
+                ->count(),
             'berjalan' => Pengajuan::where('user_id', $user->id)
                 ->where(function ($q): void {
                     $q->whereIn('status', [StatusPengajuan::Diajukan, StatusPengajuan::DalamVerifikasi])

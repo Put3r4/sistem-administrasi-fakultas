@@ -247,8 +247,8 @@ class Tahap4KerangkaDasborTest extends TestCase
         // 2. Modul M4 Inventaris Sarpras
         $respM4 = $this->actingAs($this->superAdmin)->get(route('dasbor.admin-fakultas.inventaris'));
         $respM4->assertStatus(200);
-        $respM4->assertSee('Inventaris Barang & Sarpras');
-        $respM4->assertSee('M4');
+        $respM4->assertSee('Master Data Inventaris Fakultas');
+        $respM4->assertSee('Kelola stok barang inventaris milik fakultas');
 
         // 3. Modul M5 Laporan
         $respM5 = $this->actingAs($this->superAdmin)->get(route('dasbor.admin-fakultas.laporan'));

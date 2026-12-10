@@ -166,6 +166,7 @@ class LayananDosenLengkapTest extends TestCase
             'nama_instansi' => 'Fakultas Teknik Universitas Mataram',
             'alamat_instansi' => 'Jl. Majapahit No. 62, Mataram, NTB',
             'judul_penelitian' => 'Analisis Kekuatan Komposit Hijau Serat Sisal Sumbawa',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'kegiatan_penelitian' => 'Pengujian impak dan pengumpulan data karakterisasi material',
             'tanggal_mulai' => '2026-12-10',
             'tanggal_selesai' => '2026-12-15',
@@ -420,6 +421,7 @@ class LayananDosenLengkapTest extends TestCase
 
         $htmlPenelitian = view('pdf.layanan-izin-penelitian-dosen', $dataUmum + [
             'judul_penelitian' => 'Analisis Komposit Sisal',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'periode_penelitian' => '10 s.d. 15 Desember 2026',
             'kegiatan_penelitian' => 'Uji impak laboratorium',
         ])->render();

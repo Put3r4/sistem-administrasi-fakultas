@@ -264,8 +264,8 @@ class TahapM57PenyelarasanM5Test extends TestCase
         $this->assertNotNull($slotAktifSpp);
         $this->assertTrue($slotAktifSpp->wajib);
 
-        // Total persyaratan wajib Layanan 10 adalah 7 berkas
-        $this->assertEquals(7, $this->layanan10->persyaratan()->where('wajib', true)->count());
+        // Total persyaratan wajib Layanan 10 (cuti_ket_fakultas opsional sejak penyelarasan M5)
+        $this->assertEquals(6, $this->layanan10->persyaratan()->where('wajib', true)->count());
     }
 
     /**
@@ -339,6 +339,7 @@ class TahapM57PenyelarasanM5Test extends TestCase
                 'pemohon' => ['nama' => $this->mahasiswa->name, 'nim' => '2201010077', 'prodi' => 'Informatika'],
                 'data_form' => [
                     'judul_penelitian' => 'Analisis Pengenalan Pola Algoritma Deep Learning',
+                    'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                     'jabatan_tujuan' => 'Kepala Dinas Kominfo',
                     'nama_instansi' => 'Dinas Kominfo Sumbawa',
                     'alamat_instansi' => 'Jl. Garuda No. 2, Sumbawa Besar',
@@ -419,6 +420,7 @@ class TahapM57PenyelarasanM5Test extends TestCase
                 'pemohon' => ['nama' => $this->mahasiswa->name, 'nim' => '2201010077', 'prodi' => 'Informatika'],
                 'data_form' => [
                     'judul_penelitian' => 'Studi Komparasi Pengenalan Suara',
+                    'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                     'jabatan_tujuan' => 'Pimpinan Riset',
                     'nama_instansi' => 'PT. Inovasi Riset Sumbawa',
                     'alamat_instansi' => 'Sumbawa',
@@ -522,6 +524,7 @@ class TahapM57PenyelarasanM5Test extends TestCase
             'pengajuan' => $pengajuan->id,
         ]), [
             'judul_penelitian' => 'Penerapan Deep Learning pada Citra Satelit',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'pembimbing_1_id' => $dosen->id,
             'jabatan_tujuan' => 'Kepala Balai Riset',
             'nama_instansi' => 'Balai Riset Sumbawa',

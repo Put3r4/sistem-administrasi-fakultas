@@ -1,6 +1,14 @@
-@extends('layouts.app')
+<x-layouts.app>
+    <x-slot:title>Verifikasi Yudisium - FRS UTS</x-slot:title>
 
-@section('konten')
+    <x-slot:breadcrumbs>
+        [
+            ['label' => 'Dasbor', 'url' => route('dasbor')],
+            ['label' => 'Verifikasi Yudisium', 'url' => route('dasbor.dosen.tugas.yudisium')],
+            ['label' => $pengajuan->nomor_tiket ?? 'Detail']
+        ]
+    </x-slot:breadcrumbs>
+
 <div class="max-w-6xl mx-auto py-6 space-y-6">
     <div>
         <h1 class="text-xl font-bold text-[#191919]">Verifikasi Yudisium — {{ $pengajuan->pemohon?->name }}</h1>
@@ -114,7 +122,7 @@
                         class="ml-2 border {{ $errors->has('ipk_riil') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE]' }} rounded-lg px-2 py-1 w-28"
                     >
                 </span>
-                <span class="text-[11px] text-neutral-500">Rentang 2.00–4.00, gunakan titik (.) maks 2 angka desimal (contoh: 3.75).</span>
+                <span class="text-[11px] text-neutral-500">Gunakan titik (.) sebagai pemisah desimal</span>
                 @error('ipk_riil')
                     <span class="text-[11px] font-medium text-[#BB080B]">{{ $message }}</span>
                 @enderror
@@ -147,4 +155,4 @@
     </form>
     @endif
 </div>
-@endsection
+</x-layouts.app>

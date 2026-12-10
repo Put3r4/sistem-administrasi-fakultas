@@ -462,7 +462,13 @@ class FilterPengajuanDrafDanDibatalkanLintasPeranTest extends TestCase
         $respList->assertOk();
         $respList->assertSee('DRAF');
         $respList->assertSee('Lanjutkan');
-        $respList->assertSee('FRS-MHS-BATAL-01');
+        $respList->assertDontSee('FRS-MHS-BATAL-01');
+
+        $respArsip = $this->actingAs($this->mahasiswa)
+            ->get(route('dasbor.mahasiswa.layanan-saya', ['status' => StatusPengajuan::Dibatalkan->value]));
+        $respArsip->assertOk();
+        $respArsip->assertSee('FRS-MHS-BATAL-01');
+        $respArsip->assertSee('Arsip');
 
         $this->actingAs($this->mahasiswa)
             ->get(route('dasbor.mahasiswa.pengajuan.show', $draf->id))

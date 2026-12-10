@@ -289,6 +289,7 @@ class AksesDokumenSemuaLayananTest extends TestCase
                     ],
                     'data_form' => [
                         'judul_penelitian' => 'Analisis Sistem Informasi',
+                        'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                         'judul_skripsi' => 'Analisis Sistem Informasi',
                         'nama_instansi' => 'PT Sumbawa Teknologi',
                         'alamat_instansi' => 'Sumbawa Besar',

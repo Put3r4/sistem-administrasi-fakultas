@@ -68,6 +68,7 @@
             'keterangan' => old('keterangan', ''),
             'prodiMaster' => $prodiMasterJson,
             'rekeningFakultas' => $rekeningFakultas,
+            'angkatanPerProdi' => $angkatanPerProdi ?? [],
             'prodiIds' => array_map('intval', (array) old('prodi_ids', [])),
             'angkatan' => array_map('strval', (array) old('angkatan', [])),
             'tambahanIds' => array_map('intval', (array) old('tambahan_user_ids', [])),
@@ -90,7 +91,7 @@
     >
         <x-judul-halaman
             judul="Buat Tagihan Baru (Praktikum / Skripsi)"
-            deskripsi="Ikuti 4 langkah: pilih program studi, filter angkatan/mahasiswa individual, atur tarif &amp; rekening, lalu terbitkan."
+            deskripsi="Ikuti 4 langkah: pilih program studi, filter angkatan/mahasiswa individual, atur tarif & rekening, lalu terbitkan."
         />
 
         <!-- Stepper 4 Langkah -->
@@ -294,22 +295,48 @@
                     </span>
                 </div>
 
-                <!-- Pilihan Batch Angkatan -->
+                <!-- Pilihan Batch Angkatan (Dropdown dari data mahasiswa aktif prodi terpilih) -->
                 <div class="space-y-2">
                     <label class="block text-xs font-bold text-[#191919]">
                         Pilih Batch Tahun Angkatan <span class="font-normal text-neutral-500">(Opsional bila menambah mahasiswa individual)</span>
                     </label>
-                    <div class="flex flex-wrap gap-2">
-                        @foreach($daftarAngkatan as $angk)
-                            <button
-                                type="button"
-                                @click="toggleAngkatan('{{ $angk }}')"
-                                :class="angkatan.includes('{{ $angk }}') ? 'bg-[#191919] text-white border-[#191919]' : 'bg-white text-[#191919] border-[#C9C5BE] hover:bg-[#F0EDE8]'"
-                                class="px-3.5 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer"
-                            >
-                                Angkatan {{ $angk }}
-                            </button>
-                        @endforeach
+                    <p class="text-[11px] text-[#66625C]">
+                        Pilihan tahun mengikuti mahasiswa aktif pada program studi yang dipilih di langkah sebelumnya.
+                    </p>
+                    <div class="flex flex-col sm:flex-row gap-2 sm:items-center">
+                        <select
+                            x-model="angkatanTerpilihDraft"
+                            :disabled="daftarAngkatanTersedia.length === 0"
+                            class="w-full sm:max-w-xs min-h-[40px] px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#BB080B] disabled:bg-[#F0EDE8] disabled:text-neutral-500"
+                        >
+                            <option value="">— Pilih tahun angkatan —</option>
+                            <template x-for="th in daftarAngkatanTersedia" :key="'opt-angk-' + th">
+                                <option :value="th" :disabled="angkatan.includes(th)" x-text="'Angkatan ' + th"></option>
+                            </template>
+                        </select>
+                        <button
+                            type="button"
+                            @click="tambahAngkatanDariDropdown()"
+                            :disabled="daftarAngkatanTersedia.length === 0 || angkatanTerpilihDraft === ''"
+                            class="min-h-[40px] px-4 py-2 rounded-xl bg-[#191919] hover:bg-[#403E3B] text-white text-xs font-bold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            Tambahkan Tahun
+                        </button>
+                    </div>
+                    <p
+                        x-show="prodiIds.length > 0 && daftarAngkatanTersedia.length === 0"
+                        x-cloak
+                        class="text-[11px] text-[#945B00]"
+                    >
+                        Belum ada mahasiswa aktif dengan data angkatan pada prodi terpilih.
+                    </p>
+                    <div class="flex flex-wrap gap-2" x-show="angkatan.length > 0">
+                        <template x-for="th in angkatan" :key="'angk-chip-' + th">
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#191919] bg-[#191919] text-white text-xs font-bold">
+                                <span x-text="'Angkatan ' + th"></span>
+                                <button type="button" @click="toggleAngkatan(th)" class="text-white/80 hover:text-white cursor-pointer" title="Hapus angkatan">×</button>
+                            </span>
+                        </template>
                     </div>
                 </div>
 
@@ -525,7 +552,7 @@
                             <div class="space-y-2">
                                 <div class="flex items-center justify-between">
                                     <label class="text-xs font-bold text-[#191919]">
-                                        <span x-text="kategori === 'praktikum' ? 'Daftar Praktikum &amp; Harga' : 'Rincian Tagihan Skripsi'"></span>
+                                        <span x-text="kategori === 'praktikum' ? 'Daftar Praktikum & Harga' : 'Rincian Tagihan Skripsi'"></span>
                                         <span class="text-[#BB080B]">*</span>
                                     </label>
                                     <button type="button" x-show="kategori === 'praktikum'" @click="tambahItem(pid)" class="px-3 py-1 rounded-lg bg-[#191919] hover:bg-[#403E3B] text-white text-[11px] font-bold cursor-pointer">
@@ -657,8 +684,10 @@
                     keterangan: konfig.keterangan,
                     prodiMaster: konfig.prodiMaster || {},
                     rekeningFakultas: konfig.rekeningFakultas || {},
+                    angkatanPerProdi: konfig.angkatanPerProdi || {},
                     prodiIds: konfig.prodiIds || [],
                     angkatan: konfig.angkatan || [],
+                    angkatanTerpilihDraft: '',
                     tambahanIds: konfig.tambahanIds || [],
                     kecualiIds: konfig.kecualiIds || [],
                     oldProdi: konfig.oldProdi || {},
@@ -675,8 +704,26 @@
                     hasilCari: [],
                     sedangCari: false,
 
+                    get daftarAngkatanTersedia() {
+                        if (! Array.isArray(this.prodiIds) || this.prodiIds.length === 0) {
+                            return [];
+                        }
+                        const terkumpul = new Set();
+                        this.prodiIds.forEach((pid) => {
+                            const daftar = this.angkatanPerProdi[String(pid)] || this.angkatanPerProdi[pid] || [];
+                            (Array.isArray(daftar) ? daftar : []).forEach((th) => {
+                                const bersih = String(th || '').trim();
+                                if (bersih !== '') {
+                                    terkumpul.add(bersih);
+                                }
+                            });
+                        });
+                        return Array.from(terkumpul).sort((a, b) => Number(b) - Number(a));
+                    },
+
                     init() {
                         this.sinkronKonfigProdi();
+                        this.rapikanAngkatanTerpilih();
                         if (this.prodiIds.length > 0 && (this.angkatan.length > 0 || this.tambahanIds.length > 0)) {
                             this.muatPratinjau();
                         }
@@ -862,7 +909,34 @@
                         this.sentuhField('prodi_ids');
                         this.ubahField('prodi_ids');
                         this.sinkronKonfigProdi();
+                        this.rapikanAngkatanTerpilih();
                         this.muatPratinjau();
+                    },
+
+                    rapikanAngkatanTerpilih() {
+                        const tersedia = this.daftarAngkatanTersedia;
+                        const sebelum = this.angkatan.length;
+                        this.angkatan = this.angkatan.filter((th) => tersedia.includes(String(th)));
+                        if (this.angkatanTerpilihDraft !== '' && ! tersedia.includes(String(this.angkatanTerpilihDraft))) {
+                            this.angkatanTerpilihDraft = '';
+                        }
+                        if (sebelum !== this.angkatan.length) {
+                            this.ubahField('angkatan');
+                        }
+                    },
+
+                    tambahAngkatanDariDropdown() {
+                        const th = String(this.angkatanTerpilihDraft || '').trim();
+                        if (th === '' || ! this.daftarAngkatanTersedia.includes(th)) {
+                            return;
+                        }
+                        if (! this.angkatan.includes(th)) {
+                            this.angkatan.push(th);
+                            this.sentuhField('penerima');
+                            this.ubahField('angkatan');
+                            this.muatPratinjau();
+                        }
+                        this.angkatanTerpilihDraft = '';
                     },
 
                     toggleAngkatan(th) {

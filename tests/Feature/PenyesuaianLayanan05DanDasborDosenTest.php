@@ -394,6 +394,7 @@ class PenyesuaianLayanan05DanDasborDosenTest extends TestCase
                 'nama_instansi' => 'Dinas Pertanian Sumbawa',
                 'alamat_instansi' => 'Jl. Garuda No. 1, Sumbawa',
                 'judul_penelitian' => 'Analisis Sensor Kelembapan Lahan',
+                'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                 'kegiatan_penelitian' => 'Pengambilan sampel lapangan',
                 'tanggal_mulai' => '2026-12-10',
                 'tanggal_selesai' => '2026-12-20',

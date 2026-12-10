@@ -10,7 +10,7 @@
 
     <div class="space-y-6">
         <x-judul-halaman
-            judul="Tugas &amp; Otorisasi Jabatan Dosen"
+            judul="Tugas & Otorisasi Jabatan Dosen"
             deskripsi="Ikhtisar ruang kerja jabatan struktural (Kaprodi, Sekprodi, Kepala Lab) dan penugasan pembimbingan akademik/skripsi yang sedang aktif Anda emban."
         >
             @if(($relasiMenunggu ?? 0) > 0)

@@ -6,9 +6,11 @@ use App\Enums\KategoriNomorSurat;
 use App\Enums\KodeSurat;
 use App\Enums\PeranKode;
 use App\Enums\StatusDokumen;
+use App\Enums\StatusOrmawa;
 use App\Enums\StatusPengajuan;
 use App\Models\Dokumen;
 use App\Models\Layanan;
+use App\Models\Ormawa;
 use App\Models\PeminjamanGedung;
 use App\Models\Pengajuan;
 use App\Models\Prodi;
@@ -37,6 +39,8 @@ class TahapM65PeminjamanGedungTest extends TestCase
     protected User $adminFakultas;
 
     protected Layanan $layananGedung;
+
+    protected Ormawa $ormawaHimatif;
 
     protected function setUp(): void
     {
@@ -80,6 +84,13 @@ class TahapM65PeminjamanGedungTest extends TestCase
         ]);
 
         $this->layananGedung = Layanan::where('slug', 'peminjaman-gedung')->firstOrFail();
+
+        $this->ormawaHimatif = Ormawa::create([
+            'nama' => 'Himpunan Mahasiswa Informatika (HIMATIF)',
+            'jenis' => 'Himpunan',
+            'status' => StatusOrmawa::Aktif,
+            'nomor_sk' => '001/HIMATIF/FRS/XII/2026',
+        ]);
     }
 
     /**
@@ -159,7 +170,7 @@ class TahapM65PeminjamanGedungTest extends TestCase
             'jenis_tujuan_gedung' => PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA,
         ]));
 
-        $kolomOrmawa = $this->layananGedung->kolom->firstWhere('nama_kolom', 'nama_ormawa');
+        $kolomOrmawa = $this->layananGedung->kolom->firstWhere('nama_kolom', 'ormawa_id');
         $this->assertTrue($kolomOrmawa->wajib);
         $this->assertFalse($kolomOrmawa->apakahAktif(['jenis_pemohon' => 'Perorangan']));
         $this->assertTrue($kolomOrmawa->apakahAktif(['jenis_pemohon' => 'Ormawa']));
@@ -215,7 +226,7 @@ class TahapM65PeminjamanGedungTest extends TestCase
         $dataForm = [
             'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
             'jenis_pemohon' => 'Ormawa',
-            'nama_ormawa' => 'Himpunan Mahasiswa Informatika (HIMATIF)',
+            'ormawa_id' => $this->ormawaHimatif->id,
             'nomor_surat_ormawa' => '001/HIMATIF/FRS/XII/2026',
             'no_hp' => '081234567877',
             'nama_gedung' => 'Gedung Rektorat Lantai 3',
@@ -246,7 +257,7 @@ class TahapM65PeminjamanGedungTest extends TestCase
         return [
             'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
             'jenis_pemohon' => 'Ormawa',
-            'nama_ormawa' => 'Himpunan Mahasiswa Informatika (HIMATIF)',
+            'ormawa_id' => $this->ormawaHimatif->id,
             'nomor_surat_ormawa' => '001/HIMATIF/FRS/XII/2026',
             'no_hp' => '081234567877',
             'nama_gedung' => 'Gedung Rektorat Lantai 3',
@@ -267,11 +278,11 @@ class TahapM65PeminjamanGedungTest extends TestCase
                 'waktu_mulai' => '08.00',
                 'waktu_selesai' => '12.00',
             ];
-            $tanpaNama['nama_ormawa'] = '';
+            unset($tanpaNama['ormawa_id']);
             $service->ajukan($this->buatDrafGedung(), $tanpaNama);
-            $this->fail('Pengajuan Ormawa tanpa nama organisasi seharusnya ditolak.');
+            $this->fail('Pengajuan Ormawa tanpa organisasi terverifikasi seharusnya ditolak.');
         } catch (ValidationException $e) {
-            $this->assertArrayHasKey('nama_ormawa', $e->errors());
+            $this->assertArrayHasKey('ormawa_id', $e->errors());
         }
 
         try {

@@ -140,6 +140,7 @@ class TahapM53SuratRisetDanMagangTest extends TestCase
         // 1. Mahasiswa mengajukan Permohonan Penelitian TA
         $payload = [
             'judul_penelitian' => 'Analisis Performa Sistem Antigravity Berbasis LLM',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'pembimbing_1_id' => $this->dosen1->id,
             'pembimbing_2_id' => $this->dosen2->id,
             'jabatan_tujuan' => 'Kepala Balai Riset',
@@ -201,6 +202,7 @@ class TahapM53SuratRisetDanMagangTest extends TestCase
         // Kasus A: Tanpa berkas persetujuan pembimbing
         $payloadA = [
             'judul_penelitian' => 'Optimasi Routing Jaringan Tanpa Berkas Pembimbing',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'pembimbing_1_id' => $this->dosen1->id,
             'jabatan_tujuan' => 'Direktur Operasional',
             'nama_instansi' => 'PT Telkom Sumbawa',
@@ -239,6 +241,7 @@ class TahapM53SuratRisetDanMagangTest extends TestCase
 
         $payloadB = [
             'judul_penelitian' => 'Studi Etnografi Digital Masyarakat Pesisir',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'pembimbing_1_id' => $this->dosen2->id,
             'jabatan_tujuan' => 'Kepala Lab',
             'nama_instansi' => 'Lab Kelautan UTS',
@@ -693,6 +696,7 @@ class TahapM53SuratRisetDanMagangTest extends TestCase
         // Tanggal selesai (2026-11-10) lebih awal dari tanggal mulai (2026-11-20)
         $payload = [
             'judul_penelitian' => 'Uji Validasi Rentang Tanggal Penelitian',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'pembimbing_1_id' => $this->dosen1->id,
             'jabatan_tujuan' => 'Kepala Balai',
             'nama_instansi' => 'Balai Riset',
@@ -804,6 +808,7 @@ class TahapM53SuratRisetDanMagangTest extends TestCase
                 ],
                 'data_form' => [
                     'judul_penelitian' => 'Rahasia Algoritma Quantum Cryptography Sangat Sensitif',
+                    'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                     'nama_instansi' => 'Lembaga Sandi Negara',
                     'tanggal_mulai' => '2026-11-20',
                     'tanggal_selesai' => '2026-12-20',
@@ -921,6 +926,7 @@ class TahapM53SuratRisetDanMagangTest extends TestCase
 
         $payload = [
             'judul_penelitian' => 'Pengajuan Saat Layanan Tutup',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'pembimbing_1_id' => $this->dosen1->id,
             'jabatan_tujuan' => 'Pimpinan',
             'nama_instansi' => 'Instansi',

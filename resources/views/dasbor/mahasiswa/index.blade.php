@@ -137,9 +137,10 @@
                 $data['alert_revisi'] = null;
             }
 
-            // Riwayat Layanan Nyata
+            // Riwayat Layanan Nyata (Dibatalkan hanya di filter Arsip halaman Layanan Saya)
             $pengajuanList = \App\Models\Pengajuan::with(['layanan', 'dokumenSah'])
                 ->where('user_id', $user->id)
+                ->where('status', '!=', \App\Enums\StatusPengajuan::Dibatalkan)
                 ->latest()
                 ->take(5)
                 ->get();

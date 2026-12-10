@@ -6,11 +6,14 @@ use App\Enums\StatusPengajuan;
 use App\Models\Layanan;
 use App\Models\Pengajuan;
 use App\Models\PeriodeAkademik;
+use App\Models\PersyaratanLayanan;
 use App\Models\Prodi;
 use App\Models\ProfilMahasiswa;
 use App\Models\ProfilPejabat;
 use App\Models\User;
+use App\Services\ContohDokumenRegistry;
 use App\Services\PenerbitanService;
+use App\Services\TemplatePersyaratanService;
 use Database\Seeders\LayananKatalogSeeder;
 use Database\Seeders\PeranSeeder;
 use Database\Seeders\ProdiSeeder;
@@ -19,6 +22,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
+use ZipArchive;
 
 class ValidasiFormCutiAkademikTest extends TestCase
 {
@@ -199,6 +203,86 @@ class ValidasiFormCutiAkademikTest extends TestCase
         $this->assertSame('2026/2027', $pengajuanEmpatDigit->fresh()->snapshot_data['data_form']['tahun_akademik_mulai']);
     }
 
+    public function test_template_formulir_cuti_ttd_kosong_tanpa_qr_dekan(): void
+    {
+        $syarat = PersyaratanLayanan::where('kode_slot', 'cuti_formulir_ttd')->firstOrFail();
+        $templateService = app(TemplatePersyaratanService::class);
+
+        $pathDocx = $templateService->pathUntuk($syarat, $this->mahasiswa);
+        $pathPdf = $templateService->pathPratinjauUntuk($syarat, $this->mahasiswa);
+
+        $this->assertNotNull($pathDocx);
+        $this->assertNotNull($pathPdf);
+        $this->assertStringEndsWith(
+            DIRECTORY_SEPARATOR.'formulir-unduh'.DIRECTORY_SEPARATOR.'cuti-akademik'.DIRECTORY_SEPARATOR.'formulir-cuti-akademik.docx',
+            $pathDocx
+        );
+        $this->assertStringEndsWith(
+            DIRECTORY_SEPARATOR.'formulir-unduh'.DIRECTORY_SEPARATOR.'cuti-akademik'.DIRECTORY_SEPARATOR.'formulir-cuti-akademik.pdf',
+            $pathPdf
+        );
+
+        $respUnduh = $this->actingAs($this->mahasiswa)->get(route('layanan.template-unduh', $syarat));
+        $respUnduh->assertOk();
+
+        $respLihat = $this->actingAs($this->mahasiswa)->get(route('layanan.template-lihat', $syarat));
+        $respLihat->assertOk();
+        $this->assertSame('application/pdf', $respLihat->headers->get('Content-Type'));
+        $isiPdf = $respLihat->getContent();
+        $this->assertIsString($isiPdf);
+        $this->assertStringStartsWith('%PDF-', $isiPdf);
+        $this->assertStringNotContainsString('Ditandatangani secara elektronik', $isiPdf);
+
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($pathDocx) === true);
+        $xml = (string) $zip->getFromName('word/document.xml');
+        $media = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $nama = (string) $zip->getNameIndex($i);
+            if (str_starts_with($nama, 'word/media/')) {
+                $media[] = $nama;
+            }
+        }
+        $zip->close();
+
+        $teksDocx = html_entity_decode(strip_tags($xml), ENT_QUOTES | ENT_XML1, 'UTF-8');
+        $this->assertStringContainsString('Jumlah SKS yang Sudah Ditempuh / IPK', $teksDocx);
+        $this->assertStringNotContainsString('Ditandatangani secara elektronik', $teksDocx);
+        $this->assertStringNotContainsString('Waktu penandatanganan', $teksDocx);
+        $this->assertStringNotContainsString('Ahmad Dahlan', $teksDocx);
+        $this->assertStringNotContainsString('Nomor:', $teksDocx);
+        $this->assertStringContainsString('Pengesahan Dekan FRS diberikan setelah permohonan diverifikasi dan diterbitkan secara sah.', $teksDocx);
+        $this->assertCount(1, $media, 'Formulir kosong hanya boleh memuat gambar kop surat tanpa QR TTD Dekan.');
+
+        $contohTerbit = app(ContohDokumenRegistry::class)->pathUntuk($this->layanan10);
+        $this->assertNotNull($contohTerbit);
+        $this->assertNotSame($pathPdf, $contohTerbit);
+
+        $htmlKosong = view('pdf.layanan-10-cuti-akademik', [
+            'is_formulir_kosong' => true,
+            'is_formulir_ttd' => true,
+            'qr_base64' => '',
+            'nomor_surat' => null,
+        ])->render();
+        $this->assertStringNotContainsString('QR Verifikasi Digital', $htmlKosong);
+        $this->assertStringNotContainsString('Ditandatangani secara elektronik', $htmlKosong);
+        $this->assertStringNotContainsString('class="nomor-dokumen"', $htmlKosong);
+        $this->assertDoesNotMatchRegularExpression('/Nomor:\s/', $htmlKosong);
+
+        $htmlTtdDinamis = view('pdf.layanan-10-cuti-akademik', [
+            'is_formulir_ttd' => true,
+            'qr_base64' => '',
+            'nomor_surat' => '0123/UTS/FRS/FCA/XI/2026',
+            'nama_mahasiswa' => $this->mahasiswa->name,
+            'nim' => '2201010001',
+            'prodi' => 'Teknik Informatika',
+            'pemohon' => ['nama' => $this->mahasiswa->name, 'nim' => '2201010001', 'prodi' => 'Teknik Informatika'],
+            'data_form' => $this->isianValid(),
+        ])->render();
+        $this->assertStringNotContainsString('class="nomor-dokumen"', $htmlTtdDinamis);
+        $this->assertStringNotContainsString('0123/UTS/FRS/FCA/XI/2026', $htmlTtdDinamis);
+    }
+
     public function test_pdf_dan_pratinjau_cuti_akademik_sinkron_dengan_label_sks_ditempuh(): void
     {
         $pengajuan = $this->buatDrafDenganBerkas();
@@ -237,6 +321,9 @@ class ValidasiFormCutiAkademikTest extends TestCase
         $this->assertStringNotContainsString('Jumlah SKS Lulus / IPK', $html);
         $this->assertStringContainsString('90 SKS / IPK: 3.75', $html);
         $this->assertStringContainsString('2026/2027', $html);
+        $this->assertStringContainsString('Nomor: '.$dokumen->nomor_surat, $html);
+        $this->assertNotEmpty($dokumen->nomor_surat);
+        $this->assertNotEmpty($pengajuan->fresh()->nomor_tiket);
     }
 
     /**

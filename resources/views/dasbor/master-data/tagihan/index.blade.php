@@ -50,7 +50,7 @@
         }"
     >
         <x-judul-halaman
-            judul="Master Data Tagihan (Praktikum &amp; Skripsi)"
+            judul="Master Data Tagihan (Praktikum & Skripsi)"
             deskripsi="Pusat konfigurasi rekening penerima Praktikum tiap Program Studi, rekening Fakultas untuk Skripsi, katalog tarif item bawaan, serta ekspor rekapitulasi."
         >
             <x-slot:aksi>

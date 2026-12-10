@@ -33,7 +33,7 @@ class TahapM76KesiapanProduksiTest extends TestCase
     /**
      * UJI 1:
      * Seeder awal (DatabaseSeeder) berjalan dua kali tanpa duplikasi data dan tanpa kesalahan kunci asing
-     * (termasuk master prodi, 3 ruangan, inventaris lengkap, 1 periode aktif, layanan, dan 1 akun Super Admin).
+     * (termasuk master prodi, 6 ruangan, inventaris lengkap, 1 periode aktif, layanan, dan 1 akun Super Admin).
      */
     public function test_seeder_produksi_idempoten_berjalan_dua_kali_tanpa_duplikasi(): void
     {
@@ -49,7 +49,7 @@ class TahapM76KesiapanProduksiTest extends TestCase
         $jumlahSuperAdmin1 = User::whereHas('perans', fn ($q) => $q->where('kode', 'super_admin'))->count();
 
         $this->assertSame(4, $jumlahProdi1, 'Wajib ada 4 program studi resmi FRS UTS.');
-        $this->assertSame(3, $jumlahRuangan1, 'Wajib ada 3 ruangan resmi FRS UTS.');
+        $this->assertSame(6, $jumlahRuangan1, 'Wajib ada 6 ruangan resmi FRS UTS (3 inti + Integrated Lab & sub-ruang).');
         $this->assertSame(0, $jumlahInventaris1, 'Inventaris awal fakultas wajib kosong sebelum ditambahkan mandiri.');
         $this->assertSame(40, FasilitasRuangan::count(), 'Fasilitas di dalam ruangan wajib terisi 40 item (18 Lab Dasar, 18 Lab Lanjut, 4 Seminar).');
         $this->assertSame(1, PeriodeAkademik::where('is_active', true)->count(), 'Wajib tepat 1 periode akademik aktif.');

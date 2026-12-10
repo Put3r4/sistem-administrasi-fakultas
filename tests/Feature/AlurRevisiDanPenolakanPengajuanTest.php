@@ -23,7 +23,6 @@ use App\Notifications\BerkasDiunggahUlang;
 use App\Notifications\DokumenDibatalkan;
 use App\Notifications\DokumenDiterbitkan;
 use App\Notifications\PengajuanDisetujui;
-use App\Notifications\PengajuanDitolak;
 use App\Notifications\PerluRevisi;
 use App\Services\PeminjamanInventarisService;
 use App\Services\PeminjamanRuanganService;
@@ -35,10 +34,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\MenyiapkanSwafotoInventaris;
 use Tests\TestCase;
 
 class AlurRevisiDanPenolakanPengajuanTest extends TestCase
 {
+    use MenyiapkanSwafotoInventaris;
     use RefreshDatabase;
 
     protected Prodi $prodi;
@@ -135,6 +136,7 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
 
         $payload = [
             'judul_penelitian' => 'Analisis Sistem Informasi Akademik Terpadu',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'pembimbing_1_id' => $this->dosenPembimbing->id,
             'nama_instansi' => 'PT Teknologi Nusantara',
             'jabatan_tujuan' => 'Pimpinan Perusahaan',
@@ -159,14 +161,13 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
         ['pengajuan' => $pengajuan] = $this->buatDanAjukanLayanan06();
         $tiket = $pengajuan->nomor_tiket;
 
-        // 1. Saat Dalam Verifikasi: hanya ada Setujui Permohonan & Tolak Permohonan (tanpa Minta Revisi ke Pemohon terpisah)
+        // 1. Saat Dalam Verifikasi: Setujui Permohonan & Kembalikan untuk Revisi (tanpa Tolak Butir terpisah)
         $resVerif = $this->actingAs($this->adminFakultas)
             ->get(route('dasbor.admin-fakultas.antrean.show', $pengajuan->id));
         $resVerif->assertOk();
-        $resVerif->assertSee('Minta Revisi');
+        $resVerif->assertSee('Kembalikan untuk Revisi');
         $resVerif->assertDontSee('Tolak Butir');
         $resVerif->assertSee('Setujui Permohonan');
-        $resVerif->assertSee('Tolak Permohonan');
         $resVerif->assertDontSee('Minta Revisi ke Pemohon');
 
         // Pastikan sebelum ditolak tampil di antrean aktif & dasbor admin
@@ -175,7 +176,16 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
             ->assertSee($tiket);
         $this->assertTrue(collect(DataDasborNyata::adminFakultas()['antrean_verifikasi'])->contains('nomor_tiket', $tiket));
 
-        // 2. Admin menolak pengajuan
+        $syaratProposal = $this->layanan06->persyaratan()->where('kode_slot', 'proposal_penelitian')->firstOrFail();
+        $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.nilai', [
+            'pengajuan' => $pengajuan->id,
+            'persyaratan' => $syaratProposal->id,
+        ]), [
+            'status' => 'Ditolak',
+            'catatan_revisi' => 'Alamat instansi belum lengkap dan lembar pengesahan buram.',
+        ]);
+
+        // 2. Admin mengembalikan pengajuan untuk revisi (Kembalikan untuk Revisi)
         $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.antrean.tolak', $pengajuan->id), [
                 'alasan_penolakan' => 'Alamat instansi belum lengkap dan lembar pengesahan buram.',
@@ -183,9 +193,9 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
             ->assertRedirect(route('dasbor.admin-fakultas.antrean.index'));
 
         $pengajuan->refresh();
-        $this->assertSame(StatusPengajuan::Ditolak, $pengajuan->status);
+        $this->assertSame(StatusPengajuan::PerluRevisi, $pengajuan->status);
         $this->assertSame($tiket, $pengajuan->nomor_tiket);
-        Notification::assertSentTo($this->mahasiswa, PengajuanDitolak::class);
+        Notification::assertSentTo($this->mahasiswa, PerluRevisi::class);
 
         // 3. Tiket hilang dari daftar tungguan default (antrean aktif) dan dasbor admin
         $this->actingAs($this->adminFakultas)
@@ -193,9 +203,12 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
             ->assertDontSee($tiket);
         $this->assertFalse(collect(DataDasborNyata::adminFakultas()['antrean_verifikasi'])->contains('nomor_tiket', $tiket));
 
-        // 4. Namun tiket tidak terhapus: tetap dapat diakses lewat filter Ditolak dengan status penilaian terkunci
+        // 4. Namun tiket tidak terhapus: tetap dapat diakses lewat filter Perbaikan / Ditolak dengan status penilaian terkunci
         $this->actingAs($this->adminFakultas)
             ->get(route('dasbor.admin-fakultas.antrean.index', ['status' => 'Ditolak']))
+            ->assertSee($tiket);
+        $this->actingAs($this->adminFakultas)
+            ->get(route('dasbor.admin-fakultas.antrean.index', ['status' => StatusPengajuan::PerluRevisi->value]))
             ->assertSee($tiket);
 
         $resDitolakAdmin = $this->actingAs($this->adminFakultas)
@@ -228,7 +241,8 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
         $resDetail = $this->actingAs($this->mahasiswa)
             ->get(route('dasbor.mahasiswa.pengajuan.show', $pengajuan->id));
         $resDetail->assertOk();
-        $resDetail->assertSee('Pengajuan Ditolak');
+        $resDetail->assertSee('Perlu Revisi');
+        $resDetail->assertSee('Pengajuan Perlu Perbaikan (Revisi)');
         $resDetail->assertSee('Perbaiki Data &amp; Berkas', false);
         $resDetail->assertSee('Kirim Ulang Pengajuan Sekarang');
         $resDetail->assertSee('Unggah Ulang');
@@ -310,7 +324,14 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
         $this->assertSame($tiketAwal, $pengajuan->nomor_tiket);
         Notification::assertSentTo($this->adminFakultas, BerkasDiunggahUlang::class);
 
-        // Jika ditolak lagi, pemohon bisa memilih untuk membatalkan pengajuan tersebut
+        // Jika dikembalikan untuk revisi lagi, pemohon bisa memilih untuk membatalkan pengajuan tersebut
+        $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.nilai', [
+            'pengajuan' => $pengajuan->id,
+            'persyaratan' => $syaratProposal->id,
+        ]), [
+            'status' => 'Ditolak',
+            'catatan_revisi' => 'Data masih belum sesuai.',
+        ]);
         $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.tolak', $pengajuan->id), [
             'alasan_penolakan' => 'Data masih belum sesuai.',
         ]);
@@ -326,6 +347,15 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
     {
         ['pengajuan' => $pengajuan] = $this->buatDanAjukanLayanan06();
         $tiket = $pengajuan->nomor_tiket;
+        $syaratProposal = $this->layanan06->persyaratan()->where('kode_slot', 'proposal_penelitian')->firstOrFail();
+
+        $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.nilai', [
+            'pengajuan' => $pengajuan->id,
+            'persyaratan' => $syaratProposal->id,
+        ]), [
+            'status' => 'Ditolak',
+            'catatan_revisi' => 'Periksa kembali tanggal penelitian.',
+        ]);
 
         $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.revisi', $pengajuan->id), [
             'alasan_revisi' => 'Periksa kembali tanggal penelitian.',
@@ -359,7 +389,7 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
             'status' => 'Ditolak',
             'catatan_revisi' => $catatanButir,
         ]);
-        $resNilai->assertSessionHas('status', fn (string $pesan) => str_contains($pesan, 'Perlu Revisi'));
+        $resNilai->assertSessionHas('status_berkas', fn (string $pesan) => str_contains($pesan, 'Perlu Revisi'));
 
         $resAdminShow = $this->actingAs($this->adminFakultas)
             ->get(route('dasbor.admin-fakultas.antrean.show', $pengajuan->id));
@@ -376,7 +406,7 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
             'alasan_penolakan' => "Mohon perbaiki berkas berikut:\n1. {$syaratProposal->nama_persyaratan}: {$catatanButir}",
         ])->assertRedirect(route('dasbor.admin-fakultas.antrean.index'));
 
-        // Dasbor mahasiswa harus menghitung & menampilkan alert revisi untuk pengajuan Ditolak
+        // Dasbor mahasiswa harus menghitung & menampilkan alert revisi untuk pengajuan Perlu Revisi
         $resDasbor = $this->actingAs($this->mahasiswa)->get(route('dasbor'));
         $resDasbor->assertOk();
         $resDasbor->assertSee('Perhatian: Berkas Pengajuan Memerlukan Revisi!');
@@ -844,7 +874,7 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
 
         // B. Disposisi Peminjaman Inventaris (termasuk pemulihan & realokasi stok)
         $inventarisService = app(PeminjamanInventarisService::class);
-        $pInv = $inventarisService->ajukan($this->mahasiswa, [
+        $pInv = $this->ajukanInventarisDenganSelfie($this->mahasiswa, [
             'tanggal_pinjam' => $tanggalUji,
             'rencana_kembali' => now('Asia/Makassar')->parse($tanggalUji)->addDays(2)->toDateString(),
             'keperluan' => 'Presentasi Karya Mahasiswa',
@@ -852,7 +882,8 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
             ['inventaris_id' => $barang->id, 'jumlah' => 2],
         ]);
 
-        $inventarisService->setujui($pInv, $this->adminFakultas);
+        $this->tandaiBerkasInventarisSiapDisetujui($pInv, $this->adminFakultas);
+        $inventarisService->setujui($pInv->fresh(), $this->adminFakultas);
         $this->assertSame(3, $barang->fresh()->tersedia);
         $dokInv1 = Dokumen::findOrFail($pInv->fresh()->dokumen_id);
 
@@ -863,13 +894,21 @@ class AlurRevisiDanPenolakanPengajuanTest extends TestCase
             ->assertSessionHasNoErrors();
 
         $this->assertSame(StatusDokumen::Dibatalkan, $dokInv1->fresh()->status);
-        $this->assertSame(5, $barang->fresh()->tersedia);
-        $this->assertSame(StatusPeminjamanInventaris::Diajukan, $pInv->fresh()->status);
-
-        // Setujui ulang -> stok berkurang kembali & disposisi #2 terbit dengan nomor urut berikutnya
-        $inventarisService->setujui($pInv->fresh(), $this->adminFakultas);
         $this->assertSame(3, $barang->fresh()->tersedia);
-        $dokInv2 = Dokumen::findOrFail($pInv->fresh()->dokumen_id);
+        $this->assertSame(StatusPeminjamanInventaris::Dipinjam, $pInv->fresh()->status);
+
+        // Pencabutan disposisi saat barang sudah Dipinjam tidak memulihkan stok; permohonan baru dapat disetujui & terbit disposisi #2
+        $pInv2 = $this->ajukanInventarisDenganSelfie($this->mahasiswa, [
+            'tanggal_pinjam' => $tanggalUji,
+            'rencana_kembali' => now('Asia/Makassar')->parse($tanggalUji)->addDays(2)->toDateString(),
+            'keperluan' => 'Presentasi Karya Mahasiswa (ulang)',
+        ], [
+            ['inventaris_id' => $barang->id, 'jumlah' => 2],
+        ]);
+        $this->tandaiBerkasInventarisSiapDisetujui($pInv2, $this->adminFakultas);
+        $inventarisService->setujui($pInv2->fresh(), $this->adminFakultas);
+        $this->assertSame(1, $barang->fresh()->tersedia);
+        $dokInv2 = Dokumen::findOrFail($pInv2->fresh()->dokumen_id);
         $this->assertSame(StatusDokumen::Sah, $dokInv2->status);
         $this->assertSame($dokInv1->nomor_urut + 1, $dokInv2->nomor_urut);
         $this->assertStringContainsString('/UTS/FRS/DISP/', $dokInv2->nomor_surat);

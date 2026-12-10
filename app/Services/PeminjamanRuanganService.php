@@ -478,6 +478,7 @@ class PeminjamanRuanganService
         $jamBuka = config('frs.sarpras.jam_buka', '08:00');
         $jamTutup = config('frs.sarpras.jam_tutup', '17:00');
         $durasiMin = (int) config('frs.sarpras.durasi_minimal_menit', 30);
+        $durasiMax = (int) config('frs.sarpras.durasi_maksimal_menit', 240);
 
         $tanggalMulai = Carbon::parse($data['tanggal_pinjam'] ?? $data['tanggal_mulai'])->toDateString();
         $tanggalSelesai = Carbon::parse($data['tanggal_selesai'] ?? $tanggalMulai)->toDateString();
@@ -512,6 +513,12 @@ class PeminjamanRuanganService
         if ($durasiMenit < $durasiMin) {
             throw ValidationException::withMessages([
                 'durasi_menit' => "Durasi peminjaman ruangan minimal adalah {$durasiMin} menit.",
+            ]);
+        }
+
+        if ($durasiMenit > $durasiMax) {
+            throw ValidationException::withMessages([
+                'durasi_menit' => "Durasi peminjaman ruangan maksimal adalah {$durasiMax} menit (4 jam per sesi).",
             ]);
         }
 
@@ -578,6 +585,7 @@ class PeminjamanRuanganService
                 'jam_selesai' => $jamSelesai,
                 'durasi_menit' => $durasiMenit,
                 'keperluan' => $data['keperluan'],
+                'ormawa_id' => $data['ormawa_id'] ?? null,
                 'nama_organisasi' => $data['nama_organisasi'] ?? null,
                 'surat_pengantar_berkas_id' => $data['surat_pengantar_berkas_id'] ?? null,
                 'jumlah_peserta' => $data['jumlah_peserta'] ?? null,

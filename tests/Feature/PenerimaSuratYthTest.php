@@ -93,6 +93,7 @@ class PenerimaSuratYthTest extends TestCase
             'nama_instansi' => 'Dinas Komunikasi dan Informatika',
             'alamat_instansi' => self::ALAMAT,
             'judul_penelitian' => 'Sistem Antrian Layanan',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'prodi' => 'Teknik Informatika',
             'nama_mahasiswa' => 'Siti Aminah',
             'nim' => '2201010001',
@@ -119,6 +120,7 @@ class PenerimaSuratYthTest extends TestCase
             'nama_instansi' => 'Dinas Komunikasi dan Informatika',
             'alamat_instansi' => self::ALAMAT,
             'judul_penelitian' => 'Sistem Antrian Layanan',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'prodi' => 'Teknik Informatika',
             'nama_mahasiswa' => 'Siti Aminah',
             'nim' => '2201010001',
@@ -288,6 +290,7 @@ class PenerimaSuratYthTest extends TestCase
             $layanan06,
             [
                 'judul_penelitian' => 'Sistem Antrian',
+                'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                 'nama_instansi' => 'Dinas Komunikasi dan Informatika',
                 'alamat_instansi' => self::ALAMAT,
             ]
@@ -367,6 +370,7 @@ class PenerimaSuratYthTest extends TestCase
             $layanan06,
             [
                 'judul_penelitian' => 'Sistem Antrian',
+                'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                 'jabatan_tujuan' => 'Kepala Dinas',
                 'nama_instansi' => 'Dinas Komunikasi dan Informatika',
                 'alamat_instansi' => self::ALAMAT,
@@ -388,6 +392,7 @@ class PenerimaSuratYthTest extends TestCase
                 'pemohon' => ['nama' => 'Siti Aminah', 'nim' => '2201010001', 'prodi' => 'Teknik Informatika'],
                 'data_form' => [
                     'judul_penelitian' => 'Sistem Antrian',
+                    'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                     'nama_instansi' => 'Dinas Komunikasi dan Informatika',
                     'alamat_instansi' => self::ALAMAT,
                 ],
@@ -539,6 +544,7 @@ class PenerimaSuratYthTest extends TestCase
             ->withSession(['peran_aktif' => 'mahasiswa'])
             ->post(route('dasbor.mahasiswa.ajukan.kirim', ['layanan' => $layanan->slug]), [
                 'judul_penelitian' => 'Sistem Antrian Layanan',
+                'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                 'pembimbing_1_id' => $dosenPembimbing->id,
                 'nama_instansi' => 'Dinas Komunikasi dan Informatika',
                 'alamat_instansi' => self::ALAMAT,
@@ -589,6 +595,7 @@ class PenerimaSuratYthTest extends TestCase
             ->followingRedirects()
             ->post(route('dasbor.mahasiswa.ajukan.pratinjau', $layanan->slug), [
                 'judul_penelitian' => 'Sistem Antrian',
+                'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                 'nama_instansi' => 'Dinas Komunikasi dan Informatika',
                 'alamat_instansi' => self::ALAMAT,
             ]);

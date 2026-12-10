@@ -4,6 +4,7 @@ use App\Http\Middleware\CegahCacheHalamanTamu;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\PastikanDuaLangkahAktif;
 use App\Http\Middleware\PeriksaBatasWaktuSesi;
+use App\Http\Middleware\SecurityHeaders;
 use App\Models\AuditLog;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Application;
@@ -33,6 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
             CegahCacheHalamanTamu::class,
             PeriksaBatasWaktuSesi::class,
             PastikanDuaLangkahAktif::class,
+            SecurityHeaders::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

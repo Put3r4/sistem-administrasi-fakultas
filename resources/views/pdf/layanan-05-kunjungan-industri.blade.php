@@ -129,11 +129,6 @@
             </tr>
         @endif
         <tr>
-            <td class="label">Tempat</td>
-            <td class="titik-dua">:</td>
-            <td class="nilai"><strong>{{ $tempat_kunjungan ?? ($nama_instansi ?? '-') }}</strong></td>
-        </tr>
-        <tr>
             <td class="label">Alamat Instansi</td>
             <td class="titik-dua">:</td>
             <td class="nilai">{{ $alamatKunjungan }}</td>

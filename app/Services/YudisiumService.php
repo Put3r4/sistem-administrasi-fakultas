@@ -39,6 +39,12 @@ class YudisiumService
             if ($dariDosen) {
                 // Sinkronisasi isian PA/Pembimbing: jangan timpa pilihan mahasiswa
                 unset($data['dosen_pa_id']);
+            } else {
+                // Mahasiswa wajib memakai Dosen PA dari relasi akademik yang sudah dikonfirmasi
+                $dosenPaRelasi = $this->dosenPaDariRelasi($pemohon);
+                if ($dosenPaRelasi) {
+                    $data['dosen_pa_id'] = $dosenPaRelasi;
+                }
             }
 
             $ada = PendaftaranYudisium::query()->where('pengajuan_id', $pengajuan->id)->exists();
@@ -89,17 +95,19 @@ class YudisiumService
 
     private function dosenPaDariRelasi(User $pemohon): ?int
     {
-        $profil = $pemohon->profilMahasiswa()->first();
-        $id = $profil?->dosen_pa_sementara_id;
-        if ($id) {
-            return (int) $id;
+        try {
+            $dosenPa = app(RelasiAkademikService::class)->dosenPaAktifMahasiswa($pemohon);
+            if ($dosenPa) {
+                return (int) $dosenPa->id;
+            }
+        } catch (\Throwable) {
+            // lanjut ke fallback sementara
         }
 
-        try {
-            return $pemohon->relasiAkademik()->where('jenis', 'pa')->aktif()->first()?->dosen_id;
-        } catch (\Throwable) {
-            return null;
-        }
+        $profil = $pemohon->profilMahasiswa()->first();
+        $id = $profil?->dosen_pa_sementara_id;
+
+        return $id ? (int) $id : null;
     }
 
     private function pembimbingTugasAkhirDariRelasi(User $pemohon): ?string
@@ -226,21 +234,27 @@ class YudisiumService
             throw ValidationException::withMessages(['tahap' => 'Berkas sudah dikirim ke Dosen PA dan sedang diproses.']);
         }
 
-        // Turnitin wajib dipilih dari pengajuan Turnitin sendiri
-        if (! $pendaftaran->pengajuan_turnitin_id) {
+        $dosenPaRelasi = app(RelasiAkademikService::class)->dosenPaAktifMahasiswa($pemohon);
+        if (! $dosenPaRelasi) {
             throw ValidationException::withMessages([
-                'pengajuan_turnitin_id' => 'Pilih bukti Turnitin dari pengajuan Turnitin Anda sebelum mengirim ke Dosen PA.',
+                'dosen_pa_id' => 'Anda belum memiliki relasi Dosen PA yang dikonfirmasi. Ajukan relasi Dosen PA terlebih dahulu sebelum mengirim berkas yudisium.',
             ]);
         }
+        if ((int) $pendaftaran->dosen_pa_id !== (int) $dosenPaRelasi->id) {
+            $pendaftaran->update(['dosen_pa_id' => $dosenPaRelasi->id]);
+        }
 
-        // Semua slot aktif wajib ada berkas aktif
+        // Semua slot aktif yang wajib harus lengkap (Turnitin kini opsional)
         $slotAktif = $pengajuan->layanan->persyaratan()->where('is_active', true)->get();
         $lengkap = $slotAktif->every(function ($p) use ($pengajuan) {
             if ($p->kode_slot === 'bukti_turnitin') {
-                return (bool) $pengajuan->yudisium?->pengajuan_turnitin_id;
+                return ! $p->wajib || (bool) $pengajuan->yudisium?->pengajuan_turnitin_id;
             }
             if ($p->kode_slot === 'bukti_upload_repositori') {
                 return true; // dinonaktifkan
+            }
+            if (! $p->wajib) {
+                return true;
             }
 
             return $pengajuan->berkasAktif()->where('persyaratan_id', $p->id)->exists();

@@ -88,7 +88,7 @@
                             'Dalam Verifikasi' => 'Dalam Verifikasi',
                             'Perlu Revisi' => 'Perlu Revisi',
                             'Diterbitkan' => 'Diterbitkan',
-                            'Dibatalkan' => 'Dibatalkan',
+                            'Dibatalkan' => 'Arsip',
                         ];
                     @endphp
                     @foreach($opsiStatus as $key => $label)

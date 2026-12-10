@@ -21,6 +21,7 @@ class PeminjamanInventaris extends Model
         'rencana_kembali',
         'tanggal_realisasi_kembali',
         'keperluan',
+        'ormawa_id',
         'nama_organisasi',
         'surat_pengantar_berkas_id',
         'status',

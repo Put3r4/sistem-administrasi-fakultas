@@ -61,6 +61,32 @@ class DasborMahasiswaDataNyataTest extends TestCase
         $response->assertDontSee('FRS-TA-2026-11-0012');
     }
 
+    public function test_layanan_saya_di_dasbor_tidak_menampilkan_pengajuan_dibatalkan(): void
+    {
+        $mahasiswa = $this->mahasiswa();
+        $layananId = Layanan::where('kode', '09')->firstOrFail()->id;
+
+        Pengajuan::factory()->create([
+            'layanan_id' => $layananId,
+            'user_id' => $mahasiswa->id,
+            'nomor_tiket' => 'FRS-2026-AKTIF-01',
+            'status' => StatusPengajuan::Diajukan,
+        ]);
+
+        Pengajuan::factory()->create([
+            'layanan_id' => $layananId,
+            'user_id' => $mahasiswa->id,
+            'nomor_tiket' => 'FRS-2026-BATAL-01',
+            'status' => StatusPengajuan::Dibatalkan,
+        ]);
+
+        $response = $this->actingAs($mahasiswa)->get(route('dasbor'));
+
+        $response->assertOk();
+        $response->assertSee('FRS-2026-AKTIF-01');
+        $response->assertDontSee('FRS-2026-BATAL-01');
+    }
+
     public function test_pengajuan_perlu_revisi_nyata_memunculkan_peringatan_dan_nomor_tiketnya(): void
     {
         $mahasiswa = $this->mahasiswa();

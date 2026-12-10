@@ -199,6 +199,7 @@
         $kategoriPemohonTampil = filled($data_form['kategori_pemohon'] ?? null)
             ? trim((string) $data_form['kategori_pemohon'])
             : ($isFormulirTtd ? '-' : 'Cuti Resmi');
+        $tampilNomorSuratCuti = $isFormulirKosong || $kategoriPemohonTampil === 'Cuti Resmi';
         $nomorSuratCutiTampil = filled($data_form['nomor_surat_cuti'] ?? null)
             ? trim((string) $data_form['nomor_surat_cuti'])
             : ($cuti_sebelumnya?->dokumenSah?->nomor_surat ?? '-');
@@ -277,13 +278,15 @@
             <td class="titik-dua">:</td>
             <td class="nilai">{{ $isFormulirKosong ? 'Cuti Resmi / Dicutikan Kampus *)' : $kategoriPemohonTampil }}</td>
         </tr>
-        <tr>
-            <td class="label">Surat Persetujuan Cuti Lalu</td>
-            <td class="titik-dua">:</td>
-            <td class="nilai">
-                No. {{ $isFormulirKosong ? $garisIsianNomorCuti : $nomorSuratCutiTampil }}
-            </td>
-        </tr>
+        @if($tampilNomorSuratCuti)
+            <tr>
+                <td class="label">Surat Persetujuan Cuti Lalu</td>
+                <td class="titik-dua">:</td>
+                <td class="nilai">
+                    No. {{ $isFormulirKosong ? $garisIsianNomorCuti : $nomorSuratCutiTampil }}
+                </td>
+            </tr>
+        @endif
     </table>
 
     <p style="margin-bottom: 2px;">Keterangan kesiapan melanjutkan perkuliahan:</p>

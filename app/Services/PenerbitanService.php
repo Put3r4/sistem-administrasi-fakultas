@@ -40,13 +40,10 @@ use App\Notifications\KwitansiTagihanDiterbitkan;
 use App\Notifications\NotifikasiTurnitinMahasiswa;
 use App\Notifications\PerluRevisi;
 use App\Notifications\TembusanDokumenTerbit;
+use App\Support\QrCodeFakultas;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
-use chillerlan\QRCode\Common\EccLevel;
-use chillerlan\QRCode\Output\QRGdImagePNG;
-use chillerlan\QRCode\QRCode;
-use chillerlan\QRCode\QROptions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -471,6 +468,94 @@ class PenerbitanService
     }
 
     /**
+     * PDF formulir cuti akademik dinamis tanpa QR Dekan (untuk dicetak & ditandatangani basah).
+     *
+     * @param  array<string, mixed>  $dataForm
+     */
+    public function pdfFormulirCutiPemohon(
+        User $pemohon,
+        Layanan $layanan,
+        array $dataForm = [],
+        ?Pengajuan $pengajuanTersimpan = null
+    ): \Barryvdh\DomPDF\PDF {
+        return $this->muatPdf(
+            'pdf.layanan-10-cuti-akademik',
+            $this->dataFormulirTtdPemohon($pemohon, $layanan, $dataForm, $pengajuanTersimpan, 'Formulir Cuti Akademik')
+        );
+    }
+
+    /**
+     * PDF formulir pindah universitas dinamis tanpa QR Dekan (untuk dicetak & diparaf).
+     *
+     * @param  array<string, mixed>  $dataForm
+     */
+    public function pdfFormulirPindahPemohon(
+        User $pemohon,
+        Layanan $layanan,
+        array $dataForm = [],
+        ?Pengajuan $pengajuanTersimpan = null
+    ): \Barryvdh\DomPDF\PDF {
+        return $this->muatPdf(
+            'pdf.layanan-12-pindah-universitas',
+            $this->dataFormulirTtdPemohon($pemohon, $layanan, $dataForm, $pengajuanTersimpan, 'Formulir Pindah Universitas')
+        );
+    }
+
+    /**
+     * Susun data view formulir bertanda tangan basah tanpa QR / e-sign Dekan.
+     *
+     * @param  array<string, mixed>  $dataForm
+     * @return array<string, mixed>
+     */
+    public function dataFormulirTtdPemohon(
+        User $pemohon,
+        Layanan $layanan,
+        array $dataForm = [],
+        ?Pengajuan $pengajuanTersimpan = null,
+        string $judulDokumen = 'Formulir'
+    ): array {
+        $pemohon->loadMissing(['profilMahasiswa.prodi', 'profilDosen.prodi']);
+
+        $dataTersimpan = [];
+        if ($pengajuanTersimpan !== null && (int) $pengajuanTersimpan->user_id === (int) $pemohon->id) {
+            $dataSnapshot = $pengajuanTersimpan->snapshot_data['data_form'] ?? null;
+            if (is_array($dataSnapshot)) {
+                $dataTersimpan = $dataSnapshot;
+            }
+        }
+
+        $pengajuanSementara = $this->pengajuanSementara(
+            $pemohon,
+            $layanan,
+            array_merge($dataTersimpan, $dataForm),
+            false
+        );
+
+        $pejabat = ProfilPejabat::with('user')
+            ->where('jabatan_struktural', 'like', '%Dekan%')
+            ->first();
+
+        $dataView = $this->bangunDataViewSurat(
+            pengajuan: $pengajuanSementara,
+            nomorSurat: '-',
+            tokenVerifikasi: '',
+            qrBase64: '',
+            isPratinjau: false,
+            pejabat: $pejabat
+        );
+
+        $dataView['judul_dokumen'] = $judulDokumen;
+        $dataView['qr_base64'] = '';
+        $dataView['tampilkan_qr'] = false;
+        $dataView['keterangan_an'] = null;
+        $dataView['sembunyikan_ttd'] = false;
+        $dataView['is_formulir_ttd'] = true;
+        $dataView['is_formulir_kosong'] = false;
+
+        return $dataView;
+    }
+
+    /**
      * @param  array<string, mixed>  $dataForm
      * @return list<array{kunci: string, judul: string, view: string, data: array<string, mixed>}>
      */
@@ -490,8 +575,18 @@ class PenerbitanService
             qrBase64: '',
             isPratinjau: true,
         );
-        $dataView['sembunyikan_ttd'] = true;
         $dataView['watermark_teks'] = 'DRAF BELUM DITANDATANGANI';
+
+        // Formulir cuti & pindah universitas: tampilkan ruang TTD basah tanpa QR sampai diterbitkan.
+        if (in_array($layanan->kode, ['10', '12'], true) || in_array($layanan->slug, ['cuti-akademik', 'pindah-universitas'], true)) {
+            $dataView['sembunyikan_ttd'] = false;
+            $dataView['tampilkan_qr'] = false;
+            $dataView['qr_base64'] = '';
+            $dataView['is_formulir_ttd'] = true;
+            $dataView['keterangan_an'] = null;
+        } else {
+            $dataView['sembunyikan_ttd'] = true;
+        }
 
         if ($layanan->kode === '05_peminjaman_gedung') {
             $izinSaja = $this->apakahModeGedungIzinSaja($dataForm);
@@ -884,6 +979,14 @@ class PenerbitanService
 
             // Beritahu pemohon via notifikasi lonceng
             $locked->user?->notify(new DokumenDiterbitkan($dokumen));
+
+            if (in_array($locked->layanan?->kode, ['10'], true) || $locked->layanan?->slug === 'cuti-akademik') {
+                app(CutiMahasiswaService::class)->sinkronkanDariPengajuanCuti($locked, $admin);
+            }
+
+            if (in_array($locked->layanan?->kode, ['11'], true) || $locked->layanan?->slug === 'aktif-kuliah-kembali') {
+                app(CutiMahasiswaService::class)->sinkronkanDariPengajuanAktifKembali($locked, $admin);
+            }
 
             if ($locked->layanan?->kode === '13') {
                 $locked->user?->notify(new NotifikasiTurnitinMahasiswa($locked, 'terbit', $dokumen));
@@ -2604,91 +2707,6 @@ class PenerbitanService
      */
     protected function renderQrCode(string $data): string
     {
-        $logoSpace = 7;
-        $options = new QROptions([
-            'outputInterface' => QRGdImagePNG::class,
-            'eccLevel' => EccLevel::H,
-            'addLogoSpace' => true,
-            'logoSpaceWidth' => $logoSpace,
-            'logoSpaceHeight' => $logoSpace,
-            'scale' => 15,
-        ]);
-
-        $base64 = (new QRCode($options))->render($data);
-
-        $logoPath = public_path('images/logo fakultas .jpg');
-        if (! file_exists($logoPath)) {
-            return $base64;
-        }
-
-        if (! str_starts_with($base64, 'data:image/png;base64,')) {
-            return $base64;
-        }
-
-        $qrBinary = base64_decode(substr($base64, strrpos($base64, ',') + 1));
-        if ($qrBinary === false) {
-            return $base64;
-        }
-
-        $qrImage = @imagecreatefromstring($qrBinary);
-        if (! $qrImage instanceof \GdImage) {
-            return $base64;
-        }
-
-        // Berkas logo fakultas berekstensi .jpg namun isinya PNG; muat via string.
-        $logoImage = @imagecreatefromstring((string) file_get_contents($logoPath));
-        if (! $logoImage instanceof \GdImage) {
-            imagedestroy($qrImage);
-
-            return $base64;
-        }
-
-        $qrWidth = imagesx($qrImage);
-        $qrHeight = imagesy($qrImage);
-        $logoWidth = imagesx($logoImage);
-        $logoHeight = imagesy($logoImage);
-
-        // Pas di kotak batas ~30% lebar QR, aspek segi panjang dipertahankan.
-        $maxWidth = (int) round($qrWidth * 0.30);
-        $maxHeight = (int) round($qrHeight * 0.30);
-        $scale = min($maxWidth / $logoWidth, $maxHeight / $logoHeight);
-        $logoDisplayWidth = max(1, (int) round($logoWidth * $scale));
-        $logoDisplayHeight = max(1, (int) round($logoHeight * $scale));
-
-        // Border putih tebal (~10% lebar logo) untuk memisahkan logo dari
-        // modul QR di belakangnya, agar logo tidak terlihat menimpa QR.
-        $padding = max(6, (int) round($logoDisplayWidth * 0.10));
-        $totalWidth = $logoDisplayWidth + ($padding * 2);
-        $totalHeight = $logoDisplayHeight + ($padding * 2);
-        $centerX = intdiv($qrWidth - $totalWidth, 2);
-        $centerY = intdiv($qrHeight - $totalHeight, 2);
-
-        // Latar putih untuk memisahkan logo dari modul QR di belakangnya.
-        $white = imagecolorallocate($qrImage, 255, 255, 255);
-        imagefilledrectangle($qrImage, $centerX, $centerY, $centerX + $totalWidth - 1, $centerY + $totalHeight - 1, $white);
-
-        imagecopyresampled(
-            $qrImage,
-            $logoImage,
-            $centerX + $padding,
-            $centerY + $padding,
-            0,
-            0,
-            $logoDisplayWidth,
-            $logoDisplayHeight,
-            $logoWidth,
-            $logoHeight
-        );
-
-        ob_start();
-        imagepng($qrImage);
-        $png = ob_get_clean();
-
-        $result = 'data:image/png;base64,'.base64_encode($png);
-
-        imagedestroy($logoImage);
-        imagedestroy($qrImage);
-
-        return $result;
+        return QrCodeFakultas::renderBase64($data);
     }
 }

@@ -107,6 +107,7 @@ class TampilanPembimbingDetailPengajuanTest extends TestCase
     {
         $dataForm = array_merge([
             'judul_penelitian' => 'Analisis Sistem Informasi Akademik Terpadu',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'pembimbing_1_id' => (string) $this->dosen1->id,
             'pembimbing_2_id' => (string) $this->dosen2->id,
             'jabatan_tujuan' => 'Kepala Dinas Kominfo',

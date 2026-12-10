@@ -141,6 +141,24 @@ class ProduksiPeriksaCommand extends Command
             $semuaLulus = false;
         }
 
+        // 8b. Keberadaan Super Admin aktif
+        $jumlahSuperAdmin = Schema::hasTable('users')
+            ? User::query()
+                ->whereHas('perans', fn ($q) => $q->where('kode', 'super_admin'))
+                ->count()
+            : 0;
+        $punyaSuperAdmin = $jumlahSuperAdmin >= 1;
+        $rows[] = [
+            'Keberadaan Akun Super Admin',
+            $punyaSuperAdmin ? '<info>LULUS</info>' : '<error>GAGAL</error>',
+            $punyaSuperAdmin
+                ? "Ditemukan {$jumlahSuperAdmin} akun super_admin"
+                : 'Belum ada Super Admin. Isi SUPERADMIN_* di .env lalu jalankan db:seed --force',
+        ];
+        if (! $punyaSuperAdmin) {
+            $semuaLulus = false;
+        }
+
         // 9. Nilai Pengaturan Sistem Terpusat
         $requiredKeys = [
             'instansi_nama_fakultas',
@@ -190,6 +208,19 @@ class ProduksiPeriksaCommand extends Command
             $isMigrationClean ? 'Seluruh berkas migrasi telah dijalankan' : count($pendingMigrations).' berkas migrasi belum dieksekusi',
         ];
         if (! $isMigrationClean) {
+            $semuaLulus = false;
+        }
+
+        // 11. Kebersihan Berkas Vite Hot (public/hot)
+        $hasHotFile = is_file(public_path('hot'));
+        $rows[] = [
+            'Kebersihan Berkas Vite Hot (public/hot)',
+            ! $hasHotFile ? '<info>LULUS</info>' : '<error>GAGAL</error>',
+            ! $hasHotFile
+                ? 'Tidak ada berkas public/hot sisa dev server'
+                : 'Berkas public/hot ditemukan! Hapus berkas ini atau jalankan npm run build agar aset produksi termuat.',
+        ];
+        if ($hasHotFile) {
             $semuaLulus = false;
         }
 

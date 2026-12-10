@@ -187,7 +187,7 @@
         }
 
         .kotak-paraf {
-            height: 38px;
+            height: 72px;
         }
     </style>
 </head>
@@ -304,7 +304,8 @@
     $waktuTtd = \Carbon\Carbon::parse($diterbitkan_pada ?? now())->setTimezone('Asia/Makassar');
     $tanggalTtd = $waktuTtd->translatedFormat('d F Y');
     $tanggalWaktuWita = $waktuTtd->translatedFormat('d F Y, H.i').' WITA';
-    $adaTtdElektronik = ! $isFormulirKosong && ! empty($qr_base64);
+    $tampilkanQr = ! empty($tampilkan_qr) || (! $isFormulirKosong && ! empty($qr_base64) && empty($isPratinjau) && empty($is_formulir_ttd));
+    $tampilkanBlokTtd = empty($sembunyikan_ttd) || ! empty($is_formulir_ttd) || ! empty($isPratinjau) || $isFormulirKosong;
 @endphp
     <div class="titimangsa">
         @if($isFormulirKosong)
@@ -314,14 +315,14 @@
         @endif
     </div>
 
-    @if(empty($sembunyikan_ttd))
+    @if($tampilkanBlokTtd)
     <!-- PENGESAHAN 4 PIHAK -->
     <table class="tabel-ttd">
         <tr>
             <td>
                 Disetujui :<br>
                 <strong>Dekan FRS</strong>
-                @if($adaTtdElektronik)
+                @if($tampilkanQr && ! empty($qr_base64))
                     <div class="qr-box">
                         <img src="{{ $qr_base64 }}" alt="QR Verifikasi Digital">
                     </div>
@@ -330,7 +331,7 @@
                 @endif
                 <div class="nama-pejabat">{{ $nama_pejabat ?? 'Muhamad Hidayat, Ph.D' }}</div>
                 <div>NIDN. {{ $nidn_pejabat ?? '0803097102' }}</div>
-                @if($adaTtdElektronik)
+                @if($tampilkanQr && ! empty($qr_base64))
                     <div style="font-size: 8pt; color: #555555; font-family: Arial, Helvetica, sans-serif; margin-top: 4px;">@if(!empty($keterangan_an)) Ditandatangani secara elektronik {{ $keterangan_an }}. @else Ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem. @endif Waktu penandatanganan: {{ $tanggalWaktuWita }}</div>
                 @endif
             </td>

@@ -223,6 +223,7 @@ $menuSuperAdmin = [
             ['kunci' => 'kelola-akun', 'label' => 'Kelola Akun', 'ikon' => 'peran', 'rute' => 'dasbor.super-admin.kelola-akun', 'gate' => 'kelola-akun', 'modul' => 'M2 (Kelola Akun, Status & Perpanjangan)'],
             ['kunci' => 'perubahan-data', 'label' => 'Perubahan Data', 'ikon' => 'verifikasi-pengguna', 'rute' => 'dasbor.perubahan-data', 'gate' => 'lihat-antrean-perubahan-data', 'modul' => 'M2 (Persetujuan Perubahan Data Identitas)'],
             ['kunci' => 'periode-akademik', 'label' => 'Periode Akademik', 'ikon' => 'kalender', 'rute' => 'dasbor.super-admin.periode-akademik', 'gate' => 'lihat-periode-akademik', 'modul' => 'M5 (Pengaturan & Buka Tutup Periode Akademik)'],
+            ['kunci' => 'cuti-akademik', 'label' => 'Cuti Akademik', 'ikon' => 'kalender', 'rute' => 'dasbor.super-admin.cuti-akademik', 'gate' => 'akses-super-admin', 'modul' => 'Pencatatan Cuti & Aktif Akademik Kembali'],
             ['kunci' => 'jabatan-dosen', 'label' => 'Jabatan Dosen', 'ikon' => 'tugas', 'rute' => 'dasbor.super-admin.jabatan-dosen', 'gate' => 'kelola-jabatan-dosen', 'modul' => 'M2 (Manajemen Jabatan Dosen Per Prodi)'],
             [
                 'kunci' => 'master-data',
