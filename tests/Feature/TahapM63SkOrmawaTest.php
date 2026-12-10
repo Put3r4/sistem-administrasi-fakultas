@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Enums\JenisBerkas;
 use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
-use App\Enums\StatusPersyaratan;
 use App\Models\Berkas;
 use App\Models\Dokumen;
 use App\Models\Layanan;
@@ -162,17 +161,6 @@ class TahapM63SkOrmawaTest extends TestCase
         ]);
 
         $transisiService = app(TransisiStatusService::class);
-
-        // Tandai seluruh berkas Sesuai
-        foreach ($this->layananOrmawa->persyaratan as $syarat) {
-            $transisiService->nilaiPersyaratan(
-                $pengajuan,
-                $syarat,
-                StatusPersyaratan::Sesuai,
-                null,
-                $this->adminFakultas
-            );
-        }
 
         // Simpan baseline counter surat
         $counterAwal = PenghitungNomorSurat::all()->mapWithKeys(fn ($item) => [

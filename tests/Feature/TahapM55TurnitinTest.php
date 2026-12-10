@@ -469,10 +469,10 @@ class TahapM55TurnitinTest extends TestCase
         $dokumen = Dokumen::where('pengajuan_id', $pengajuan->id)->firstOrFail();
         $this->assertSame(32, strlen($dokumen->token_qr));
 
-        // PDF terbit tepat 1 halaman A4 dan template memuat tabel acuan kategori Turnitin 5 kolom
+        // PDF terbit 2 halaman A4: hasil utama + lampiran klasifikasi Turnitin
         $pdfBinary = Storage::disk('local')->get($dokumen->path_berkas);
         $this->assertNotEmpty($pdfBinary);
-        $this->assertSame(1, preg_match_all('/\/Type\s*\/Page\b/', $pdfBinary));
+        $this->assertSame(2, preg_match_all('/\/Type\s*\/Page\b/', $pdfBinary));
 
         $htmlPdf = view('pdf.layanan-13-turnitin', [
             'judul_dokumen' => 'Surat Keterangan Hasil Uji Kemiripan',

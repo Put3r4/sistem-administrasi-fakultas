@@ -33,6 +33,10 @@ class AkunSuperAdminSeeder extends Seeder
             }
         }
 
+        if (app()->environment('production') && is_string($password) && strlen($password) < 14) {
+            throw new RuntimeException('SUPERADMIN_PASSWORD pada production wajib minimal 14 karakter.');
+        }
+
         $peranSuperAdmin = Peran::where('kode', PeranKode::SuperAdmin->value)->first();
 
         if (! $peranSuperAdmin) {

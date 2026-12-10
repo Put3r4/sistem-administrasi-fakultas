@@ -148,11 +148,15 @@ class TagihanAdminController extends Controller
             ->get();
 
         $daftarPeriode = PeriodeAkademik::query()->orderByDesc('is_active')->orderByDesc('tahun_mulai')->orderByDesc('id')->get();
-        $daftarAngkatan = ProfilMahasiswa::query()
-            ->select('angkatan')
-            ->distinct()
-            ->orderByDesc('angkatan')
-            ->pluck('angkatan')
+        $angkatanPerProdi = $this->tagihanService->daftarAngkatanAktifPerProdi(
+            $daftarProdi->pluck('id')->all()
+        );
+        $daftarAngkatan = collect($angkatanPerProdi)
+            ->flatten()
+            ->map(fn ($angkatan): string => trim((string) $angkatan))
+            ->filter()
+            ->unique()
+            ->sortDesc()
             ->values();
 
         $rekeningFakultas = $this->pengaturanService->rekeningFakultas();
@@ -161,6 +165,7 @@ class TagihanAdminController extends Controller
             'daftarProdi' => $daftarProdi,
             'daftarPeriode' => $daftarPeriode,
             'daftarAngkatan' => $daftarAngkatan,
+            'angkatanPerProdi' => $angkatanPerProdi,
             'rekeningFakultas' => $rekeningFakultas,
             'daftarKategori' => KategoriTagihan::cases(),
         ]);

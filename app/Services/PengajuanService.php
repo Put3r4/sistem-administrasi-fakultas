@@ -12,8 +12,10 @@ use App\Enums\TahapYudisium;
 use App\Enums\TipeKolom;
 use App\Models\AnggotaKelompok;
 use App\Models\AuditLog;
+use App\Models\CutiMahasiswa;
 use App\Models\Layanan;
 use App\Models\LinimasaPengajuan;
+use App\Models\Ormawa;
 use App\Models\Pengajuan;
 use App\Models\PeriodeAkademik;
 use App\Models\RelasiAkademik;
@@ -283,6 +285,11 @@ class PengajuanService
                 }
             }
 
+            // Normalisasi rincian MK remedial (format repeater baru) sebelum validasi kolom
+            if ($layanan->kode === '17_18' || $layanan->slug === 'remedial') {
+                $dataForm = $this->normalisasiRincianMkRemedial($dataForm);
+            }
+
             if ($layanan->kode === '12' || $layanan->slug === 'pindah-universitas') {
                 if (array_key_exists('tahun_akademik_pindah', $dataForm) && trim((string) $dataForm['tahun_akademik_pindah']) !== '') {
                     $tahunNormalized = $this->normalisasiTahunAkademikCuti($dataForm['tahun_akademik_pindah']);
@@ -514,10 +521,91 @@ class PengajuanService
                 }
             }
 
+            // Validasi minimal satu MK untuk format repeater baru (rincian_mk)
+            if (($layanan->kode === '17_18' || $layanan->slug === 'remedial')) {
+                $dataForm = $this->normalisasiRincianMkRemedial($dataForm);
+                $punyaRincianBaru = is_array($dataForm['rincian_mk'] ?? null)
+                    && collect($dataForm['rincian_mk'])->filter(fn ($b) => filled($b['nama'] ?? null))->isNotEmpty();
+                $punyaLegacy = is_array($dataForm['mata_kuliah'] ?? null)
+                    && collect($dataForm['mata_kuliah'])->filter(fn ($b) => is_array($b) && filled($b['nama_mk'] ?? null))->isNotEmpty();
+                $punyaTeks = is_string($dataForm['mata_kuliah'] ?? null) && trim((string) $dataForm['mata_kuliah']) !== '';
+
+                if (! $punyaRincianBaru && ! $punyaLegacy && ! $punyaTeks) {
+                    $errors['mata_kuliah'] = 'Minimal satu mata kuliah remedial wajib diisi.';
+                }
+            }
+
+            // Validasi Ormawa terverifikasi untuk pengajuan atas nama Ormawa (Gedung dll.)
+            if (! empty($dataForm['ormawa_id'])) {
+                $ormawaTerpilih = Ormawa::query()
+                    ->terverifikasiUntukPilihan()
+                    ->whereKey((int) $dataForm['ormawa_id'])
+                    ->first();
+
+                if (! $ormawaTerpilih) {
+                    $errors['ormawa_id'] = 'Organisasi mahasiswa yang dipilih belum terverifikasi atau SK kepengurusannya belum sah.';
+                } else {
+                    $dataForm['nama_ormawa'] = $ormawaTerpilih->nama;
+                }
+            } elseif (($dataForm['jenis_pemohon'] ?? '') === 'Ormawa') {
+                $errors['ormawa_id'] = 'Organisasi mahasiswa wajib dipilih dari daftar Ormawa terverifikasi.';
+            }
+
+            // Yudisium: Dosen PA wajib dari relasi akademik yang sudah dikonfirmasi
+            if ($layanan->kode === '15_16') {
+                $dosenPaRelasi = app(RelasiAkademikService::class)->dosenPaAktifMahasiswa($pemohon);
+                if (! $dosenPaRelasi) {
+                    $errors['dosen_pa_id'] = 'Anda belum memiliki relasi Dosen PA yang dikonfirmasi. Ajukan relasi Dosen PA terlebih dahulu sebelum mendaftar yudisium.';
+                } else {
+                    $dataForm['dosen_pa_id'] = $dosenPaRelasi->id;
+                }
+
+                $dataForm['nominal_bayar'] = 500000;
+                $dataForm['rekening_tujuan'] = 'Bank Mandiri 610007663755 a.n. FRS UTS';
+            }
+
+            // Validasi saling eksklusif Pembimbing / Penguji / Kaprodi / Sekprodi (PA dikecualikan)
+            $slotEksklusif = [
+                'pembimbing_1_id' => 'Dosen Pembimbing 1',
+                'pembimbing_2_id' => 'Dosen Pembimbing 2',
+                'pembimbing_nama' => 'Dosen Pembimbing',
+                'penguji_1_nama' => 'Dosen Penguji 1',
+                'penguji_2_nama' => 'Dosen Penguji 2',
+                'penguji_1_id' => 'Dosen Penguji 1',
+                'penguji_2_id' => 'Dosen Penguji 2',
+                'kaprodi_id' => 'Kaprodi',
+                'sekprodi_id' => 'Sekprodi',
+            ];
+            $dosenTerpakai = [];
+            foreach ($slotEksklusif as $kunciSlot => $labelSlot) {
+                $nilaiSlot = $dataForm[$kunciSlot] ?? null;
+                if ($nilaiSlot === null || $nilaiSlot === '') {
+                    continue;
+                }
+                $idDosen = (string) $nilaiSlot;
+                if (isset($dosenTerpakai[$idDosen])) {
+                    $errors[$kunciSlot] = "{$labelSlot} tidak boleh sama dengan {$dosenTerpakai[$idDosen]} pada formulir yang sama.";
+                } else {
+                    $dosenTerpakai[$idDosen] = $labelSlot;
+                }
+            }
+
+            if (
+                ! empty($dataForm['kaprodi_id'])
+                && ! empty($dataForm['sekprodi_id'])
+                && (string) $dataForm['kaprodi_id'] === (string) $dataForm['sekprodi_id']
+            ) {
+                $errors['sekprodi_id'] = 'Kaprodi dan Sekprodi tidak boleh diisi oleh orang yang sama dalam satu formulir.';
+            }
+
             // Validasi K1: Akumulasi Cuti Akademik Maksimal 2 Semester (Layanan 10)
             if (($layanan->kode === '10' || $layanan->slug === 'cuti-akademik') && ! isset($errors['durasi_semester'])) {
+                if (app(CutiMahasiswaService::class)->sedangCuti($pemohon)) {
+                    $errors['durasi_semester'] = 'Anda masih tercatat sedang cuti akademik. Ajukan Aktif Kuliah Kembali terlebih dahulu sebelum mengajukan cuti baru.';
+                }
+
                 $kuotaCuti = $this->ringkasanKuotaCuti($pemohon, $layanan, $pengajuan->id);
-                if ($kuotaCuti['batas_maksimal'] !== null) {
+                if ($kuotaCuti['batas_maksimal'] !== null && ! isset($errors['durasi_semester'])) {
                     $durasiDiminta = $this->parseDurasiSemesterCuti($dataForm['durasi_semester'] ?? '1 Semester');
 
                     if (($kuotaCuti['total_terpakai'] + $durasiDiminta) > $kuotaCuti['batas_maksimal']) {
@@ -526,13 +614,23 @@ class PengajuanService
                 }
             }
 
+            if (($layanan->kode === '11' || $layanan->slug === 'aktif-kuliah-kembali')
+                && ! app(CutiMahasiswaService::class)->sedangCuti($pemohon)) {
+                $errors['tahun_akademik_aktif'] = 'Tidak ditemukan catatan cuti akademik yang sedang berlangsung. Hubungi Super Admin bila data cuti Anda belum tercatat.';
+            }
+
             // Validasi Khusus Remedial (Layanan 17_18 / slug: remedial)
             if ($layanan->kode === '17_18' || $layanan->slug === 'remedial') {
-                $mataKuliahList = $dataForm['mata_kuliah'] ?? $dataForm['daftar_mata_kuliah'] ?? [];
-                if (is_string($mataKuliahList)) {
-                    $decoded = json_decode($mataKuliahList, true);
-                    if (is_array($decoded)) {
-                        $mataKuliahList = $decoded;
+                $mataKuliahList = [];
+                if (is_array($dataForm['rincian_mk'] ?? null) && $dataForm['rincian_mk'] !== []) {
+                    $mataKuliahList = $dataForm['rincian_mk'];
+                } else {
+                    $kandidat = $dataForm['mata_kuliah'] ?? $dataForm['daftar_mata_kuliah'] ?? [];
+                    if (is_string($kandidat)) {
+                        $decoded = json_decode($kandidat, true);
+                        $mataKuliahList = is_array($decoded) ? $decoded : [];
+                    } elseif (is_array($kandidat)) {
+                        $mataKuliahList = $kandidat;
                     }
                 }
 
@@ -540,20 +638,24 @@ class PengajuanService
                 $totalSksHitung = 0;
 
                 if (! empty($mataKuliahList) && is_array($mataKuliahList)) {
-                    if (count($mataKuliahList) > 4) {
+                    $barisTerstruktur = collect($mataKuliahList)->filter(fn ($mk) => is_array($mk))->values();
+                    if ($barisTerstruktur->count() > 4) {
                         $errors['mata_kuliah'] = 'Pendaftaran ujian remedial maksimal 4 mata kuliah.';
                     }
 
-                    foreach ($mataKuliahList as $idx => $mk) {
+                    foreach ($barisTerstruktur as $idx => $mk) {
                         $sks = (int) ($mk['sks'] ?? 0);
-                        $nilaiLama = strtoupper(trim((string) ($mk['nilai_lama'] ?? '')));
+                        $totalSksHitung += $sks;
 
-                        if (! in_array($nilaiLama, $nilaiLamaDiizinkan, true)) {
-                            $namaMk = $mk['nama_mk'] ?? 'Mata Kuliah '.($idx + 1);
-                            $errors["mata_kuliah_{$idx}_nilai"] = "Nilai lama {$namaMk} ({$nilaiLama}) tidak memenuhi syarat remedial. Hanya nilai B-, C+, C, D, dan E yang diizinkan.";
+                        if (! array_key_exists('nilai_lama', $mk)) {
+                            continue;
                         }
 
-                        $totalSksHitung += $sks;
+                        $nilaiLama = strtoupper(trim((string) ($mk['nilai_lama'] ?? '')));
+                        if (! in_array($nilaiLama, $nilaiLamaDiizinkan, true)) {
+                            $namaMk = $mk['nama_mk'] ?? $mk['nama'] ?? 'Mata Kuliah '.($idx + 1);
+                            $errors["mata_kuliah_{$idx}_nilai"] = "Nilai lama {$namaMk} ({$nilaiLama}) tidak memenuhi syarat remedial. Hanya nilai B-, C+, C, D, dan E yang diizinkan.";
+                        }
                     }
                 }
 
@@ -587,10 +689,9 @@ class PengajuanService
                     continue;
                 }
 
-                // Bukti Turnitin yudisium dipilih dari Layanan 13, bukan diunggah ulang
+                // Bukti Turnitin yudisium dipilih dari Layanan 13 (opsional), bukan diunggah ulang
                 if ($layanan->kode === '15_16' && $syarat->kode_slot === 'bukti_turnitin') {
-                    $pendaftaran = $pengajuan->yudisium;
-                    if (! $pendaftaran?->pengajuan_turnitin_id) {
+                    if ($syarat->wajib && ! $pengajuan->yudisium?->pengajuan_turnitin_id) {
                         $errors['pengajuan_turnitin_id'] = 'Pilih bukti Turnitin dari pengajuan Turnitin Anda (Layanan 13) sebelum mengajukan yudisium.';
                     }
 
@@ -943,8 +1044,26 @@ class PengajuanService
         $batasMaksimal = config('frs.akademik.batas_maksimal_semester_cuti', 2);
         $batasMaksimal = $batasMaksimal !== null ? (int) $batasMaksimal : null;
 
-        $terpakaiDisetujui = 0;
+        // Registry cuti (mandiri + dicutikan kampus) sebagai sumber terpakai yang sudah final
+        $terpakaiDisetujui = (int) CutiMahasiswa::query()
+            ->where('user_id', $pemohon->id)
+            ->whereIn('jenis', [CutiMahasiswa::JENIS_CUTI_MANDIRI, CutiMahasiswa::JENIS_DICUTIKAN_KAMPUS])
+            ->when(
+                $kecualikanPengajuanId !== null,
+                fn ($q) => $q->where(function ($inner) use ($kecualikanPengajuanId) {
+                    $inner->whereNull('pengajuan_id')
+                        ->orWhere('pengajuan_id', '!=', $kecualikanPengajuanId);
+                })
+            )
+            ->sum('durasi_semester');
+
         $terpakaiProses = 0;
+        $pengajuanRegistryIds = CutiMahasiswa::query()
+            ->where('user_id', $pemohon->id)
+            ->whereIn('jenis', [CutiMahasiswa::JENIS_CUTI_MANDIRI, CutiMahasiswa::JENIS_DICUTIKAN_KAMPUS])
+            ->whereNotNull('pengajuan_id')
+            ->pluck('pengajuan_id')
+            ->all();
 
         if ($layananId !== null) {
             $pengajuanList = Pengajuan::query()
@@ -962,7 +1081,10 @@ class PengajuanService
             foreach ($pengajuanList as $item) {
                 $durasi = $this->parseDurasiSemesterCuti($item->snapshot_data['data_form']['durasi_semester'] ?? '1 Semester');
                 if (in_array($item->status, [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan], true)) {
-                    $terpakaiDisetujui += $durasi;
+                    // Hitung hanya jika belum tercatat di registry (kompatibilitas data lama)
+                    if (! in_array($item->id, $pengajuanRegistryIds, true)) {
+                        $terpakaiDisetujui += $durasi;
+                    }
                 } else {
                     $terpakaiProses += $durasi;
                 }
@@ -1147,5 +1269,76 @@ class PengajuanService
                 'layanan' => 'Layanan Surat Izin Kunjungan Industri / Lapangan untuk akun Dosen hanya dapat diajukan oleh Ketua atau Sekretaris Program Studi atas nama Program Studi.',
             ]);
         }
+    }
+
+    /**
+     * Normalisasi format repeater MK remedial (rincian_mk) tanpa merusak payload legacy mata_kuliah.
+     *
+     * @param  array<string, mixed>  $dataForm
+     * @return array<string, mixed>
+     */
+    protected function normalisasiRincianMkRemedial(array $dataForm): array
+    {
+        $sumber = $dataForm['rincian_mk'] ?? null;
+        if ($sumber === null && is_array($dataForm['mata_kuliah'] ?? null)) {
+            $sample = collect($dataForm['mata_kuliah'])->first(fn ($b) => is_array($b));
+            // Format baru memakai kunci "nama"; legacy memakai "nama_mk"
+            if (is_array($sample) && array_key_exists('nama', $sample) && ! array_key_exists('nama_mk', $sample)) {
+                $sumber = $dataForm['mata_kuliah'];
+            }
+        }
+
+        if (is_string($sumber)) {
+            $decoded = json_decode($sumber, true);
+            $sumber = is_array($decoded) ? $decoded : null;
+        }
+
+        if (! is_array($sumber)) {
+            return $dataForm;
+        }
+
+        $bersih = [];
+        $totalSksHitung = 0;
+        foreach ($sumber as $baris) {
+            if (! is_array($baris)) {
+                continue;
+            }
+            $namaMk = trim((string) ($baris['nama'] ?? ''));
+            if ($namaMk === '') {
+                continue;
+            }
+            $sks = (int) ($baris['sks'] ?? 0);
+            $bersih[] = [
+                'nama' => $namaMk,
+                'kode' => trim((string) ($baris['kode'] ?? $baris['kode_mk'] ?? '')),
+                'sks' => $sks > 0 ? $sks : null,
+            ];
+            $totalSksHitung += max(0, $sks);
+        }
+
+        if ($bersih === []) {
+            return $dataForm;
+        }
+
+        $dataForm['rincian_mk'] = $bersih;
+        $dataForm['mata_kuliah'] = collect($bersih)
+            ->map(function (array $b) {
+                $label = $b['nama'];
+                if ($b['kode'] !== '') {
+                    $label .= ' ('.$b['kode'].')';
+                }
+                if (! empty($b['sks'])) {
+                    $label .= ' — '.$b['sks'].' SKS';
+                }
+
+                return $label;
+            })
+            ->implode("\n");
+
+        if ($totalSksHitung > 0 && empty($dataForm['total_sks'])) {
+            $dataForm['total_sks'] = $totalSksHitung;
+        }
+
+        return $dataForm;
     }
 }

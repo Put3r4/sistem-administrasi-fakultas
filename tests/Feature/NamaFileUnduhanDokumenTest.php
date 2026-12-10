@@ -55,6 +55,7 @@ class NamaFileUnduhanDokumenTest extends TestCase
                 ],
                 'data_form' => [
                     'judul_penelitian' => 'Sistem Informasi',
+                    'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                     'nama_instansi' => 'Dinas Kominfo',
                 ],
             ],

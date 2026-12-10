@@ -82,7 +82,27 @@ class TahapM26MasterDataNotifikasiAuditTest extends TestCase
         $this->actingAs($dosen)->get(route('dasbor.super-admin.master-data'))->assertForbidden();
         $this->actingAs($mahasiswa)->get(route('dasbor.super-admin.master-data'))->assertForbidden();
 
-        // Modifikasi Master Data (POST Ruangan)
+        // Modifikasi Master Data inti (POST Prodi — hanya Super Admin)
+        $payloadProdi = [
+            'kode' => 'SC',
+            'nama' => 'Sistem Cerdas',
+        ];
+
+        $this->actingAs($adminFakultas)->post(route('dasbor.super-admin.master-data.prodi.store'), $payloadProdi)->assertForbidden();
+        $this->actingAs($dekan)->post(route('dasbor.super-admin.master-data.prodi.store'), $payloadProdi)->assertForbidden();
+        $this->actingAs($wadek)->post(route('dasbor.super-admin.master-data.prodi.store'), $payloadProdi)->assertForbidden();
+
+        $this->actingAs($superAdmin)
+            ->from(route('dasbor.super-admin.master-data.prodi'))
+            ->post(route('dasbor.super-admin.master-data.prodi.store'), $payloadProdi)
+            ->assertRedirect(route('dasbor.super-admin.master-data.prodi'));
+
+        $this->assertDatabaseHas('prodi', [
+            'kode' => 'SC',
+            'nama' => 'Sistem Cerdas',
+        ]);
+
+        // Ruangan dapat dikelola Admin Fakultas (gate kelola-ruangan), Dekan/Wadek tetap ditolak
         $payloadRuangan = [
             'nama' => 'Lab Sistem Cerdas Baru',
             'jenis' => JenisRuangan::Laboratorium->value,
@@ -90,20 +110,13 @@ class TahapM26MasterDataNotifikasiAuditTest extends TestCase
             'aktif' => true,
         ];
 
-        // Non Super Admin ditolak mengubah (403)
-        $this->actingAs($adminFakultas)->post(route('dasbor.super-admin.master-data.ruangan.store'), $payloadRuangan)->assertForbidden();
         $this->actingAs($dekan)->post(route('dasbor.super-admin.master-data.ruangan.store'), $payloadRuangan)->assertForbidden();
         $this->actingAs($wadek)->post(route('dasbor.super-admin.master-data.ruangan.store'), $payloadRuangan)->assertForbidden();
 
-        // Super Admin diizinkan mengubah
-        $this->actingAs($superAdmin)
+        $this->actingAs($adminFakultas)
             ->from(route('dasbor.super-admin.master-data.ruangan'))
             ->post(route('dasbor.super-admin.master-data.ruangan.store'), $payloadRuangan)
             ->assertRedirect(route('dasbor.super-admin.master-data.ruangan'));
-
-        $this->assertDatabaseHas('ruangan', [
-            'nama' => 'Lab Sistem Cerdas Baru',
-        ]);
     }
 
     /**

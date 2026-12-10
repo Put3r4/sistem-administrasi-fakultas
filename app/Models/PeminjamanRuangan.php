@@ -28,6 +28,7 @@ class PeminjamanRuangan extends Model
         'jam_selesai',
         'durasi_menit',
         'keperluan',
+        'ormawa_id',
         'nama_organisasi',
         'surat_pengantar_berkas_id',
         'jumlah_peserta',

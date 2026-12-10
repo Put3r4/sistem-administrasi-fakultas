@@ -136,6 +136,7 @@ class AngkatanDinamisRegisterTest extends TestCase
             'mhs_angkatan' => '2019',
             'mhs_nim' => '2610550994',
             'email' => 'valid.atas@gmail.com',
+            'mhs_whatsapp' => '0812345678901',
         ]));
         $resBatasAtas->assertSessionDoesntHaveErrors(['angkatan']);
         $resBatasAtas->assertRedirect('/status-akun');
@@ -169,6 +170,7 @@ class AngkatanDinamisRegisterTest extends TestCase
         $payload2023 = $this->payloadMahasiswa([
             'mhs_nim' => '231001049',
             'email' => 'nim.2023@gmail.com',
+            'mhs_whatsapp' => '081345678901',
         ]);
         unset($payload2023['mhs_angkatan']);
 

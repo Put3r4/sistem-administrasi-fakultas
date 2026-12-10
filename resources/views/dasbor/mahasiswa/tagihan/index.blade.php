@@ -11,7 +11,7 @@
     <div class="space-y-6">
         <x-judul-halaman
             judul="Tagihan Pembayaran Mahasiswa"
-            deskripsi="Daftar tagihan Praktikum &amp; Skripsi, informasi rekening tujuan transfer, pengunggahan bukti bayar, dan unduhan kwitansi resmi."
+            deskripsi="Daftar tagihan Praktikum & Skripsi, informasi rekening tujuan transfer, pengunggahan bukti bayar, dan unduhan kwitansi resmi."
         />
 
         @if(session('status'))

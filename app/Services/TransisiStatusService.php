@@ -498,6 +498,14 @@ class TransisiStatusService
                 app(OrmawaService::class)->sinkronkanDariPengajuanDisetujui($locked, $penyetuju, $catatan);
             }
 
+            if (in_array($locked->layanan?->kode, ['10'], true) || $locked->layanan?->slug === 'cuti-akademik') {
+                app(CutiMahasiswaService::class)->sinkronkanDariPengajuanCuti($locked, $penyetuju);
+            }
+
+            if (in_array($locked->layanan?->kode, ['11'], true) || $locked->layanan?->slug === 'aktif-kuliah-kembali') {
+                app(CutiMahasiswaService::class)->sinkronkanDariPengajuanAktifKembali($locked, $penyetuju);
+            }
+
             // Beritahu pemohon
             if ($adalahTurnitin) {
                 $locked->user?->notify(new NotifikasiTurnitinMahasiswa($locked, 'diproses'));

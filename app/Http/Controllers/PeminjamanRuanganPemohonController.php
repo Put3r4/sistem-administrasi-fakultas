@@ -7,6 +7,7 @@ use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
 use App\Enums\StatusPeminjamanRuangan;
 use App\Models\Berkas;
+use App\Models\Ormawa;
 use App\Models\PeminjamanInventaris;
 use App\Models\PeminjamanRuangan;
 use App\Models\RiwayatPeminjaman;
@@ -115,7 +116,8 @@ class PeminjamanRuanganPemohonController extends Controller
             'jam_selesai' => ['required', 'date_format:H:i'],
             'keperluan' => ['required', 'string', 'max:1000'],
             'kategori' => ['required', 'in:pribadi,ormawa'],
-            'nama_organisasi' => ['required_if:kategori,ormawa', 'nullable', 'string', 'max:150'],
+            'ormawa_id' => ['required_if:kategori,ormawa', 'nullable', 'integer', 'exists:ormawa,id'],
+            'nama_organisasi' => ['nullable', 'string', 'max:150'],
             'jumlah_peserta' => ['nullable', 'integer', 'min:1', 'max:500'],
             'surat_pengantar_berkas_id' => ['nullable', 'integer'],
         ], [
@@ -124,7 +126,7 @@ class PeminjamanRuanganPemohonController extends Controller
             'jam_mulai.required' => 'Jam mulai peminjaman wajib diisi.',
             'jam_selesai.required' => 'Jam selesai peminjaman wajib diisi.',
             'keperluan.required' => 'Keperluan peminjaman wajib diisi.',
-            'nama_organisasi.required_if' => 'Nama organisasi / ormawa wajib diisi jika peminjaman atas nama Ormawa.',
+            'ormawa_id.required_if' => 'Organisasi mahasiswa wajib dipilih jika peminjaman atas nama Ormawa.',
         ]);
 
         $validator->fails();
@@ -138,6 +140,21 @@ class PeminjamanRuanganPemohonController extends Controller
                 'surat_pengantar',
                 'Permohonan atas nama Ormawa / Organisasi wajib melampirkan berkas surat pengantar kegiatan (PDF, maks 2 MB).'
             );
+        }
+
+        $ormawaId = null;
+        $namaOrganisasi = null;
+        if ($request->input('kategori') === 'ormawa') {
+            $ormawa = Ormawa::query()
+                ->terverifikasiUntukPilihan()
+                ->whereKey((int) $request->input('ormawa_id'))
+                ->first();
+            if (! $ormawa) {
+                $validator->errors()->add('ormawa_id', 'Organisasi mahasiswa yang dipilih belum terverifikasi atau SK kepengurusannya belum sah.');
+            } else {
+                $ormawaId = $ormawa->id;
+                $namaOrganisasi = $ormawa->nama;
+            }
         }
 
         if ($validator->errors()->isNotEmpty()) {
@@ -154,7 +171,8 @@ class PeminjamanRuanganPemohonController extends Controller
             'jam_mulai' => $request->input('jam_mulai'),
             'jam_selesai' => $request->input('jam_selesai'),
             'keperluan' => $request->input('keperluan'),
-            'nama_organisasi' => $request->input('kategori') === 'ormawa' ? $request->input('nama_organisasi') : null,
+            'ormawa_id' => $ormawaId,
+            'nama_organisasi' => $namaOrganisasi,
             'surat_pengantar_berkas_id' => $berkasSuratPengantar?->id,
             'jumlah_peserta' => $request->filled('jumlah_peserta') ? (int) $request->input('jumlah_peserta') : null,
         ];

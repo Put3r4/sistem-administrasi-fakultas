@@ -286,15 +286,15 @@ class KalenderReservasiRuanganRealTest extends TestCase
 
     public function test_kapasitas_bulanan_gedung_membedakan_sebagian_dan_penuh_berdasarkan_jumlah_sub_ruang(): void
     {
-        // 1 dari 2 ruang anak di Integrated Lab dipakai seharian -> status hari harus 'sebagian'
+        // 1 dari 2 ruang anak dipakai satu sesi (maks. 4 jam) -> status hari harus 'sebagian'
         $peminjamanSebagian = $this->ruanganService->ajukan($this->mahasiswa, [
             'mode_lingkup' => 'sebagian',
             'gedung_id' => $this->gedungIl->id,
             'ruangan_ids' => [$this->kelasA->id],
             'tanggal_pinjam' => $this->tanggalUji,
             'jam_mulai' => '08:00',
-            'jam_selesai' => '17:00',
-            'keperluan' => 'Satu Sub-Ruang Seharian',
+            'jam_selesai' => '12:00',
+            'keperluan' => 'Satu Sub-Ruang Satu Sesi',
         ]);
         $this->ruanganService->setujui($peminjamanSebagian, $this->adminFakultas);
 
@@ -303,20 +303,26 @@ class KalenderReservasiRuanganRealTest extends TestCase
             ->assertOk()
             ->assertJsonPath("data.hari.{$this->tanggalUji}.status", 'sebagian');
 
-        // Tanggal berbeda: seluruh ruang anak (mode 'penuh') dipakai seharian -> status hari harus 'penuh'
+        // Tanggal berbeda: seluruh ruang anak (mode 'penuh') terisi penuh jam operasional lewat beberapa sesi ≤4 jam
         $tanggalPenuh = Carbon::parse($this->tanggalUji, 'Asia/Makassar')->addDay();
         $tanggalPenuhStr = $tanggalPenuh->toDateString();
         $bulanPenuhStr = $tanggalPenuh->format('Y-m');
 
-        $peminjamanPenuh = $this->ruanganService->ajukan($this->mahasiswa, [
-            'mode_lingkup' => 'penuh',
-            'gedung_id' => $this->gedungIl->id,
-            'tanggal_pinjam' => $tanggalPenuhStr,
-            'jam_mulai' => '08:00',
-            'jam_selesai' => '17:00',
-            'keperluan' => 'Seluruh Gedung Seharian',
-        ]);
-        $this->ruanganService->setujui($peminjamanPenuh, $this->adminFakultas);
+        foreach ([
+            ['08:00', '12:00', 'Seluruh Gedung Sesi Pagi'],
+            ['12:00', '16:00', 'Seluruh Gedung Sesi Siang'],
+            ['16:00', '17:00', 'Seluruh Gedung Sesi Sore'],
+        ] as [$mulai, $selesai, $keperluan]) {
+            $peminjamanPenuh = $this->ruanganService->ajukan($this->mahasiswa, [
+                'mode_lingkup' => 'penuh',
+                'gedung_id' => $this->gedungIl->id,
+                'tanggal_pinjam' => $tanggalPenuhStr,
+                'jam_mulai' => $mulai,
+                'jam_selesai' => $selesai,
+                'keperluan' => $keperluan,
+            ]);
+            $this->ruanganService->setujui($peminjamanPenuh, $this->adminFakultas);
+        }
 
         $this->actingAs($this->mahasiswaLain)
             ->getJson("/peminjaman-ruangan/ketersediaan?ruangan_id={$this->gedungIl->id}&bulan={$bulanPenuhStr}")

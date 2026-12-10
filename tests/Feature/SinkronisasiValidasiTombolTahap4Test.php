@@ -225,7 +225,13 @@ class SinkronisasiValidasiTombolTahap4Test extends TestCase
             ->get(route('dasbor.admin-fakultas.antrean.show', $pengajuan->id));
 
         $resAntrean->assertStatus(200);
-        $this->assertGreaterThanOrEqual(1, substr_count($resAntrean->getContent(), 'minlength="3"'));
+        $html = $resAntrean->getContent();
+        $resAntrean->assertSee('Kembalikan untuk Revisi', false);
+        $resAntrean->assertSee('name="alasan_penolakan"', false);
+        $resAntrean->assertSee('maxlength="1000"', false);
+        $resAntrean->assertSee('Opsional — catatan per berkas digabung otomatis', false);
+        $this->assertStringNotContainsString('minlength="3"', $html);
         $resAntrean->assertDontSee('Minta Revisi ke Pemohon');
+        $resAntrean->assertDontSee('minlength="3"', false);
     }
 }

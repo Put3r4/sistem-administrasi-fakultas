@@ -5,12 +5,17 @@ namespace App\Http\Controllers\MasterData;
 use App\Enums\StatusOrmawa;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\Layanan;
 use App\Models\Ormawa;
 use App\Models\OrmawaDokumen;
 use App\Models\OrmawaRiwayat;
+use App\Models\PeminjamanInventaris;
+use App\Models\PeminjamanRuangan;
+use App\Models\Pengajuan;
 use App\Services\OrmawaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -66,9 +71,15 @@ class OrmawaController extends Controller
             ->paginate(15, ['*'], 'riwayat_page')
             ->withQueryString();
 
+        $filterSuratOrmawaId = $request->filled('surat_ormawa_id')
+            ? (int) $request->input('surat_ormawa_id')
+            : null;
+
         return view('dasbor.master-data.ormawa.index', [
             'ormawaList' => $ormawaList,
             'riwayatList' => $riwayatList,
+            'daftarSuratOrmawa' => $this->kumpulkanSuratPengajuanOrmawa($filterSuratOrmawaId),
+            'filterSuratOrmawaId' => $filterSuratOrmawaId,
             'semuaOrmawaRingkas' => Ormawa::query()->orderBy('nama')->get(['id', 'nama']),
             'totalOrmawa' => Ormawa::count(),
             'totalOrmawaAktif' => Ormawa::where('status', StatusOrmawa::Aktif->value)->count(),
@@ -78,6 +89,90 @@ class OrmawaController extends Controller
             'daftarStatus' => StatusOrmawa::cases(),
             'daftarJenisDokumen' => OrmawaDokumen::daftarJenisDokumen(),
         ]);
+    }
+
+    /**
+     * Agregasi pengajuan/peminjaman yang mengatasnamakan Ormawa terdaftar.
+     *
+     * @return Collection<int, array{jenis: string, ormawa: string, ormawa_id: int|null, nomor: string, pemohon: string, status: string, tanggal: string|null, tautan: string|null}>
+     */
+    protected function kumpulkanSuratPengajuanOrmawa(?int $filterOrmawaId = null): Collection
+    {
+        $layananGedungId = Layanan::query()->where('kode', '05_peminjaman_gedung')->value('id');
+
+        $pengajuanGedung = collect();
+        if ($layananGedungId) {
+            $pengajuanGedung = Pengajuan::query()
+                ->with(['user', 'layanan'])
+                ->where('layanan_id', $layananGedungId)
+                ->where(function ($q) {
+                    $q->where('snapshot_data->data_form->jenis_pemohon', 'Ormawa')
+                        ->orWhereNotNull('snapshot_data->data_form->ormawa_id');
+                })
+                ->latest('id')
+                ->limit(100)
+                ->get()
+                ->map(function (Pengajuan $pengajuan) {
+                    $dataForm = is_array($pengajuan->snapshot_data['data_form'] ?? null)
+                        ? $pengajuan->snapshot_data['data_form']
+                        : [];
+                    $ormawaId = isset($dataForm['ormawa_id']) ? (int) $dataForm['ormawa_id'] : null;
+
+                    return [
+                        'jenis' => 'Peminjaman Gedung',
+                        'ormawa' => (string) ($dataForm['nama_ormawa'] ?? '-'),
+                        'ormawa_id' => $ormawaId,
+                        'nomor' => (string) ($pengajuan->nomor_tiket ?: '#'.$pengajuan->id),
+                        'pemohon' => (string) ($pengajuan->user?->name ?? '-'),
+                        'status' => (string) ($pengajuan->status?->value ?? '-'),
+                        'tanggal' => optional($pengajuan->created_at)?->setTimezone('Asia/Makassar')->format('d/m/Y H:i'),
+                        'tautan' => route('dasbor.admin-fakultas.antrean.show', $pengajuan->id),
+                    ];
+                });
+        }
+
+        $ruangan = PeminjamanRuangan::query()
+            ->with('user')
+            ->whereNotNull('ormawa_id')
+            ->when($filterOrmawaId, fn ($q) => $q->where('ormawa_id', $filterOrmawaId))
+            ->latest('id')
+            ->limit(100)
+            ->get()
+            ->map(fn (PeminjamanRuangan $item) => [
+                'jenis' => 'Peminjaman Ruangan',
+                'ormawa' => (string) ($item->nama_organisasi ?? '-'),
+                'ormawa_id' => $item->ormawa_id ? (int) $item->ormawa_id : null,
+                'nomor' => (string) ($item->nomor_peminjaman ?? '#'.$item->id),
+                'pemohon' => (string) ($item->user?->name ?? '-'),
+                'status' => (string) ($item->status?->value ?? $item->status ?? '-'),
+                'tanggal' => optional($item->created_at)?->setTimezone('Asia/Makassar')->format('d/m/Y H:i'),
+                'tautan' => route('dasbor.sarpras.pemantauan.ruangan', $item),
+            ]);
+
+        $inventaris = PeminjamanInventaris::query()
+            ->with('user')
+            ->whereNotNull('ormawa_id')
+            ->when($filterOrmawaId, fn ($q) => $q->where('ormawa_id', $filterOrmawaId))
+            ->latest('id')
+            ->limit(100)
+            ->get()
+            ->map(fn (PeminjamanInventaris $item) => [
+                'jenis' => 'Peminjaman Inventaris',
+                'ormawa' => (string) ($item->nama_organisasi ?? '-'),
+                'ormawa_id' => $item->ormawa_id ? (int) $item->ormawa_id : null,
+                'nomor' => (string) ($item->nomor_peminjaman ?? '#'.$item->id),
+                'pemohon' => (string) ($item->user?->name ?? '-'),
+                'status' => (string) ($item->status?->value ?? $item->status ?? '-'),
+                'tanggal' => optional($item->created_at)?->setTimezone('Asia/Makassar')->format('d/m/Y H:i'),
+                'tautan' => route('dasbor.sarpras.pemantauan.inventaris', $item),
+            ]);
+
+        return $pengajuanGedung
+            ->concat($ruangan)
+            ->concat($inventaris)
+            ->when($filterOrmawaId, fn (Collection $koleksi) => $koleksi->where('ormawa_id', $filterOrmawaId)->values())
+            ->sortByDesc('tanggal')
+            ->values();
     }
 
     /**

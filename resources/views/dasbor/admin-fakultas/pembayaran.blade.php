@@ -10,7 +10,7 @@
 
     <x-judul-halaman 
         judul="Pencatatan & Verifikasi Pembayaran Layanan"
-        deskripsi="Pusat validasi bukti transfer biaya pendaftaran ujian remedial (Rp 75.000/SKS) dan administrasi akademik ke rekening resmi FRS UTS."
+        deskripsi="Rekap terpusat verifikasi pembayaran Remedial, Yudisium, serta Tagihan Praktikum/Skripsi ke rekening resmi FRS UTS."
     />
 
     <div class="space-y-6" x-data="{
@@ -66,34 +66,120 @@
             />
         </div>
 
-        <!-- Filter & Antrean Pembayaran -->
+        <!-- Tab Sumber: Layanan vs Tagihan -->
+        <div class="flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-[#F0EDE8] border border-[#C9C5BE]/60 text-xs w-fit">
+            <a
+                href="{{ route('dasbor.admin-fakultas.pembayaran', ['sumber' => 'layanan', 'status' => $statusFilter, 'q' => $cari]) }}"
+                class="px-3.5 py-1.5 rounded-xl font-semibold transition-all flex items-center gap-1.5 {{ ($sumber ?? 'layanan') === 'layanan' ? 'bg-white text-[#191919] shadow-2xs' : 'text-neutral-600 hover:text-[#191919]' }}"
+            >
+                <span>Remedial &amp; Yudisium</span>
+                @if(($menungguLayananCount ?? 0) > 0)
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-[#FEF7E8] text-[#945B00] border border-[#F7DCB0]">{{ $menungguLayananCount }}</span>
+                @endif
+            </a>
+            <a
+                href="{{ route('dasbor.admin-fakultas.pembayaran', ['sumber' => 'tagihan', 'q' => $cari]) }}"
+                class="px-3.5 py-1.5 rounded-xl font-semibold transition-all flex items-center gap-1.5 {{ ($sumber ?? 'layanan') === 'tagihan' ? 'bg-white text-[#191919] shadow-2xs' : 'text-neutral-600 hover:text-[#191919]' }}"
+            >
+                <span>Praktikum &amp; Skripsi</span>
+                @if(($menungguTagihanCount ?? 0) > 0)
+                    <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-[#FEF7E8] text-[#945B00] border border-[#F7DCB0]">{{ $menungguTagihanCount }}</span>
+                @endif
+            </a>
+        </div>
+
+        @if(($sumber ?? 'layanan') === 'tagihan')
+            <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]/60">
+                    <div>
+                        <h2 class="text-sm font-bold text-[#191919]">Antrean Tagihan Praktikum &amp; Skripsi</h2>
+                        <p class="text-xs text-neutral-500 mt-0.5">Verifikasi detail (KRS &amp; bukti transfer) tetap dilakukan di halaman verifikasi tagihan.</p>
+                    </div>
+                    @if(Route::has('dasbor.tagihan.verifikasi.index'))
+                        <a href="{{ route('dasbor.tagihan.verifikasi.index') }}" class="min-h-[38px] inline-flex items-center px-4 py-2 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-xs font-semibold">
+                            Buka Antrean Lengkap →
+                        </a>
+                    @endif
+                </div>
+
+                <x-tabel>
+                    <x-slot:header>
+                        <tr>
+                            <th class="px-4 py-3 text-left">Mahasiswa</th>
+                            <th class="px-4 py-3 text-left">Tagihan</th>
+                            <th class="px-4 py-3 text-left">Nominal</th>
+                            <th class="px-4 py-3 text-left">Status</th>
+                            <th class="px-4 py-3 text-right">Aksi</th>
+                        </tr>
+                    </x-slot:header>
+                    @forelse(($antreanTagihan ?? collect()) as $tm)
+                        <tr class="hover:bg-neutral-50/80 transition-colors">
+                            <td class="px-4 py-3.5">
+                                <p class="font-bold text-xs text-[#191919]">{{ $tm->user?->nama }}</p>
+                                <p class="text-[11px] text-neutral-500 font-mono">{{ $tm->user?->profilMahasiswa?->nim ?? '-' }}</p>
+                                <p class="text-[10px] text-neutral-400">{{ $tm->tagihanProdi?->prodi?->nama ?? '-' }}</p>
+                            </td>
+                            <td class="px-4 py-3.5">
+                                <span class="px-2 py-0.5 rounded-full border text-[10px] font-semibold {{ $tm->tagihan?->kategori?->badgeClass() }}">
+                                    {{ $tm->tagihan?->kategori?->label() }}
+                                </span>
+                                <p class="font-semibold text-xs text-[#191919] mt-1">{{ $tm->tagihan?->judul }}</p>
+                            </td>
+                            <td class="px-4 py-3.5 whitespace-nowrap">
+                                <p class="font-bold text-xs text-[#191919]">Rp {{ number_format((int) $tm->nominal_total, 0, ',', '.') }}</p>
+                            </td>
+                            <td class="px-4 py-3.5 whitespace-nowrap">
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold border {{ $tm->status->badgeClass() }}">
+                                    {{ $tm->status->label() }}
+                                </span>
+                            </td>
+                            <td class="px-4 py-3.5 text-right whitespace-nowrap">
+                                <a
+                                    href="{{ route('dasbor.tagihan.verifikasi.show', $tm) }}"
+                                    class="min-h-[36px] inline-flex items-center px-3.5 py-1.5 rounded-xl bg-[#191919] hover:bg-neutral-800 text-white text-xs font-semibold"
+                                >
+                                    Periksa
+                                </a>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="5" class="px-4 py-12 text-center text-xs text-neutral-500 italic">
+                                Tidak ada antrean tagihan Praktikum/Skripsi yang menunggu verifikasi.
+                            </td>
+                        </tr>
+                    @endforelse
+                </x-tabel>
+            </div>
+        @else
+        <!-- Filter & Antrean Pembayaran Layanan -->
         <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#C9C5BE]">
                 <!-- Tab Filter Status -->
                 <div class="flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-[#F0EDE8] border border-[#C9C5BE]/60 text-xs">
                     <a 
-                        href="{{ route('dasbor.admin-fakultas.pembayaran', ['status' => 'semua', 'q' => $cari]) }}" 
+                        href="{{ route('dasbor.admin-fakultas.pembayaran', ['sumber' => 'layanan', 'status' => 'semua', 'q' => $cari]) }}" 
                         class="px-3.5 py-1.5 rounded-xl font-semibold transition-all {{ $statusFilter === 'semua' ? 'bg-white text-[#191919] shadow-2xs' : 'text-neutral-600 hover:text-[#191919]' }}"
                     >
                         Semua Status
                     </a>
                     <a 
-                        href="{{ route('dasbor.admin-fakultas.pembayaran', ['status' => 'menunggu', 'q' => $cari]) }}" 
+                        href="{{ route('dasbor.admin-fakultas.pembayaran', ['sumber' => 'layanan', 'status' => 'menunggu', 'q' => $cari]) }}" 
                         class="px-3.5 py-1.5 rounded-xl font-semibold transition-all flex items-center gap-1.5 {{ $statusFilter === 'menunggu' ? 'bg-white text-[#945B00] shadow-2xs' : 'text-neutral-600 hover:text-[#191919]' }}"
                     >
                         <span>Menunggu Validasi</span>
-                        @if($menungguCount > 0)
-                            <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-[#FEF7E8] text-[#945B00] border border-[#F7DCB0]">{{ $menungguCount }}</span>
+                        @if(($menungguLayananCount ?? $menungguCount) > 0)
+                            <span class="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-[#FEF7E8] text-[#945B00] border border-[#F7DCB0]">{{ $menungguLayananCount ?? $menungguCount }}</span>
                         @endif
                     </a>
                     <a 
-                        href="{{ route('dasbor.admin-fakultas.pembayaran', ['status' => 'lunas', 'q' => $cari]) }}" 
+                        href="{{ route('dasbor.admin-fakultas.pembayaran', ['sumber' => 'layanan', 'status' => 'lunas', 'q' => $cari]) }}" 
                         class="px-3.5 py-1.5 rounded-xl font-semibold transition-all {{ $statusFilter === 'lunas' ? 'bg-white text-[#1E6B37] shadow-2xs' : 'text-neutral-600 hover:text-[#191919]' }}"
                     >
                         Lunas
                     </a>
                     <a 
-                        href="{{ route('dasbor.admin-fakultas.pembayaran', ['status' => 'ditolak', 'q' => $cari]) }}" 
+                        href="{{ route('dasbor.admin-fakultas.pembayaran', ['sumber' => 'layanan', 'status' => 'ditolak', 'q' => $cari]) }}" 
                         class="px-3.5 py-1.5 rounded-xl font-semibold transition-all {{ $statusFilter === 'ditolak' ? 'bg-white text-[#BB080B] shadow-2xs' : 'text-neutral-600 hover:text-[#191919]' }}"
                     >
                         Ditolak / Revisi
@@ -102,6 +188,7 @@
 
                 <!-- Form Pencarian -->
                 <form action="{{ route('dasbor.admin-fakultas.pembayaran') }}" method="GET" class="flex items-center gap-2">
+                    <input type="hidden" name="sumber" value="layanan">
                     <input type="hidden" name="status" value="{{ $statusFilter }}">
                     <div class="relative">
                         <input 
@@ -117,7 +204,7 @@
                         Cari
                     </button>
                     @if($cari)
-                        <a href="{{ route('dasbor.admin-fakultas.pembayaran', ['status' => $statusFilter]) }}" class="text-xs text-neutral-500 hover:text-[#BB080B]">
+                        <a href="{{ route('dasbor.admin-fakultas.pembayaran', ['sumber' => 'layanan', 'status' => $statusFilter]) }}" class="text-xs text-neutral-500 hover:text-[#BB080B]">
                             Reset
                         </a>
                     @endif
@@ -143,10 +230,13 @@
                         $berkasBayar = $p->berkas->first(fn ($b) => str_contains($b->persyaratan?->kode_slot ?? '', 'bayar'));
                         $statusEnum = $syaratBayar?->status;
 
-                        $nominal = (int) ($p->kolom_kustom['nominal_bayar'] ?? 0);
-                        $totalSks = (int) ($p->kolom_kustom['total_sks'] ?? 0);
+                        $nominal = (int) ($p->kolom_kustom['nominal_bayar'] ?? data_get($p->snapshot_data, 'data_form.nominal_bayar', 0));
+                        $totalSks = (int) ($p->kolom_kustom['total_sks'] ?? data_get($p->snapshot_data, 'data_form.total_sks', 0));
                         if ($nominal === 0 && $totalSks > 0) {
                             $nominal = \App\Services\PengajuanService::hitungBiayaRemedial($totalSks);
+                        }
+                        if ($nominal === 0 && in_array($p->layanan?->kode, ['15_16'], true)) {
+                            $nominal = 500000;
                         }
                     @endphp
                     <tr class="hover:bg-neutral-50/80 transition-colors">
@@ -247,6 +337,7 @@
                 {{ $daftarPengajuan->links() }}
             </div>
         </div>
+        @endif
 
         <!-- Modal Tolak Bukti Bayar -->
         <x-modal nama="tolak-bayar" judul="Tolak Bukti Pembayaran" ukuran="md">

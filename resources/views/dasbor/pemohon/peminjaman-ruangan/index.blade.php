@@ -124,6 +124,7 @@
         keperluan: @js($keperluanAwal),
         jumlahPeserta: @js($jumlahPesertaAwal),
         kategori: @js($kategoriAwal),
+        ormawaId: @js((string) old('ormawa_id', '')),
         namaOrganisasi: @js($namaOrganisasiAwal),
         suratPengantarTersimpanId: @js($suratTersimpanId),
         suratPengantarTersimpanNama: @js($suratTersimpanNama),
@@ -652,11 +653,26 @@
                         </div>
                     </div>
 
-                    <!-- Input Nama Ormawa jika Kategori Ormawa -->
+                    <!-- Pilih Ormawa terverifikasi jika Kategori Ormawa -->
                     <div x-show="kategori === 'ormawa'" x-cloak class="space-y-4 p-4 rounded-2xl bg-[#F0EDE8] border border-[#C9C5BE]">
-                        <div @error('nama_organisasi') data-field-error="true" @enderror>
-                            <label class="block text-xs font-bold text-[#191919] uppercase tracking-wider mb-2">Nama Ormawa / Lembaga Kegiatan <span class="text-[#BB080B]">*</span></label>
-                            <input type="text" name="nama_organisasi" x-model="namaOrganisasi" value="{{ $namaOrganisasiAwal }}" placeholder="Contoh: BEM FRS, Himpunan Mahasiswa Informatika (HMIF), DPM FRS" class="w-full rounded-xl border {{ $errors->has('nama_organisasi') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-white' }} px-4 py-2.5 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
+                        <div @error('ormawa_id') data-field-error="true" @enderror @error('nama_organisasi') data-field-error="true" @enderror>
+                            <label class="block text-xs font-bold text-[#191919] uppercase tracking-wider mb-2">Organisasi Mahasiswa (Ormawa) <span class="text-[#BB080B]">*</span></label>
+                            <select
+                                name="ormawa_id"
+                                x-model="ormawaId"
+                                @change="namaOrganisasi = $event.target.selectedOptions[0]?.dataset?.nama || ''"
+                                class="w-full rounded-xl border {{ $errors->hasAny(['ormawa_id', 'nama_organisasi']) ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-white' }} px-4 py-2.5 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
+                            >
+                                <option value="">-- Pilih Ormawa terverifikasi --</option>
+                                @foreach(\App\Models\Ormawa::opsiTerverifikasi() as $ormawaId => $ormawaNama)
+                                    <option value="{{ $ormawaId }}" data-nama="{{ $ormawaNama }}" @selected((string) old('ormawa_id') === (string) $ormawaId)>{{ $ormawaNama }}</option>
+                                @endforeach
+                            </select>
+                            <input type="hidden" name="nama_organisasi" :value="namaOrganisasi" value="{{ $namaOrganisasiAwal }}">
+                            <p class="mt-1.5 text-[11px] text-neutral-500">Hanya Ormawa dengan SK terverifikasi. Surat pengantar kegiatan tetap wajib diunggah.</p>
+                            @error('ormawa_id')
+                                <p class="mt-1.5 text-xs font-medium text-[#BB080B]" role="alert">{{ $message }}</p>
+                            @enderror
                             @error('nama_organisasi')
                                 <p class="mt-1.5 text-xs font-medium text-[#BB080B]" role="alert">{{ $message }}</p>
                             @enderror

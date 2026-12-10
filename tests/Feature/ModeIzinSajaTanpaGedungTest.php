@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Enums\PeranKode;
+use App\Enums\StatusOrmawa;
 use App\Enums\StatusPengajuan;
 use App\Models\Layanan;
+use App\Models\Ormawa;
 use App\Models\Pengajuan;
 use App\Models\ProfilMahasiswa;
 use App\Models\ProfilPejabat;
@@ -29,6 +31,8 @@ class ModeIzinSajaTanpaGedungTest extends TestCase
     protected User $adminFakultas;
 
     protected Layanan $layananGedung;
+
+    protected Ormawa $ormawaHmit;
 
     protected function setUp(): void
     {
@@ -70,6 +74,13 @@ class ModeIzinSajaTanpaGedungTest extends TestCase
         ]);
 
         $this->layananGedung = Layanan::where('slug', 'peminjaman-gedung')->firstOrFail();
+
+        $this->ormawaHmit = Ormawa::create([
+            'nama' => 'HMIT-FRS',
+            'jenis' => 'Himpunan',
+            'status' => StatusOrmawa::Aktif,
+            'nomor_sk' => 'SK/HMIT/FRS/2026',
+        ]);
     }
 
     public function test_pengajuan_izin_saja_tidak_wajibkan_gedung_dan_ruangan(): void
@@ -83,7 +94,7 @@ class ModeIzinSajaTanpaGedungTest extends TestCase
         $submitted = app(PengajuanService::class)->ajukan($pengajuan, [
             'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
             'jenis_pemohon' => 'Ormawa',
-            'nama_ormawa' => 'HMIT-FRS',
+            'ormawa_id' => $this->ormawaHmit->id,
             'nomor_surat_ormawa' => '003/SPm/PANPEL-MU/HMM-UTS/X/2026',
             'no_hp' => '081234567899',
             'tempat_kegiatan' => 'Integrated Lab (ITL)',

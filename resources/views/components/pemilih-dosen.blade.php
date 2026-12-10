@@ -166,14 +166,25 @@
                     const masihAda = Array.from(select.options).some((option) => option.value === sebelumnya);
                     select.value = masihAda ? sebelumnya : '';
 
+                    const nilaiBerubah = select.value !== sebelumnya;
+                    const paintPertama = this.pertama;
                     if (this.pertama) {
                         this.pertama = false;
-                        return;
-                    }
-
-                    if (select.value !== sebelumnya) {
+                    } else if (nilaiBerubah) {
                         select.dispatchEvent(new Event('input', { bubbles: true }));
                         select.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+
+                    // Beritahu form induk agar disable opsi saling eksklusif diterapkan ulang
+                    // setelah rebuild (filter prodi / lintas prodi) — lewati paint pertama
+                    // karena form induk sudah memanggil sync di init.
+                    if (! paintPertama) {
+                        this.$nextTick(() => {
+                            this.$dispatch('dosen-opsi-digambar', {
+                                name: select.getAttribute('name') || '',
+                                value: select.value || '',
+                            });
+                        });
                     }
                 },
             };

@@ -115,6 +115,7 @@ class PeminjamanInventarisService
                 'tanggal_pinjam' => $tglPinjam,
                 'rencana_kembali' => $tglKembali,
                 'keperluan' => $data['keperluan'],
+                'ormawa_id' => $data['ormawa_id'] ?? null,
                 'nama_organisasi' => $data['nama_organisasi'] ?? null,
                 'surat_pengantar_berkas_id' => $data['surat_pengantar_berkas_id'] ?? null,
                 'selfie_mulai_berkas_id' => $data['selfie_mulai_berkas_id'],

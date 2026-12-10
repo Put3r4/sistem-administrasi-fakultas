@@ -1,6 +1,13 @@
-@extends('layouts.app')
+<x-layouts.app>
+    <x-slot:title>Verifikasi Yudisium - FRS UTS</x-slot:title>
 
-@section('konten')
+    <x-slot:breadcrumbs>
+        [
+            ['label' => 'Dasbor', 'url' => route('dasbor')],
+            ['label' => 'Verifikasi Yudisium']
+        ]
+    </x-slot:breadcrumbs>
+
 <div class="max-w-7xl mx-auto py-6 space-y-6">
     <div>
         <h1 class="text-xl font-bold text-[#191919]">Verifikasi Yudisium</h1>
@@ -59,4 +66,4 @@
 
     {{ $daftarPengajuan->links() }}
 </div>
-@endsection
+</x-layouts.app>

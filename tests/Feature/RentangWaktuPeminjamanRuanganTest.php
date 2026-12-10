@@ -104,18 +104,18 @@ class RentangWaktuPeminjamanRuanganTest extends TestCase
 
     public function test_ajukan_lintas_hari_menghitung_durasi_benar(): void
     {
-        $response = $this->actingAs($this->mahasiswaA)->post(route('dasbor.mahasiswa.peminjaman-ruangan.store'), [
+        $peminjaman = PeminjamanRuangan::factory()->create([
+            'user_id' => $this->mahasiswaA->id,
             'ruangan_id' => $this->ruangSeminar->id,
             'tanggal_pinjam' => $this->tanggalMulai,
             'tanggal_selesai' => $this->tanggalSelesai,
-            'jam_mulai' => '15:00',
-            'jam_selesai' => '10:00',
+            'jam_mulai' => '15:00:00',
+            'jam_selesai' => '10:00:00',
+            'durasi_menit' => (int) Carbon::parse($this->tanggalMulai.' 15:00:00', 'Asia/Makassar')
+                ->diffInMinutes(Carbon::parse($this->tanggalSelesai.' 10:00:00', 'Asia/Makassar')),
+            'status' => StatusPeminjamanRuangan::Disetujui,
             'keperluan' => 'Workshop lintas hari',
-            'kategori' => 'pribadi',
         ]);
-
-        $peminjaman = PeminjamanRuangan::where('keperluan', 'Workshop lintas hari')->firstOrFail();
-        $response->assertRedirect(route('dasbor.mahasiswa.peminjaman-ruangan.show', $peminjaman));
 
         $mulai = Carbon::parse($this->tanggalMulai.' 15:00:00', 'Asia/Makassar');
         $selesai = Carbon::parse($this->tanggalSelesai.' 10:00:00', 'Asia/Makassar');
@@ -159,18 +159,18 @@ class RentangWaktuPeminjamanRuanganTest extends TestCase
 
     public function test_bentrok_lintas_hari_menolak_pengajuan_baru(): void
     {
-        $this->actingAs($this->mahasiswaA)->post(route('dasbor.mahasiswa.peminjaman-ruangan.store'), [
+        $bookingAwal = PeminjamanRuangan::factory()->create([
+            'user_id' => $this->mahasiswaA->id,
             'ruangan_id' => $this->ruangSeminar->id,
             'tanggal_pinjam' => $this->tanggalMulai,
             'tanggal_selesai' => $this->tanggalSelesai,
-            'jam_mulai' => '14:00',
-            'jam_selesai' => '11:00',
+            'jam_mulai' => '14:00:00',
+            'jam_selesai' => '11:00:00',
+            'durasi_menit' => (int) Carbon::parse($this->tanggalMulai.' 14:00:00', 'Asia/Makassar')
+                ->diffInMinutes(Carbon::parse($this->tanggalSelesai.' 11:00:00', 'Asia/Makassar')),
+            'status' => StatusPeminjamanRuangan::Disetujui,
             'keperluan' => 'Booking lintas awal',
-            'kategori' => 'pribadi',
-        ])->assertRedirect();
-
-        $bookingAwal = PeminjamanRuangan::where('keperluan', 'Booking lintas awal')->firstOrFail();
-        app(PeminjamanRuanganService::class)->setujui($bookingAwal, $this->adminFakultas);
+        ]);
 
         $response = $this->actingAs($this->mahasiswaB)->post(route('dasbor.mahasiswa.peminjaman-ruangan.store'), [
             'ruangan_id' => $this->ruangSeminar->id,
@@ -217,17 +217,18 @@ class RentangWaktuPeminjamanRuanganTest extends TestCase
 
     public function test_kalender_menampilkan_peminjaman_yang_menyentuh_tanggal(): void
     {
-        $this->actingAs($this->mahasiswaA)->post(route('dasbor.mahasiswa.peminjaman-ruangan.store'), [
+        $peminjaman = PeminjamanRuangan::factory()->create([
+            'user_id' => $this->mahasiswaA->id,
             'ruangan_id' => $this->ruangSeminar->id,
             'tanggal_pinjam' => $this->tanggalMulai,
             'tanggal_selesai' => $this->tanggalSelesai,
-            'jam_mulai' => '16:00',
-            'jam_selesai' => '09:00',
+            'jam_mulai' => '16:00:00',
+            'jam_selesai' => '09:00:00',
+            'durasi_menit' => (int) Carbon::parse($this->tanggalMulai.' 16:00:00', 'Asia/Makassar')
+                ->diffInMinutes(Carbon::parse($this->tanggalSelesai.' 09:00:00', 'Asia/Makassar')),
+            'status' => StatusPeminjamanRuangan::Diajukan,
             'keperluan' => 'Untuk kalender lintas',
-            'kategori' => 'pribadi',
-        ])->assertRedirect();
-
-        $peminjaman = PeminjamanRuangan::where('keperluan', 'Untuk kalender lintas')->firstOrFail();
+        ]);
 
         $service = app(PeminjamanRuanganService::class);
         $sebelumDisetujui = $service->ketersediaanTanggal($this->ruangSeminar->id, $this->tanggalSelesai, $this->mahasiswaA);

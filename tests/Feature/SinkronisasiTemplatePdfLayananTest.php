@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Enums\JenisBerkas;
 use App\Enums\JenisJabatan;
 use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
+use App\Models\Berkas;
 use App\Models\JabatanDosen;
 use App\Models\Layanan;
 use App\Models\PendaftaranYudisium;
@@ -128,6 +130,7 @@ class SinkronisasiTemplatePdfLayananTest extends TestCase
                     ],
                     'data_form' => [
                         'judul_penelitian' => 'Analisis Sistem Informasi Akademik',
+                        'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                         'instansi_tujuan' => 'BPS Kabupaten Sumbawa',
                         'nama_instansi' => 'BPS Kabupaten Sumbawa',
                         'alamat_instansi' => 'Jl. Garuda No. 10 Sumbawa',
@@ -165,6 +168,7 @@ class SinkronisasiTemplatePdfLayananTest extends TestCase
         $kasus = [
             '05_data_penelitian' => [
                 'judul_penelitian' => 'Prediksi Curah Hujan Sumbawa',
+                'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                 'instansi_tujuan' => 'BMKG Stasiun Meteorologi Sumbawa',
                 'alamat_instansi' => 'Jl. Raya Bandara Sultan Kaharuddin',
                 'rincian_data' => 'Data curah hujan harian 2020-2025',
@@ -323,6 +327,38 @@ class SinkronisasiTemplatePdfLayananTest extends TestCase
                     'tanggal_lulus' => '2026-12-01',
                     'judul_skripsi' => 'Sistem Administrasi Fakultas Terpadu',
                 ]);
+            }
+
+            if ($layanan->kode === '13') {
+                $snapshot = $pengajuan->snapshot_data;
+                $snapshot['hasil_turnitin'] = [
+                    'persentase_similaritas' => 12,
+                    'status_kelolosan' => 'LOLOS',
+                    'kategori' => 'Layak Sidang',
+                    'tanggal_pemeriksaan' => '03/12/2026',
+                    'keterangan_anjuran' => 'Memenuhi syarat uji kemiripan.',
+                ];
+                $pengajuan->update(['snapshot_data' => $snapshot]);
+
+                $slotLaporan = $layanan->persyaratan()->where('kode_slot', 'turnitin_laporan')->first();
+                Storage::disk('local')->put("turnitin/2026/12/laporan_uji_{$idx}.pdf", '%PDF-1.4 dummy');
+                $laporan = Berkas::create([
+                    'pengajuan_id' => $pengajuan->id,
+                    'persyaratan_id' => $slotLaporan?->id,
+                    'jenis' => JenisBerkas::Persyaratan->value,
+                    'nama_asli' => 'laporan_turnitin_lengkap.pdf',
+                    'path_privat' => "turnitin/2026/12/laporan_uji_{$idx}.pdf",
+                    'mime' => 'application/pdf',
+                    'ukuran' => 14,
+                    'hash_sha256' => hash('sha256', '%PDF-1.4 dummy'),
+                    'versi' => 1,
+                    'aktif' => true,
+                    'sensitif' => true,
+                    'diunggah_oleh' => $this->admin->id,
+                ]);
+                $snapshot = $pengajuan->fresh()->snapshot_data;
+                $snapshot['hasil_turnitin']['laporan_berkas_id'] = $laporan->id;
+                $pengajuan->update(['snapshot_data' => $snapshot]);
             }
 
             $dokumen = $penerbitanService->terbitkan($pengajuan, $this->admin);

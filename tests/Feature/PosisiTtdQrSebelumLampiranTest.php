@@ -99,6 +99,7 @@ class PosisiTtdQrSebelumLampiranTest extends TestCase
             'qr_base64' => 'data:image/png;base64,QQ==',
             'token_verifikasi' => 'TOKENVERIFIKASITES123456789012',
             'judul_penelitian' => 'Sistem Antrian',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'periode_magang' => '1 Desember 2026 s.d. 28 Februari 2027',
             'jenis_pengajuan' => 'Personal',
             'penandatangan' => [

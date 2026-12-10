@@ -7,8 +7,10 @@ use App\Models\AuditLog;
 use App\Models\Inventaris;
 use App\Models\KategoriInventaris;
 use App\Models\Ruangan;
+use App\Support\QrCodeFakultas;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -45,12 +47,19 @@ class InventarisController extends Controller
         $daftarKategori = KategoriInventaris::orderBy('nama')->get();
         $jumlahRuanganAktif = $daftarRuanganAktif->count();
 
+        $invBukaQr = null;
+        if (session('buka_qr')) {
+            $invBukaQr = Inventaris::with(['kategori', 'ruangan', 'kelengkapan'])
+                ->find(session('buka_qr'));
+        }
+
         return view('dasbor.master-data.inventaris.index', [
             'inventarisList' => $inventarisList,
             'daftarRuanganAktif' => $daftarRuanganAktif,
             'semuaRuangan' => $semuaRuangan,
             'daftarKategori' => $daftarKategori,
             'jumlahRuanganAktif' => $jumlahRuanganAktif,
+            'invBukaQr' => $invBukaQr,
         ]);
     }
 
@@ -109,7 +118,29 @@ class InventarisController extends Controller
             pelaku: $request->user()
         );
 
-        return back()->with('status', "Barang inventaris {$inventaris->nama} ({$inventaris->kode}) berhasil ditambahkan.");
+        return back()
+            ->with('status', "Barang inventaris {$inventaris->nama} ({$inventaris->kode}) berhasil ditambahkan.")
+            ->with('buka_qr', $inventaris->id);
+    }
+
+    /**
+     * Unduh / tampilkan PNG QR inventaris untuk staf master data.
+     */
+    public function qr(Request $request, Inventaris $inventaris): Response
+    {
+        if (empty($inventaris->token_qr)) {
+            $inventaris->forceFill(['token_qr' => Str::random(32)])->save();
+        }
+
+        $png = QrCodeFakultas::renderPng($inventaris->urlPublik());
+        $namaBerkas = 'qr-inventaris-'.Str::slug($inventaris->kode).'.png';
+
+        $headers = [
+            'Content-Type' => 'image/png',
+            'Content-Disposition' => ($request->boolean('unduh') ? 'attachment' : 'inline').'; filename="'.$namaBerkas.'"',
+        ];
+
+        return response($png, 200, $headers);
     }
 
     /**

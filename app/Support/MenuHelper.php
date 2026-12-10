@@ -299,8 +299,25 @@ class MenuHelper
         }
 
         if (
-            in_array($rute, ['dasbor.admin-fakultas.ruangan', 'dasbor.admin-fakultas.inventaris'], true)
-            && Request::routeIs([$rute, $rute.'.*'])
+            $rute === 'dasbor.admin-fakultas.inventaris'
+            && Request::routeIs([
+                'dasbor.admin-fakultas.inventaris',
+                'dasbor.admin-fakultas.inventaris.*',
+                'dasbor.super-admin.master-data.inventaris',
+                'dasbor.super-admin.master-data.inventaris.*',
+            ])
+        ) {
+            return true;
+        }
+
+        if (
+            $rute === 'dasbor.admin-fakultas.ruangan'
+            && Request::routeIs([
+                'dasbor.admin-fakultas.ruangan',
+                'dasbor.admin-fakultas.ruangan.*',
+                'dasbor.super-admin.master-data.ruangan',
+                'dasbor.super-admin.master-data.ruangan.*',
+            ])
         ) {
             return true;
         }

@@ -90,6 +90,7 @@ class PratinjauPemohonDanRenderUlangTest extends TestCase
                 ],
                 'data_form' => [
                     'judul_penelitian' => 'Sistem Antrian Layanan',
+                    'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                     'jabatan_tujuan' => 'Kepala Dinas',
                     'nama_instansi' => 'Dinas Komunikasi dan Informatika',
                     'alamat_instansi' => self::ALAMAT,
@@ -132,6 +133,7 @@ class PratinjauPemohonDanRenderUlangTest extends TestCase
             $layanan,
             [
                 'judul_penelitian' => 'Sistem Antrian Layanan',
+                'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                 'jabatan_tujuan' => 'Kepala Dinas',
                 'nama_instansi' => 'Dinas Komunikasi dan Informatika',
                 'alamat_instansi' => self::ALAMAT,
@@ -154,6 +156,7 @@ class PratinjauPemohonDanRenderUlangTest extends TestCase
             route('dasbor.mahasiswa.ajukan.pratinjau', $layanan->slug),
             [
                 'judul_penelitian' => 'Sistem Antrian Layanan',
+                'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
                 'nama_instansi' => 'Dinas Komunikasi dan Informatika',
                 'alamat_instansi' => self::ALAMAT,
                 'jenis_pratinjau' => 'utama',
@@ -290,6 +293,7 @@ class PratinjauPemohonDanRenderUlangTest extends TestCase
     {
         $isian = [
             'judul_penelitian' => 'Judul Uji Pratinjau',
+            'rincian_data' => 'Data penelitian uji otomatis untuk kelengkapan formulir',
             'judul' => 'Judul Uji',
             'judul_tugas' => 'Tugas Uji',
             'judul_skripsi' => 'Skripsi Uji',

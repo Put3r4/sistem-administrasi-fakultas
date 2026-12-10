@@ -40,7 +40,7 @@ class SeederAkunTestingPeranTest extends TestCase
 
         $this->assertSame(6, Peran::count());
         $this->assertSame(4, Prodi::count());
-        $this->assertSame(3, Ruangan::count());
+        $this->assertSame(6, Ruangan::count());
         $this->assertSame(7, KategoriInventaris::count());
         $this->assertSame(0, Inventaris::count());
         $this->assertSame(40, FasilitasRuangan::count());

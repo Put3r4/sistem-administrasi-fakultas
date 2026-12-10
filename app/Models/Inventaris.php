@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class Inventaris extends Model
 {
@@ -50,6 +51,12 @@ class Inventaris extends Model
 
     protected static function booted(): void
     {
+        static::creating(function (Inventaris $inv) {
+            if (empty($inv->token_qr)) {
+                $inv->token_qr = Str::random(32);
+            }
+        });
+
         static::saving(function (Inventaris $inv) {
             if ($inv->tersedia < 0) {
                 throw new DomainException('Jumlah tersedia tidak boleh bernilai negatif.');
@@ -59,6 +66,14 @@ class Inventaris extends Model
                 throw new DomainException('Jumlah tersedia tidak boleh lebih besar dari total inventaris.');
             }
         });
+    }
+
+    /**
+     * URL publik halaman detail inventaris (hasil scan QR).
+     */
+    public function urlPublik(): string
+    {
+        return url('/inventaris/'.$this->token_qr);
     }
 
     /**

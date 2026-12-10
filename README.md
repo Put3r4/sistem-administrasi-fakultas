@@ -1,58 +1,132 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Sistem Administrasi FRS UTS
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Portal layanan administrasi terpadu **Fakultas Rekayasa Sistem (FRS), Universitas Teknologi Sumbawa**. Aplikasi ini mengonsolidasikan pengajuan surat dinas, verifikasi multi-peran, penerbitan dokumen PDF ber-QR, peminjaman sarana-prasarana, serta layanan akademik mahasiswa dalam satu alur kerja digital.
 
-## About Laravel
+| | |
+| --- | --- |
+| **Domain produksi** | [frs.uts.ac.id](https://frs.uts.ac.id) |
+| **Stack** | Laravel 13 · PHP 8.4 · MySQL · Vite · Tailwind CSS |
+| **Lingkup** | Milestone 1–7 (fondasi hingga kesiapan produksi) |
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+---
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Fitur utama
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- **Autentikasi & RBAC** — enam peran (Mahasiswa, Dosen, Admin Fakultas, Dekan, Wakil Dekan, Super Admin), pengalih peran struktural, 2FA TOTP, idle session berjenjang.
+- **Pengajuan & penerbitan** — tiket unik, antrean verifikasi, revisi berkas, PDF resmi ber-QR dengan penomoran atomik, validasi QR publik.
+- **Katalog layanan** — penelitian TA, magang MBKM, observasi, cuti/aktif kembali, pindah, Turnitin, remedial, yudisium, SK Ormawa, dan layanan terkait.
+- **Sarana & prasarana** — peminjaman ruangan, inventaris laboratorium, gedung/izin kegiatan, kalender reservasi, swafoto serah-terima, otomasi keterlambatan & stok.
+- **Operasional fakultas** — prestasi mahasiswa, CMS beranda, pengaturan sistem dinamis, audit log, perintah kesiapan produksi.
 
-## Learning Laravel
+---
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Persyaratan
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+| Komponen | Versi / catatan |
+| --- | --- |
+| PHP | 8.4+ (`gd`, `pdo_mysql`, `mbstring`, `openssl`, dll.) |
+| Composer | 2.7+ |
+| Node.js / npm | 20 LTS atau 22 LTS / npm 10+ |
+| Basis data | MySQL 8.0+ atau MariaDB 10.6+ (UTF8MB4) |
+| Web server | Nginx 1.22+ atau Apache 2.4+ |
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+Alokasi produksi disarankan minimal **2 vCPU · 4 GB RAM · 40 GB SSD**.
 
-## Agentic Development
+---
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+## Instalasi cepat (pengembangan)
 
 ```bash
-composer require laravel/boost --dev
+git clone <url-repositori> sistem-administrasi-fakultas
+cd sistem-administrasi-fakultas
 
-php artisan boost:install
+composer install
+cp .env.example .env
+php artisan key:generate
+
+# Sesuaikan DB_* di .env, lalu:
+php artisan migrate --seed
+npm ci && npm run build
+php artisan storage:link
+
+php artisan serve
+# atau gunakan Laravel Herd / Valet
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Akun Super Admin awal diatur lewat variabel `SUPERADMIN_NAMA`, `SUPERADMIN_EMAIL`, dan `SUPERADMIN_PASSWORD` di `.env` (wajib diisi di production, minimal 14 karakter).
 
-## Contributing
+---
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Perintah berguna
 
-## Code of Conduct
+| Perintah | Fungsi |
+| --- | --- |
+| `php artisan produksi:periksa` | Pemeriksaan kesiapan produksi (read-only) |
+| `php artisan produksi:bersihkan-demo` | Bersihkan akun/data demo (dry-run bawaan) |
+| `php artisan frs:hapus-semua` | Kosongkan data transaksi/akun (dry-run bawaan) |
+| `php artisan test --compact` | Jalankan suite PHPUnit |
+| `npm run dev` / `npm run build` | Aset frontend Vite |
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+---
 
-## Security Vulnerabilities
+## Pengujian
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+```bash
+php artisan test --compact
+```
 
-## License
+Suite Feature/Unit memakai SQLite in-memory lewat `phpunit.xml`. Matriks alur kritis per peran tersedia di [`docs/test-matrix.md`](docs/test-matrix.md).
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+---
+
+## Produksi
+
+1. Salin template [`.env.production.example`](.env.production.example) → `.env` di server.
+2. Ikuti panduan lengkap aaPanel: [`docs/PANDUAN-DEPLOY-AAPANEL.md`](docs/PANDUAN-DEPLOY-AAPANEL.md).
+3. Ringkas go-live: [`persiapan-production/Urutan-Go-Live.md`](persiapan-production/Urutan-Go-Live.md).
+4. Opsional go-live pertama: [`persiapan-production/skrip-go-live-server.sh`](persiapan-production/skrip-go-live-server.sh).
+5. Pastikan `APP_DEBUG=false`, session secure, tidak ada `public/hot`, lalu `php artisan produksi:periksa`.
+
+Ringkasan hardening aplikasi: [`docs/security-audit.md`](docs/security-audit.md).
+
+---
+
+## Dokumentasi
+
+| Dokumen | Isi |
+| --- | --- |
+| [`docs/PANDUAN-DEPLOY-AAPANEL.md`](docs/PANDUAN-DEPLOY-AAPANEL.md) | Deploy ke VPS aaPanel + Git (frs.uts.ac.id) |
+| [`docs/PANDUAN-INSTALASI-DAN-OPERASIONAL.md`](docs/PANDUAN-INSTALASI-DAN-OPERASIONAL.md) | Instalasi, backup, scheduler, DR |
+| [`docs/PANDUAN-PENGGUNA-FRS.md`](docs/PANDUAN-PENGGUNA-FRS.md) | Panduan pengguna |
+| [`docs/BAST-SISTEM-FRS.md`](docs/BAST-SISTEM-FRS.md) | Berita acara serah terima & lingkup modul |
+| [`docs/test-matrix.md`](docs/test-matrix.md) | Matriks uji ringkas |
+| [`docs/security-audit.md`](docs/security-audit.md) | Audit keamanan defensif |
+| [`persiapan-production/`](persiapan-production/) | Checklist & skrip go-live |
+
+---
+
+## Arsitektur singkat
+
+```
+Browser (Blade + Vite/Tailwind)
+        │
+   Laravel 13 (web + middleware keamanan)
+        │
+  Services (pengajuan, penerbitan, sarpras, transisi status)
+        │
+   MySQL + storage privat (berkas & PDF)
+```
+
+Kebijakan akses ditegakkan lewat middleware peran, policy, dan audit pada aksi sensitif. Dokumen resmi disimpan di disk privat dan disajikan hanya melalui otorisasi aplikasi.
+
+---
+
+## Kontribusi & keamanan
+
+Pengembangan mengikuti konvensi Laravel proyek ini (PHP 8.4, Pint, PHPUnit). Temuan keamanan pada instalasi FRS UTS harap dilaporkan kepada pengelola fakultas / tim pengembang, bukan dipublikasikan terbuka sebelum diperbaiki.
+
+---
+
+## Lisensi & atribusi
+
+Kode kerangka memanfaatkan [Laravel](https://laravel.com) (lisensi MIT). Sistem Administrasi FRS UTS dikembangkan untuk **Fakultas Rekayasa Sistem, Universitas Teknologi Sumbawa**.

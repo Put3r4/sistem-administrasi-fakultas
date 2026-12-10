@@ -96,6 +96,9 @@
             font-size: 7pt;
             margin-top: 2px;
         }
+        .page-break {
+            page-break-before: always;
+        }
     </style>
 @endsection
 
@@ -196,57 +199,70 @@
         @endif
     </div>
 
-    <!-- Tabel Referensi Kategori & Hasil Keluaran Turnitin -->
-    <p style="font-size: 9pt; margin: 4px 0 2px 0; text-align: left;">
-        Hasil pemeriksaan Turnitin pada aplikasi diklasifikasikan berdasarkan skala persentase kemiripan berikut:
-    </p>
-    <table class="tabel-skala">
-        <thead>
-            <tr>
-                <th style="width: 5%;">No.</th>
-                <th style="width: 18%;">Indeks Kesamaan</th>
-                <th style="width: 24%;">Kategori</th>
-                <th style="width: 16%;">Hasil di Aplikasi</th>
-                <th style="width: 37%;">Keterangan / Tindak Lanjut</th>
-            </tr>
-        </thead>
-        <tbody>
-            <tr>
-                <td class="tengah">1</td>
-                <td class="tengah">0% - 25%</td>
-                <td>Tidak Terindikasi Plagiat</td>
-                <td class="tengah" style="font-weight: bold;">LOLOS</td>
-                <td>Memenuhi syarat pendaftaran Sidang / Yudisium</td>
-            </tr>
-            <tr>
-                <td class="tengah">2</td>
-                <td class="tengah">26% - 49%</td>
-                <td>Revisi Minor</td>
-                <td class="tengah" style="font-weight: bold;">TIDAK LOLOS</td>
-                <td>Sitasi ulang, parafrase &amp; ajukan ulang di aplikasi</td>
-            </tr>
-            <tr>
-                <td class="tengah">3</td>
-                <td class="tengah">50% - 74%</td>
-                <td>Revisi Mayor</td>
-                <td class="tengah" style="font-weight: bold;">TIDAK LOLOS</td>
-                <td>Rekonstruksi naskah &amp; ajukan ulang di aplikasi</td>
-            </tr>
-            <tr>
-                <td class="tengah">4</td>
-                <td class="tengah">75% - 100%</td>
-                <td>Revisi Total</td>
-                <td class="tengah" style="font-weight: bold;">TIDAK LOLOS</td>
-                <td>Penulisan ulang komprehensif &amp; ajukan ulang</td>
-            </tr>
-        </tbody>
-    </table>
-    <p style="font-size: 8.5pt; margin: 2px 0 6px 0; text-align: left;">
-        Mahasiswa dinyatakan <strong>LOLOS</strong> apabila memperoleh indeks kemiripan paling tinggi <strong>{{ $ambangBatasBulat }}%</strong>@if($ambangBatasBulat === 25) (<strong>Tidak Terindikasi Plagiat</strong>)@endif.
-    </p>
-
     <!-- Paragraf Penutup -->
     <p>
         Demikian Surat Keterangan ini diterbitkan untuk dipergunakan sebagai syarat kelengkapan administrasi pendaftaran Sidang Tugas Akhir / Yudisium di lingkungan Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa.
     </p>
+@endsection
+
+@section('lampiran')
+    @php
+        $ambangBatasBulat = \App\Models\Pengajuan::bulatkanPersentaseTurnitin($hasil_turnitin['ambang_batas'] ?? config('frs.turnitin.ambang_batas_lolos', 25)) ?? 25;
+    @endphp
+    <div class="page-break"></div>
+    <div style="margin-top: 8px; margin-bottom: 10px;">
+        <h2 style="font-size: 11pt; font-weight: bold; text-align: center; text-transform: uppercase; margin: 0 0 8px 0;">
+            Keterangan Klasifikasi Hasil Uji Turnitin
+        </h2>
+        <p style="font-size: 9pt; margin: 0 0 6px 0; text-align: left;">
+            Hasil pemeriksaan Turnitin pada aplikasi diklasifikasikan berdasarkan skala persentase kemiripan berikut:
+        </p>
+        <table class="tabel-skala">
+            <thead>
+                <tr>
+                    <th style="width: 5%;">No.</th>
+                    <th style="width: 18%;">Indeks Kesamaan</th>
+                    <th style="width: 24%;">Kategori</th>
+                    <th style="width: 16%;">Hasil di Aplikasi</th>
+                    <th style="width: 37%;">Keterangan / Tindak Lanjut</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="tengah">1</td>
+                    <td class="tengah">0% - 25%</td>
+                    <td>Tidak Terindikasi Plagiat</td>
+                    <td class="tengah" style="font-weight: bold;">LOLOS</td>
+                    <td>Memenuhi syarat pendaftaran Sidang / Yudisium</td>
+                </tr>
+                <tr>
+                    <td class="tengah">2</td>
+                    <td class="tengah">26% - 49%</td>
+                    <td>Revisi Minor</td>
+                    <td class="tengah" style="font-weight: bold;">TIDAK LOLOS</td>
+                    <td>Sitasi ulang, parafrase &amp; ajukan ulang di aplikasi</td>
+                </tr>
+                <tr>
+                    <td class="tengah">3</td>
+                    <td class="tengah">50% - 74%</td>
+                    <td>Revisi Mayor</td>
+                    <td class="tengah" style="font-weight: bold;">TIDAK LOLOS</td>
+                    <td>Rekonstruksi naskah &amp; ajukan ulang di aplikasi</td>
+                </tr>
+                <tr>
+                    <td class="tengah">4</td>
+                    <td class="tengah">75% - 100%</td>
+                    <td>Revisi Total</td>
+                    <td class="tengah" style="font-weight: bold;">TIDAK LOLOS</td>
+                    <td>Penulisan ulang komprehensif &amp; ajukan ulang</td>
+                </tr>
+            </tbody>
+        </table>
+        <p style="font-size: 8.5pt; margin: 6px 0 0 0; text-align: left;">
+            Mahasiswa dinyatakan <strong>LOLOS</strong> apabila memperoleh indeks kemiripan paling tinggi <strong>{{ $ambangBatasBulat }}%</strong>@if($ambangBatasBulat === 25) (<strong>Tidak Terindikasi Plagiat</strong>)@endif.
+        </p>
+        <p style="font-size: 8.5pt; margin: 4px 0 0 0; text-align: left;">
+            Lampiran klasifikasi ini merupakan bagian tidak terpisahkan dari Surat Keterangan Hasil Uji Kemiripan nomor <strong>{{ $nomor_surat }}</strong>.
+        </p>
+    </div>
 @endsection

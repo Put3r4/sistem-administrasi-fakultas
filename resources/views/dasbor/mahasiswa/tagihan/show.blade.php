@@ -1,5 +1,5 @@
 <x-layouts.app>
-    <x-slot:title>Detail Tagihan &amp; Pembayaran - FRS UTS</x-slot:title>
+    <x-slot:title>Detail Tagihan & Pembayaran - FRS UTS</x-slot:title>
 
     <x-slot:breadcrumbs>
         [

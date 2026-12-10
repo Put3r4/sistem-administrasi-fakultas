@@ -339,6 +339,14 @@ $dokumen = [
 
 /** @var array<string, array{0: string, 1: array<string, mixed>}> */
 $formulirUnduh = [
+    'formulir-cuti-akademik' => ['pdf.layanan-10-cuti-akademik', [
+        'judul_dokumen' => 'Formulir Cuti Akademik FRS UTS',
+        'is_formulir_kosong' => true,
+        'is_formulir_ttd' => true,
+        'qr_base64' => '',
+        'keterangan_an' => null,
+        'nomor_surat' => null,
+    ]],
     'formulir-aktif-kembali' => ['pdf.layanan-11-aktif-kembali', [
         'judul_dokumen' => 'Formulir Aktif Kuliah Kembali FRS UTS',
         'is_formulir_kosong' => true,

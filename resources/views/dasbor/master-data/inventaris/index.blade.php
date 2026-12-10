@@ -10,6 +10,7 @@
     $invBukaKelengkapan = session('buka_kelengkapan')
         ? $inventarisList->firstWhere('id', session('buka_kelengkapan'))
         : null;
+    $invBukaQr = $invBukaQr ?? null;
 @endphp
 <x-layouts.app>
     <x-slot:title>Master Data Inventaris Barang - FRS UTS</x-slot:title>
@@ -25,6 +26,8 @@
         class="space-y-6"
         @if($invBukaKelengkapan)
             x-init="$nextTick(() => bukaKelengkapan({{ json_encode($invBukaKelengkapan) }}))"
+        @elseif($invBukaQr)
+            x-init="$nextTick(() => bukaModalQr({{ json_encode($invBukaQr) }}))"
         @endif
         x-data="{
             invTerpilih: null,
@@ -37,6 +40,20 @@
             urlKelengkapan(k) {
                 const dasar = '{{ $urlDasarInventaris }}/' + this.invTerpilih.id + '/kelengkapan';
                 return k ? dasar + '/' + k.id : dasar;
+            },
+            urlQr(inv, unduh = false) {
+                if (!inv) return '#';
+                const dasar = '{{ $urlDasarInventaris }}/' + inv.id + '/qr';
+                return unduh ? dasar + '?unduh=1' : dasar;
+            },
+            urlPublik(inv) {
+                if (!inv || !inv.token_qr) return '#';
+                return '{{ url('/inventaris') }}/' + inv.token_qr;
+            },
+            bukaModalQr(inv) {
+                if (!inv) return;
+                this.invTerpilih = JSON.parse(JSON.stringify(inv));
+                window.dispatchEvent(new CustomEvent('buka-modal-qr-inventaris'));
             },
             bukaModalEdit(inv) {
                 this.invTerpilih = JSON.parse(JSON.stringify(inv));
@@ -157,6 +174,7 @@
                         <th class="px-4 py-3 text-left">Dipinjam</th>
                         <th class="px-4 py-3 text-left">Rusak / Hilang</th>
                         <th class="px-4 py-3 text-left">Kelengkapan</th>
+                        <th class="px-4 py-3 text-left">QR</th>
                         @if($bisaKelola)
                             <th class="px-4 py-3 text-right">Aksi</th>
                         @endif
@@ -223,6 +241,16 @@
                                 {{ $bisaKelolaKelengkapan ? 'Kelola' : 'Lihat' }} ({{ $inv->kelengkapan->count() }})
                             </button>
                         </td>
+                        <td class="px-4 py-3.5 whitespace-nowrap text-xs">
+                            <button
+                                type="button"
+                                @click="bukaModalQr({{ json_encode($inv) }})"
+                                class="px-2.5 py-1.5 rounded-lg border border-[#C9C5BE] bg-white hover:bg-[#E8E5DF] text-xs font-semibold text-[#191919] transition-colors"
+                                title="Lihat & unduh QR inventaris"
+                            >
+                                Lihat QR
+                            </button>
+                        </td>
                         @if($bisaKelola)
                             <td class="px-4 py-3.5 text-right whitespace-nowrap space-x-1.5">
                                 <button 
@@ -244,7 +272,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $bisaKelola ? 10 : 9 }}" class="px-4 py-8 text-center text-xs text-neutral-500">
+                        <td colspan="{{ $bisaKelola ? 11 : 10 }}" class="px-4 py-8 text-center text-xs text-neutral-500">
                             Belum ada data barang inventaris yang sesuai kriteria pencarian.
                         </td>
                     </tr>
@@ -601,6 +629,57 @@
                     <x-tombol type="button" varian="sekunder" ukuran="sm" onclick="window.dispatchEvent(new CustomEvent('tutup-modal-kelengkapan-inventaris'))">
                         Tutup
                     </x-tombol>
+                </div>
+            </div>
+        </x-modal>
+
+        <x-modal nama="qr-inventaris" judul="QR Code Inventaris" ukuran="md">
+            <div class="space-y-4 text-xs" x-show="invTerpilih">
+                <div class="rounded-2xl border border-[#C9C5BE] bg-[#F7F5F2] p-4 text-center space-y-3">
+                    <template x-if="invTerpilih">
+                        <img
+                            :src="urlQr(invTerpilih)"
+                            :alt="'QR ' + (invTerpilih.kode || '')"
+                            class="mx-auto h-56 w-56 rounded-xl bg-white border border-[#C9C5BE] object-contain p-2"
+                        >
+                    </template>
+                    <div>
+                        <p class="font-bold text-sm text-[#191919]" x-text="invTerpilih ? invTerpilih.nama : ''"></p>
+                        <p class="font-mono text-[11px] text-neutral-600 mt-0.5" x-text="invTerpilih ? invTerpilih.kode : ''"></p>
+                    </div>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label class="block font-semibold text-[#191919]">Tautan publik (hasil scan)</label>
+                    <div class="flex gap-2">
+                        <input
+                            type="text"
+                            readonly
+                            class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white font-mono text-[11px] text-[#191919]"
+                            :value="urlPublik(invTerpilih)"
+                        >
+                        <a
+                            :href="urlPublik(invTerpilih)"
+                            target="_blank"
+                            rel="noopener"
+                            class="shrink-0 px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#E8E5DF] font-semibold text-[#191919] transition-colors"
+                        >
+                            Buka
+                        </a>
+                    </div>
+                    <p class="text-[11px] text-neutral-500">Cetak atau tempel QR pada barang. Scan dengan kamera HP membuka detail inventaris tanpa login.</p>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
+                    <x-tombol type="button" varian="sekunder" ukuran="sm" onclick="window.dispatchEvent(new CustomEvent('tutup-modal-qr-inventaris'))">
+                        Tutup
+                    </x-tombol>
+                    <a
+                        :href="urlQr(invTerpilih, true)"
+                        class="inline-flex items-center justify-center px-3.5 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-colors"
+                    >
+                        Unduh PNG
+                    </a>
                 </div>
             </div>
         </x-modal>

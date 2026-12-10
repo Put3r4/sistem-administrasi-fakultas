@@ -9,6 +9,7 @@ use App\Http\Controllers\Auth\TwoFactorController;
 use App\Http\Controllers\BerkasController;
 use App\Http\Controllers\DokumenController;
 use App\Http\Controllers\HalamanStatisController;
+use App\Http\Controllers\InventarisPublikController;
 use App\Http\Controllers\JabatanDosenController;
 use App\Http\Controllers\KetersediaanRuanganController;
 use App\Http\Controllers\KontakPublikController;
@@ -36,6 +37,7 @@ use App\Http\Controllers\PrestasiMahasiswaController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RelasiAkademikController;
 use App\Http\Controllers\SarprasAdminController;
+use App\Http\Controllers\SuperAdmin\CutiAkademikController;
 use App\Http\Controllers\SuperAdmin\KelolaAkunController;
 use App\Http\Controllers\SuperAdmin\PengaturanSistemController;
 use App\Http\Controllers\SuperAdmin\VerifikasiAkunController;
@@ -166,6 +168,12 @@ Route::get('/verifikasi/{token?}', [VerifikasiPublikController::class, 'index'])
 Route::post('/verifikasi/cek-berkas', [VerifikasiPublikController::class, 'cekBerkas'])
     ->name('verifikasi.cek-berkas')
     ->middleware('throttle:30,1');
+
+// Detail inventaris publik dari scan QR (identifikasi barang, tanpa data pemohon)
+Route::get('/inventaris/{token}', [InventarisPublikController::class, 'tunjukkan'])
+    ->name('inventaris.publik')
+    ->where('token', '[A-Za-z0-9]{32}')
+    ->middleware('throttle:60,1');
 
 /*
 |--------------------------------------------------------------------------
@@ -659,6 +667,9 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::delete('/dasbor/admin-fakultas/inventaris/{inventaris}', [InventarisController::class, 'destroy'])
         ->name('dasbor.admin-fakultas.inventaris.destroy')
         ->middleware(['auth', 'can:kelola-inventaris']);
+    Route::get('/dasbor/admin-fakultas/inventaris/{inventaris}/qr', [InventarisController::class, 'qr'])
+        ->name('dasbor.admin-fakultas.inventaris.qr')
+        ->middleware(['auth', 'can:lihat-master-data']);
     Route::post('/dasbor/admin-fakultas/inventaris/{inventaris}/kelengkapan', [KelengkapanInventarisController::class, 'store'])
         ->name('dasbor.admin-fakultas.inventaris.kelengkapan.store')
         ->middleware(['auth', 'can:kelola-kelengkapan-inventaris']);
@@ -861,6 +872,9 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::delete('/dasbor/super-admin/master-data/inventaris/{inventaris}', [InventarisController::class, 'destroy'])
         ->name('dasbor.super-admin.master-data.inventaris.destroy')
         ->middleware(['auth', 'can:kelola-inventaris']);
+    Route::get('/dasbor/super-admin/master-data/inventaris/{inventaris}/qr', [InventarisController::class, 'qr'])
+        ->name('dasbor.super-admin.master-data.inventaris.qr')
+        ->middleware(['auth', 'can:lihat-master-data']);
 
     // Kelengkapan barang inventaris (Super Admin & Admin Fakultas)
     Route::post('/dasbor/super-admin/master-data/inventaris/{inventaris}/kelengkapan', [KelengkapanInventarisController::class, 'store'])
@@ -957,6 +971,14 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
         ->middleware(['auth', 'can:akses-super-admin']);
     Route::put('/dasbor/super-admin/halaman-statis/{halaman}', [HalamanStatisController::class, 'update'])
         ->name('dasbor.super-admin.halaman-statis.update')
+        ->middleware(['auth', 'can:akses-super-admin']);
+
+    // Registry Cuti Akademik Super Admin
+    Route::get('/dasbor/super-admin/cuti-akademik', [CutiAkademikController::class, 'index'])
+        ->name('dasbor.super-admin.cuti-akademik')
+        ->middleware(['auth', 'can:akses-super-admin']);
+    Route::post('/dasbor/super-admin/cuti-akademik', [CutiAkademikController::class, 'store'])
+        ->name('dasbor.super-admin.cuti-akademik.store')
         ->middleware(['auth', 'can:akses-super-admin']);
 
     // Pengaturan Sistem Terpusat Super Admin (M7-3)

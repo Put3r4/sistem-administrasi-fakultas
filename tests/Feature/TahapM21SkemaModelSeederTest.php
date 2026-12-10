@@ -43,8 +43,8 @@ class TahapM21SkemaModelSeederTest extends TestCase
             Prodi::pluck('kode')->all()
         );
 
-        // 2. Verifikasi 3 Ruangan Fakultas & Cakupan Lab
-        $this->assertSame(3, Ruangan::count());
+        // 2. Verifikasi 6 Ruangan Fakultas (3 inti + Integrated Lab & sub-ruang) & Cakupan Lab
+        $this->assertSame(6, Ruangan::count());
         $ruanganLabDasar = Ruangan::where('nama', 'Laboratorium Dasar')->first();
         $ruanganLabLanjut = Ruangan::where('nama', 'Laboratorium Lanjut')->first();
         $ruanganSeminar = Ruangan::where('nama', 'Seminar Fakultas')->first();
@@ -76,7 +76,7 @@ class TahapM21SkemaModelSeederTest extends TestCase
         $this->seed(DatabaseSeeder::class);
 
         $this->assertSame(4, Prodi::count(), 'Jumlah prodi bertambah setelah seeder dijalankan ulang.');
-        $this->assertSame(3, Ruangan::count(), 'Jumlah ruangan bertambah setelah seeder dijalankan ulang.');
+        $this->assertSame(6, Ruangan::count(), 'Jumlah ruangan bertambah setelah seeder dijalankan ulang.');
         $this->assertSame(7, KategoriInventaris::count(), 'Jumlah kategori inventaris bertambah setelah seeder ulang.');
         $this->assertSame(0, Inventaris::count(), 'Jumlah inventaris bertambah setelah seeder ulang.');
         $this->assertSame(40, FasilitasRuangan::count(), 'Jumlah fasilitas ruangan bertambah setelah seeder ulang.');

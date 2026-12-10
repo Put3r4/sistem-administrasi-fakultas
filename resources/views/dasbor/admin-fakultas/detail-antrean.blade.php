@@ -589,7 +589,7 @@
                                                 class="w-full px-3 py-2 rounded-xl border {{ $errors->has($namaKolomEdit) ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]"
                                             >
                                             @if($isKolomIpkEdit)
-                                                <p class="text-[11px] text-neutral-500 mt-1">Rentang 0.00–4.00. Gunakan titik (.) sebagai pemisah desimal, maks 2 angka desimal (contoh: 3.75).</p>
+                                                <p class="text-[11px] text-neutral-500 mt-1">Gunakan titik (.) sebagai pemisah desimal</p>
                                             @endif
                                         @endif
 

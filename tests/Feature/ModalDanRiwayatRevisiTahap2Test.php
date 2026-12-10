@@ -167,12 +167,9 @@ class ModalDanRiwayatRevisiTahap2Test extends TestCase
             ['alasan_revisi' => $alasanRevisi2]
         )->assertRedirect();
 
-        // Unggah ulang ke-2 lalu Ditolak definitif
+        // Unggah ulang ke-2 lalu ditolak definitif (bukan Kembalikan untuk Revisi di antrean)
         $this->transisiService->unggahRevisi($pengajuan->fresh(), $this->mahasiswa);
-        $this->actingAs($this->adminFakultas)->post(
-            route('dasbor.admin-fakultas.antrean.tolak', $pengajuan->id),
-            ['alasan_penolakan' => $alasanTolakAkhir]
-        )->assertRedirect();
+        $this->transisiService->tolak($pengajuan->fresh(), $alasanTolakAkhir, $this->adminFakultas);
 
         $resDitolak = $this->actingAs($this->mahasiswa)
             ->get(route('dasbor.mahasiswa.pengajuan.show', $pengajuan->id));

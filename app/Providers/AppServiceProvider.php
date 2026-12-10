@@ -26,8 +26,10 @@ use App\Policies\TagihanMahasiswaPolicy;
 use App\Policies\TagihanPolicy;
 use App\Services\PerubahanDataService;
 use App\Support\SesiKeamananHelper;
+use App\Support\Vite as AppVite;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\SessionGuard;
+use Illuminate\Foundation\Vite as LaravelVite;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -41,6 +43,8 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         require_once app_path('Support/helpers.php');
+
+        $this->app->singleton(LaravelVite::class, AppVite::class);
     }
 
     /**

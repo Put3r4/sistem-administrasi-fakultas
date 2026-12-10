@@ -275,8 +275,14 @@
 
                         <div x-show="kategoriPeminjam === 'ormawa'" class="space-y-3 p-3.5 rounded-2xl bg-[#F0EDE8] border border-[#C9C5BE]">
                             <div>
-                                <label class="block text-[11px] font-bold text-[#191919] uppercase mb-1">Nama Ormawa <span class="text-[#BB080B]">*</span></label>
-                                <input type="text" name="nama_organisasi" placeholder="BEM, Himpunan, UKM..." class="w-full rounded-xl border border-[#C9C5BE] bg-white px-3 py-2 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
+                                <label class="block text-[11px] font-bold text-[#191919] uppercase mb-1">Organisasi Mahasiswa (Ormawa) <span class="text-[#BB080B]">*</span></label>
+                                <select name="ormawa_id" class="w-full rounded-xl border border-[#C9C5BE] bg-white px-3 py-2 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
+                                    <option value="">-- Pilih Ormawa terverifikasi --</option>
+                                    @foreach(\App\Models\Ormawa::opsiTerverifikasi() as $ormawaId => $ormawaNama)
+                                        <option value="{{ $ormawaId }}" @selected((string) old('ormawa_id') === (string) $ormawaId)>{{ $ormawaNama }}</option>
+                                    @endforeach
+                                </select>
+                                <p class="mt-1 text-[11px] text-neutral-500">Surat pengantar kegiatan tetap wajib diunggah.</p>
                             </div>
                             <div>
                                 <label class="block text-[11px] font-bold text-[#191919] uppercase mb-1">Surat Pengantar (PDF maks 2 MB) <span class="text-[#BB080B]">*</span></label>

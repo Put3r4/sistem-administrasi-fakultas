@@ -182,11 +182,12 @@ class ValidasiFormPindahUniversitasTest extends TestCase
         $respLihat = $this->actingAs($this->mahasiswa)->get(route('layanan.template-lihat', $syarat));
         $respLihat->assertOk();
         $this->assertSame('application/pdf', $respLihat->headers->get('Content-Type'));
-        $isiPdf = file_get_contents($respLihat->baseResponse->getFile()->getPathname());
+        $isiPdf = $respLihat->getContent();
         $this->assertIsString($isiPdf);
         $this->assertStringStartsWith('%PDF-', $isiPdf);
         preg_match_all('/\/Type\s*\/Page(?!s)/', $isiPdf, $halamanTemplate);
         $this->assertCount(1, $halamanTemplate[0]);
+        $this->assertStringNotContainsString('Ditandatangani secara elektronik', $isiPdf);
 
         $zip = new ZipArchive;
         $this->assertTrue($zip->open($pathDocx) === true);

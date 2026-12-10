@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\JenisRelasi;
 use App\Enums\ModePenandatanganan;
 use App\Enums\StatusPengajuan;
 use App\Enums\TahapYudisium;
@@ -12,6 +13,7 @@ use App\Models\Pengajuan;
 use App\Models\PersyaratanLayanan;
 use App\Models\Prodi;
 use App\Models\ProfilMahasiswa;
+use App\Models\RelasiAkademik;
 use App\Models\User;
 use App\Services\NormalisasiService;
 use App\Services\PenerbitanService;
@@ -55,6 +57,13 @@ class TahapM77KonsultasiPaYudisiumTest extends TestCase
         $this->mahasiswa = User::factory()->mahasiswa()->create();
         $this->pa = User::factory()->dosen()->create();
         $this->kaprodi = User::factory()->dosen()->create();
+
+        RelasiAkademik::factory()->dikonfirmasi()->create([
+            'mahasiswa_id' => $this->mahasiswa->id,
+            'dosen_id' => $this->pa->id,
+            'jenis' => JenisRelasi::Pa,
+            'diajukan_oleh' => $this->mahasiswa->id,
+        ]);
 
         $this->pengajuan = Pengajuan::factory()
             ->draf()
@@ -138,7 +147,7 @@ class TahapM77KonsultasiPaYudisiumTest extends TestCase
         $slotUji = [
             'form_01_bebas_perpus_prodi' => DIRECTORY_SEPARATOR.'te.pdf',
             'form_02_tanda_terima_buku_prodi' => DIRECTORY_SEPARATOR.'te.pdf',
-            'cuti_formulir_ttd' => '10-formulir-cuti-akademik.pdf',
+            'cuti_formulir_ttd' => 'formulir-cuti-akademik.pdf',
             'turnitin_persetujuan' => 'surat-persetujuan-pembimbing-ta.pdf',
             'remedial_formulir' => 'form-pendaftaran-remedial.pdf',
         ];
@@ -169,6 +178,29 @@ class TahapM77KonsultasiPaYudisiumTest extends TestCase
         $syaratPerpus = PersyaratanLayanan::where('kode_slot', 'form_01_bebas_perpus_prodi')->firstOrFail();
         $this->get(route('layanan.template-lihat', $syaratPerpus))
             ->assertRedirect(route('login'));
+    }
+
+    public function test_halaman_menu_pendaftaran_yudisium_menampilkan_konten_bukan_halaman_kosong(): void
+    {
+        $responsDenganPengajuan = $this->actingAs($this->mahasiswa)
+            ->withSession(['peran_aktif' => 'mahasiswa'])
+            ->get(route('dasbor.mahasiswa.yudisium'));
+
+        $responsDenganPengajuan->assertOk();
+        $responsDenganPengajuan->assertSee('Pendaftaran Yudisium');
+        $responsDenganPengajuan->assertSee('Tahap saat ini');
+        $responsDenganPengajuan->assertSee('Bukti Turnitin');
+        $responsDenganPengajuan->assertDontSee('Belum ada pengajuan yudisium');
+
+        $mahasiswaBaru = User::factory()->mahasiswa()->create();
+        $responsKosong = $this->actingAs($mahasiswaBaru)
+            ->withSession(['peran_aktif' => 'mahasiswa'])
+            ->get(route('dasbor.mahasiswa.yudisium'));
+
+        $responsKosong->assertOk();
+        $responsKosong->assertSee('Belum ada pengajuan yudisium');
+        $responsKosong->assertSee('Buat Pengajuan Yudisium');
+        $responsKosong->assertSee(route('dasbor.mahasiswa.ajukan.buat', 'yudisium'), false);
     }
 
     public function test_halaman_formulir_yudisium_dan_layanan_sejenis_menampilkan_tombol_lihat_dan_unduh(): void
