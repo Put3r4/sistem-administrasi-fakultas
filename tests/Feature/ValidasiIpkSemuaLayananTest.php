@@ -308,8 +308,7 @@ class ValidasiIpkSemuaLayananTest extends TestCase
             ]);
         }
 
-        // Render section 'konten' langsung karena rute GET tunjukkan() memiliki bug pra-ada
-        // relasi Pengajuan::pemohon dan view memakai @section('konten') di atas layout berbasis $slot.
+        // Render view langsung karena rute GET tunjukkan() memiliki bug pra-ada relasi Pengajuan::pemohon.
         $this->actingAs($pa);
         View::share('errors', new ViewErrorBag);
         $pengajuan->load(['layanan.persyaratan', 'yudisium', 'berkasAktif.persyaratan', 'berkas.persyaratan']);
@@ -318,7 +317,7 @@ class ValidasiIpkSemuaLayananTest extends TestCase
             'persyaratan' => $layananYudisium->persyaratan()->where('is_active', true)->orderBy('urutan_tab')->get(),
             'penilaian' => collect(),
             'adalahKaprodi' => false,
-        ])->renderSections()['konten'] ?? '';
+        ])->render();
         $this->assertStringContainsString('name="ipk_riil"', $bagianKonten);
         $this->assertStringContainsString('type="text"', $bagianKonten);
         $this->assertStringContainsString('inputmode="decimal"', $bagianKonten);
