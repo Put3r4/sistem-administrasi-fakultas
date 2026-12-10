@@ -35,17 +35,18 @@ class ValidasiNomorWhatsappTest extends TestCase
         $kolomOtomatisDariAkun = $kolomWhatsapp->where('tipe_kolom', TipeKolom::OtomatisDariAkun);
         $kolomIsianManual = $kolomWhatsapp->where('tipe_kolom', TipeKolom::Teks);
 
-        $this->assertGreaterThanOrEqual(2, $kolomOtomatisDariAkun->count());
-        $this->assertGreaterThanOrEqual(2, $kolomIsianManual->count());
+        $this->assertGreaterThanOrEqual(4, $kolomOtomatisDariAkun->count());
+        $this->assertGreaterThanOrEqual(1, $kolomIsianManual->count());
+        $this->assertSame($kolomWhatsapp->count(), $kolomOtomatisDariAkun->count() + $kolomIsianManual->count());
 
         foreach ($kolomOtomatisDariAkun as $kolom) {
-            $this->assertSame('Nomor WhatsApp Aktif', $kolom->label, "Label kolom WhatsApp otomatis pada {$kolom->layanan->kode} berubah.");
+            $this->assertContains($kolom->label, ['Nomor WhatsApp Aktif', 'Nomor WhatsApp Aktif Mahasiswa'], "Label kolom WhatsApp otomatis pada {$kolom->layanan->kode} berubah.");
             $this->assertContains('max:30', $kolom->daftarAturanValidasi());
             $this->assertNotContains('digits_between:1,13', $kolom->daftarAturanValidasi());
         }
 
         foreach ($kolomIsianManual as $kolom) {
-            $this->assertContains($kolom->label, ['Nomor WhatsApp Aktif', 'Nomor WhatsApp Aktif Mahasiswa'], "Label kolom WhatsApp pada {$kolom->layanan->kode} berubah.");
+            $this->assertSame('Nomor WhatsApp Aktif', $kolom->label, "Label kolom WhatsApp pada {$kolom->layanan->kode} berubah.");
             $this->assertContains('digits_between:1,13', $kolom->daftarAturanValidasi());
             $this->assertNull($kolom->pesanGalatAturan('081234567890'));
             $this->assertNull($kolom->pesanGalatAturan('0812345678901'));
