@@ -382,7 +382,6 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Antrean Verifikasi Berkas</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Daftar permohonan layanan administrasi yang sedang menunggu pemeriksaan atau penerbitan dokumen.</p>
                 </div>
                 <a href="{{ route('dasbor.admin-fakultas.antrean') }}" class="text-xs font-semibold text-[#BB080B] hover:underline flex items-center gap-1">
                     <span>Kelola Semua Berkas</span>
@@ -457,7 +456,6 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Antrean Verifikasi Pendaftaran Akun</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Validasi berkas identitas resmi KTM Mahasiswa atau SK Penugasan Dosen baru.</p>
                 </div>
                 <a href="{{ route('dasbor.super-admin.verifikasi-akun') }}" class="text-xs font-semibold text-[#BB080B] hover:underline flex items-center gap-1">
                     <span>Kelola Semua Pendaftar</span>
@@ -553,7 +551,6 @@
             <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Audit Log Trail Aktivitas Sistem</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Pencatatan riwayat autentikasi, aksi verifikator, dan perubahan data tanpa rekayasa. Waktu ditampilkan dalam zona WITA (GMT+8).</p>
                 </div>
                 <a href="{{ route('dasbor.super-admin.audit-log') }}" class="text-xs font-semibold text-[#BB080B] hover:underline">
                     Lihat Seluruh Log

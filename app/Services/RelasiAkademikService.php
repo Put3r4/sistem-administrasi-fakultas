@@ -344,6 +344,19 @@ class RelasiAkademikService
     }
 
     /**
+     * Ambil permintaan relasi Dosen PA yang masih menunggu konfirmasi dosen.
+     */
+    public function relasiPaMenungguMahasiswa(User $mahasiswa): ?RelasiAkademik
+    {
+        return RelasiAkademik::query()
+            ->where('mahasiswa_id', $mahasiswa->id)
+            ->where('jenis', JenisRelasi::Pa->value)
+            ->where('status', StatusRelasi::MenungguKonfirmasi->value)
+            ->with('dosen.profilDosen')
+            ->first();
+    }
+
+    /**
      * Method Pembaca: apakah dosen tertentu adalah Dosen PA aktif dari mahasiswa.
      */
     public function apakahDosenPaDari(User $dosen, User $mahasiswa): bool

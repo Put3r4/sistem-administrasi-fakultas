@@ -86,8 +86,7 @@ class TahapM33PengajuanPemohonTest extends TestCase
         $response->assertOk();
         $response->assertSee('Katalog 13 Layanan Administrasi Terpadu');
         $response->assertSee('Permohonan Aktif Kuliah');
-        $response->assertSee('Dibuka');
-        $response->assertSee('Ditutup');
+        $response->assertDontSee('>Dibuka<', false);
     }
 
     public function test_simpan_draf_pengajuan_tanpa_nomor_tiket(): void

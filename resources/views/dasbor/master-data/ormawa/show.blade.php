@@ -19,7 +19,6 @@
     <div class="space-y-6">
         <x-judul-halaman
             :judul="$ormawa->nama"
-            deskripsi="Detail profil organisasi mahasiswa, daftar dokumen yang diberikan, serta riwayat perubahan kepengurusan."
         >
             <x-slot:aksi>
                 <a
@@ -125,7 +124,6 @@
             <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Dokumen yang Diberikan ({{ $ormawa->dokumen->count() }})</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Arsip dokumen legalitas yang masuk melalui pengajuan SK Ormawa maupun unggahan admin.</p>
                 </div>
             </div>
 
@@ -209,7 +207,6 @@
         <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
             <div class="pb-3 border-b border-[#C9C5BE]">
                 <h2 class="text-base font-bold text-[#191919]">Riwayat Perubahan Data &amp; Dokumen ({{ $ormawa->riwayat->count() }})</h2>
-                <p class="text-xs text-neutral-500 mt-0.5">Catatan kronologis seluruh perubahan informasi organisasi dan dokumen yang diserahkan.</p>
             </div>
 
             <x-tabel>

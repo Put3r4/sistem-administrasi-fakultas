@@ -314,7 +314,7 @@ class ValidasiIpkSemuaLayananTest extends TestCase
         $pengajuan->load(['layanan.persyaratan', 'yudisium', 'berkasAktif.persyaratan', 'berkas.persyaratan']);
         $bagianKonten = view('dasbor.dosen.tugas.yudisium-verifikasi', [
             'pengajuan' => $pengajuan,
-            'persyaratan' => $layananYudisium->persyaratan()->where('is_active', true)->orderBy('urutan_tab')->get(),
+            'persyaratan' => $layananYudisium->persyaratan()->where('is_active', true)->orderBy('urutan')->get(),
             'penilaian' => collect(),
             'adalahKaprodi' => false,
         ])->render();
@@ -323,6 +323,8 @@ class ValidasiIpkSemuaLayananTest extends TestCase
         $this->assertStringContainsString('inputmode="decimal"', $bagianKonten);
         $this->assertStringNotContainsString('name="ipk_riil" type="number"', $bagianKonten);
         $this->assertStringContainsString('Gunakan titik (.) sebagai pemisah desimal', $bagianKonten);
+        $this->assertStringContainsString('name="keputusan"', $bagianKonten);
+        $this->assertStringContainsString('type="hidden"', $bagianKonten);
 
         $payloadDasar = [
             'keputusan' => 'setujui',
@@ -368,6 +370,24 @@ class ValidasiIpkSemuaLayananTest extends TestCase
             $this->assertArrayHasKey('ipk_riil', $e->errors());
         }
 
+        // Menolak tanpa keputusan menampilkan pesan Indonesia (bukan validation.required)
+        $respTanpaKeputusan = $this->actingAs($pa)->from(route('dasbor.dosen.tugas.yudisium.verifikasi', $pengajuan))->post(
+            route('dasbor.dosen.tugas.yudisium.putus-pa', $pengajuan),
+            ['catatan' => 'Perlu perbaikan']
+        );
+        $respTanpaKeputusan->assertSessionHasErrors(['keputusan']);
+        $this->assertStringContainsString('Pilih keputusan', session('errors')->first('keputusan'));
+        $this->assertStringNotContainsString('validation.required', session('errors')->first('keputusan'));
+
+        // Menolak tanpa catatan menampilkan pesan Indonesia
+        $respTanpaCatatan = $this->actingAs($pa)->from(route('dasbor.dosen.tugas.yudisium.verifikasi', $pengajuan))->post(
+            route('dasbor.dosen.tugas.yudisium.putus-pa', $pengajuan),
+            ['keputusan' => 'tolak']
+        );
+        $respTanpaCatatan->assertSessionHasErrors(['catatan']);
+        $this->assertStringContainsString('Catatan wajib diisi', session('errors')->first('catatan'));
+        $this->assertStringNotContainsString('validation.required', session('errors')->first('catatan'));
+
         // Menolak tanpa mengisi ipk_riil tidak memicu galat ipk_riil (nullable)
         $this->actingAs($pa)->post(
             route('dasbor.dosen.tugas.yudisium.putus-pa', $pengajuan),
@@ -379,17 +399,21 @@ class ValidasiIpkSemuaLayananTest extends TestCase
         $this->actingAs($pa)->post(
             route('dasbor.dosen.tugas.yudisium.putus-pa', $pengajuan),
             array_merge($payloadDasar, ['ipk_riil' => '2.00'])
-        )->assertSessionHasNoErrors();
+        )->assertRedirect()->assertSessionHasNoErrors();
 
         $persetujuan = PersetujuanDosenPaYudisium::where('pengajuan_id', $pengajuan->id)->firstOrFail();
         $this->assertSame('2.00', (string) $persetujuan->ipk_riil);
+        $this->assertSame(TahapYudisium::SiapDiajukan, $pendaftaran->fresh()->tahap);
 
-        // Setujui ulang pada batas atas 4.00 juga berhasil
-        $pendaftaran->fresh()->update(['tahap' => TahapYudisium::VerifikasiPa->value]);
+        // Setujui ulang: kembalikan ke VerifikasiPa dan regenerasi form (hapus dokumen cetak lama)
+        $pendaftaran->fresh()->update([
+            'tahap' => TahapYudisium::VerifikasiPa->value,
+            'dokumen_persetujuan_id' => null,
+        ]);
         $this->actingAs($pa)->post(
             route('dasbor.dosen.tugas.yudisium.putus-pa', $pengajuan),
             array_merge($payloadDasar, ['ipk_riil' => '4.00'])
-        )->assertSessionHasNoErrors();
+        )->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertSame('4.00', (string) $persetujuan->fresh()->ipk_riil);
     }

@@ -14,7 +14,6 @@
             foreach ($kelompokBulan as $namaBulan => $items) {
                 $daftarBulan[] = [
                     'bulan' => $namaBulan,
-                    'tema' => 'Agenda Resmi ' . ($periodeAktif?->nama ?? 'Semester Berjalan'),
                     'agenda' => $items->map(function ($item) {
                         $tglMulai = $item->tanggal_mulai ? $item->tanggal_mulai->format('d/m/Y') : '-';
                         $tglSelesai = $item->tanggal_selesai ? $item->tanggal_selesai->format('d/m/Y') : '-';
@@ -22,7 +21,6 @@
 
                         return [
                             'tanggal' => $rentang,
-                            'kategori' => ucfirst($item->kategori),
                             'status_layanan' => $item->status_kegiatan, // 'berlangsung', 'akan_datang', 'selesai'
                             'status_label' => $item->status_label,
                             'judul' => $item->judul,
@@ -101,38 +99,27 @@
                     class="space-y-4"
                 >
                     <!-- Header Bulan -->
-                    <div class="flex flex-col sm:flex-row sm:items-center justify-between border-b-2 border-[#191919] pb-2.5 gap-2">
-                        <div class="flex items-center gap-2.5">
-                            <span class="w-3 h-3 rounded-md bg-[#BB080B]"></span>
-                            <h2 class="text-lg sm:text-xl font-extrabold text-[#191919]">{{ $bulan['bulan'] }}</h2>
-                        </div>
-                        <span class="text-xs font-medium text-[#403E3B] bg-[#E8E5DF] px-3 py-1 rounded-full border border-[#C9C5BE]">
-                            {{ $bulan['tema'] }}
-                        </span>
+                    <div class="flex items-center gap-2.5 border-b-2 border-[#191919] pb-2.5">
+                        <span class="w-3 h-3 rounded-md bg-[#BB080B]"></span>
+                        <h2 class="text-lg sm:text-xl font-extrabold text-[#191919]">{{ $bulan['bulan'] }}</h2>
                     </div>
 
                     <!-- Kartu Agenda dalam Bulan -->
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                         @foreach($bulan['agenda'] as $item)
-                            <div class="bg-white rounded-2xl border border-[#C9C5BE] p-5 shadow-2xs hover:border-[#BB080B] transition-all flex flex-col justify-between">
+                            @php
+                                $stripKalender = match (true) {
+                                    in_array($item['status_layanan'], ['berlangsung', 'buka'], true) => 'border-l-[#BB080B]',
+                                    ($item['status_layanan'] ?? '') === 'akan_datang' => 'border-l-[#C9C5BE]',
+                                    default => 'border-l-[#66625C]',
+                                };
+                            @endphp
+                            <div class="bg-white rounded-2xl border border-[#C9C5BE] border-l-4 {{ $stripKalender }} p-5 shadow-2xs hover:border-[#BB080B] transition-all flex flex-col justify-between">
                                 <div class="space-y-3">
-                                    <div class="flex items-start justify-between gap-2">
-                                        <div class="space-y-0.5">
-                                            <span class="text-xs font-mono font-bold text-[#BB080B]">
-                                                {{ $item['tanggal'] }}
-                                            </span>
-                                            <span class="text-[10px] text-[#66625C] block uppercase tracking-wider font-semibold">
-                                                Kategori: {{ $item['kategori'] }}
-                                            </span>
-                                        </div>
-
-                                        @if(in_array($item['status_layanan'], ['berlangsung', 'buka']))
-                                            <x-badge status="sukses" label="{{ $item['status_label'] ?? 'Sedang Berlangsung' }}" ukuran="sm" />
-                                        @elseif($item['status_layanan'] === 'akan_datang')
-                                            <x-badge status="info" label="{{ $item['status_label'] ?? 'Akan Datang' }}" ukuran="sm" />
-                                        @else
-                                            <x-badge status="netral" label="{{ $item['status_label'] ?? 'Selesai' }}" ukuran="sm" />
-                                        @endif
+                                    <div class="space-y-0.5">
+                                        <span class="text-xs font-mono font-bold text-[#BB080B]">
+                                            {{ $item['tanggal'] }}
+                                        </span>
                                     </div>
 
                                     <div>

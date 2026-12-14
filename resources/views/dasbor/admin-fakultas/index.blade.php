@@ -122,18 +122,9 @@
             
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
                 <div class="space-y-2 max-w-2xl">
-                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-white/10 text-white border border-white/20">
-                        <span class="w-2 h-2 rounded-full bg-[#BB080B]"></span>
-                        <span>Ruang Kerja: Tata Usaha & Admin Fakultas</span>
-                    </div>
-
                     <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
                         Selamat Datang, {{ $namaPengguna }}!
                     </h1>
-
-                    <p class="text-xs sm:text-sm text-neutral-300 leading-relaxed">
-                        Pusat kendali operasional administrasi fakultas: verifikasi kelayakan berkas masuk, pencatatan pembayaran, persetujuan sarpras, dan penerbitan dokumen resmi ber-QR Code.
-                    </p>
                 </div>
 
                 <div class="flex flex-wrap gap-2.5 shrink-0">
@@ -272,7 +263,6 @@
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Antrean Verifikasi Berkas</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Saring berdasarkan jenis layanan administrasi atau status penanganan berkas.</p>
                 </div>
 
                 <!-- Kontrol Filter & Sortir Interaktif -->
@@ -385,7 +375,6 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Antrean Peminjaman Masuk</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Permohonan inventaris dan ruangan yang menunggu persetujuan atau aksi sirkulasi.</p>
                 </div>
                 <a href="{{ route('dasbor.admin-fakultas.peminjaman') }}" class="text-xs font-semibold text-[#BB080B] hover:underline flex items-center gap-1 shrink-0">
                     <span>Kelola Semua Peminjaman</span>
@@ -450,7 +439,6 @@
                 <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
                     <div>
                         <h2 class="text-base font-bold text-[#191919]">Pengajuan Per Layanan Bulan Ini</h2>
-                        <p class="text-xs text-neutral-500 mt-0.5">Statistik volume permohonan masuk FRS UTS (Diagram Murni CSS).</p>
                     </div>
                     <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#E8E5DF] text-neutral-700">
                         {{ $data['bulan_label'] }}
@@ -484,7 +472,6 @@
                 <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
                     <div>
                         <h2 class="text-base font-bold text-[#191919]">Aktivitas Terbaru</h2>
-                        <p class="text-xs text-neutral-500 mt-0.5">Rekam jejak tindakan verifikasi berkas, penerbitan, dan pembayaran.</p>
                     </div>
                     <a href="{{ route('dasbor.super-admin.audit-log') }}" class="min-h-[44px] inline-flex items-center text-xs font-semibold text-[#BB080B] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
                         Lihat Log

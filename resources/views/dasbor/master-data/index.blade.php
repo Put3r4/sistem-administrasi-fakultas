@@ -14,16 +14,9 @@
             <div class="absolute top-0 left-0 right-0 h-1.5 bg-[#BB080B]"></div>
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
                 <div class="space-y-2 max-w-2xl">
-                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-white/10 text-white border border-white/20">
-                        <span class="w-2 h-2 rounded-full bg-[#BB080B]"></span>
-                        <span>Konfigurasi Entitas Inti</span>
-                    </div>
                     <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
                         Master Data Fakultas Rekayasa Sistem
                     </h1>
-                    <p class="text-xs sm:text-sm text-neutral-300 leading-relaxed">
-                        Pusat pengelolaan program studi, ruangan & laboratorium, kategori inventaris barang, serta sarana prasarana fisik universitas.
-                    </p>
                 </div>
             </div>
         </div>
@@ -78,9 +71,6 @@
                     <h3 class="text-base font-bold text-[#191919] group-hover:text-[#BB080B] transition-colors">
                         Master Data Program Studi
                     </h3>
-                    <p class="text-xs text-neutral-600 leading-relaxed">
-                        Kelola kode prodi dan nama program studi aktif di Fakultas Rekayasa Sistem (Informatika, Teknik Elektro, Teknik Mesin, Teknik Industri).
-                    </p>
                 </div>
                 <a 
                     href="{{ route('dasbor.super-admin.master-data.prodi') }}" 
@@ -105,9 +95,6 @@
                     <h3 class="text-base font-bold text-[#191919] group-hover:text-[#BB080B] transition-colors">
                         Master Data Ruangan & Laboratorium
                     </h3>
-                    <p class="text-xs text-neutral-600 leading-relaxed">
-                        Pengaturan ruangan laboratorium komputer, ruang kelas, dan aula seminar fakultas beserta status operasional keaktifannya.
-                    </p>
                 </div>
                 <a 
                     href="{{ route('dasbor.super-admin.master-data.ruangan') }}" 
@@ -132,9 +119,6 @@
                     <h3 class="text-base font-bold text-[#191919] group-hover:text-[#BB080B] transition-colors">
                         Kategori Barang Inventaris
                     </h3>
-                    <p class="text-xs text-neutral-600 leading-relaxed">
-                        Klasifikasi aset perangkat keras, furnitur laboratorium, proyektor, dan perlengkapan sarana praktikum fakultas.
-                    </p>
                 </div>
                 <a 
                     href="{{ route('dasbor.super-admin.master-data.kategori') }}" 
@@ -159,9 +143,6 @@
                     <h3 class="text-base font-bold text-[#191919] group-hover:text-[#BB080B] transition-colors">
                         Master Data Inventaris Barang
                     </h3>
-                    <p class="text-xs text-neutral-600 leading-relaxed">
-                        Pencatatan rincian unit barang, kode unik, penempatan ruangan, jumlah total, dan ketersediaan untuk peminjaman civitas akademika.
-                    </p>
                 </div>
                 <a 
                     href="{{ route('dasbor.super-admin.master-data.inventaris') }}" 
@@ -186,9 +167,6 @@
                     <h3 class="text-base font-bold text-[#191919] group-hover:text-[#BB080B] transition-colors">
                         Master Data Organisasi Mahasiswa (Ormawa)
                     </h3>
-                    <p class="text-xs text-neutral-600 leading-relaxed">
-                        Penyimpanan data BEM, DPM, Himpunan, dan UKM beserta arsip dokumen legalitas yang diberikan serta tabel catatan riwayat perubahan kepengurusan.
-                    </p>
                 </div>
                 <a 
                     href="{{ route('dasbor.super-admin.master-data.ormawa') }}" 
@@ -213,9 +191,6 @@
                     <h3 class="text-base font-bold text-[#191919] group-hover:text-[#BB080B] transition-colors">
                         Master Data Tagihan (Praktikum &amp; Skripsi)
                     </h3>
-                    <p class="text-xs text-neutral-600 leading-relaxed">
-                        Pengaturan rekening penerima praktikum per prodi, rekening default Fakultas (Skripsi), katalog tarif item tagihan, serta unduh rekap Excel.
-                    </p>
                 </div>
                 <a 
                     href="{{ route('dasbor.super-admin.master-data.tagihan') }}" 

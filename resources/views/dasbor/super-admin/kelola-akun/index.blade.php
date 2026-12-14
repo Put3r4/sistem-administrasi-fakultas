@@ -17,9 +17,6 @@
                     <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
                         Kelola Akun Civitas Akademika
                     </h1>
-                    <p class="text-xs sm:text-sm text-neutral-300 leading-relaxed">
-                        Pantau status keaktifan akun, masa berlaku (kedaluwarsa 4 tahun), reset autentikasi dua langkah, serta pengarsipan data pengguna di lingkungan FRS UTS.
-                    </p>
                 </div>
             </div>
         </div>
@@ -43,82 +40,42 @@
             </div>
         @endif
 
-        <!-- Panel Filter & Pencarian -->
-        <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
-            <form method="GET" action="{{ route('dasbor.super-admin.kelola-akun') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 text-xs">
-                <!-- Filter Peran -->
-                <div>
-                    <label class="block font-semibold text-[#191919] mb-1">Peran Pengguna</label>
-                    <select name="peran" class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
-                        <option value="">Semua Peran</option>
-                        @foreach($daftarPeran as $peran)
-                            <option value="{{ $peran->kode }}" @selected(request('peran') === $peran->kode)>{{ $peran->nama }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <!-- Filter Status Akun -->
-                <div>
-                    <label class="block font-semibold text-[#191919] mb-1">Status Akun</label>
-                    <select name="status" class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
-                        <option value="">Semua Status</option>
-                        <option value="aktif" @selected(request('status') === 'aktif')>Aktif</option>
-                        <option value="menunggu" @selected(request('status') === 'menunggu')>Menunggu Verifikasi</option>
-                        <option value="ditolak" @selected(request('status') === 'ditolak')>Ditolak</option>
-                        <option value="nonaktif" @selected(request('status') === 'nonaktif')>Nonaktif</option>
-                    </select>
-                </div>
-
-                <!-- Filter Program Studi -->
-                <div>
-                    <label class="block font-semibold text-[#191919] mb-1">Program Studi</label>
-                    <select name="prodi_id" class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
-                        <option value="">Semua Prodi</option>
-                        @foreach($daftarProdi as $prodi)
-                            <option value="{{ $prodi->id }}" @selected((string)request('prodi_id') === (string)$prodi->id)>{{ $prodi->nama }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <!-- Kata Kunci Pencarian -->
-                <div>
-                    <label class="block font-semibold text-[#191919] mb-1">Cari Akun</label>
-                    <input 
-                        type="text" 
-                        name="q" 
-                        value="{{ request('q') }}" 
-                        placeholder="Nama, email, NIM, NIDN..." 
-                        class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
-                    >
-                </div>
-
-                <!-- Tombol Terapkan & Reset -->
-                <div class="flex items-end gap-2">
-                    <button 
-                        type="submit" 
-                        class="px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-all shadow-xs flex-1 text-center"
-                    >
-                        Terapkan
-                    </button>
-                    @if(request()->hasAny(['peran', 'status', 'prodi_id', 'q']))
-                        <a 
-                            href="{{ route('dasbor.super-admin.kelola-akun') }}" 
-                            class="px-3 py-2 rounded-xl border border-[#C9C5BE] hover:bg-[#F0EDE8] text-xs font-semibold text-neutral-700 transition-colors"
-                            title="Reset Filter"
-                        >
-                            Reset
-                        </a>
-                    @endif
-                </div>
-            </form>
-        </div>
+        <x-filter-bar :action="route('dasbor.super-admin.kelola-akun')">
+            <x-filter-field
+                label="Peran"
+                name="peran"
+                type="select"
+                :options="collect(['' => 'Semua peran'])->merge($daftarPeran->pluck('nama', 'kode'))->all()"
+                autosubmit
+            />
+            <x-filter-field
+                label="Status"
+                name="status"
+                type="select"
+                :options="[
+                    '' => 'Semua status',
+                    'aktif' => 'Aktif',
+                    'menunggu' => 'Menunggu verifikasi',
+                    'ditolak' => 'Ditolak',
+                    'nonaktif' => 'Nonaktif',
+                ]"
+                autosubmit
+            />
+            <x-filter-field
+                label="Program studi"
+                name="prodi_id"
+                type="select"
+                :options="collect(['' => 'Semua prodi'])->merge($daftarProdi->pluck('nama', 'id'))->all()"
+                autosubmit
+            />
+            <x-filter-field label="Cari" name="q" type="search" placeholder="Nama, email, NIM, NIDN..." />
+        </x-filter-bar>
 
         <!-- Tabel Daftar Akun Pengguna -->
         <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Daftar Akun Pengguna (Total: {{ $semuaAkun->total() }})</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Seluruh akun yang terdaftar pada pangkalan data Fakultas Rekayasa Sistem UTS.</p>
                 </div>
                 <form method="GET" action="{{ route('dasbor.super-admin.kelola-akun') }}" class="flex items-center gap-2 text-xs shrink-0">
                     @foreach(request()->except(['per_page', 'page']) as $paramKey => $paramVal)
@@ -142,10 +99,10 @@
             <x-tabel>
                 <x-slot:header>
                     <tr>
-                        <th class="px-4 py-3 text-left">Pengguna</th>
+                        <x-th-sort kolom="nama" label="Pengguna" class="px-4 py-3 text-left" />
                         <th class="px-4 py-3 text-left">Peran</th>
                         <th class="px-4 py-3 text-left">Identitas / Prodi</th>
-                        <th class="px-4 py-3 text-left">Status Akun</th>
+                        <x-th-sort kolom="status" label="Status Akun" class="px-4 py-3 text-left" />
                         <th class="px-4 py-3 text-left">Masa Berlaku</th>
                         <th class="px-4 py-3 text-left">Dua Langkah</th>
                         <th class="px-4 py-3 text-right">Aksi</th>

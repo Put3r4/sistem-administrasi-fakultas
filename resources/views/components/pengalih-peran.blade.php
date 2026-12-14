@@ -86,18 +86,8 @@
             x-transition:leave-start="opacity-100 scale-100 translate-y-0"
             x-transition:leave-end="opacity-0 scale-95 translate-y-1"
             x-cloak
-            class="absolute right-0 z-50 mt-2 w-72 rounded-2xl bg-white border border-[#C9C5BE] shadow-xl overflow-hidden divide-y divide-[#C9C5BE]/60"
+            class="absolute right-0 z-50 mt-2 w-72 rounded-2xl bg-white border border-[#C9C5BE] shadow-xl overflow-hidden"
         >
-            <div class="px-4 py-3 bg-[#E8E5DF]">
-                <p class="text-xs font-bold text-[#191919] flex items-center justify-between">
-                    <span>Pengalih Peran &amp; Jabatan</span>
-                    <span class="text-[10px] bg-[#BB080B]/10 text-[#BB080B] px-1.5 py-0.5 rounded font-semibold">Aktif Riil</span>
-                </p>
-                <p class="text-[11px] text-neutral-600 mt-1 leading-relaxed">
-                    Pilih peran atau jabatan untuk mengalihkan hak akses dan tampilan menu secara langsung.
-                </p>
-            </div>
-
             <!-- Daftar Opsi Peran/Jabatan -->
             <div class="p-2 space-y-1 max-h-72 overflow-y-auto">
                 @foreach($opsi as $item)

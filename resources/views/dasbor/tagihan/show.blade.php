@@ -47,7 +47,6 @@
     >
         <x-judul-halaman
             :judul="$tagihan->judul"
-            :deskripsi="$tagihan->kategori->label() . ' • Periode ' . ($tagihan->periode?->nama ?? '-') . ($tagihan->batas_bayar ? ' • Batas Bayar: ' . $tagihan->batas_bayar->translatedFormat('d F Y') : ' • Tanpa Batas Bayar')"
         >
             <x-slot:aksi>
                 <div class="flex flex-wrap items-center gap-2">

@@ -181,6 +181,46 @@ class DaftarDosenPilihan
     }
 
     /**
+     * Cari id dosen aktif dari nama arsip (atau nama tanpa gelar) untuk mengisi ulang pemilih.
+     */
+    public static function idDariNamaArsip(?string $namaArsip): ?string
+    {
+        $cari = trim((string) $namaArsip);
+        if ($cari === '' || $cari === '-') {
+            return null;
+        }
+
+        $cariLower = mb_strtolower($cari);
+
+        foreach (self::opsi() as $dosen) {
+            if (mb_strtolower($dosen['nama']) === $cariLower) {
+                return $dosen['id'];
+            }
+
+            $labelArsip = $dosen['nidn'] !== ''
+                ? $dosen['nama']
+                : $dosen['nama'];
+            if (mb_strtolower($labelArsip) === $cariLower) {
+                return $dosen['id'];
+            }
+
+            if (str_starts_with($cariLower, mb_strtolower($dosen['nama']))) {
+                return $dosen['id'];
+            }
+        }
+
+        $cocok = User::query()
+            ->whereHas('perans', fn ($query) => $query->where('kode', PeranKode::Dosen->value))
+            ->where('status_akun', StatusAkun::Aktif->value)
+            ->whereNull('dianonimkan_pada')
+            ->with('profilDosen')
+            ->get()
+            ->first(fn (User $dosen): bool => mb_strtolower(self::namaUntukArsip($dosen)) === $cariLower);
+
+        return $cocok ? (string) $cocok->id : null;
+    }
+
+    /**
      * @return array{id: string, nama: string, nidn: string, prodi_id: string, prodi_kode: string, prodi_nama: string, label: string, label_lintas: string}
      */
     public static function bentukOpsi(User $dosen): array

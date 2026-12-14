@@ -45,8 +45,7 @@
         class="space-y-6"
     >
         <x-judul-halaman 
-            judul="Verifikasi Akun Pengguna Baru" 
-            deskripsi="Pemeriksaan berkas identitas resmi KTM Mahasiswa, SK Dosen, dan aktivasi akun sivitas akademika."
+            judul="Verifikasi Akun Pengguna Baru"
         />
 
         @if(session('status'))

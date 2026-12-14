@@ -21,7 +21,6 @@
     <div class="space-y-6">
         <x-judul-halaman
             judul="Permohonan Perubahan Data Identitas"
-            deskripsi="Periksa bukti pendukung, bandingkan data lama dan baru, lalu setujui atau tolak permohonan perubahan identitas sivitas akademika."
         />
 
         @if(session('status'))

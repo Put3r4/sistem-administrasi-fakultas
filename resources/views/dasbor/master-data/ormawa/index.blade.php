@@ -33,7 +33,6 @@
         <!-- Judul & Tombol Tambah -->
         <x-judul-halaman
             judul="Master Data Organisasi Mahasiswa (Ormawa)"
-            deskripsi="Penyimpanan terpusat data BEM, DPM, Himpunan, dan UKM beserta arsip dokumen yang diberikan dan catatan riwayat perubahannya."
         >
             <x-slot:aksi>
                 @if($bisaKelola)
@@ -154,7 +153,6 @@
             <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Daftar Organisasi Mahasiswa ({{ $ormawaList->total() }})</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Data entitas ormawa beserta ringkasan dokumen legalitas yang diserahkan dan status kepengurusan.</p>
                 </div>
             </div>
 
@@ -313,7 +311,6 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Daftar Surat Pengajuan oleh Ormawa</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Sinkronisasi pengajuan yang mengatasnamakan Ormawa terdaftar (Gedung, Ruangan, Inventaris).</p>
                 </div>
                 <form method="GET" action="{{ route('dasbor.super-admin.master-data.ormawa') }}#tabel-surat-ormawa" class="flex items-center gap-2 text-xs">
                     @foreach(request()->except(['surat_ormawa_id', 'page', 'riwayat_page']) as $kunci => $nilai)
@@ -372,7 +369,6 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Tabel Catatan Perubahan &amp; Dokumen yang Diberikan</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Rekaman kronologis perubahan data kepengurusan serta dokumen yang diserahkan atau diarsipkan (Waktu WITA).</p>
                 </div>
 
                 <form method="GET" action="{{ route('dasbor.super-admin.master-data.ormawa') }}#tabel-catatan-perubahan" class="flex items-center gap-2 text-xs">
@@ -625,7 +621,7 @@
                                 >
                             </div>
                             <div class="sm:col-span-2">
-                                <label class="block font-semibold text-[#191919] mb-1">Unggah Berkas (PDF, DOC, DOCX, JPG, PNG Â· Maks. 10 MB)</label>
+                                <label class="block font-semibold text-[#191919] mb-1">Unggah Berkas (PDF, DOC, DOCX, JPG, PNG · Maks. 10 MB)</label>
                                 <input
                                     type="file"
                                     name="dokumen_awal"

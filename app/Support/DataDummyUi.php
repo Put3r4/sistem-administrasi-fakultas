@@ -509,12 +509,10 @@ class DataDummyUi
         return [
             [
                 'bulan' => 'Juli 2026',
-                'tema' => 'Penerimaan Mahasiswa Baru & Registrasi Administrasi',
                 'agenda' => [
                     [
                         'tanggal' => '01/07/2026 - 31/08/2026',
                         'judul' => 'Pendaftaran Mahasiswa Baru Gelombang 3',
-                        'kategori' => 'PMB',
                         'layanan_terkait' => 'Admisi FRS',
                         'status_layanan' => 'selesai',
                         'deskripsi' => 'Pendaftaran mahasiswa baru jalur mandiri dan reguler Fakultas Rekayasa Sistem.',
@@ -522,7 +520,6 @@ class DataDummyUi
                     [
                         'tanggal' => '20/07/2026 - 17/08/2026',
                         'judul' => 'Registrasi Administrasi & Pembayaran SPP / Cuti',
-                        'kategori' => 'Keuangan',
                         'layanan_terkait' => 'Bagian Keuangan FRS',
                         'status_layanan' => 'selesai',
                         'deskripsi' => 'Pembayaran SPP, Cuti Kuliah, dan biaya registrasi administrasi semester ganjil 2026/2027.',
@@ -531,12 +528,10 @@ class DataDummyUi
             ],
             [
                 'bulan' => 'Agustus 2026',
-                'tema' => 'Persiapan Perkuliahan, RPS & Registrasi Akademik',
                 'agenda' => [
                     [
                         'tanggal' => '01/08/2026 - 14/08/2026',
                         'judul' => 'Pendaftaran Program MBKM',
-                        'kategori' => 'MBKM',
                         'layanan_terkait' => 'Koordinator MBKM',
                         'status_layanan' => 'selesai',
                         'deskripsi' => 'Pendaftaran program MBKM oleh program studi dan seleksi mahasiswa.',
@@ -544,7 +539,6 @@ class DataDummyUi
                     [
                         'tanggal' => '03/08/2026 - 07/08/2026',
                         'judul' => 'Penentuan Dosen Pengampu & Jadwal Kuliah ke SIAKAD',
-                        'kategori' => 'Perkuliahan',
                         'layanan_terkait' => 'Tata Usaha / Prodi',
                         'status_layanan' => 'selesai',
                         'deskripsi' => 'Penetapan dosen pengampu mata kuliah dan penyusunan jadwal kuliah fakultas.',
@@ -552,7 +546,6 @@ class DataDummyUi
                     [
                         'tanggal' => '10/08/2026 - 21/08/2026',
                         'judul' => 'Unggah Sajian Mata Kuliah pada RPS',
-                        'kategori' => 'Kurikulum',
                         'layanan_terkait' => 'GPM FRS',
                         'status_layanan' => 'selesai',
                         'deskripsi' => 'Dosen pengampu mengunggah Rencana Pembelajaran Semester (RPS).',
@@ -560,7 +553,6 @@ class DataDummyUi
                     [
                         'tanggal' => '17/08/2026 - 28/08/2026',
                         'judul' => 'Permohonan Cuti Kuliah / Non Aktif & Aktif Kembali',
-                        'kategori' => 'Status Akademik',
                         'layanan_terkait' => 'Layanan Cuti & Aktif Kembali',
                         'status_layanan' => 'selesai',
                         'deskripsi' => 'Pengajuan berkas cuti kuliah atau surat permohonan aktif kembali bagi mahasiswa lama.',
@@ -568,7 +560,6 @@ class DataDummyUi
                     [
                         'tanggal' => '17/08/2026 - 28/08/2026',
                         'judul' => 'Bimbingan Akademik & Pengisian KRS Mahasiswa Lama',
-                        'kategori' => 'Akademik',
                         'layanan_terkait' => 'Bimbingan Dosen PA',
                         'status_layanan' => 'selesai',
                         'deskripsi' => 'Periode bimbingan dengan Dosen Pembimbing Akademik dan pengisian KRS online di SIAKAD (FRS: 24 - 28 Agustus 2026).',
@@ -576,7 +567,6 @@ class DataDummyUi
                     [
                         'tanggal' => '24/08/2026 - 28/08/2026',
                         'judul' => 'Batas Akhir Persetujuan & Evaluasi RPS oleh Kaprodi',
-                        'kategori' => 'Penjamin Mutu',
                         'layanan_terkait' => 'Program Studi',
                         'status_layanan' => 'selesai',
                         'deskripsi' => 'Validasi dan evaluasi pengisian RPS oleh masing-masing Ketua Program Studi.',
@@ -584,7 +574,6 @@ class DataDummyUi
                     [
                         'tanggal' => '31/08/2026 - 05/09/2026',
                         'judul' => 'RESPEK (Pengenalan Kehidupan Kampus Mahasiswa Baru)',
-                        'kategori' => 'Kemahasiswaan',
                         'layanan_terkait' => 'Kemahasiswaan',
                         'status_layanan' => 'selesai',
                         'deskripsi' => 'Kegiatan penyambutan dan orientasi mahasiswa baru tingkat universitas.',
@@ -593,12 +582,10 @@ class DataDummyUi
             ],
             [
                 'bulan' => 'September 2026',
-                'tema' => 'Awal Perkuliahan, RESFAK & Penetapan Judul TA',
                 'agenda' => [
                     [
                         'tanggal' => '01/09/2026 - 15/10/2026',
                         'judul' => 'Pendaftaran Mahasiswa Baru Gelombang 4',
-                        'kategori' => 'PMB',
                         'layanan_terkait' => 'Admisi FRS',
                         'status_layanan' => 'selesai',
                         'deskripsi' => 'Masa pendaftaran PMB penerimaan gelombang 4.',
@@ -606,7 +593,6 @@ class DataDummyUi
                     [
                         'tanggal' => '07/09/2026 - 11/09/2026',
                         'judul' => 'KRS Mahasiswa Baru Online & Masa Perubahan KRS (Add/Drop)',
-                        'kategori' => 'Akademik',
                         'layanan_terkait' => 'SIAKAD',
                         'status_layanan' => 'selesai',
                         'deskripsi' => 'Pengisian KRS mahasiswa baru serta masa revisi/penyesuaian KRS mahasiswa lama.',
@@ -614,7 +600,6 @@ class DataDummyUi
                     [
                         'tanggal' => '09/09/2026 - 10/09/2026',
                         'judul' => 'RESFAK Rekayasa Sistem',
-                        'kategori' => 'Kemahasiswaan',
                         'layanan_terkait' => 'Fakultas Rekayasa Sistem',
                         'status_layanan' => 'selesai',
                         'deskripsi' => 'Orientasi akademik fakultas dan pengenalan laboratorium di lingkungan FRS UTS.',
@@ -622,7 +607,6 @@ class DataDummyUi
                     [
                         'tanggal' => '14/09/2026',
                         'judul' => 'Awal Perkuliahan Semester Ganjil 2026/2027',
-                        'kategori' => 'Perkuliahan',
                         'layanan_terkait' => 'Akademik FRS',
                         'status_layanan' => 'berlangsung',
                         'deskripsi' => 'Hari pertama perkuliahan aktif semester ganjil tahun ajaran 2026/2027.',
@@ -630,7 +614,6 @@ class DataDummyUi
                     [
                         'tanggal' => '14/09/2026 - 30/09/2026',
                         'judul' => 'Pengajuan Tema / Judul Penelitian Tugas Akhir',
-                        'kategori' => 'Tugas Akhir',
                         'layanan_terkait' => 'Koordinator Tugas Akhir',
                         'status_layanan' => 'berlangsung',
                         'deskripsi' => 'Pengajuan judul skripsi/tugas akhir dan penyampaian usulan pembimbing oleh prodi.',
@@ -638,7 +621,6 @@ class DataDummyUi
                     [
                         'tanggal' => '15/09/2026 - 25/12/2026',
                         'judul' => 'Pelaksanaan Kegiatan MBKM',
-                        'kategori' => 'MBKM',
                         'layanan_terkait' => 'Koordinator MBKM',
                         'status_layanan' => 'berlangsung',
                         'deskripsi' => 'Pelaksanaan magang, studi independen, riset, dan proyek kemanusiaan MBKM.',
@@ -646,7 +628,6 @@ class DataDummyUi
                     [
                         'tanggal' => '28/09/2026 - 02/10/2026',
                         'judul' => 'Pembagian SK Mengajar Dosen di Lingkungan FRS',
-                        'kategori' => 'Administrasi',
                         'layanan_terkait' => 'Dekanat FRS',
                         'status_layanan' => 'berlangsung',
                         'deskripsi' => 'Pendistribusian SK Mengajar semester ganjil kepada seluruh dosen pengampu.',
@@ -654,7 +635,6 @@ class DataDummyUi
                     [
                         'tanggal' => '28/09/2026 - 30/09/2026',
                         'judul' => 'Pelaporan PDDIKTI Check Point I (Status Keaktifan)',
-                        'kategori' => 'Pelaporan',
                         'layanan_terkait' => 'Tata Usaha FRS',
                         'status_layanan' => 'berlangsung',
                         'deskripsi' => 'Sinkronisasi data keaktifan kuliah mahasiswa dan penugasan dosen ke PDDIKTI.',
@@ -663,12 +643,10 @@ class DataDummyUi
             ],
             [
                 'bulan' => 'Oktober 2026',
-                'tema' => 'SK Pembimbing TA & Persiapan Ujian Tengah Semester',
                 'agenda' => [
                     [
                         'tanggal' => '01/10/2026 - 09/10/2026',
                         'judul' => 'Penerbitan SK Pembimbing Tugas Akhir (TA)',
-                        'kategori' => 'Tugas Akhir',
                         'layanan_terkait' => 'Dekanat FRS',
                         'status_layanan' => 'berlangsung',
                         'deskripsi' => 'Penerbitan SK resmi penetapan dosen pembimbing tugas akhir bagi mahasiswa semester akhir.',
@@ -676,7 +654,6 @@ class DataDummyUi
                     [
                         'tanggal' => '12/10/2026 - 01/11/2026',
                         'judul' => 'Pembayaran Ujian Tengah Semester (UTS)',
-                        'kategori' => 'Keuangan',
                         'layanan_terkait' => 'Bagian Keuangan FRS',
                         'status_layanan' => 'berlangsung',
                         'deskripsi' => 'Pembayaran biaya UTS bagi mahasiswa sebagai syarat mengikuti ujian.',
@@ -684,7 +661,6 @@ class DataDummyUi
                     [
                         'tanggal' => '19/10/2026 - 23/10/2026',
                         'judul' => 'Pengumpulan Naskah Soal UTS',
-                        'kategori' => 'Evaluasi',
                         'layanan_terkait' => 'Panitia Ujian FRS',
                         'status_layanan' => 'berlangsung',
                         'deskripsi' => 'Penyerahan naskah soal UTS oleh dosen pengampu mata kuliah ke fakultas.',
@@ -692,7 +668,6 @@ class DataDummyUi
                     [
                         'tanggal' => '26/10/2026 - 30/10/2026',
                         'judul' => 'Penggandaan Soal & Pembuatan Jadwal UTS di SIAKAD',
-                        'kategori' => 'Evaluasi',
                         'layanan_terkait' => 'Tim IT & Akademik',
                         'status_layanan' => 'berlangsung',
                         'deskripsi' => 'Penggandaan berkas ujian dan perilisan jadwal ruang ujian tengah semester.',
@@ -701,12 +676,10 @@ class DataDummyUi
             ],
             [
                 'bulan' => 'November 2026',
-                'tema' => 'Pelaksanaan UTS, Evaluasi & Batas Akhir Sempro',
                 'agenda' => [
                     [
                         'tanggal' => '02/11/2026 - 06/11/2026',
                         'judul' => 'Pelaksanaan Ujian Tengah Semester (UTS)',
-                        'kategori' => 'Evaluasi',
                         'layanan_terkait' => 'Panitia Ujian FRS',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Pelaksanaan ujian tengah semester ganjil tertulis dan praktikum di laboratorium FRS.',
@@ -714,7 +687,6 @@ class DataDummyUi
                     [
                         'tanggal' => '09/11/2026 - 13/11/2026',
                         'judul' => 'Evaluasi Pelaksanaan UTS & Verifikasi Kehadiran',
-                        'kategori' => 'Penjamin Mutu',
                         'layanan_terkait' => 'GPM & Akademik',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Rekapitulasi hasil UTS dan verifikasi presensi kehadiran mahasiswa minimal 75%.',
@@ -722,7 +694,6 @@ class DataDummyUi
                     [
                         'tanggal' => '13/11/2026',
                         'judul' => 'Batas Akhir Pendaftaran Seminar Proposal (Sempro)',
-                        'kategori' => 'Tugas Akhir',
                         'layanan_terkait' => 'Layanan Tugas Akhir',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Batas waktu mahasiswa mendaftarkan diri pada seminar proposal tugas akhir periode ganjil.',
@@ -730,7 +701,6 @@ class DataDummyUi
                     [
                         'tanggal' => '16/11/2026 - 20/11/2026',
                         'judul' => 'Pekan Monitoring dan Evaluasi Pembelajaran sampai UTS',
-                        'kategori' => 'Penjamin Mutu',
                         'layanan_terkait' => 'Gugus Penjamin Mutu',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Monev proses pembelajaran dan ketercapaian capaian pembelajaran mata kuliah (CPMK).',
@@ -739,12 +709,10 @@ class DataDummyUi
             ],
             [
                 'bulan' => 'Desember 2026',
-                'tema' => 'Persiapan UAS, Ujian Tugas Akhir & Akhir Perkuliahan',
                 'agenda' => [
                     [
                         'tanggal' => '01/12/2026 - 13/12/2026',
                         'judul' => 'Pembayaran Ujian Akhir Semester (UAS)',
-                        'kategori' => 'Keuangan',
                         'layanan_terkait' => 'Bagian Keuangan FRS',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Masa pembayaran biaya UAS semester ganjil 2026/2027.',
@@ -752,7 +720,6 @@ class DataDummyUi
                     [
                         'tanggal' => '14/12/2026 - 18/12/2026',
                         'judul' => 'Penginputan Daftar Mahasiswa & Penguji Tugas Akhir',
-                        'kategori' => 'Tugas Akhir',
                         'layanan_terkait' => 'Program Studi',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Pengusulan susunan tim dosen penguji sidang skripsi oleh kaprodi.',
@@ -760,7 +727,6 @@ class DataDummyUi
                     [
                         'tanggal' => '18/12/2026',
                         'judul' => 'Batas Akhir Pelaksanaan Sidang Tugas Akhir',
-                        'kategori' => 'Tugas Akhir',
                         'layanan_terkait' => 'Panitia Ujian TA',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Batas akhir pelaksanaan sidang tugas akhir bagi calon peserta yudisium Januari 2027.',
@@ -768,7 +734,6 @@ class DataDummyUi
                     [
                         'tanggal' => '21/12/2026 - 26/12/2026',
                         'judul' => 'SK Penetapan Tim Penguji Tugas Akhir (TA)',
-                        'kategori' => 'Administrasi',
                         'layanan_terkait' => 'Dekanat FRS',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Penerbitan SK Dekan tentang penetapan dosen penguji sidang tugas akhir.',
@@ -776,7 +741,6 @@ class DataDummyUi
                     [
                         'tanggal' => '21/12/2026 - 28/12/2026',
                         'judul' => 'Pengumpulan Naskah Soal UAS',
-                        'kategori' => 'Evaluasi',
                         'layanan_terkait' => 'Panitia Ujian FRS',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Penyerahan naskah soal UAS dari para dosen pengampu mata kuliah.',
@@ -784,7 +748,6 @@ class DataDummyUi
                     [
                         'tanggal' => '26/12/2026',
                         'judul' => 'Akhir Perkuliahan Semester Ganjil 2026/2027',
-                        'kategori' => 'Perkuliahan',
                         'layanan_terkait' => 'Akademik FRS',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Batas akhir tatap muka perkuliahan teori dan praktikum semester ganjil.',
@@ -792,7 +755,6 @@ class DataDummyUi
                     [
                         'tanggal' => '28/12/2026 - 01/01/2027',
                         'judul' => 'Penggandaan Soal & Pembuatan Jadwal UAS di SIAKAD',
-                        'kategori' => 'Evaluasi',
                         'layanan_terkait' => 'Panitia Ujian FRS',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Penggandaan soal UAS dan pengaturan jadwal ruang ujian di sistem.',
@@ -801,12 +763,10 @@ class DataDummyUi
             ],
             [
                 'bulan' => 'Januari 2027',
-                'tema' => 'Pelaksanaan UAS, Nilai Akhir, EDOM & Yudisium Fakultas',
                 'agenda' => [
                     [
                         'tanggal' => '04/01/2027 - 08/01/2027',
                         'judul' => 'Pelaksanaan Ujian Akhir Semester (UAS)',
-                        'kategori' => 'Evaluasi',
                         'layanan_terkait' => 'Panitia Ujian FRS',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Pelaksanaan ujian akhir semester ganjil tahun ajaran 2026/2027.',
@@ -814,7 +774,6 @@ class DataDummyUi
                     [
                         'tanggal' => '10/01/2027',
                         'judul' => 'Batas Akhir Pengumpulan Nama Calon Yudisium',
-                        'kategori' => 'Yudisium',
                         'layanan_terkait' => 'Program Studi',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Penyerahan nominasi calon lulusan oleh program studi ke fakultas.',
@@ -822,7 +781,6 @@ class DataDummyUi
                     [
                         'tanggal' => '11/01/2027 - 15/01/2027',
                         'judul' => 'Pengisian Nilai Akhir di SIAKAD & Pendaftaran Yudisium',
-                        'kategori' => 'Penilaian',
                         'layanan_terkait' => 'SIAKAD & Akademik',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Input nilai online oleh dosen pengampu dan pembukaan pendaftaran yudisium.',
@@ -830,7 +788,6 @@ class DataDummyUi
                     [
                         'tanggal' => '15/01/2027 - 19/01/2027',
                         'judul' => 'Rapat Pleno Yudisium Kelulusan',
-                        'kategori' => 'Yudisium',
                         'layanan_terkait' => 'Senat / Pimpinan FRS',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Sidang pleno pimpinan dan dewan dosen untuk menetapkan kelulusan mahasiswa.',
@@ -838,7 +795,6 @@ class DataDummyUi
                     [
                         'tanggal' => '18/01/2027 - 22/01/2027',
                         'judul' => 'Masa Sanggah Nilai Akhir & Monev Pembelajaran Prodi',
-                        'kategori' => 'Evaluasi',
                         'layanan_terkait' => 'Program Studi',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Masa sanggah nilai mahasiswa dan evaluasi mutu perkuliahan akhir semester.',
@@ -846,7 +802,6 @@ class DataDummyUi
                     [
                         'tanggal' => '22/01/2027',
                         'judul' => 'Batas Akhir Penyerahan SK Yudisium ke Universitas',
-                        'kategori' => 'Kelulusan',
                         'layanan_terkait' => 'Dekanat FRS',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Penyerahan SK Yudisium FRS ke Direktorat Akademik UTS.',
@@ -854,7 +809,6 @@ class DataDummyUi
                     [
                         'tanggal' => '25/01/2027 - 29/01/2027',
                         'judul' => 'Pengisian EDOM Online & Penerbitan KHS di SIAKAD',
-                        'kategori' => 'Penjamin Mutu',
                         'layanan_terkait' => 'SIAKAD',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Mahasiswa mengisi Evaluasi Dosen oleh Mahasiswa dan mengunduh KHS.',
@@ -862,7 +816,6 @@ class DataDummyUi
                     [
                         'tanggal' => '25/01/2027 - 29/01/2027',
                         'judul' => 'Laporan Kegiatan Semester Prodi ke Dekan',
-                        'kategori' => 'Laporan',
                         'layanan_terkait' => 'Dekanat FRS',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Penyerahan laporan pertanggungjawaban kegiatan semester prodi kepada Dekan FRS.',
@@ -870,7 +823,6 @@ class DataDummyUi
                     [
                         'tanggal' => '28/01/2027',
                         'judul' => 'Pelaksanaan Upacara Yudisium FRS UTS',
-                        'kategori' => 'Yudisium',
                         'layanan_terkait' => 'Fakultas Rekayasa Sistem',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Pelepasan resmi calon sarjana teknik Fakultas Rekayasa Sistem Semester Ganjil 2026/2027.',
@@ -879,12 +831,10 @@ class DataDummyUi
             ],
             [
                 'bulan' => 'Februari 2027',
-                'tema' => 'Pelaporan Kinerja Dosen (BKD SISTER) & SK Wisuda',
                 'agenda' => [
                     [
                         'tanggal' => '01/09/2026 - 10/02/2027',
                         'judul' => 'Penarikan & Pengisian Kinerja Dosen di SISTER',
-                        'kategori' => 'Kinerja Dosen',
                         'layanan_terkait' => 'Tata Usaha Dosen',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Batas penarikan data dan pengisian BKD Dosen di platform SISTER.',
@@ -892,7 +842,6 @@ class DataDummyUi
                     [
                         'tanggal' => '07/09/2026 - 13/02/2027',
                         'judul' => 'Penilaian Kinerja Dosen oleh Asesor BKD di SISTER',
-                        'kategori' => 'Kinerja Dosen',
                         'layanan_terkait' => 'Asesor BKD',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Penilaian beban kerja dosen oleh tim asesor independen.',
@@ -900,7 +849,6 @@ class DataDummyUi
                     [
                         'tanggal' => '12/02/2027',
                         'judul' => 'Penerbitan SK Wisuda Universitas Teknologi Sumbawa',
-                        'kategori' => 'Kelulusan',
                         'layanan_terkait' => 'Rektorat UTS',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Penerbitan SK daftar wisudawan resmi tingkat universitas.',
@@ -908,7 +856,6 @@ class DataDummyUi
                     [
                         'tanggal' => '13/02/2027 - 15/02/2027',
                         'judul' => 'Evaluasi Internal Hasil Penilaian Asesor BKD',
-                        'kategori' => 'Penjamin Mutu',
                         'layanan_terkait' => 'Dekanat FRS',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Evaluasi hasil rekapitulasi capaian BKD dosen FRS oleh Dekan.',
@@ -917,12 +864,10 @@ class DataDummyUi
             ],
             [
                 'bulan' => 'Maret 2027',
-                'tema' => 'Pelaporan PDDIKTI Check Point II (Kelulusan Mahasiswa)',
                 'agenda' => [
                     [
                         'tanggal' => '03/03/2027 - 31/03/2027',
                         'judul' => 'Pelaporan Data ke PDDIKTI Check Point II (Kelulusan)',
-                        'kategori' => 'Pelaporan',
                         'layanan_terkait' => 'Tata Usaha FRS',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Pelaporan data kelulusan, nomor ijazah nasional, dan status alumni yudisium ke PDDIKTI.',
@@ -931,12 +876,10 @@ class DataDummyUi
             ],
             [
                 'bulan' => 'April 2027',
-                'tema' => 'Pelaksanaan Wisuda UTS & Evaluasi Mutu Akademik',
                 'agenda' => [
                     [
                         'tanggal' => '03/04/2027',
                         'judul' => 'Pelaksanaan Upacara Wisuda Universitas Teknologi Sumbawa',
-                        'kategori' => 'Kelulusan',
                         'layanan_terkait' => 'Panitia Wisuda UTS',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Prosesi wisuda sarjana di tingkat Universitas Teknologi Sumbawa.',
@@ -944,7 +887,6 @@ class DataDummyUi
                     [
                         'tanggal' => '05/04/2027 - 05/05/2027',
                         'judul' => 'Pengisian Borang Evaluasi Internal Mutu Akademik',
-                        'kategori' => 'Penjamin Mutu',
                         'layanan_terkait' => 'GPM & Dekanat',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Pengisian borang evaluasi internal tahunan dan pelaporan tabel kuantitatif semester ganjil.',
@@ -953,12 +895,10 @@ class DataDummyUi
             ],
             [
                 'bulan' => 'Mei 2027',
-                'tema' => 'Batas Akhir Pelaporan Evaluasi Mutu Akademik',
                 'agenda' => [
                     [
                         'tanggal' => '05/05/2027',
                         'judul' => 'Batas Akhir Pengisian Borang Evaluasi Internal Tahunan',
-                        'kategori' => 'Penjamin Mutu',
                         'layanan_terkait' => 'Unit Penjamin Mutu',
                         'status_layanan' => 'akan_datang',
                         'deskripsi' => 'Penutupan sistem pengisian borang evaluasi mutu akademik dan pelaporan hasil ke Dekan FRS.',

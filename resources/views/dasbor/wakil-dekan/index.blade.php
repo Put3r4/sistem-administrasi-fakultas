@@ -57,18 +57,9 @@
             
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
                 <div class="space-y-2 max-w-2xl">
-                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-white/10 text-white border border-white/20">
-                        <span class="w-2 h-2 rounded-full bg-[#BB080B]"></span>
-                        <span>Ruang Kerja: Wakil Dekan FRS UTS</span>
-                    </div>
-
                     <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
                         Selamat Datang, {{ $namaPengguna }}!
                     </h1>
-
-                    <p class="text-xs sm:text-sm text-neutral-300 leading-relaxed">
-                        Pimpinan bidang akademik, kemahasiswaan, dan kerja sama FRS UTS. Pemantauan dokumen terbit, jadwal kalender perkuliahan, dan pengesahan layanan.
-                    </p>
                 </div>
 
                 <!-- Bagian Pengalih Peran Bila Merangkap Dosen -->
@@ -173,7 +164,6 @@
                         <h2 class="text-base font-bold text-[#191919]">Periode Akademik dan Jadwal Layanan</h2>
                         <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#E8E5DF] text-neutral-600">Mode Lihat</span>
                     </div>
-                    <p class="text-xs text-neutral-500 mt-0.5">Pemantauan rentang waktu buka tutup pendaftaran layanan administrasi fakultas.</p>
                 </div>
                 <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#FEF7E8] text-[#945B00] border border-[#F7DCB0] text-xs font-semibold">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
@@ -237,7 +227,6 @@
                 <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
                     <div>
                         <h2 class="text-base font-bold text-[#191919]">Dokumen Diterbitkan Atas Nama Dekan</h2>
-                        <p class="text-xs text-neutral-500 mt-0.5">Umpan penerbitan surat dan SK bertanda tangan digital QR.</p>
                     </div>
                     <a href="{{ route('dasbor.wakil-dekan.dokumen-terbit') }}" class="min-h-[44px] inline-flex items-center text-xs font-semibold text-[#BB080B] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
                         Arsip Lengkap
@@ -287,7 +276,6 @@
                 <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
                     <div>
                         <h2 class="text-base font-bold text-[#191919]">Statistik Per Program Studi</h2>
-                        <p class="text-xs text-neutral-500 mt-0.5">Sebaran berkas pengajuan dan dokumen pada program studi fakultas.</p>
                     </div>
                     <span class="text-xs text-neutral-500 font-mono">{{ count($statistikProdi) }} Prodi</span>
                 </div>
@@ -327,7 +315,6 @@
                     <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
                         <div>
                             <h2 class="text-base font-bold text-[#191919]">Statistik Pengajuan & Penerbitan Dokumen Per Layanan</h2>
-                            <p class="text-xs text-neutral-500 mt-0.5">Sebaran berkas permohonan dan surat keterangan sah per jenis layanan akademik aktif.</p>
                         </div>
                         <span class="text-xs text-neutral-500 font-mono">{{ count($statistikLayanan) }} Layanan Aktif</span>
                     </div>

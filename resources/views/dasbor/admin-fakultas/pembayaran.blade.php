@@ -10,7 +10,6 @@
 
     <x-judul-halaman 
         judul="Pencatatan & Verifikasi Pembayaran Layanan"
-        deskripsi="Rekap terpusat verifikasi pembayaran Remedial, Yudisium, serta Tagihan Praktikum/Skripsi ke rekening resmi FRS UTS."
     />
 
     <div class="space-y-6" x-data="{
@@ -93,7 +92,6 @@
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]/60">
                     <div>
                         <h2 class="text-sm font-bold text-[#191919]">Antrean Tagihan Praktikum &amp; Skripsi</h2>
-                        <p class="text-xs text-neutral-500 mt-0.5">Verifikasi detail (KRS &amp; bukti transfer) tetap dilakukan di halaman verifikasi tagihan.</p>
                     </div>
                     @if(Route::has('dasbor.tagihan.verifikasi.index'))
                         <a href="{{ route('dasbor.tagihan.verifikasi.index') }}" class="min-h-[38px] inline-flex items-center px-4 py-2 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-xs font-semibold">

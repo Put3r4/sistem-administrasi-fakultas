@@ -12,7 +12,6 @@
     <div class="space-y-6">
         <x-judul-halaman
             judul="Antrean Verifikasi Pembayaran Tagihan"
-            deskripsi="Periksa kecocokan KRS dan bukti transfer bank mahasiswa sebelum menyetujui dan menerbitkan kwitansi resmi otomatis."
         >
             <x-slot:aksi>
                 <a href="{{ route('dasbor.tagihan.index') }}" class="min-h-[40px] inline-flex items-center px-4 py-2 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-xs font-semibold text-[#191919]">

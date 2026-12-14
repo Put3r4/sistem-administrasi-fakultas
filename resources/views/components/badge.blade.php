@@ -2,7 +2,7 @@
     'status' => null,   // status kode otomatis
     'varian' => null,   // manual varian: sukses, peringatan, info, bahaya, netral
     'ukuran' => 'md',   // sm, md
-    'dot' => true,
+    'dot' => false,
     'label' => null,
 ])
 

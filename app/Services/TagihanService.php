@@ -126,6 +126,7 @@ class TagihanService
      *     total: int,
      *     per_prodi: array<int, array{prodi_id: int, nama: string, jumlah: int}>,
      *     mahasiswa: list<array{id: int, nama: string, nim: string, prodi_id: int, prodi_nama: string, angkatan: string, sumber: string}>,
+     *     dikecualikan: list<array{id: int, nama: string, nim: string, prodi_id: int, prodi_nama: string, angkatan: string, sumber: string}>,
      *     dilewati: list<array{id: int, nama: string, alasan: string}>
      * }
      */
@@ -160,6 +161,8 @@ class TagihanService
 
         /** @var array<int, array{id: int, nama: string, nim: string, prodi_id: int, prodi_nama: string, angkatan: string, sumber: string}> $terpilih */
         $terpilih = [];
+        /** @var array<int, array{id: int, nama: string, nim: string, prodi_id: int, prodi_nama: string, angkatan: string, sumber: string}> $dikecualikan */
+        $dikecualikan = [];
         $dilewati = [];
 
         if ($prodiIdsInt !== [] && $angkatanFilter !== []) {
@@ -176,14 +179,12 @@ class TagihanService
                 ->get();
 
             foreach ($batchUsers as $user) {
-                if (in_array($user->id, $kecualiInt, true)) {
-                    continue;
-                }
                 $profil = $user->profilMahasiswa;
                 if (! $profil) {
                     continue;
                 }
-                $terpilih[$user->id] = [
+
+                $baris = [
                     'id' => $user->id,
                     'nama' => $user->nama,
                     'nim' => (string) $profil->nim,
@@ -192,6 +193,14 @@ class TagihanService
                     'angkatan' => (string) $profil->angkatan,
                     'sumber' => 'batch',
                 ];
+
+                if (in_array($user->id, $kecualiInt, true)) {
+                    $dikecualikan[$user->id] = $baris;
+
+                    continue;
+                }
+
+                $terpilih[$user->id] = $baris;
             }
         }
 
@@ -203,6 +212,17 @@ class TagihanService
 
             foreach ($tambahanUsers as $user) {
                 if (in_array($user->id, $kecualiInt, true)) {
+                    $profilKecuali = $user->profilMahasiswa;
+                    $dikecualikan[$user->id] = [
+                        'id' => $user->id,
+                        'nama' => $user->nama,
+                        'nim' => (string) ($profilKecuali?->nim ?? '-'),
+                        'prodi_id' => (int) ($profilKecuali?->prodi_id ?? 0),
+                        'prodi_nama' => $profilKecuali?->prodi?->nama ?? '-',
+                        'angkatan' => (string) ($profilKecuali?->angkatan ?? '-'),
+                        'sumber' => 'individual',
+                    ];
+
                     continue;
                 }
 
@@ -245,8 +265,33 @@ class TagihanService
             }
         }
 
+        $sisaKecualiIds = array_values(array_diff($kecualiInt, array_keys($dikecualikan)));
+        if ($sisaKecualiIds !== []) {
+            $sisaUsers = User::query()
+                ->with(['profilMahasiswa.prodi'])
+                ->whereIn('id', $sisaKecualiIds)
+                ->orderBy('nama')
+                ->get();
+
+            foreach ($sisaUsers as $user) {
+                $profil = $user->profilMahasiswa;
+                $dikecualikan[$user->id] = [
+                    'id' => $user->id,
+                    'nama' => $user->nama,
+                    'nim' => (string) ($profil?->nim ?? '-'),
+                    'prodi_id' => (int) ($profil?->prodi_id ?? 0),
+                    'prodi_nama' => $profil?->prodi?->nama ?? '-',
+                    'angkatan' => (string) ($profil?->angkatan ?? '-'),
+                    'sumber' => 'batch',
+                ];
+            }
+        }
+
         $mahasiswaList = array_values($terpilih);
         usort($mahasiswaList, fn (array $a, array $b): int => strcmp($a['nama'], $b['nama']));
+
+        $dikecualikanList = array_values($dikecualikan);
+        usort($dikecualikanList, fn (array $a, array $b): int => strcmp($a['nama'], $b['nama']));
 
         foreach ($mahasiswaList as $item) {
             if (isset($perProdi[$item['prodi_id']])) {
@@ -258,6 +303,7 @@ class TagihanService
             'total' => count($mahasiswaList),
             'per_prodi' => $perProdi,
             'mahasiswa' => $mahasiswaList,
+            'dikecualikan' => $dikecualikanList,
             'dilewati' => $dilewati,
         ];
     }

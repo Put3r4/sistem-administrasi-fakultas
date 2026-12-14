@@ -150,9 +150,9 @@ class Tahap4KerangkaDasborTest extends TestCase
     }
 
     /**
-     * Uji pengalih peran (x-pengalih-peran) menyimpan pilihan ke sesi dan menampilkan chip tampilan
+     * Uji pengalih peran menyimpan pilihan ke sesi tanpa menampilkan badge header Tampilan.
      */
-    public function test_pengalih_peran_mengubah_tampilan_dan_menampilkan_chip(): void
+    public function test_pengalih_peran_mengubah_tampilan_tanpa_badge_header(): void
     {
         // Tetapkan dosen ini sebagai Pembimbing Akademik (PA) + Dekan + Dosen agar punya 3 entri pengalih
         $peranDekan = Peran::where('kode', 'dekan')->first();
@@ -168,7 +168,9 @@ class Tahap4KerangkaDasborTest extends TestCase
         // 1. Dosen mengakses dasbor
         $response = $this->actingAs($this->dosen)->get('/dasbor/dosen');
         $response->assertStatus(200);
-        $response->assertSee('Pilih peran atau jabatan untuk mengalihkan hak akses dan tampilan menu secara langsung.');
+        $response->assertDontSee('Pengalih Peran & Jabatan');
+        $response->assertDontSee('Aktif Riil');
+        $response->assertDontSee('Pilih peran atau jabatan untuk mengalihkan hak akses dan tampilan menu secara langsung.');
         $response->assertSee('Tugas Jabatan');
 
         // 2. Alihkan tampilan ke "Dosen PA"
@@ -178,10 +180,10 @@ class Tahap4KerangkaDasborTest extends TestCase
         ]);
         $postResponse->assertSessionHas('tampilan_peran', 'Dosen PA');
 
-        // 3. Akses kembali dasbor dan pastikan chip tampilan muncul
+        // 3. Akses kembali dasbor: session aktif, badge header "Tampilan: …" tidak muncul
         $responseChip = $this->actingAs($this->dosen)->get('/dasbor');
         $responseChip->assertStatus(200);
-        $responseChip->assertSee('Tampilan: Dosen PA');
+        $responseChip->assertDontSee('Tampilan: Dosen PA');
     }
 
     /**
@@ -248,7 +250,6 @@ class Tahap4KerangkaDasborTest extends TestCase
         $respM4 = $this->actingAs($this->superAdmin)->get(route('dasbor.admin-fakultas.inventaris'));
         $respM4->assertStatus(200);
         $respM4->assertSee('Master Data Inventaris Fakultas');
-        $respM4->assertSee('Kelola stok barang inventaris milik fakultas');
 
         // 3. Modul M5 Laporan
         $respM5 = $this->actingAs($this->superAdmin)->get(route('dasbor.admin-fakultas.laporan'));

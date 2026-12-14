@@ -34,6 +34,9 @@
         $bantuan = $bantuan ?? "Format {$persyaratan->format_diizinkan}. Maksimal {$persyaratan->ukuran_maks_mb} MB.";
         if (! $accept) {
             $formatList = array_map(fn($f) => '.' . strtolower(trim($f)), explode(',', $persyaratan->format_diizinkan));
+            if (in_array('.jpg', $formatList, true) && ! in_array('.jpeg', $formatList, true)) {
+                $formatList[] = '.jpeg';
+            }
             $accept = implode(',', $formatList);
         }
     } else {
@@ -66,9 +69,10 @@
     @pengajuan-tersimpan.window="sematkanPengajuan($event.detail)"
     x-data="{
         dragOver: false,
-        file: {{ $fileAwal ? json_encode($fileAwal) : 'null' }},
+        file: @js($fileAwal),
         progress: {{ $fileAwal ? '100' : '0' }},
         uploading: false,
+        deleting: false,
         lihatUrl: @js($lihatUrl),
         hapusUrl: @js($hapusUrl),
         unggahUrl: @js($unggahUrl),
@@ -76,6 +80,16 @@
         slot: @js($persyaratan?->kode_slot),
         galatUnggah: '',
         dapatDiedit: {{ $dapatDiedit ? 'true' : 'false' }},
+        tokenCsrf() {
+            return document.querySelector('meta[name=csrf-token]')?.getAttribute('content') || this.csrf || '';
+        },
+        pilihBerkas() {
+            if (!this.dapatDiedit || this.uploading || this.deleting) {
+                return;
+            }
+            this.bersihkanInputBerkas();
+            this.$refs.fileInput?.click();
+        },
         init() {
             this.$watch('file', (nilai) => {
                 if (!this.slot) {
@@ -119,6 +133,10 @@
             if (this.lihatUrl) return this.lihatUrl;
             return this.previewLokalUrl;
         },
+        urlUnduh() {
+            if (this.file && this.file.unduh_url) return this.file.unduh_url;
+            return null;
+        },
         adalahGambar() {
             const jenis = this.file && this.file.jenis ? String(this.file.jenis).toUpperCase() : '';
             return ['JPG', 'JPEG', 'PNG', 'GIF', 'WEBP'].includes(jenis);
@@ -145,6 +163,7 @@
             this.simulateUpload(f);
         },
         unggahKeServer(f) {
+            const berkasSebelumnya = this.file && this.file.id ? { ...this.file } : null;
             const sizeInMb = (f.size / (1024 * 1024)).toFixed(1);
             const ext = f.name.split('.').pop().toUpperCase();
             this.bersihkanPreviewLokal();
@@ -156,13 +175,14 @@
                 nama: f.name,
                 ukuran: sizeInMb + ' MB',
                 jenis: ext,
-                lihat_url: null
+                lihat_url: null,
+                unduh_url: null
             };
             const data = new FormData();
             data.append('berkas', f);
             const xhr = new XMLHttpRequest();
             xhr.open('POST', this.unggahUrl);
-            xhr.setRequestHeader('X-CSRF-TOKEN', this.csrf);
+            xhr.setRequestHeader('X-CSRF-TOKEN', this.tokenCsrf());
             xhr.setRequestHeader('Accept', 'application/json');
             xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
             xhr.upload.onprogress = (event) => {
@@ -179,15 +199,17 @@
                 }
                 if (xhr.status < 200 || xhr.status >= 300 || !hasil.sukses) {
                     const pesanBerkas = hasil.errors && hasil.errors.berkas ? hasil.errors.berkas[0] : '';
-                    this.galatUnggah = pesanBerkas || hasil.pesan || hasil.message || 'Berkas gagal diunggah. Silakan coba lagi.';
-                    this.file = null;
-                    this.progress = 0;
+                    this.galatUnggah = xhr.status === 419
+                        ? 'Sesi Anda berakhir. Muat ulang halaman lalu unggah ulang berkas.'
+                        : (pesanBerkas || hasil.pesan || hasil.message || 'Berkas gagal diunggah. Silakan coba lagi.');
+                    this.file = berkasSebelumnya;
+                    this.progress = berkasSebelumnya ? 100 : 0;
                     this.uploading = false;
-                    this.pratinjauTampil = false;
-                    this.bersihkanPreviewLokal();
-                    if (this.$refs.fileInput) {
-                        this.$refs.fileInput.value = '';
+                    if (!berkasSebelumnya) {
+                        this.pratinjauTampil = false;
                     }
+                    this.bersihkanPreviewLokal();
+                    this.bersihkanInputBerkas();
                     return;
                 }
                 this.file = {
@@ -195,11 +217,13 @@
                     nama: hasil.berkas.nama_asli,
                     ukuran: hasil.berkas.ukuran,
                     jenis: ext,
-                    lihat_url: hasil.berkas.lihat_url
+                    lihat_url: hasil.berkas.lihat_url,
+                    unduh_url: hasil.berkas.unduh_url || null
                 };
                 this.hapusUrl = hasil.berkas.hapus_url || this.hapusUrl;
                 this.progress = 100;
                 this.uploading = false;
+                this.bersihkanInputBerkas();
                 this.$dispatch('pengajuan-tersimpan', {
                     pengajuan_id: hasil.pengajuan_id,
                     kirim_url: hasil.kirim_url,
@@ -209,10 +233,11 @@
             };
             xhr.onerror = () => {
                 this.galatUnggah = 'Berkas gagal diunggah. Periksa koneksi lalu coba lagi.';
-                this.file = null;
-                this.progress = 0;
+                this.file = berkasSebelumnya;
+                this.progress = berkasSebelumnya ? 100 : 0;
                 this.uploading = false;
                 this.bersihkanPreviewLokal();
+                this.bersihkanInputBerkas();
             };
             xhr.send(data);
         },
@@ -227,7 +252,8 @@
                 nama: f.name,
                 ukuran: sizeInMb + ' MB',
                 jenis: ext,
-                lihat_url: null
+                lihat_url: null,
+                unduh_url: null
             };
             const timer = setInterval(() => {
                 if (this.progress < 100) {
@@ -247,24 +273,48 @@
                 window.open(url, '_blank', 'noopener');
             }
         },
+        unduhBerkas() {
+            const url = this.urlUnduh() || this.urlPratinjau();
+            if (!url) {
+                return;
+            }
+            window.location.href = url;
+        },
+        bersihkanInputBerkas() {
+            if (this.$refs.fileInput) {
+                this.$refs.fileInput.value = '';
+            }
+        },
         removeFile() {
-            if (!this.dapatDiedit) return;
+            if (!this.dapatDiedit || this.uploading || this.deleting) return;
             if (this.hapusUrl) {
                 if (!confirm('Apakah Anda yakin ingin menghapus berkas ini?')) return;
+                this.deleting = true;
+                this.galatUnggah = '';
                 fetch(this.hapusUrl, {
                     method: 'DELETE',
                     headers: {
-                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
-                        'Accept': 'application/json'
+                        'X-CSRF-TOKEN': this.tokenCsrf(),
+                        'Accept': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
                     }
-                }).then(res => res.json()).then(data => {
+                }).then(async (res) => {
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                        throw new Error(data.pesan || data.message || 'Gagal menghapus berkas.');
+                    }
+                    return data;
+                }).then(() => {
                     this.file = null;
                     this.progress = 0;
                     this.pratinjauTampil = false;
+                    this.hapusUrl = null;
                     this.bersihkanPreviewLokal();
-                    if ($refs.fileInput) $refs.fileInput.value = '';
-                }).catch(() => {
-                    alert('Gagal menghapus berkas.');
+                    this.bersihkanInputBerkas();
+                }).catch((err) => {
+                    this.galatUnggah = (err && err.message) ? err.message : 'Gagal menghapus berkas. Silakan coba lagi.';
+                }).finally(() => {
+                    this.deleting = false;
                 });
                 return;
             }
@@ -273,9 +323,7 @@
             this.uploading = false;
             this.pratinjauTampil = false;
             this.bersihkanPreviewLokal();
-            if ($refs.fileInput) {
-                $refs.fileInput.value = '';
-            }
+            this.bersihkanInputBerkas();
         }
     }"
 >
@@ -347,15 +395,19 @@
     <!-- Area Dropzone saat belum ada file -->
     <div
         x-show="!file"
+        role="button"
+        tabindex="0"
         @dragover.prevent="dragOver = true"
         @dragleave.prevent="dragOver = false"
         @drop.prevent="handleDrop($event)"
-        @click="dapatDiedit && $refs.fileInput.click()"
+        @click="pilihBerkas()"
+        @keydown.enter.prevent="pilihBerkas()"
+        @keydown.space.prevent="pilihBerkas()"
         :class="dragOver ? 'border-[#BB080B] bg-[#E8E5DF]/70' : 'border-[#C9C5BE] hover:border-[#191919]/40 bg-white'"
-        class="border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-all duration-150 flex flex-col items-center justify-center gap-2"
+        class="border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition-all duration-150 flex flex-col items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
     >
         <div class="w-12 h-12 rounded-xl bg-[#E8E5DF] flex items-center justify-center text-[#BB080B]">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
             </svg>
         </div>
@@ -365,6 +417,14 @@
             </p>
             <p class="text-xs text-neutral-500 mt-1">{{ $bantuan }}</p>
         </div>
+        @if($dapatDiedit)
+            <span class="mt-1 inline-flex min-h-[36px] items-center gap-1.5 px-3.5 py-1.5 rounded-lg border border-[#BB080B]/30 bg-[#FDE8E8]/50 text-xs font-semibold text-[#BB080B]">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                </svg>
+                <span>Pilih Berkas</span>
+            </span>
+        @endif
     </div>
 
     <!-- Tampilan Berkas Terpilih -->
@@ -392,21 +452,25 @@
                 </div>
             </div>
 
-            <!-- Aksi File: Lihat, Ganti, Hapus -->
-            <div class="flex items-center gap-1.5 shrink-0">
+            <!-- Aksi File: Lihat, Tab Baru, Unduh, Ganti, Hapus -->
+            <div class="flex flex-wrap items-center gap-1.5 shrink-0">
                 <button
                     type="button"
                     @click="bukaPratinjau()"
                     :aria-expanded="pratinjauTampil.toString()"
-                    class="min-h-[32px] px-2.5 py-1.5 text-xs font-medium text-[#191919] bg-[#E8E5DF] hover:bg-[#C9C5BE] rounded-lg transition-colors cursor-pointer"
+                    class="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#191919] bg-[#E8E5DF] hover:bg-[#C9C5BE] rounded-lg transition-colors cursor-pointer"
                 >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path>
+                    </svg>
                     <span x-text="pratinjauTampil ? 'Tutup' : 'Lihat'"></span>
                 </button>
                 <button
                     type="button"
                     @click="bukaTabBaru()"
                     x-show="urlPratinjau()"
-                    class="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#191919] bg-white border border-[#C9C5BE] hover:bg-[#E8E5DF] rounded-lg transition-colors cursor-pointer"
+                    class="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#191919] bg-white border border-[#C9C5BE] hover:bg-[#E8E5DF] rounded-lg transition-colors cursor-pointer"
                     title="Buka berkas di tab baru"
                 >
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -414,24 +478,42 @@
                     </svg>
                     <span>Tab Baru</span>
                 </button>
+                <button
+                    type="button"
+                    @click="unduhBerkas()"
+                    x-show="urlUnduh() || urlPratinjau()"
+                    class="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#191919] bg-white border border-[#C9C5BE] hover:bg-[#E8E5DF] rounded-lg transition-colors cursor-pointer"
+                    title="Unduh berkas"
+                >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
+                    </svg>
+                    <span>Unduh</span>
+                </button>
                 <template x-if="dapatDiedit">
-                    <div class="flex items-center gap-1.5">
+                    <div class="flex flex-wrap items-center gap-1.5">
                         <button
                             type="button"
-                            @click="$refs.fileInput.click()"
-                            class="px-2.5 py-1.5 text-xs font-medium text-[#191919] bg-white border border-[#C9C5BE] hover:bg-[#E8E5DF] rounded-lg transition-colors cursor-pointer"
+                            @click="pilihBerkas()"
+                            :disabled="uploading || deleting"
+                            class="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#191919] bg-white border border-[#C9C5BE] hover:bg-[#E8E5DF] rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            Ganti
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
+                            </svg>
+                            <span>Ganti</span>
                         </button>
                         <button
                             type="button"
                             @click="removeFile()"
-                            class="p-1.5 text-neutral-500 hover:text-[#BB080B] rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
+                            :disabled="uploading || deleting"
+                            class="min-h-[36px] inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#BB080B] bg-white border border-[#F8B4B4] hover:bg-[#FDE8E8] rounded-lg transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             aria-label="Hapus Berkas"
                         >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path>
                             </svg>
+                            <span x-text="deleting ? 'Menghapus...' : 'Hapus'"></span>
                         </button>
                     </div>
                 </template>

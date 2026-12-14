@@ -71,7 +71,6 @@
     >
         <x-judul-halaman
             judul="Master Data Ruangan & Laboratorium"
-            deskripsi="Kelola gedung/lingkup, ruang kelas di dalamnya, laboratorium, dan fasilitas tetap yang ikut terpinjam."
         >
             <x-slot:aksi>
                 @if($bisaKelola)
@@ -109,7 +108,6 @@
             <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Daftar Gedung & Ruangan ({{ $ruanganList->count() }})</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Ubah gedung untuk menambah sub-ruangan atau inventaris; fasilitas tetap dikelola per ruang anak.</p>
                 </div>
             </div>
 
@@ -191,7 +189,7 @@
                     <div class="space-y-1" x-show="jenis !== 'gedung'" x-cloak>
                         <label class="block font-semibold text-[#191919]">Induk Gedung / Lingkup</label>
                         <select name="parent_id" class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
-                            <option value="">â€” Tanpa induk (mandiri) â€”</option>
+                            <option value="">— Tanpa induk (mandiri) —</option>
                             @foreach($daftarGedung as $g)
                                 <option value="{{ $g->id }}">{{ $g->nama }}</option>
                             @endforeach
@@ -315,7 +313,7 @@
                     <div class="space-y-1" x-show="ruanganTerpilih && !apakahGedung(ruanganTerpilih)" x-cloak>
                         <label class="block font-semibold text-[#191919]">Induk Gedung / Lingkup</label>
                         <select name="parent_id" x-model="ruanganTerpilih ? ruanganTerpilih.parent_id : ''" class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
-                            <option value="">â€” Tanpa induk (mandiri) â€”</option>
+                            <option value="">— Tanpa induk (mandiri) —</option>
                             @foreach($daftarGedung as $g)
                                 <option value="{{ $g->id }}">{{ $g->nama }}</option>
                             @endforeach
@@ -464,7 +462,7 @@
                             type="text"
                             name="nama"
                             required
-                            placeholder="Contoh: Integrated Lab â€” Kelas A"
+                            placeholder="Contoh: Integrated Lab — Kelas A"
                             class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
                         >
                     </div>

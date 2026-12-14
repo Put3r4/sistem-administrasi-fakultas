@@ -43,12 +43,11 @@
 
     <!-- Informasi Singkat Peran Pengguna -->
     <div x-show="{{ $tampilLabelExpr }}" class="px-3 pt-3 pb-2 shrink-0">
-        <div class="px-3 py-2 rounded-xl bg-neutral-900 border border-neutral-800 flex items-center justify-between">
+        <div class="px-3 py-2 rounded-xl bg-neutral-900 border border-neutral-800 border-l-2 border-l-[#BB080B]">
             <div class="truncate">
-                <span class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Peran Aktif</span>
+                <span class="block text-[10px] font-bold uppercase tracking-wider text-neutral-400">Peran</span>
                 <span class="block text-xs font-bold text-white truncate">{{ $namaPeran }}</span>
             </div>
-            <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0 ring-4 ring-emerald-500/20" title="Akun Aktif"></span>
         </div>
     </div>
 

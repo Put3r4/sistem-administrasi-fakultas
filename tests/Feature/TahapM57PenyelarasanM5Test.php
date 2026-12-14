@@ -440,25 +440,22 @@ class TahapM57PenyelarasanM5Test extends TestCase
     }
 
     /**
-     * Uji Keputusan K10: AkunSuperAdminSeeder melarang kata sandi bawaan kosong pada lingkungan produksi.
+     * Uji Keputusan K10: AkunSuperAdminSeeder menolak kata sandi kosong (hanya dari .env).
      */
-    public function test_k10_seeder_guard_pada_lingkungan_produksi(): void
+    public function test_k10_seeder_guard_menolak_password_kosong(): void
     {
-        $originalEnv = app()->environment();
         $originalPassword = config('frs.superadmin.password');
 
         try {
-            App::detectEnvironment(fn () => 'production');
             config(['frs.superadmin.password' => null]);
 
             $this->expectException(RuntimeException::class);
-            $this->expectExceptionMessage('SUPERADMIN_PASSWORD wajib diisi pada lingkungan production');
+            $this->expectExceptionMessage('SUPERADMIN_PASSWORD wajib diisi di .env');
 
             $seeder = new AkunSuperAdminSeeder;
             $seeder->run();
         } finally {
             config(['frs.superadmin.password' => $originalPassword]);
-            App::detectEnvironment(fn () => $originalEnv);
         }
     }
 

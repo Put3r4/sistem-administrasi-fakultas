@@ -38,8 +38,7 @@
     >
         <!-- Judul Halaman -->
         <x-judul-halaman 
-            judul="Daftar Mahasiswa Bimbingan" 
-            deskripsi="Pantau dan kelola seluruh mahasiswa aktif di bawah bimbingan akademik (PA) dan pembimbingan skripsi tugas akhir Anda."
+            judul="Daftar Mahasiswa Bimbingan"
         >
             <x-slot:aksi>
                 <div class="px-4 py-2 rounded-2xl bg-white border border-[#C9C5BE] shadow-xs text-xs flex items-center gap-2">
@@ -76,7 +75,6 @@
                     <div class="flex items-center justify-between border-b border-[#C9C5BE]/60 pb-3">
                         <div>
                             <h3 class="text-base font-extrabold text-[#191919]">Daftar Mahasiswa Bimbingan Akademik (PA)</h3>
-                            <p class="text-xs text-neutral-500 mt-0.5">Mahasiswa aktif yang Anda dampingi dalam konsultasi rencana studi dan akademik.</p>
                         </div>
                     </div>
 
@@ -159,7 +157,6 @@
                     <div class="flex items-center justify-between border-b border-[#C9C5BE]/60 pb-3">
                         <div>
                             <h3 class="text-base font-extrabold text-[#191919]">Daftar Mahasiswa Pembimbing 1 Skripsi</h3>
-                            <p class="text-xs text-neutral-500 mt-0.5">Bimbingan tugas akhir dan skripsi sebagai pembimbing utama.</p>
                         </div>
                     </div>
 
@@ -229,7 +226,6 @@
                     <div class="flex items-center justify-between border-b border-[#C9C5BE]/60 pb-3">
                         <div>
                             <h3 class="text-base font-extrabold text-[#191919]">Daftar Mahasiswa Pembimbing 2 Skripsi</h3>
-                            <p class="text-xs text-neutral-500 mt-0.5">Bimbingan tugas akhir dan skripsi sebagai pendamping teknis / metodologi.</p>
                         </div>
                     </div>
 

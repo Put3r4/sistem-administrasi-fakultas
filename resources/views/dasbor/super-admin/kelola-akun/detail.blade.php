@@ -448,9 +448,6 @@
                 <section id="ubah-identitas" class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-5">
                     <div class="border-b border-[#C9C5BE] pb-4">
                         <h3 class="text-base font-bold text-[#191919]">Ubah Identitas Langsung</h3>
-                        <p class="text-xs text-neutral-500 mt-0.5">
-                            Koreksi identitas apa pun milik akun ini tanpa permohonan. Alasan dan kata sandi Anda wajib diisi. Perubahan hanya tercatat pada log khusus Super Admin dan tidak ditampilkan kepada pengguna.
-                        </p>
                     </div>
 
                     <x-form-perubahan-identitas

@@ -51,4 +51,27 @@ class CutiAkademikRegistryTest extends TestCase
 
         $this->assertTrue(app(CutiMahasiswaService::class)->sedangCuti($mahasiswa));
     }
+
+    public function test_super_admin_melihat_opsi_mahasiswa_di_halaman_cuti(): void
+    {
+        $peranSA = Peran::firstOrCreate(
+            ['kode' => PeranKode::SuperAdmin->value],
+            ['nama' => 'Super Admin']
+        );
+        $peranMhs = Peran::firstOrCreate(
+            ['kode' => PeranKode::Mahasiswa->value],
+            ['nama' => 'Mahasiswa']
+        );
+
+        $superAdmin = User::factory()->create(['status_akun' => 'aktif']);
+        $superAdmin->perans()->attach($peranSA);
+
+        $mahasiswa = User::factory()->create(['name' => 'Sari Cuti Akademik', 'status_akun' => 'aktif']);
+        $mahasiswa->perans()->attach($peranMhs);
+
+        $this->actingAs($superAdmin)
+            ->get(route('dasbor.super-admin.cuti-akademik', ['q' => 'Sari']))
+            ->assertOk()
+            ->assertSee('Sari Cuti Akademik');
+    }
 }

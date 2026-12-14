@@ -12,7 +12,6 @@
     <div class="space-y-6">
         <x-judul-halaman
             judul="Ruang Kerja Dosen Pembimbing Tugas Akhir"
-            deskripsi="Pantau permohonan penelitian tugas akhir, cek plagiasi Turnitin, dan pendaftaran yudisium mahasiswa bimbingan skripsi Anda."
         >
             <x-slot:aksi>
                 <span class="px-3 py-1.5 rounded-full text-xs font-bold bg-[#F0EDE8] text-[#191919] border border-[#C9C5BE]">

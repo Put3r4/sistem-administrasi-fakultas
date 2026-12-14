@@ -1,5 +1,5 @@
 <x-layouts.publik>
-    <x-slot:title>Satu Pintu Layanan Administrasi</x-slot:title>
+    <x-slot:title>SPRINT — Administrasi Fakultas FRS UTS</x-slot:title>
 
     @php
         $statistik = \App\Support\DataDummyUi::statistikBeranda();
@@ -61,30 +61,64 @@
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-end">
                 <!-- Sisi Kiri: Teks Sambutan & Tombol Aksi (Layer z-20 di atas) -->
                 <div id="hero-content-text" class="lg:col-span-6 lg:pb-8 space-y-6 z-20">
-                    <!-- Judul Besar Manfaat -->
-                    <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-[#191919] tracking-tight leading-[1.15]">
-                        Satu pintu untuk seluruh <span class="text-[#BB080B] relative inline-block">administrasi fakultas
-                            <svg class="absolute -bottom-1 left-0 w-full text-[#BB080B]/30" height="6" viewBox="0 0 100 6" preserveAspectRatio="none"><path d="M0,4 Q50,0 100,4" stroke="currentColor" stroke-width="2.5" fill="none"/></svg>
-                        </span>
-                    </h1>
+                    <div id="sprint-hero-block" class="relative">
+                        <div id="sprint-glow" class="pointer-events-none absolute -left-6 top-1/2 h-24 w-40 -translate-y-1/2 rounded-full bg-[#BB080B]/20 blur-2xl opacity-0" aria-hidden="true"></div>
 
-                    <!-- Subjudul Singkat (Bersih Tanpa Kalimat Google Form) -->
-                    <p class="text-sm sm:text-base lg:text-lg text-[#403E3B] leading-relaxed max-w-xl">
-                        Ajukan surat pengantar, izin riset, persetujuan bimbingan, cuti studi, hingga pendaftaran yudisium dalam satu sistem terintegrasi dengan validasi QR Code resmi.
+                        <h1
+                            id="sprint-wordmark"
+                            class="relative text-[clamp(3.25rem,10vw,5.75rem)] font-extrabold text-[#191919] tracking-[-0.06em] leading-none perspective-[800px]"
+                            aria-label="SPRINT — Sistem administrasi fakultas yang cepat, terdokumentasi, dan praktis"
+                        >
+                            <span class="inline-flex" aria-hidden="true">
+                                @foreach(str_split('SPRINT') as $huruf)
+                                    <span data-sprint-letter class="inline-block will-change-transform">{{ $huruf }}</span>
+                                @endforeach
+                            </span>
+                            <span
+                                id="sprint-underline"
+                                class="absolute left-0 -bottom-1 h-1 origin-left rounded-full bg-[#BB080B]"
+                                style="width: calc(100% - 5px)"
+                                aria-hidden="true"
+                            ></span>
+                            {{-- Jejak merah menyapu tepat di jalur underline setelah huruf selesai --}}
+                            <span
+                                id="sprint-trail"
+                                class="pointer-events-none absolute left-0 -bottom-1 h-1 w-[42%] opacity-0 will-change-transform"
+                                aria-hidden="true"
+                            >
+                                <span class="absolute inset-0 rounded-full bg-gradient-to-r from-transparent via-[#BB080B]/55 to-[#BB080B]"></span>
+                                <span
+                                    data-sprint-shimmer
+                                    class="absolute inset-y-0 right-0 w-1/2 rounded-full bg-gradient-to-r from-transparent via-white/70 to-white/20 blur-[1px]"
+                                ></span>
+                                <span class="absolute -right-1 top-1/2 h-3 w-12 -translate-y-1/2 rounded-full bg-[#BB080B]/40 blur-md"></span>
+                                <span class="absolute -right-0.5 top-1/2 h-1.5 w-3 -translate-y-1/2 rounded-full bg-white/80 blur-[0.5px]"></span>
+                            </span>
+                        </h1>
+                    </div>
+
+                    <p id="sprint-tagline" class="text-sm sm:text-base lg:text-lg text-[#403E3B] leading-relaxed max-w-xl" aria-label="Sistem administrasi fakultas yang cepat, terdokumentasi, dan praktis.">
+                        <span data-sprint-word class="inline-block">Sistem</span>
+                        <span data-sprint-word class="inline-block">administrasi</span>
+                        <span data-sprint-word class="inline-block">fakultas</span>
+                        <span data-sprint-word class="inline-block">yang</span>
+                        <span data-sprint-word data-sprint-accent class="inline-block font-semibold text-[#BB080B]">cepat</span><span data-sprint-word class="inline-block">,</span>
+                        <span data-sprint-word data-sprint-accent class="inline-block font-semibold text-[#BB080B]">terdokumentasi</span><span data-sprint-word class="inline-block">,</span>
+                        <span data-sprint-word class="inline-block">dan</span>
+                        <span data-sprint-word data-sprint-accent class="inline-block font-semibold text-[#BB080B]">praktis</span><span data-sprint-word class="inline-block">.</span>
                     </p>
 
-                    <!-- Tombol Aksi Utama (Tetap Menggunakan Tombol yang Ada) -->
-                    <div class="flex flex-wrap items-center gap-3 pt-2">
-                        <a 
-                            href="{{ route('login') }}" 
+                    <div id="sprint-actions" class="flex flex-wrap items-center gap-3 pt-1">
+                        <a
+                            href="{{ route('login') }}"
                             class="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold rounded-xl bg-[#BB080B] text-white hover:bg-[#990609] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:ring-offset-2 shadow-xs group"
                         >
                             <span>Masuk untuk mengajukan</span>
                             <svg class="w-4 h-4 group-hover:translate-x-0.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
                         </a>
-                        <a 
+                        <a
                             id="katalog-layanan"
-                            href="{{ route('layanan') }}" 
+                            href="{{ route('layanan') }}"
                             class="min-h-[44px] inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold rounded-xl border border-[#C9C5BE] bg-white text-[#191919] hover:bg-[#E8E5DF] hover:border-[#403E3B] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                         >
                             <svg class="w-4 h-4 text-[#66625C]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
@@ -93,202 +127,106 @@
                     </div>
                 </div>
 
-                <!-- Sisi Kanan: Foto Pimpinan Interaktif Berdampingan & Quotes Dinamis -->
-                <div 
-                    x-data="{ dekanAktif: false, wadekAktif: false }" 
-                    class="lg:col-span-6 flex flex-col justify-end relative z-10 space-y-3 sm:space-y-4 pt-4 lg:pt-0"
+                <!-- Sisi Kanan: Editorial split — foto penuh + kutipan slide-in -->
+                <div
+                    x-data="{ dekanAktif: false, wadekAktif: false }"
+                    class="lg:col-span-6 flex flex-col justify-end relative z-10 space-y-3 pt-4 lg:pt-0"
                 >
-                    <!-- Dua Foto Pimpinan Berdampingan (Bisa Diklik Mandiri untuk Buka/Tutup Quotes) -->
-                    <div id="hero-photos-wrap" class="relative flex items-end justify-center gap-3 sm:gap-5 w-full">
-                        <!-- Kartu Tombol Dekan -->
-                        <button 
-                            type="button" 
+                    <div id="hero-photos-wrap" class="relative grid grid-cols-2 gap-3 sm:gap-4 w-full">
+                        <button
+                            type="button"
                             @click="dekanAktif = !dekanAktif"
                             :aria-expanded="dekanAktif"
                             aria-controls="quotes-dekan"
-                            class="group relative flex flex-col items-center flex-1 max-w-[210px] sm:max-w-[250px] p-2.5 rounded-2xl transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                            :class="dekanAktif ? 'bg-white shadow-md border-2 border-[#BB080B]' : 'bg-white/40 hover:bg-white/80 border border-[#C9C5BE]/60 hover:border-[#BB080B]/60'"
-                            aria-label="Pilih Dekan Fakultas Rekayasa Sistem"
+                            class="group relative flex flex-col overflow-hidden rounded-2xl transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] bg-[#E8E5DF]"
+                            :class="dekanAktif ? 'border-2 border-[#BB080B] shadow-md' : 'border border-[#C9C5BE] hover:border-[#BB080B]/70'"
+                            aria-label="{{ $pimpinanFakultas['dekan']['gelar_jabatan'] }}"
                         >
-                            <!-- Blok Milano Red di Belakang Foto saat aktif -->
-                            <div 
-                                class="hero-red-block absolute inset-x-2 bottom-0 h-4/5 rounded-t-xl transition-all duration-300 pointer-events-none origin-bottom"
-                                :class="dekanAktif ? 'bg-[#BB080B]/15' : 'bg-transparent'"
-                            ></div>
-                            
-                            <!-- Foto Cutout Dekan Terpotong Rapi di Bawah -->
-                            <picture class="relative z-10 block overflow-hidden rounded-b-none">
-                                <source srcset="{{ $pimpinanFakultas['dekan']['foto_webp'] }}" type="image/webp">
-                                <img 
-                                    src="{{ $pimpinanFakultas['dekan']['foto_png'] }}" 
-                                    alt="{{ $pimpinanFakultas['dekan']['alt'] }}" 
-                                    width="1086" 
-                                    height="1448" 
-                                    fetchpriority="high"
-                                    decoding="async" 
-                                    class="hero-pimpinan-photo w-full h-auto object-contain drop-shadow-md select-none pointer-events-none transition-transform duration-300 group-hover:scale-[1.02]"
-                                >
-                            </picture>
-
-                            <!-- Label Dekan di Bawah Foto (Layer z-20) -->
-                            <div class="relative z-20 mt-2 text-center flex flex-col items-center w-full">
-                                <div 
-                                    class="hero-accent-line h-0.5 mb-1.5 transition-all duration-200 origin-center"
-                                    :class="dekanAktif ? 'w-12 bg-[#BB080B]' : 'w-8 bg-[#C9C5BE] group-hover:bg-[#BB080B]'"
-                                ></div>
-                                <span 
-                                    class="hero-pimpinan-label text-xs sm:text-sm font-bold tracking-[0.25em] uppercase block transition-colors"
-                                    :class="dekanAktif ? 'text-[#BB080B]' : 'text-[#66625C] group-hover:text-[#191919]'"
-                                >
-                                    {{ $pimpinanFakultas['dekan']['jabatan'] }}
-                                </span>
+                            <div class="hero-red-block absolute inset-x-0 bottom-0 h-3/5 pointer-events-none origin-bottom transition-colors duration-300"
+                                :class="dekanAktif ? 'bg-[#BB080B]/15' : 'bg-transparent'"></div>
+                            <div class="relative z-10 aspect-[3/4] w-full overflow-hidden">
+                                <picture>
+                                    <source srcset="{{ $pimpinanFakultas['dekan']['foto_webp'] }}" type="image/webp">
+                                    <img src="{{ $pimpinanFakultas['dekan']['foto_png'] }}" alt="{{ $pimpinanFakultas['dekan']['alt'] }}" width="1086" height="1448" fetchpriority="high" decoding="async" class="hero-pimpinan-photo h-full w-full object-cover object-top select-none pointer-events-none transition-transform duration-300 group-hover:scale-[1.03]">
+                                </picture>
+                            </div>
+                            <div class="relative z-20 bg-white/95 border-t border-[#C9C5BE] px-3 py-2.5 text-left">
+                                <div class="hero-accent-line h-0.5 mb-1.5 transition-all duration-200 origin-left" :class="dekanAktif ? 'w-10 bg-[#BB080B]' : 'w-6 bg-[#C9C5BE] group-hover:bg-[#BB080B]'"></div>
+                                <span class="hero-pimpinan-label text-[10px] sm:text-xs font-bold tracking-[0.2em] uppercase block" :class="dekanAktif ? 'text-[#BB080B]' : 'text-[#66625C]'">{{ $pimpinanFakultas['dekan']['jabatan'] }}</span>
+                                <span class="text-[11px] sm:text-xs font-semibold text-[#191919] block mt-0.5 truncate">{{ $pimpinanFakultas['dekan']['nama'] }}</span>
                             </div>
                         </button>
 
-                        <!-- Kartu Tombol Wakil Dekan -->
-                        <button 
-                            type="button" 
+                        <button
+                            type="button"
                             @click="wadekAktif = !wadekAktif"
                             :aria-expanded="wadekAktif"
                             aria-controls="quotes-wadek"
-                            class="group relative flex flex-col items-center flex-1 max-w-[210px] sm:max-w-[250px] p-2.5 rounded-2xl transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                            :class="wadekAktif ? 'bg-white shadow-md border-2 border-[#191919]' : 'bg-white/40 hover:bg-white/80 border border-[#C9C5BE]/60 hover:border-[#191919]/60'"
-                            aria-label="Pilih Wakil Dekan Fakultas Rekayasa Sistem"
+                            class="group relative flex flex-col overflow-hidden rounded-2xl transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] bg-[#E8E5DF]"
+                            :class="wadekAktif ? 'border-2 border-[#191919] shadow-md' : 'border border-[#C9C5BE] hover:border-[#191919]/70'"
+                            aria-label="{{ $pimpinanFakultas['wakil_dekan']['gelar_jabatan'] }}"
                         >
-                            <!-- Blok Milano Red di Belakang Foto saat aktif -->
-                            <div 
-                                class="hero-red-block absolute inset-x-2 bottom-0 h-4/5 rounded-t-xl transition-all duration-300 pointer-events-none origin-bottom"
-                                :class="wadekAktif ? 'bg-[#191919]/10' : 'bg-transparent'"
-                            ></div>
-                            
-                            <!-- Foto Cutout Wakil Dekan Terpotong Rapi di Bawah -->
-                            <picture class="relative z-10 block overflow-hidden rounded-b-none">
-                                <source srcset="{{ $pimpinanFakultas['wakil_dekan']['foto_webp'] }}" type="image/webp">
-                                <img 
-                                    src="{{ $pimpinanFakultas['wakil_dekan']['foto_png'] }}" 
-                                    alt="{{ $pimpinanFakultas['wakil_dekan']['alt'] }}" 
-                                    width="1086" 
-                                    height="1448" 
-                                    fetchpriority="high"
-                                    decoding="async" 
-                                    class="hero-pimpinan-photo w-full h-auto object-contain drop-shadow-md select-none pointer-events-none transition-transform duration-300 group-hover:scale-[1.02]"
-                                >
-                            </picture>
-
-                            <!-- Label Wakil Dekan di Bawah Foto (Layer z-20) -->
-                            <div class="relative z-20 mt-2 text-center flex flex-col items-center w-full">
-                                <div 
-                                    class="hero-accent-line h-0.5 mb-1.5 transition-all duration-200 origin-center"
-                                    :class="wadekAktif ? 'w-12 bg-[#191919]' : 'w-8 bg-[#C9C5BE] group-hover:bg-[#191919]'"
-                                ></div>
-                                <span 
-                                    class="hero-pimpinan-label text-xs sm:text-sm font-bold tracking-[0.25em] uppercase block transition-colors"
-                                    :class="wadekAktif ? 'text-[#191919]' : 'text-[#66625C] group-hover:text-[#191919]'"
-                                >
-                                    {{ $pimpinanFakultas['wakil_dekan']['jabatan'] }}
-                                </span>
+                            <div class="hero-red-block absolute inset-x-0 bottom-0 h-3/5 pointer-events-none origin-bottom transition-colors duration-300"
+                                :class="wadekAktif ? 'bg-[#191919]/10' : 'bg-transparent'"></div>
+                            <div class="relative z-10 aspect-[3/4] w-full overflow-hidden">
+                                <picture>
+                                    <source srcset="{{ $pimpinanFakultas['wakil_dekan']['foto_webp'] }}" type="image/webp">
+                                    <img src="{{ $pimpinanFakultas['wakil_dekan']['foto_png'] }}" alt="{{ $pimpinanFakultas['wakil_dekan']['alt'] }}" width="1086" height="1448" fetchpriority="high" decoding="async" class="hero-pimpinan-photo h-full w-full object-cover object-top select-none pointer-events-none transition-transform duration-300 group-hover:scale-[1.03]">
+                                </picture>
+                            </div>
+                            <div class="relative z-20 bg-white/95 border-t border-[#C9C5BE] px-3 py-2.5 text-left">
+                                <div class="hero-accent-line h-0.5 mb-1.5 transition-all duration-200 origin-left" :class="wadekAktif ? 'w-10 bg-[#191919]' : 'w-6 bg-[#C9C5BE] group-hover:bg-[#191919]'"></div>
+                                <span class="hero-pimpinan-label text-[10px] sm:text-xs font-bold tracking-[0.2em] uppercase block" :class="wadekAktif ? 'text-[#191919]' : 'text-[#66625C]'">{{ $pimpinanFakultas['wakil_dekan']['jabatan'] }}</span>
+                                <span class="text-[11px] sm:text-xs font-semibold text-[#191919] block mt-0.5 truncate">{{ $pimpinanFakultas['wakil_dekan']['nama'] }}</span>
                             </div>
                         </button>
                     </div>
 
-                    <!-- Area Quotes Dinamis (Tampil saat salah satu atau keduanya terbuka) -->
-                    <div 
-                        x-show="dekanAktif || wadekAktif" 
+                    <div
+                        x-show="dekanAktif || wadekAktif"
                         x-cloak
-                        x-transition:enter="transition ease-out duration-300" 
-                        x-transition:enter-start="opacity-0 -translate-y-2 scale-98" 
-                        x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                        x-transition:enter="transition ease-out duration-300"
+                        x-transition:enter-start="opacity-0 translate-x-3"
+                        x-transition:enter-end="opacity-100 translate-x-0"
                         x-transition:leave="transition ease-in duration-200"
-                        x-transition:leave-start="opacity-100 translate-y-0 scale-100"
-                        x-transition:leave-end="opacity-0 -translate-y-2 scale-98"
-                        class="w-full relative z-20 pt-2"
+                        x-transition:leave-start="opacity-100 translate-x-0"
+                        x-transition:leave-end="opacity-0 translate-x-3"
+                        class="w-full relative z-20"
                     >
-                        <div 
-                            class="grid gap-3 transition-all duration-300"
-                            :class="(dekanAktif && wadekAktif) ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'"
-                        >
-                            <!-- Quotes Dekan -->
-                            <div 
+                        <div class="grid gap-3" :class="(dekanAktif && wadekAktif) ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1'">
+                            <div
                                 id="quotes-dekan"
-                                x-show="dekanAktif" 
+                                x-show="dekanAktif"
                                 x-cloak
-                                x-transition:enter="transition ease-out duration-250" 
-                                x-transition:enter-start="opacity-0 scale-95" 
-                                x-transition:enter-end="opacity-100 scale-100"
-                                x-transition:leave="transition ease-in duration-150"
-                                x-transition:leave-start="opacity-100 scale-100"
-                                x-transition:leave-end="opacity-0 scale-95"
-                                class="relative bg-white/95 backdrop-blur-xs rounded-2xl border-2 border-[#BB080B]/40 p-4 shadow-sm flex flex-col justify-between"
+                                class="rounded-2xl bg-white border border-[#C9C5BE] border-l-4 border-l-[#BB080B] p-4 shadow-sm"
                             >
-                                <div class="space-y-2">
-                                    <div class="flex items-start justify-between gap-2 border-b border-[#C9C5BE]/60 pb-2">
-                                        <div class="min-w-0">
-                                            <div class="flex items-center gap-1.5">
-                                                <span class="w-2 h-2 rounded-full bg-[#BB080B] shrink-0"></span>
-                                                <h4 class="text-xs sm:text-sm font-bold text-[#191919] truncate">{{ $pimpinanFakultas['dekan']['nama'] }}</h4>
-                                            </div>
-                                            <p class="text-[10px] sm:text-xs text-[#66625C] font-mono truncate">NIDN. {{ $pimpinanFakultas['dekan']['nidn'] }}</p>
-                                        </div>
-                                        <div class="flex items-center gap-1 shrink-0">
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#BB080B]/10 text-[#BB080B] border border-[#BB080B]/20">
-                                                {{ $pimpinanFakultas['dekan']['jabatan'] }}
-                                            </span>
-                                            <button 
-                                                type="button" 
-                                                @click="dekanAktif = false"
-                                                class="text-[#66625C] hover:text-[#BB080B] p-1 rounded-lg hover:bg-[#F0EDE8] transition-colors"
-                                                aria-label="Tutup kutipan Dekan"
-                                            >
-                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                                            </button>
-                                        </div>
+                                <div class="flex items-start justify-between gap-2 mb-2">
+                                    <div class="min-w-0">
+                                        <h4 class="text-sm font-bold text-[#191919] truncate">{{ $pimpinanFakultas['dekan']['nama'] }}</h4>
+                                        <p class="text-[10px] text-[#66625C] font-mono">NIDN. {{ $pimpinanFakultas['dekan']['nidn'] }}</p>
                                     </div>
-                                    <blockquote class="text-xs sm:text-[13px] text-[#403E3B] italic leading-relaxed pl-2.5 border-l-2 border-[#BB080B]">
-                                        “{{ $pimpinanFakultas['dekan']['kutipan'] }}”
-                                    </blockquote>
+                                    <button type="button" @click="dekanAktif = false" class="text-[#66625C] hover:text-[#BB080B] p-1" aria-label="Tutup kutipan Dekan">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                    </button>
                                 </div>
+                                <blockquote class="text-xs sm:text-sm text-[#403E3B] leading-relaxed">“{{ $pimpinanFakultas['dekan']['kutipan'] }}”</blockquote>
                             </div>
-
-                            <!-- Quotes Wakil Dekan -->
-                            <div 
+                            <div
                                 id="quotes-wadek"
-                                x-show="wadekAktif" 
-                                x-cloak 
-                                x-transition:enter="transition ease-out duration-250" 
-                                x-transition:enter-start="opacity-0 scale-95" 
-                                x-transition:enter-end="opacity-100 scale-100"
-                                x-transition:leave="transition ease-in duration-150"
-                                x-transition:leave-start="opacity-100 scale-100"
-                                x-transition:leave-end="opacity-0 scale-95"
-                                class="relative bg-white/95 backdrop-blur-xs rounded-2xl border-2 border-[#191919]/30 p-4 shadow-sm flex flex-col justify-between"
+                                x-show="wadekAktif"
+                                x-cloak
+                                class="rounded-2xl bg-white border border-[#C9C5BE] border-l-4 border-l-[#191919] p-4 shadow-sm"
                             >
-                                <div class="space-y-2">
-                                    <div class="flex items-start justify-between gap-2 border-b border-[#C9C5BE]/60 pb-2">
-                                        <div class="min-w-0">
-                                            <div class="flex items-center gap-1.5">
-                                                <span class="w-2 h-2 rounded-full bg-[#191919] shrink-0"></span>
-                                                <h4 class="text-xs sm:text-sm font-bold text-[#191919] truncate">{{ $pimpinanFakultas['wakil_dekan']['nama'] }}</h4>
-                                            </div>
-                                            <p class="text-[10px] sm:text-xs text-[#66625C] font-mono truncate">NIDN. {{ $pimpinanFakultas['wakil_dekan']['nidn'] }}</p>
-                                        </div>
-                                        <div class="flex items-center gap-1 shrink-0">
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#191919]/10 text-[#191919] border border-[#191919]/20">
-                                                {{ $pimpinanFakultas['wakil_dekan']['jabatan'] }}
-                                            </span>
-                                            <button 
-                                                type="button" 
-                                                @click="wadekAktif = false"
-                                                class="text-[#66625C] hover:text-[#BB080B] p-1 rounded-lg hover:bg-[#F0EDE8] transition-colors"
-                                                aria-label="Tutup kutipan Wakil Dekan"
-                                            >
-                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                                            </button>
-                                        </div>
+                                <div class="flex items-start justify-between gap-2 mb-2">
+                                    <div class="min-w-0">
+                                        <h4 class="text-sm font-bold text-[#191919] truncate">{{ $pimpinanFakultas['wakil_dekan']['nama'] }}</h4>
+                                        <p class="text-[10px] text-[#66625C] font-mono">NIDN. {{ $pimpinanFakultas['wakil_dekan']['nidn'] }}</p>
                                     </div>
-                                    <blockquote class="text-xs sm:text-[13px] text-[#403E3B] italic leading-relaxed pl-2.5 border-l-2 border-[#191919]">
-                                        “{{ $pimpinanFakultas['wakil_dekan']['kutipan'] }}”
-                                    </blockquote>
+                                    <button type="button" @click="wadekAktif = false" class="text-[#66625C] hover:text-[#BB080B] p-1" aria-label="Tutup kutipan Wakil Dekan">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                                    </button>
                                 </div>
+                                <blockquote class="text-xs sm:text-sm text-[#403E3B] leading-relaxed">“{{ $pimpinanFakultas['wakil_dekan']['kutipan'] }}”</blockquote>
                             </div>
                         </div>
                     </div>
@@ -303,42 +241,50 @@
         class="border-b border-[#C9C5BE] bg-white py-10 sm:py-12 lg:py-14 shadow-2xs overflow-hidden"
         aria-labelledby="orbit-fakultas-judul"
     >
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div
+            class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
+            x-data="{
+                prodiAktif: null,
+                detail: {{ Js::from(collect($statistik['prodi'])->keyBy('kode')->map(fn ($p) => ['kode' => $p['kode'], 'nama' => $p['nama']])->all()) }},
+                pilih(kode) { this.prodiAktif = this.prodiAktif === kode ? null : kode; }
+            }"
+        >
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-center">
                 <!-- Panel Angka (mobile di atas) -->
                 <div class="order-1 lg:order-2 space-y-6">
                     <div>
                         <span class="text-xs font-bold tracking-wider uppercase text-[#BB080B]">Ekosistem FRS</span>
                         <h2 id="orbit-fakultas-judul" class="text-2xl sm:text-3xl font-extrabold text-[#191919] tracking-tight mt-1">
-                            Satu Pintu Digital untuk Seluruh FRS
+                            Empat Program Studi dalam Orbit FRS
                         </h2>
-                        <p class="text-xs sm:text-sm text-[#403E3B] mt-2 leading-relaxed max-w-md">
-                            Administrasi digital yang menghubungkan seluruh layanan fakultas dengan empat prodi di bawah FRS UTS.
-                        </p>
                     </div>
 
                     <div class="grid grid-cols-2 gap-3 sm:gap-4">
-                        <div class="orbit-stat rounded-2xl border border-[#C9C5BE] bg-[#F0EDE8]/70 p-4 sm:p-5">
+                        <div class="orbit-stat rounded-2xl border border-[#C9C5BE] bg-[#F0EDE8] p-4 sm:p-5">
                             <p class="flex items-baseline gap-1">
-                                <span
-                                    class="orbit-count text-3xl sm:text-4xl font-extrabold text-[#191919] tabular-nums font-mono"
-                                    data-target="{{ $statistik['layanan']['nilai'] }}"
-                                >{{ $statistik['layanan']['nilai'] }}</span>
+                                <span class="orbit-count text-3xl sm:text-4xl font-extrabold text-[#191919] tabular-nums font-mono" data-target="{{ $statistik['layanan']['nilai'] }}">{{ $statistik['layanan']['nilai'] }}</span>
                             </p>
                             <p class="text-xs sm:text-sm font-semibold text-[#191919] mt-1">{{ $statistik['layanan']['label'] }}</p>
-                            <p class="text-[11px] sm:text-xs text-[#66625C] mt-0.5">{{ $statistik['layanan']['keterangan'] }}</p>
                         </div>
-                        <div class="orbit-stat rounded-2xl border border-[#C9C5BE] bg-[#F0EDE8]/70 p-4 sm:p-5">
+                        <div class="orbit-stat rounded-2xl border border-[#C9C5BE] bg-[#F0EDE8] p-4 sm:p-5">
                             <p class="flex items-baseline gap-1">
-                                <span
-                                    class="orbit-count text-3xl sm:text-4xl font-extrabold text-[#191919] tabular-nums font-mono"
-                                    data-target="{{ $statistik['program_studi']['nilai'] }}"
-                                >{{ $statistik['program_studi']['nilai'] }}</span>
+                                <span class="orbit-count text-3xl sm:text-4xl font-extrabold text-[#191919] tabular-nums font-mono" data-target="{{ $statistik['program_studi']['nilai'] }}">{{ $statistik['program_studi']['nilai'] }}</span>
                                 <span class="text-sm sm:text-base font-bold text-[#BB080B]">Prodi</span>
                             </p>
                             <p class="text-xs sm:text-sm font-semibold text-[#191919] mt-1">{{ $statistik['program_studi']['label'] }}</p>
-                            <p class="text-[11px] sm:text-xs text-[#66625C] mt-0.5">{{ $statistik['program_studi']['keterangan'] }}</p>
                         </div>
+                    </div>
+
+                    <div
+                        x-show="prodiAktif"
+                        x-cloak
+                        x-transition
+                        class="rounded-2xl border border-[#C9C5BE] border-l-4 border-l-[#BB080B] bg-white p-4 shadow-sm"
+                        role="status"
+                    >
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-[#BB080B]" x-text="prodiAktif"></p>
+                        <p class="text-sm font-semibold text-[#191919] mt-1" x-text="prodiAktif && detail[prodiAktif] ? detail[prodiAktif].nama : ''"></p>
+                        <p class="text-xs text-[#66625C] mt-1">Program studi di bawah Fakultas Rekayasa Sistem.</p>
                     </div>
 
                     <div>
@@ -377,9 +323,12 @@
                             >
                                 <button
                                     type="button"
-                                    class="orbit-prodi-label group w-full h-full flex flex-col items-center justify-center rounded-full bg-white border-2 border-[#191919] shadow-sm px-1 transition-colors hover:border-[#BB080B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:ring-offset-2 focus-visible:border-[#BB080B]"
+                                    @click="pilih('{{ $prodi['kode'] }}')"
+                                    class="orbit-prodi-label group w-full h-full flex flex-col items-center justify-center rounded-full bg-white border-2 px-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:ring-offset-2 min-h-[44px]"
+                                    :class="prodiAktif === '{{ $prodi['kode'] }}' ? 'border-[#BB080B] shadow-sm' : 'border-[#191919] hover:border-[#BB080B]'"
                                     data-prodi-kode="{{ $prodi['kode'] }}"
                                     aria-label="Program Studi {{ $prodi['nama'] }}"
+                                    :aria-pressed="prodiAktif === '{{ $prodi['kode'] }}'"
                                 >
                                     <span class="text-[10px] sm:text-xs font-extrabold text-[#BB080B] tracking-wide leading-none">{{ $prodi['kode'] }}</span>
                                     <span class="text-[9px] sm:text-[10px] font-semibold text-[#66625C] leading-[1.1] text-center mt-0.5 px-0.5">{{ $prodi['nama'] }}</span>
@@ -467,15 +416,19 @@
                 </a>
             </div>
 
-            <!-- Tiga Agenda Terdekat -->
+            <!-- Tiga Agenda Terdekat (strip status, tanpa badge periode) -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6 mt-6 sm:mt-8">
                 @foreach($ringkasanKalender as $agenda)
-                    <div class="p-5 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE] flex flex-col justify-between">
+                    @php
+                        $strip = match ($agenda['status_varian'] ?? 'netral') {
+                            'sukses' => 'border-l-[#BB080B]',
+                            'info' => 'border-l-[#C9C5BE]',
+                            default => 'border-l-[#66625C]',
+                        };
+                    @endphp
+                    <div class="p-5 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE] border-l-4 {{ $strip }} flex flex-col justify-between">
                         <div class="space-y-2.5">
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="text-xs font-mono font-semibold text-[#403E3B]">{{ $agenda['periode'] }}</span>
-                                <x-badge :status="$agenda['status_varian']" :label="$agenda['status_label']" ukuran="sm" />
-                            </div>
+                            <span class="text-xs font-mono font-semibold text-[#403E3B]">{{ $agenda['periode'] }}</span>
                             <h4 class="text-sm sm:text-base font-bold text-[#191919] leading-snug">
                                 {{ $agenda['kegiatan'] }}
                             </h4>

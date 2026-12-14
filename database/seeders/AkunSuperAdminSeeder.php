@@ -14,26 +14,30 @@ class AkunSuperAdminSeeder extends Seeder
 {
     /**
      * Tanamkan tepat satu akun Super Admin awal FRS UTS secara bersih dan idempoten.
+     *
+     * Kredensial hanya diambil dari .env lewat config frs.superadmin.*.
      */
     public function run(): void
     {
-        $nama = (string) config('frs.superadmin.nama', 'Super Admin FRS');
-        $email = (string) config('frs.superadmin.email', 'superadmin@frs.test');
+        $nama = trim((string) config('frs.superadmin.nama', ''));
+        $email = trim((string) config('frs.superadmin.email', ''));
         $password = config('frs.superadmin.password');
 
-        if (empty($password)) {
-            if (app()->environment('production')) {
-                throw new RuntimeException('SUPERADMIN_PASSWORD wajib diisi pada lingkungan production.');
-            }
-
-            $password = app()->environment('testing') ? 'FrsDemo#2026' : 'password';
-
-            if ($this->command) {
-                $this->command->warn('Peringatan: Kata sandi Super Admin menggunakan nilai bawaan non-produksi. Segera ubah setelah login pertama.');
-            }
+        if ($nama === '' || $email === '') {
+            throw new RuntimeException(
+                'SUPERADMIN_NAMA dan SUPERADMIN_EMAIL wajib diisi di .env sebelum menjalankan seeder.'
+            );
         }
 
-        if (app()->environment('production') && is_string($password) && strlen($password) < 14) {
+        if (! is_string($password) || trim($password) === '') {
+            throw new RuntimeException(
+                'SUPERADMIN_PASSWORD wajib diisi di .env sebelum menjalankan seeder.'
+            );
+        }
+
+        $password = trim($password);
+
+        if (app()->environment('production') && strlen($password) < 14) {
             throw new RuntimeException('SUPERADMIN_PASSWORD pada production wajib minimal 14 karakter.');
         }
 

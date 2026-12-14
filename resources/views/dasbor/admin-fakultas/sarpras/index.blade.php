@@ -81,8 +81,7 @@
     >
         <!-- Judul Halaman -->
         <x-judul-halaman 
-            judul="Persetujuan & Sirkulasi Sarpras" 
-            deskripsi="Kelola permohonan peminjaman ruangan seminar/laboratorium dan sirkulasi peminjaman barang inventaris fakultas."
+            judul="Persetujuan & Sirkulasi Sarpras"
         >
             <x-slot:aksi>
                 <a 

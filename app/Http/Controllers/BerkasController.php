@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\KelasBerkas;
 use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
+use App\Enums\TahapYudisium;
 use App\Models\Berkas;
 use App\Models\Layanan;
 use App\Models\Pengajuan;
@@ -156,6 +157,12 @@ class BerkasController extends Controller
             if (! in_array($pengajuan->status, [StatusPengajuan::Draf, StatusPengajuan::PerluRevisi, StatusPengajuan::Ditolak], true)) {
                 throw ValidationException::withMessages([
                     'berkas' => 'Berkas hanya dapat diunggah saat pengajuan masih draf atau perlu perbaikan.',
+                ]);
+            }
+
+            if ($pengajuan->yudisium?->tahap === TahapYudisium::VerifikasiPa) {
+                throw ValidationException::withMessages([
+                    'berkas' => 'Berkas dikunci sementara Dosen PA memverifikasi data yudisium Anda.',
                 ]);
             }
 

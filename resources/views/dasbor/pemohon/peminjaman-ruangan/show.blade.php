@@ -187,7 +187,6 @@
                         <div class="border-b border-[#C9C5BE] pb-3 flex items-center justify-between gap-2">
                             <div>
                                 <h2 class="text-base font-bold text-[#191919]">Verifikasi Swafoto Penggunaan Ruangan</h2>
-                                <p class="text-xs text-neutral-500 mt-0.5">Unggah foto swafoto di lokasi ruangan setelah selesai pemakaian fasilitas untuk verifikasi petugas.</p>
                             </div>
                             <x-badge :status="$peminjaman->status->value" :label="$peminjaman->status->label()" :varian="$peminjaman->status->varianBadge()" ukuran="sm" />
                         </div>
@@ -195,7 +194,7 @@
                         @if(in_array($peminjaman->status, [\App\Enums\StatusPeminjamanRuangan::Disetujui, \App\Enums\StatusPeminjamanRuangan::Digunakan], true))
                             @if($revisiSelfieSelesai)
                                 <div class="p-3.5 rounded-2xl bg-[#FEF7E8] border border-[#F7DCB0] text-[#945B00] space-y-1">
-                                    <span class="font-bold block">Swafoto Selesai Ditolak Petugas â€” Mohon Ambil Ulang</span>
+                                    <span class="font-bold block">Swafoto Selesai Ditolak Petugas — Mohon Ambil Ulang</span>
                                     <p>{{ $revisiSelfieSelesai }}</p>
                                 </div>
                             @endif

@@ -80,11 +80,7 @@
             <!-- Bagian Atas: Identitas Fakultas & Kampus -->
             <div class="relative z-10">
                 <a href="{{ route('beranda') }}" class="group inline-flex items-center gap-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] rounded-xl p-1">
-                    <div class="w-11 h-11 rounded-xl bg-[#BB080B] flex items-center justify-center text-white shadow-xs group-hover:bg-[#990609] transition-colors shrink-0">
-                        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
-                        </svg>
-                    </div>
+                    <img src="{{ asset('images/logo.jpg') }}" alt="Logo Fakultas Rekayasa Sistem" class="w-11 h-11 object-contain rounded-xl shrink-0">
                     <div class="flex flex-col text-left">
                         <span class="text-[11px] font-semibold tracking-wider uppercase text-[#BB080B]">Universitas Teknologi Sumbawa</span>
                         <span class="text-base sm:text-lg font-bold text-white tracking-tight">Fakultas Rekayasa Sistem</span>
@@ -92,42 +88,20 @@
                 </a>
             </div>
 
-            <!-- Bagian Tengah: Satu Kalimat Nilai Jual & Fitur Utama -->
-            <div class="relative z-10 my-auto py-6 space-y-6">
-                <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 border border-white/10 text-xs font-medium text-[#F0EDE8]">
-                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                    Portal Administrasi Terpadu Resmi
-                </div>
-
-                <!-- Satu Kalimat Nilai Jual Wajib -->
-                <h2 class="text-2xl xl:text-3xl font-extrabold text-white leading-snug tracking-tight">
-                    Satu pintu administrasi terpadu berbasis verifikasi QR Code resmi untuk kemudahan sivitas akademika UTS.
+            <!-- Bagian Tengah: Headline ringkas -->
+            <div class="relative z-10 my-auto py-6 space-y-4 max-w-md">
+                <h2 class="text-2xl xl:text-3xl font-semibold text-white leading-snug tracking-tight">
+                    Satu pintu layanan administrasi fakultas
                 </h2>
-
-                <p class="text-xs sm:text-sm text-[#C9C5BE] leading-relaxed max-w-md">
-                    Menggantikan puluhan formulir Google Form manual. Ajukan persuratan mahasiswa, pengesahan dosen, tugas akhir, remedial, hingga peminjaman laboratorium secara transparan dan akuntabel.
+                <p class="text-sm text-[#C9C5BE] leading-relaxed">
+                    Persuratan, tugas akhir, dan layanan akademik FRS UTS berbasis dokumen ber-QR Code.
                 </p>
-
-                <div class="space-y-2.5 pt-2 text-xs text-[#C9C5BE]">
-                    <div class="flex items-center gap-3">
-                        <span class="w-5 h-5 rounded-md bg-[#BB080B]/20 text-[#BB080B] border border-[#BB080B]/30 flex items-center justify-center font-bold text-[10px]">✓</span>
-                        <span>Dokumen resmi ber-QR Code dengan tanda tangan digital sah</span>
-                    </div>
-                    <div class="flex items-center gap-3">
-                        <span class="w-5 h-5 rounded-md bg-[#BB080B]/20 text-[#BB080B] border border-[#BB080B]/30 flex items-center justify-center font-bold text-[10px]">✓</span>
-                        <span>Verifikasi publik mandiri terenkripsi sidik jari kriptografi</span>
-                    </div>
-                    <div class="flex items-center gap-3">
-                        <span class="w-5 h-5 rounded-md bg-[#BB080B]/20 text-[#BB080B] border border-[#BB080B]/30 flex items-center justify-center font-bold text-[10px]">✓</span>
-                        <span>Terintegrasi 4 program studi di lingkungan FRS UTS</span>
-                    </div>
-                </div>
             </div>
 
-            <!-- Bagian Bawah: Informasi Keamanan & Jam WITA -->
+            <!-- Bagian Bawah: Hak cipta & zona waktu -->
             <div class="relative z-10 pt-6 border-t border-white/10 flex items-center justify-between text-xs text-[#C9C5BE]">
                 <span>&copy; {{ date('Y') }} FRS UTS</span>
-                <span>Waktu Pelayanan: WITA (GMT+8)</span>
+                <span>WITA (GMT+8)</span>
             </div>
             </div>
         </aside>
@@ -138,9 +112,7 @@
             <div class="flex items-center justify-between w-full max-w-2xl mx-auto">
                 <!-- Logo Ringkas untuk Layar Kecil (Mobile) -->
                 <div class="flex items-center gap-2 lg:hidden">
-                    <div class="w-8 h-8 rounded-lg bg-[#BB080B] text-white flex items-center justify-center font-bold text-xs">
-                        FRS
-                    </div>
+                    <img src="{{ asset('images/logo.jpg') }}" alt="Logo Fakultas Rekayasa Sistem" class="w-8 h-8 object-contain rounded-lg shrink-0">
                     <span class="text-xs font-bold text-[#191919]">FRS UTS</span>
                 </div>
 

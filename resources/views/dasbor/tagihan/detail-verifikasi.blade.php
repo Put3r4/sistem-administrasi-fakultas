@@ -21,7 +21,6 @@
     <div class="space-y-6">
         <x-judul-halaman
             :judul="'Verifikasi Pembayaran: ' . ($tagihanMahasiswa->user?->nama ?? '-')"
-            :deskripsi="($tagihanMahasiswa->user?->profilMahasiswa?->nim ?? '-') . ' • ' . ($tp?->prodi?->nama ?? '-') . ' • ' . ($tagihan?->judul ?? '-')"
         >
             <x-slot:aksi>
                 <span class="px-3.5 py-1.5 rounded-xl border text-xs font-bold {{ $tagihanMahasiswa->status->badgeClass() }}">

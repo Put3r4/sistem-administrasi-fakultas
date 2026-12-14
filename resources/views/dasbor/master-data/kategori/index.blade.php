@@ -29,8 +29,7 @@
     >
         <!-- Judul & Tombol Tambah -->
         <x-judul-halaman 
-            judul="Kategori Barang Inventaris" 
-            deskripsi="Klasifikasi sarana dan prasarana laboratorium serta fasilitas fakultas."
+            judul="Kategori Barang Inventaris"
         >
             <x-slot:aksi>
                 @if($bisaKelola)
@@ -70,7 +69,6 @@
             <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Daftar Kategori Terdaftar ({{ $kategoriList->count() }})</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Kategori yang digunakan untuk mengelompokkan barang inventaris sarana prasarana.</p>
                 </div>
             </div>
 

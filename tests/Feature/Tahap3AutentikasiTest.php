@@ -46,12 +46,14 @@ class Tahap3AutentikasiTest extends TestCase
         $response->assertSee('Masuk ke Sistem');
         $response->assertSee('Daftar Akun Baru (Register)');
 
-        // Teks bantuan statis wajib
+        // Tautan lupa kata sandi + fallback Super Admin
         $response->assertSee('Lupa kata sandi?');
-        $response->assertSee('Hubungi Super Admin.');
+        $response->assertSee(route('password.request'), false);
+        $response->assertSee('Hubungi Super Admin');
 
         // Nilai jual kolom kiri
-        $response->assertSee('Satu pintu administrasi terpadu berbasis verifikasi QR Code resmi untuk kemudahan sivitas akademika UTS');
+        $response->assertSee('Satu pintu layanan administrasi fakultas');
+        $response->assertSee('Persuratan, tugas akhir, dan layanan akademik FRS UTS berbasis dokumen ber-QR Code.');
         $response->assertSee('Fakultas Rekayasa Sistem');
         $response->assertSee('Kembali ke Beranda');
     }

@@ -6,7 +6,9 @@ use App\Enums\JenisRelasi;
 use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
 use App\Enums\StatusPengajuan;
+use App\Enums\TahapYudisium;
 use App\Models\Layanan;
+use App\Models\PendaftaranYudisium;
 use App\Models\Pengajuan;
 use App\Models\ProfilDosen;
 use App\Models\ProfilMahasiswa;
@@ -84,16 +86,22 @@ class ValidasiDosenSalingEksklusifTest extends TestCase
             'status' => StatusPengajuan::Draf,
             'snapshot_data' => ['data_form' => []],
         ]);
+        PendaftaranYudisium::query()->create([
+            'pengajuan_id' => $pengajuan->id,
+            'dosen_pa_id' => $dosenPa->id,
+            'tahap' => TahapYudisium::SiapDiajukan,
+            'judul_skripsi' => 'Judul Skripsi Uji Saling Eksklusif Dosen',
+        ]);
 
         try {
-            app(PengajuanService::class)->ajukan($pengajuan, [
+            app(PengajuanService::class)->ajukan($pengajuan->fresh(['yudisium', 'layanan']), [
                 'dosen_pa_id' => $dosenPa->id,
                 'judul_skripsi' => 'Judul Skripsi Uji Saling Eksklusif Dosen',
                 'judul_skripsi_en' => 'Thesis Title for Mutual Exclusion Validation',
                 'pembimbing_nama' => $dosenGanda->id,
                 'penguji_1_nama' => $dosenGanda->id,
                 'penguji_2_nama' => $dosenPenguji2->id,
-                'nilai_ta' => 'A',
+                'nilai_ta' => '3.50',
                 'ukuran_toga' => 'L',
                 'no_hp' => '081234567890',
             ]);
@@ -130,16 +138,22 @@ class ValidasiDosenSalingEksklusifTest extends TestCase
             'status' => StatusPengajuan::Draf,
             'snapshot_data' => ['data_form' => []],
         ]);
+        PendaftaranYudisium::query()->create([
+            'pengajuan_id' => $pengajuan->id,
+            'dosen_pa_id' => $dosenPaSekaligusPembimbing->id,
+            'tahap' => TahapYudisium::SiapDiajukan,
+            'judul_skripsi' => 'Judul Skripsi Uji PA Bebas dari Eksklusif',
+        ]);
 
         try {
-            app(PengajuanService::class)->ajukan($pengajuan, [
+            app(PengajuanService::class)->ajukan($pengajuan->fresh(['yudisium', 'layanan']), [
                 'dosen_pa_id' => $dosenPaSekaligusPembimbing->id,
                 'judul_skripsi' => 'Judul Skripsi Uji PA Bebas dari Eksklusif',
                 'judul_skripsi_en' => 'Thesis Title for Academic Advisor Exemption',
                 'pembimbing_nama' => $dosenPaSekaligusPembimbing->id,
                 'penguji_1_nama' => $penguji1->id,
                 'penguji_2_nama' => $penguji2->id,
-                'nilai_ta' => 'B+',
+                'nilai_ta' => '3.25',
                 'ukuran_toga' => 'M',
                 'no_hp' => '081298765432',
             ]);

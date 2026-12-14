@@ -10,8 +10,7 @@
 
     <div class="space-y-6">
         <x-judul-halaman 
-            judul="Pemantauan Peminjaman Sarpras" 
-            deskripsi="Pencatatan menyeluruh dan audit trail sirkulasi fasilitas ruangan serta inventaris sarana prasarana fakultas."
+            judul="Pemantauan Peminjaman Sarpras"
         />
 
         <!-- Form Filter & Pencarian -->

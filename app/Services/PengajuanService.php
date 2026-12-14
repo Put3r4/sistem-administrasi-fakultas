@@ -206,18 +206,23 @@ class PengajuanService
                 ]);
             }
 
-            // Yudisium: draf baru wajib disetujui PA & Kaprodi dulu
+            // Yudisium: wajib SiapDiajukan (setelah PA menyetujui Surat Persetujuan Yudisium) sebelum ajukan ke Fakultas.
+            // Pengecualian: kirim ulang setelah Perlu Revisi / Ditolak oleh Fakultas.
             if ($pengajuan->layanan?->kode === '15_16') {
                 $pengajuan->loadMissing(['yudisium', 'layanan']);
-                $tahapYudisium = $pengajuan->yudisium?->tahap ?? TahapYudisium::Persiapan->value;
-                $tahapLegacy = $tahapYudisium === TahapYudisium::Persiapan->value;
+                $tahapMentah = $pengajuan->yudisium?->tahap ?? TahapYudisium::Persiapan;
+                $tahapYudisium = $tahapMentah instanceof TahapYudisium
+                    ? $tahapMentah->value
+                    : (string) $tahapMentah;
+                $kirimUlangFakultas = in_array($pengajuan->status, [StatusPengajuan::PerluRevisi, StatusPengajuan::Ditolak], true);
 
-                if (! $tahapLegacy && $tahapYudisium !== TahapYudisium::SiapDiajukan->value) {
+                if (! $kirimUlangFakultas && $tahapYudisium !== TahapYudisium::SiapDiajukan->value) {
                     $pesan = match ($tahapYudisium) {
-                        TahapYudisium::VerifikasiPa->value => 'Pengajuan yudisium sedang menunggu verifikasi Dosen PA. Ajukan ke Fakultas setelah PA dan Kaprodi menyetujui.',
-                        TahapYudisium::MenungguKaprodi->value => 'Pengajuan yudisium sudah disetujui Dosen PA dan sedang menunggu persetujuan Kaprodi sebelum diajukan ke Fakultas.',
-                        TahapYudisium::RevisiMahasiswa->value => 'Perbaiki berkas yudisium yang ditandai Dosen PA, lalu kirim ulang ke Dosen PA sebelum diajukan ke Fakultas.',
-                        default => 'Pengajuan yudisium wajib disetujui Dosen PA dan Kaprodi sebelum diajukan ke Fakultas.',
+                        TahapYudisium::Persiapan->value => 'Kirim data yudisium ke Dosen PA lewat menu Pendaftaran Yudisium. Setelah PA menyetujui, cetak Surat Persetujuan Yudisium untuk TTD basah lalu unggah Daftar Persyaratan.',
+                        TahapYudisium::VerifikasiPa->value => 'Pengajuan yudisium sedang menunggu checklist Surat Persetujuan Yudisium Dosen PA. Ajukan ke Fakultas setelah PA menyetujui.',
+                        TahapYudisium::MenungguKaprodi->value => 'Pengajuan yudisium masih menunggu kelengkapan Surat Persetujuan Yudisium. Selesaikan checklist Dosen PA di menu Pendaftaran Yudisium.',
+                        TahapYudisium::RevisiMahasiswa->value => 'Perbaiki data yudisium sesuai catatan Dosen PA, lalu kirim ulang ke Dosen PA sebelum unggah berkas fakultas.',
+                        default => 'Pengajuan yudisium wajib disetujui Dosen PA (Surat Persetujuan Yudisium) sebelum diajukan ke Fakultas.',
                     };
                     throw ValidationException::withMessages(['tahap_yudisium' => $pesan]);
                 }
@@ -695,6 +700,11 @@ class PengajuanService
                         $errors['pengajuan_turnitin_id'] = 'Pilih bukti Turnitin dari pengajuan Turnitin Anda (Layanan 13) sebelum mengajukan yudisium.';
                     }
 
+                    continue;
+                }
+
+                // Transkrip Nilai dikumpulkan di tahap Isi Data (Pendaftaran Yudisium), bukan ulang di unggah fakultas.
+                if ($layanan->kode === '15_16' && $syarat->kode_slot === YudisiumService::KODE_SLOT_TRANSKRIP_PA) {
                     continue;
                 }
 

@@ -59,9 +59,6 @@
             <div>
                 <span class="text-xs font-bold tracking-wider uppercase text-[#BB080B]">Sarana &amp; Prasarana Fakultas</span>
                 <h1 class="text-2xl font-extrabold text-[#191919] tracking-tight mt-1">Peminjaman Inventaris &amp; Alat</h1>
-                <p class="text-xs sm:text-sm text-neutral-600 mt-1">
-                    Katalog inventaris multi-barang untuk kebutuhan praktikum, riset, dan agenda kegiatan mahasiswa/dosen.
-                </p>
             </div>
             <a 
                 href="{{ route($peran === 'mahasiswa' ? 'dasbor.mahasiswa.peminjaman-ruangan' : 'dasbor.dosen.peminjaman-ruangan') }}"
@@ -188,7 +185,7 @@
                 @endforeach
             </div>
 
-            <!-- Kolom Kanan: Keranjang Pinjam & Formulir (5 Kolom) â€” sticky agar sejajar katalog -->
+            <!-- Kolom Kanan: Keranjang Pinjam & Formulir (5 Kolom) — sticky agar sejajar katalog -->
             <div class="lg:col-span-5 space-y-6 lg:sticky lg:top-24 lg:self-start">
                 <div class="bg-white rounded-3xl border border-[#C9C5BE] p-6 shadow-xs space-y-6 max-h-[calc(100vh-7rem)] overflow-y-auto">
                     <div class="border-b border-[#C9C5BE] pb-4 flex items-center justify-between">
@@ -197,7 +194,6 @@
                                 <svg class="w-4 h-4 text-[#BB080B]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/></svg>
                                 <span>Keranjang Peminjaman</span>
                             </h2>
-                            <p class="text-xs text-neutral-500 mt-0.5">Daftar barang inventaris yang Anda pilih.</p>
                         </div>
                         <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-[#F0EDE8] text-[#191919]" x-text="totalBarang + ' Unit'"></span>
                     </div>

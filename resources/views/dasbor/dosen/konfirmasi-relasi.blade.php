@@ -30,8 +30,7 @@
     >
         <!-- Judul Halaman -->
         <x-judul-halaman 
-            judul="Konfirmasi Permintaan Bimbingan" 
-            deskripsi="Tinjau dan pastikan kebenaran permohonan penetapan Dosen Pembimbing Akademik (PA) maupun Pembimbing Tugas Akhir dari mahasiswa."
+            judul="Konfirmasi Permintaan Bimbingan"
         >
             <x-slot:aksi>
                 <div class="flex items-center gap-2">
@@ -167,7 +166,6 @@
             <div class="flex items-center justify-between border-b border-[#C9C5BE] pb-3">
                 <div>
                     <h3 class="text-base font-extrabold text-[#191919]">Riwayat Tanggapan Permintaan</h3>
-                    <p class="text-xs text-neutral-500 mt-0.5">Daftar permohonan bimbingan yang telah Anda tanggapi sebelumnya.</p>
                 </div>
                 <span class="text-xs text-neutral-500">
                     Total riwayat: <span class="font-bold text-[#191919]">{{ $riwayatTanggapan->count() }}</span>

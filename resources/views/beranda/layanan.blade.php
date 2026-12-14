@@ -1,5 +1,5 @@
 <x-layouts.publik>
-    <x-slot:title>Katalog 13 Layanan Terpadu Fakultas Rekayasa Sistem UTS</x-slot:title>
+    <x-slot:title>{{ ($audiensKatalog ?? null) === 'dosen' ? 'Katalog Layanan Dosen & Sarpras FRS UTS' : 'Katalog 13 Layanan Terpadu Fakultas Rekayasa Sistem UTS' }}</x-slot:title>
 
     @php
         $daftarLayananData = $layananList ?? \App\Models\Layanan::with(['persyaratan', 'jadwal' => fn($q) => $q->where('is_active', true)])->where('is_active', true)->orderBy('urutan')->get();
@@ -26,18 +26,34 @@
                 ],
             ]
             : [];
-        $kelompokTampil = fn ($layananItem) => ($isDosen && ($layananItem->kode ?? null) === '05_peminjaman_gedung')
-            ? 'fasilitas'
-            : $layananItem->kelompok;
+        $kelompokTampil = function ($layananItem) use ($isDosen) {
+            if ($isDosen && ($layananItem->kode ?? null) === '05_peminjaman_gedung') {
+                return 'fasilitas';
+            }
+
+            // Persuratan digabung ke tab Layanan Akademik di katalog.
+            if (($layananItem->kelompok ?? null) === 'surat') {
+                return 'akademik';
+            }
+
+            return $layananItem->kelompok;
+        };
         $kelompokTersedia = $daftarLayananData->map($kelompokTampil)->unique()->values()->all();
         $tabKelompok = [
             'akademik' => 'Layanan Akademik',
             'tugas-akhir' => 'Tugas Akhir & Kelulusan',
             'kemahasiswaan' => 'Kemahasiswaan & Ormawa',
+            'prestasi' => 'Prestasi',
             'fasilitas' => 'Sarana & Prasarana',
             'dosen' => 'Khusus Dosen',
         ];
         $totalKartu = $daftarLayananData->count() + count($pintasanSarpras);
+        $judulKatalog = $isDosen
+            ? 'Katalog Layanan Dosen & Sarpras'
+            : 'Katalog 13 Layanan Administrasi Terpadu';
+        $eyebrowKatalog = $isDosen
+            ? 'Ruang Kerja Dosen FRS'
+            : 'Portal Pelayanan Publik FRS';
     @endphp
 
     <div 
@@ -92,16 +108,13 @@
     >
         <!-- Header Katalog -->
         <div class="border-b border-[#C9C5BE] pb-6">
-            <span class="text-xs font-bold tracking-wider uppercase text-[#BB080B]">Portal Pelayanan Publik FRS</span>
+            <span class="text-xs font-bold tracking-wider uppercase text-[#BB080B]">{{ $eyebrowKatalog }}</span>
             <h1 class="text-2xl sm:text-3xl font-extrabold text-[#191919] tracking-tight mt-1">
-                Katalog 13 Layanan Administrasi Terpadu
+                {{ $judulKatalog }}
             </h1>
-            <p class="text-xs sm:text-sm text-[#403E3B] mt-1 max-w-2xl">
-                Temukan layanan administrasi akademik, persuratan dinas, dan fasilitas resmi Fakultas Rekayasa Sistem UTS.
-                @if($periodeAktif ?? null)
-                    <span class="font-medium text-[#191919] block mt-1">Periode Aktif: {{ $periodeAktif->nama }}</span>
-                @endif
-            </p>
+            @if($periodeAktif ?? null)
+                <p class="text-xs sm:text-sm font-medium text-[#191919] mt-1">Periode Aktif: {{ $periodeAktif->nama }}</p>
+            @endif
         </div>
 
         <!-- Bar Kontrol: Kolom Cari & Filter Kategori -->
@@ -122,7 +135,7 @@
 
                 <!-- Info Jumlah Hasil -->
                 <div class="text-xs text-[#66625C] font-medium">
-                    Menampilkan <span class="font-bold text-[#191919]" x-text="jumlahTampil">13</span> dari {{ $totalKartu }} layanan
+                    Menampilkan <span class="font-bold text-[#191919]" x-text="jumlahTampil">{{ $totalKartu }}</span> dari {{ $totalKartu }} layanan
                 </div>
             </div>
 
@@ -151,8 +164,8 @@
             </div>
         </div>
 
-        <!-- Grid / Flex Kartu Layanan (Center-aligned baris terakhir) -->
-        <div class="flex flex-wrap justify-center gap-5 sm:gap-6">
+        <!-- Grid Kartu Layanan (rata kiri, tinggi selaras per baris) -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
             @foreach($daftarLayananData as $item)
                 @php
                     $terbuka = method_exists($item, 'apakahTerbuka') ? $item->apakahTerbuka($periodeAktif) : ($item->aktif ?? true);
@@ -161,19 +174,17 @@
                 <div 
                     x-show="cekTampil({{ $item->id }})"
                     x-transition
-                    class="w-full md:w-[calc(50%-12px)] lg:w-[calc(33.333%-16px)] bg-white rounded-2xl border {{ $terbuka ? 'border-[#C9C5BE] hover:border-[#BB080B]' : 'border-neutral-200 opacity-90' }} p-5 sm:p-6 shadow-2xs hover:shadow-xs transition-all flex flex-col justify-between"
+                    class="h-full min-w-0 bg-white rounded-2xl border {{ $terbuka ? 'border-[#C9C5BE] hover:border-[#BB080B]' : 'border-neutral-200 opacity-90' }} p-5 sm:p-6 shadow-2xs hover:shadow-xs transition-all flex flex-col"
                 >
-                    <div class="space-y-4">
-                        <!-- Header Kartu: Kategori & Status Dibuka/Ditutup -->
+                    <div class="space-y-4 grow">
+                        <!-- Header Kartu: Kategori & status Ditutup (bila berlaku) -->
                         <div class="flex items-center justify-between gap-2">
                             <span class="text-[11px] font-bold text-[#BB080B] uppercase tracking-wider">
                                 {{ strtoupper(str_replace('-', ' ', $kelompokTampil($item))) }}
                             </span>
-                            @if($terbuka)
-                                <x-badge status="sukses" label="Dibuka" ukuran="sm" />
-                            @else
+                            @unless($terbuka)
                                 <x-badge status="netral" label="Ditutup" ukuran="sm" />
-                            @endif
+                            @endunless
                         </div>
 
                         <!-- Nama & Deskripsi -->
@@ -181,9 +192,11 @@
                             <h3 class="text-sm sm:text-base font-bold text-[#191919] leading-snug">
                                 {{ $item->nama }}
                             </h3>
-                            <p class="text-xs text-[#403E3B] mt-2 leading-relaxed">
-                                {{ $item->deskripsi }}
-                            </p>
+                            @if(filled($item->deskripsi))
+                                <p class="text-xs text-[#403E3B] mt-2 leading-relaxed line-clamp-3">
+                                    {{ $item->deskripsi }}
+                                </p>
+                            @endif
                         </div>
 
                         @php
@@ -227,7 +240,7 @@
                     </div>
 
                     <!-- Tombol Aksi Bawah (Min 44px) -->
-                    <div class="pt-4 mt-5 border-t border-[#C9C5BE]">
+                    <div class="pt-4 mt-auto border-t border-[#C9C5BE]">
                         @php
                             $punyaTemplate = $item instanceof \App\Models\Layanan && app(\App\Services\ContohDokumenRegistry::class)->punya($item);
                         @endphp
@@ -257,6 +270,8 @@
                                     $rutePengajuan = ($item->slug === 'peminjaman-ruangan' || $item->kelompok === 'fasilitas')
                                         ? route('dasbor.dosen.peminjaman-ruangan')
                                         : route('dasbor.dosen.ajukan.buat', $item->slug);
+                                } elseif ($item->slug === 'yudisium' || $item->kode === '15_16') {
+                                    $rutePengajuan = route('dasbor.mahasiswa.yudisium');
                                 } else {
                                     $rutePengajuan = ($item->slug === 'peminjaman-ruangan' || $item->kelompok === 'fasilitas')
                                         ? route('dasbor.mahasiswa.peminjaman-ruangan')
@@ -284,22 +299,51 @@
             @endforeach
 
             @foreach($pintasanSarpras as $pintasan)
+                @php
+                    $metaFasilitas = $pintasan['id'] === 'pintasan-peminjaman-ruangan'
+                        ? [
+                            ['label' => 'Cek jadwal', 'nilai' => 'Kalender bentrok otomatis'],
+                            ['label' => 'Berkas', 'nilai' => 'Tanpa unggahan awal'],
+                          ]
+                        : [
+                            ['label' => 'Pilih barang', 'nilai' => 'Dari katalog inventaris'],
+                            ['label' => 'Serah terima', 'nilai' => 'Selfie saat ambil/kembali'],
+                          ];
+                    $syaratFasilitas = $pintasan['id'] === 'pintasan-peminjaman-ruangan'
+                        ? ['Jadwal tidak bentrok dengan reservasi lain', 'Isi keperluan dan durasi pemakaian', 'Selfie serah terima saat selesai']
+                        : ['Pilih item yang tersedia di katalog', 'Isi keperluan dan jangka waktu pinjam', 'Selfie serah terima saat ambil & kembali'];
+                @endphp
                 <div 
                     x-show="cekTampil('{{ $pintasan['id'] }}')"
                     x-transition
-                    class="w-full md:w-[calc(50%-12px)] lg:w-[calc(33.333%-16px)] bg-white rounded-2xl border border-[#C9C5BE] hover:border-[#BB080B] p-5 sm:p-6 shadow-2xs hover:shadow-xs transition-all flex flex-col justify-between"
+                    class="h-full min-w-0 bg-white rounded-2xl border border-[#C9C5BE] hover:border-[#BB080B] p-5 sm:p-6 shadow-2xs hover:shadow-xs transition-all flex flex-col"
                 >
-                    <div class="space-y-4">
+                    <div class="space-y-4 grow">
                         <div class="flex items-center justify-between gap-2">
                             <span class="text-[11px] font-bold text-[#BB080B] uppercase tracking-wider">FASILITAS</span>
-                            <x-badge status="sukses" label="Dibuka" ukuran="sm" />
                         </div>
                         <div>
                             <h3 class="text-sm sm:text-base font-bold text-[#191919] leading-snug">{{ $pintasan['nama'] }}</h3>
-                            <p class="text-xs text-[#403E3B] mt-2 leading-relaxed">{{ $pintasan['deskripsi'] }}</p>
+                            <p class="text-xs text-[#403E3B] mt-2 leading-relaxed line-clamp-3">{{ $pintasan['deskripsi'] }}</p>
+                        </div>
+                        <div class="bg-[#F0EDE8]/50 rounded-xl p-3 border border-[#C9C5BE] text-xs space-y-1.5">
+                            @foreach($metaFasilitas as $baris)
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-[#66625C] shrink-0">{{ $baris['label'] }}:</span>
+                                    <span class="font-semibold text-[#191919] text-right">{{ $baris['nilai'] }}</span>
+                                </div>
+                            @endforeach
+                        </div>
+                        <div class="space-y-1">
+                            <span class="text-[11px] font-bold text-[#191919] block">Persyaratan:</span>
+                            <ul class="text-[11px] text-[#403E3B] space-y-1 pl-4 list-disc">
+                                @foreach($syaratFasilitas as $syarat)
+                                    <li>{{ $syarat }}</li>
+                                @endforeach
+                            </ul>
                         </div>
                     </div>
-                    <div class="pt-4 mt-5 border-t border-[#C9C5BE]">
+                    <div class="pt-4 mt-auto border-t border-[#C9C5BE]">
                         <a 
                             href="{{ $pintasan['rute'] }}" 
                             class="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl bg-[#BB080B] text-white hover:bg-[#990609] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] shadow-2xs"

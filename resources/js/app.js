@@ -869,4 +869,80 @@ window.frsLokasiPresisi = {
     },
 };
 
+/**
+ * Kunci submit ganda: disable tombol submit + tampilkan spinner saat form dikirim.
+ * Dipasang di fase bubble agar validasi klien (preventDefault di elemen form)
+ * sempat membatalkan kirim sebelum spinner muncul.
+ * Lewati form GET (filter/navigasi query), data-skip-submit-lock, aksi ringan
+ * pratinjau/draf, serta submit yang sudah dicegah (defaultPrevented).
+ */
+const bukaKunciSubmitForm = (form) => {
+    if (! (form instanceof HTMLFormElement)) {
+        return;
+    }
+    delete form.dataset.frsSubmitting;
+    form.querySelectorAll('button[type="submit"], input[type="submit"], button:not([type])').forEach((el) => {
+        if (! (el instanceof HTMLButtonElement || el instanceof HTMLInputElement)) {
+            return;
+        }
+        el.disabled = false;
+        el.removeAttribute('aria-busy');
+        el.querySelectorAll('[data-frs-spinner]').forEach((spinner) => spinner.remove());
+    });
+};
+
+window.frsBukaKunciSubmitForm = bukaKunciSubmitForm;
+
+document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (! (form instanceof HTMLFormElement)) {
+        return;
+    }
+    if (event.defaultPrevented) {
+        bukaKunciSubmitForm(form);
+        return;
+    }
+    if (form.dataset.skipSubmitLock === 'true') {
+        return;
+    }
+    if ((form.getAttribute('method') || 'get').toLowerCase() === 'get') {
+        return;
+    }
+
+    const submitter = event.submitter instanceof HTMLElement ? event.submitter : null;
+    const formaction = submitter?.getAttribute?.('formaction') || '';
+    const aksiRingan = Boolean(
+        submitter?.dataset?.pratinjau === 'true'
+        || submitter?.dataset?.draf === 'true'
+        || formaction.includes('/pratinjau')
+        || formaction.includes('/draf')
+        || formaction.includes('simpan-draf')
+    );
+    if (aksiRingan) {
+        return;
+    }
+
+    if (form.dataset.frsSubmitting === '1') {
+        event.preventDefault();
+        return;
+    }
+
+    form.dataset.frsSubmitting = '1';
+
+    const tombol = form.querySelectorAll('button[type="submit"], input[type="submit"], button:not([type])');
+    tombol.forEach((el) => {
+        if (el instanceof HTMLButtonElement || el instanceof HTMLInputElement) {
+            el.disabled = true;
+            el.setAttribute('aria-busy', 'true');
+            if (el instanceof HTMLButtonElement && ! el.querySelector('[data-frs-spinner]')) {
+                const spinner = document.createElement('span');
+                spinner.dataset.frsSpinner = '1';
+                spinner.className = 'inline-block w-3.5 h-3.5 border-2 border-current border-t-transparent rounded-full animate-spin mr-1.5 align-middle';
+                spinner.setAttribute('aria-hidden', 'true');
+                el.prepend(spinner);
+            }
+        }
+    });
+});
+
 Alpine.start();

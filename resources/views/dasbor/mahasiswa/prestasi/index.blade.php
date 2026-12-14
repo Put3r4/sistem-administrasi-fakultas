@@ -14,9 +14,6 @@
             <div>
                 <span class="text-xs font-bold tracking-wider uppercase text-[#BB080B]">Portofolio Kejuaraan & Rekognisi</span>
                 <h1 class="text-2xl font-extrabold text-[#191919] tracking-tight mt-1">Prestasi Mahasiswa</h1>
-                <p class="text-xs sm:text-sm text-[#403E3B] mt-1">
-                    Catat dan laporkan capaian kompetisi ilmiah, lomba minat bakat, dan penghargaan akademik untuk pelaporan resmi PD-DIKTI / SIMKATMAWA.
-                </p>
             </div>
             <div>
                 <a 

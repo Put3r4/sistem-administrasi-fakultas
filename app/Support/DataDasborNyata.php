@@ -11,6 +11,7 @@ use App\Enums\StatusPeminjamanRuangan;
 use App\Enums\StatusPengajuan;
 use App\Enums\StatusPersyaratan;
 use App\Enums\StatusRelasi;
+use App\Enums\TahapYudisium;
 use App\Models\Dokumen;
 use App\Models\JadwalLayanan;
 use App\Models\KontenBeranda;
@@ -319,15 +320,16 @@ class DataDasborNyata
 
         if (MenuHelper::validasiTampilan($user, 'Dosen PA')) {
             $jumlahPaRelasi = collect($semuaTugasRelasi)->where('jabatan_kode', 'Dosen PA')->count();
-            $jumlahForm06 = PendaftaranYudisium::where('dosen_pa_id', $user->id)
+            $jumlahYudisium = PendaftaranYudisium::where('dosen_pa_id', $user->id)
                 ->where('status_pa', 'Menunggu')
+                ->where('tahap', TahapYudisium::VerifikasiPa)
                 ->whereHas('pengajuan', fn ($q) => $q->bukanDrafAtauDibatalkan())
                 ->count();
 
             $chips[] = [
                 'jabatan' => 'Dosen PA',
                 'kode' => 'Dosen PA',
-                'jumlah' => $jumlahPaRelasi + $jumlahForm06,
+                'jumlah' => $jumlahPaRelasi + $jumlahYudisium,
                 'warna' => 'bg-[#1B4D89]/10 text-[#1B4D89] border-[#1B4D89]/25',
             ];
         }
@@ -347,7 +349,7 @@ class DataDasborNyata
     }
 
     /**
-     * Daftar pendaftaran yudisium yang menunggu verifikasi Form 06 dari dosen PA ini.
+     * Daftar pendaftaran yudisium yang menunggu checklist Surat Persetujuan dari dosen PA ini.
      *
      * @return list<array<string, mixed>>
      */
@@ -365,6 +367,7 @@ class DataDasborNyata
             ->with(['pengajuan.user.profilMahasiswa.prodi'])
             ->where('dosen_pa_id', $user->id)
             ->where('status_pa', 'Menunggu')
+            ->where('tahap', TahapYudisium::VerifikasiPa)
             ->whereHas('pengajuan', fn ($q) => $q->bukanDrafAtauDibatalkan())
             ->latest('id')
             ->take(10)

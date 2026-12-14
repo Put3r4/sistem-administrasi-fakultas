@@ -23,6 +23,209 @@ document.addEventListener('DOMContentLoaded', () => {
     const mm = gsap.matchMedia();
 
     // =========================================================================
+    // SPRINT WORDMARK — kinetic letters + tagline words + soft idle motion
+    // =========================================================================
+    const sprintWordmark = document.getElementById('sprint-wordmark');
+    if (sprintWordmark) {
+        const letters = sprintWordmark.querySelectorAll('[data-sprint-letter]');
+        const underline = document.getElementById('sprint-underline');
+        const glow = document.getElementById('sprint-glow');
+        const tagline = document.getElementById('sprint-tagline');
+        const words = tagline ? tagline.querySelectorAll('[data-sprint-word]') : [];
+        const accents = tagline ? tagline.querySelectorAll('[data-sprint-accent]') : [];
+        const actions = document.getElementById('sprint-actions');
+        const heroBlock = document.getElementById('sprint-hero-block');
+        const trail = document.getElementById('sprint-trail');
+
+        mm.add('(prefers-reduced-motion: reduce)', () => {
+            gsap.set(letters, { opacity: 1, y: 0, rotateX: 0, scale: 1, filter: 'none' });
+            gsap.set(underline, { scaleX: 1, opacity: 1 });
+            gsap.set(glow, { opacity: 0.35 });
+            gsap.set(words, { opacity: 1, y: 0 });
+            gsap.set(actions, { opacity: 1, y: 0 });
+            if (trail) {
+                gsap.set(trail, { opacity: 0, visibility: 'hidden' });
+            }
+        });
+
+        mm.add('(prefers-reduced-motion: no-preference)', () => {
+            gsap.set(letters, {
+                opacity: 0,
+                y: 28,
+                rotateX: -55,
+                scale: 0.86,
+                filter: 'blur(8px)',
+                transformOrigin: '50% 100%',
+            });
+            gsap.set(underline, { scaleX: 0, opacity: 0, transformOrigin: 'left center' });
+            gsap.set(glow, { opacity: 0, scale: 0.6 });
+            gsap.set(words, { opacity: 0, y: 14 });
+            gsap.set(actions, { opacity: 0, y: 16 });
+            if (trail) {
+                gsap.set(trail, { opacity: 0, x: 0 });
+            }
+
+            const sprintTl = gsap.timeline({ defaults: { ease: 'expo.out' } });
+            const durasiSapuan = 1.65;
+            const jarakSapuan = () => {
+                const lebarGaris = underline ? underline.offsetWidth : sprintWordmark.offsetWidth;
+                const lebarJejak = trail ? trail.offsetWidth : lebarGaris * 0.42;
+
+                return Math.max(lebarGaris - lebarJejak, 0);
+            };
+
+            sprintTl
+                .to(glow, { opacity: 0.55, scale: 1, duration: 0.7, ease: 'power2.out' })
+                .to(
+                    letters,
+                    {
+                        opacity: 1,
+                        y: 0,
+                        rotateX: 0,
+                        scale: 1,
+                        filter: 'blur(0px)',
+                        duration: 0.75,
+                        stagger: 0.055,
+                    },
+                    '-=0.45',
+                );
+
+            // Setelah huruf selesai: jejak menyapu di jalur underline, garis tertinggal di belakang kepala
+            if (trail && underline) {
+                const shimmer = trail.querySelector('[data-sprint-shimmer]');
+
+                sprintTl
+                    .addLabel('sprintDash')
+                    .set(trail, { opacity: 1, x: () => -trail.offsetWidth }, 'sprintDash')
+                    .to(
+                        underline,
+                        {
+                            scaleX: 1,
+                            opacity: 1,
+                            duration: durasiSapuan,
+                            ease: 'power1.inOut',
+                        },
+                        'sprintDash',
+                    )
+                    .to(
+                        trail,
+                        {
+                            x: jarakSapuan,
+                            duration: durasiSapuan,
+                            ease: 'power1.inOut',
+                        },
+                        'sprintDash',
+                    )
+                    .to(
+                        trail,
+                        {
+                            opacity: 0,
+                            duration: 0.35,
+                            ease: 'power1.in',
+                        },
+                        `sprintDash+=${durasiSapuan - 0.28}`,
+                    );
+
+                if (shimmer) {
+                    sprintTl.fromTo(
+                        shimmer,
+                        { opacity: 0.35, xPercent: -20 },
+                        {
+                            opacity: 1,
+                            xPercent: 20,
+                            duration: durasiSapuan,
+                            ease: 'sine.inOut',
+                        },
+                        'sprintDash',
+                    );
+                }
+            }
+
+            if (!trail) {
+                sprintTl.to(
+                    underline,
+                    {
+                        scaleX: 1,
+                        opacity: 1,
+                        duration: 0.85,
+                        ease: 'power2.out',
+                    },
+                    '-=0.35',
+                );
+            }
+
+            sprintTl
+                .to(
+                    words,
+                    {
+                        opacity: 1,
+                        y: 0,
+                        duration: 0.4,
+                        stagger: 0.045,
+                        ease: 'power2.out',
+                    },
+                    trail ? 'sprintDash+=0.85' : '-=0.2',
+                )
+                .to(
+                    accents,
+                    {
+                        color: '#BB080B',
+                        duration: 0.35,
+                        stagger: 0.08,
+                        ease: 'power1.out',
+                    },
+                    '-=0.25',
+                )
+                .to(
+                    actions,
+                    {
+                        opacity: 1,
+                        y: 0,
+                        duration: 0.55,
+                        ease: 'power2.out',
+                    },
+                    '-=0.15',
+                );
+
+            // Soft idle: glow breathe + subtle wordmark float
+            sprintTl.add(() => {
+                gsap.to(glow, {
+                    opacity: 0.35,
+                    scale: 1.08,
+                    duration: 2.4,
+                    yoyo: true,
+                    repeat: -1,
+                    ease: 'sine.inOut',
+                });
+
+                if (heroBlock) {
+                    gsap.to(heroBlock, {
+                        y: -4,
+                        duration: 2.8,
+                        yoyo: true,
+                        repeat: -1,
+                        ease: 'sine.inOut',
+                    });
+                }
+
+                gsap.fromTo(
+                    underline,
+                    {
+                        boxShadow: '0 0 6px rgba(187, 8, 11, 0.25), 0 0 0 rgba(255, 255, 255, 0)',
+                    },
+                    {
+                        boxShadow: '0 0 16px rgba(187, 8, 11, 0.55), 0 0 28px rgba(255, 180, 180, 0.35)',
+                        duration: 2.6,
+                        yoyo: true,
+                        repeat: -1,
+                        ease: 'sine.inOut',
+                    },
+                );
+            });
+        });
+    }
+
+    // =========================================================================
     // KONDISI 1: PREFERS-REDUCED-MOTION (AKSESIBILITAS)
     // =========================================================================
     mm.add('(prefers-reduced-motion: reduce)', () => {

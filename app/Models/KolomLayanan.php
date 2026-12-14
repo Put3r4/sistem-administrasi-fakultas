@@ -88,7 +88,7 @@ class KolomLayanan extends Model
      */
     public function apakahKolomIpk(): bool
     {
-        return $this->nama_kolom === 'ipk' && $this->ringkasanAturan()['numerik'];
+        return in_array($this->nama_kolom, ['ipk', 'nilai_ta'], true) && $this->ringkasanAturan()['numerik'];
     }
 
     /**
@@ -264,11 +264,11 @@ class KolomLayanan extends Model
 
         $ringkasan = $this->ringkasanAturan();
 
-        if ($this->nama_kolom === 'ipk' && $ringkasan['numerik']) {
+        if (in_array($this->nama_kolom, ['ipk', 'nilai_ta'], true) && $ringkasan['numerik']) {
             return self::pesanGalatIpk(
                 $nilai,
                 $this->label,
-                (float) ($ringkasan['min'] ?? 0),
+                (float) ($ringkasan['min'] ?? ($this->nama_kolom === 'nilai_ta' ? 2 : 0)),
                 (float) ($ringkasan['max'] ?? 4),
             );
         }

@@ -20,86 +20,28 @@
     >
         <!-- Judul Halaman -->
         <x-judul-halaman 
-            judul="Pencatatan Audit Trail Log Aktivitas" 
-            deskripsi="Rekam jejak seluruh aktivitas otentikasi, keputusan verifikator, penetapan jabatan, dan perubahan data tanpa rekayasa."
+            judul="Pencatatan Audit Trail Log Aktivitas"
         />
 
-        <!-- Panel Filter & Pencarian Audit Log -->
-        <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
-            <form method="GET" action="{{ url()->current() }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 text-xs">
-                <!-- Filter Aksi -->
-                <div>
-                    <label class="block font-semibold text-[#191919] mb-1">Aktivitas / Aksi</label>
-                    <select name="aksi" class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
-                        <option value="">Semua Aksi</option>
-                        @foreach($daftarAksi as $a)
-                            <option value="{{ $a }}" @selected(request('aksi') === $a)>{{ $a }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <!-- Filter Pelaku -->
-                <div>
-                    <label class="block font-semibold text-[#191919] mb-1">Nama / ID Pelaku</label>
-                    <input 
-                        type="text" 
-                        name="pelaku" 
-                        value="{{ request('pelaku') }}" 
-                        placeholder="Nama atau ID pengguna..." 
-                        class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
-                    >
-                </div>
-
-                <!-- Tanggal Mulai -->
-                <div>
-                    <label class="block font-semibold text-[#191919] mb-1">Tanggal Mulai (dd/mm/yyyy)</label>
-                    <input 
-                        type="text" 
-                        name="tanggal_mulai" 
-                        value="{{ request('tanggal_mulai') }}" 
-                        placeholder="Contoh: 01/11/2026" 
-                        class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
-                    >
-                </div>
-
-                <!-- Tanggal Selesai -->
-                <div>
-                    <label class="block font-semibold text-[#191919] mb-1">Tanggal Selesai (dd/mm/yyyy)</label>
-                    <input 
-                        type="text" 
-                        name="tanggal_selesai" 
-                        value="{{ request('tanggal_selesai') }}" 
-                        placeholder="Contoh: 30/11/2026" 
-                        class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
-                    >
-                </div>
-
-                <!-- Tombol Aksi Filter -->
-                <div class="flex items-end gap-2">
-                    <button 
-                        type="submit" 
-                        class="px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-all shadow-xs flex-1 text-center"
-                    >
-                        Filter Log
-                    </button>
-                    @if(request()->hasAny(['aksi', 'pelaku', 'tanggal_mulai', 'tanggal_selesai', 'q']))
-                        <a 
-                            href="{{ url()->current() }}" 
-                            class="px-3 py-2 rounded-xl border border-[#C9C5BE] hover:bg-[#F0EDE8] text-xs font-semibold text-neutral-700 transition-colors"
-                        >
-                            Reset
-                        </a>
-                    @endif
-                </div>
-            </form>
-        </div>
+        <x-filter-bar>
+            <x-filter-field
+                label="Aktivitas"
+                name="aksi"
+                type="select"
+                :options="collect(['' => 'Semua aksi'])->merge(collect($daftarAksi)->mapWithKeys(fn ($a) => [$a => $a]))->all()"
+                autosubmit
+            />
+            <x-filter-field label="Pelaku" name="pelaku" type="search" placeholder="Nama atau ID pengguna..." />
+            <x-filter-field label="Tanggal mulai" name="tanggal_mulai" type="text" placeholder="dd/mm/yyyy" />
+            <x-filter-field label="Tanggal selesai" name="tanggal_selesai" type="text" placeholder="dd/mm/yyyy" />
+            <x-filter-field label="Cari" name="q" type="search" placeholder="Aksi, objek, IP..." />
+        </x-filter-bar>
 
         <!-- Tabel Riwayat Audit Log -->
         <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Jejak Audit Trail (Total: {{ $logs->total() }})</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Catatan immutable tersimpan dengan hash IP demi keamanan dan transparansi.</p>
                 </div>
                 <form method="GET" action="{{ url()->current() }}" class="flex items-center gap-2 text-xs shrink-0">
                     @foreach(request()->except(['per_page', 'page']) as $paramKey => $paramVal)
@@ -123,9 +65,9 @@
             <x-tabel>
                 <x-slot:header>
                     <tr>
-                        <th class="px-4 py-3 text-left">Waktu (WITA)</th>
-                        <th class="px-4 py-3 text-left">Pelaku</th>
-                        <th class="px-4 py-3 text-left">Aksi</th>
+                        <x-th-sort kolom="waktu" label="Waktu (WITA)" class="px-4 py-3 text-left" />
+                        <x-th-sort kolom="pelaku" label="Pelaku" class="px-4 py-3 text-left" />
+                        <x-th-sort kolom="aksi" label="Aksi" class="px-4 py-3 text-left" />
                         <th class="px-4 py-3 text-left">Objek Rujukan</th>
                         <th class="px-4 py-3 text-left">Rincian Data</th>
                         <th class="px-4 py-3 text-right">Detail</th>

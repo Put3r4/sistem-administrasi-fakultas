@@ -116,7 +116,9 @@ class PelestarianScrollDanTabTest extends TestCase
         $resMhs->assertSee('frs_page_scroll_restore', false);
         $resMhs->assertSee('HTMLFormElement.prototype.submit', false);
         $resMhs->assertSee('<input type="hidden" name="status" value="Perlu Revisi">', false);
-        $resMhs->assertSee("this.form.querySelector('input[name=status]'); if (h) h.disabled = true;", false);
+        $resMhs->assertSee('data-skip-submit-lock="true"', false);
+        $resMhs->assertSee('status=Diajukan', false);
+        $resMhs->assertDontSee("this.form.querySelector('input[name=status]'); if (h) h.disabled = true;", false);
 
         $resAntrean = $this->actingAs($this->adminFakultas)
             ->get(route('dasbor.admin-fakultas.antrean.index', ['status' => 'Perlu Revisi']));
@@ -124,7 +126,9 @@ class PelestarianScrollDanTabTest extends TestCase
         $resAntrean->assertStatus(200);
         $resAntrean->assertSee('FrsPageScroll', false);
         $resAntrean->assertSee('<input type="hidden" name="status" value="Perlu Revisi">', false);
-        $resAntrean->assertSee("this.form.querySelector('input[name=status]'); if (h) h.disabled = true;", false);
+        $resAntrean->assertSee('data-skip-submit-lock="true"', false);
+        $resAntrean->assertSee('status=Diajukan', false);
+        $resAntrean->assertDontSee("this.form.querySelector('input[name=status]'); if (h) h.disabled = true;", false);
     }
 
     public function test_pembayaran_memakai_skrip_scroll_global_tanpa_duplikasi_inline(): void

@@ -55,8 +55,7 @@
 
     <div class="space-y-6">
         <x-judul-halaman 
-            judul="Profil Pengguna" 
-            deskripsi="Rincian identitas akun terdaftar, penugasan peran fakultas, dan pengaturan kata sandi."
+            judul="Profil Pengguna"
         />
 
         @if(session('status'))
@@ -88,7 +87,6 @@
                         <h2 class="text-lg sm:text-xl font-extrabold text-[#191919] leading-tight break-words">
                             {{ $user?->nama }}
                         </h2>
-                        <x-badge varian="sukses" label="Akun Aktif" />
                     </div>
                     <p class="text-xs text-neutral-500 font-medium break-all sm:break-normal">
                         {{ $user?->email ?: ($user?->profilMahasiswa ? 'NIM ' . $user->profilMahasiswa->nim : '-') }}
@@ -116,7 +114,6 @@
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#C9C5BE] pb-4">
                         <div class="min-w-0">
                             <h3 class="text-base font-bold text-[#191919]">Data Identitas Resmi</h3>
-                            <p class="text-xs text-neutral-500 mt-0.5">Nama, nomor identitas, dan data identitas lain hanya dapat diubah melalui permohonan yang disetujui Admin Fakultas atau Super Admin.</p>
                         </div>
                         <span class="self-start sm:self-center shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#E8E5DF] text-neutral-600">
                             Terverifikasi
@@ -238,7 +235,6 @@
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#C9C5BE] pb-4">
                         <div class="min-w-0">
                             <h3 class="text-base font-bold text-[#191919]">Ajukan Perubahan Data Identitas</h3>
-                            <p class="text-xs text-neutral-500 mt-0.5">Data identitas melekat pada keaslian akun Anda sehingga perubahannya harus disetujui Admin Fakultas atau Super Admin terlebih dahulu.</p>
                         </div>
                         <span class="self-start sm:self-center shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#FEF7E8] text-[#945B00] border border-[#F7DCB0]">
                             Perlu Persetujuan
@@ -313,7 +309,6 @@
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#C9C5BE] pb-4">
                             <div>
                                 <h3 class="text-base font-bold text-[#191919]">Jabatan Struktural &amp; Penugasan Akademik</h3>
-                                <p class="text-xs text-neutral-500 mt-0.5">Daftar jabatan struktural aktif (ditetapkan Dekan/Super Admin) dan status pembimbingan akademik Anda.</p>
                             </div>
                             @if($user->profilDosen?->is_pembimbing_akademik)
                                 <x-badge varian="sukses" label="Dosen PA Aktif" />
@@ -355,7 +350,6 @@
                 <div class="p-5 sm:p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-5">
                     <div class="border-b border-[#C9C5BE] pb-4">
                         <h3 class="text-base font-bold text-[#191919]">Keamanan Akun</h3>
-                        <p class="text-xs text-neutral-500 mt-0.5">Ubah kata sandi akun masuk Anda secara berkala.</p>
                     </div>
 
                     <form action="{{ route('profil.password') }}" method="POST" class="space-y-4 text-xs">
@@ -421,7 +415,6 @@
                     <div class="border-b border-[#C9C5BE] pb-4 flex flex-wrap items-start justify-between gap-2">
                         <div class="min-w-0">
                             <h3 class="text-base font-bold text-[#191919]">Autentikasi Dua Langkah (2FA)</h3>
-                            <p class="text-xs text-neutral-500 mt-0.5">Pengamanan akun berbasis TOTP (Google Authenticator / Aegis).</p>
                         </div>
                         <div class="shrink-0">
                             @if($user?->hasEnabledTwoFactorAuthentication())
@@ -604,7 +597,6 @@
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#C9C5BE] pb-4">
                     <div class="min-w-0">
                         <h3 class="text-base font-bold text-[#191919]">Kartu Tanda Mahasiswa (KTM)</h3>
-                        <p class="text-xs text-neutral-500 mt-0.5">Unggah atau perbarui foto KTM Anda apabila belum melampirkan saat pendaftaran atau KTM baru telah diterbitkan.</p>
                     </div>
                     <div class="shrink-0 self-start sm:self-center">
                         @if(isset($berkasKtm) && $berkasKtm)
@@ -678,11 +670,10 @@
             </section>
 
             <!-- 2. Dosen Pembimbing Akademik (PA) -->
-            <section class="p-5 sm:p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-5">
+            <section id="dosen-pa" class="scroll-mt-24 p-5 sm:p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-5">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#C9C5BE] pb-4">
                     <div class="min-w-0">
                         <h3 class="text-base font-bold text-[#191919]">Dosen Pembimbing Akademik (PA)</h3>
-                        <p class="text-xs text-neutral-500 mt-0.5">Dosen pembimbing yang mendampingi studi, validasi kartu rencana studi, dan pengajuan akademik Anda.</p>
                     </div>
                     <div class="shrink-0 self-start sm:self-center">
                         @if(isset($dosenPaAktif) && $dosenPaAktif)
@@ -701,10 +692,7 @@
                         <!-- 1. Kondisi: Dosen PA Aktif Terkonfirmasi -->
                         @if(isset($dosenPaAktif) && $dosenPaAktif)
                             <div class="p-4 sm:p-5 rounded-2xl bg-[#EAF5EA] border border-[#A3D9A5] space-y-1.5">
-                                <div class="flex items-center gap-2 flex-wrap">
-                                    <span class="text-[10px] font-bold uppercase tracking-wider text-[#1E6B37]">Dosen PA Terkonfirmasi</span>
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-[#1E6B37] text-white">Aktif</span>
-                                </div>
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-[#1E6B37] block">Dosen PA Terkonfirmasi</span>
                                 <h4 class="font-extrabold text-sm text-[#191919] break-words">{{ $dosenPaAktif->dosen?->nama }}</h4>
                                 <p class="text-xs text-neutral-600 break-words">
                                     NIDN: {{ $dosenPaAktif->dosen?->profilDosen?->nidn ?? '-' }} &bull; {{ $dosenPaAktif->dosen?->profilDosen?->prodi?->nama ?? 'Fakultas Rekayasa Sistem' }}

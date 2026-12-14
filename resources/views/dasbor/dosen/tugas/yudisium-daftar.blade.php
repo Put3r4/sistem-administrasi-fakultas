@@ -10,8 +10,12 @@
 
 <div class="max-w-7xl mx-auto py-6 space-y-6">
     <div>
-        <h1 class="text-xl font-bold text-[#191919]">Verifikasi Yudisium</h1>
-        <p class="text-sm text-neutral-600">Pengajuan yudisium mahasiswa yang menunggu verifikasi {{ $adalahKaprodi ? 'Kaprodi' : 'Dosen PA' }}.</p>
+        <h1 class="text-xl font-bold text-[#191919]">{{ $adalahKaprodi ? 'Pemantauan Yudisium' : 'Verifikasi Yudisium' }}</h1>
+        <p class="text-sm text-neutral-600">
+            {{ $adalahKaprodi
+                ? 'Data mahasiswa yang akan atau sudah mendaftar yudisium di program studi Anda (tanpa putusan digital).'
+                : 'Pengajuan yudisium mahasiswa yang menunggu checklist Surat Persetujuan Yudisium Dosen PA.' }}
+        </p>
     </div>
 
     <form method="GET" class="bg-white p-4 rounded-2xl border border-[#C9C5BE] grid grid-cols-1 lg:grid-cols-5 gap-3">
@@ -23,7 +27,7 @@
             <label class="text-xs font-semibold">Tahap</label>
             <select name="tahap" class="mt-1 w-full border border-[#C9C5BE] rounded-lg px-3 py-2 text-sm">
                 <option value="semua" @selected($tahap==='semua')>Semua</option>
-                @foreach(['VerifikasiPa'=>'Menunggu PA','MenungguKaprodi'=>'Menunggu Kaprodi','RevisiMahasiswa'=>'Perlu Revisi','SiapDiajukan'=>'Siap Diajukan','Persiapan'=>'Persiapan'] as $v=>$l)
+                @foreach(['VerifikasiPa'=>'Menunggu PA','RevisiMahasiswa'=>'Perlu Revisi','SiapDiajukan'=>'Siap Diajukan / Cetak','Persiapan'=>'Persiapan'] as $v=>$l)
                     <option value="{{ $v }}" @selected($tahap===$v)>{{ $l }}</option>
                 @endforeach
             </select>
@@ -48,7 +52,7 @@
 
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         @forelse($daftarPengajuan as $p)
-            @php $py = $p->yudisium; $mhs = $p->pemohon; @endphp
+            @php $py = $p->yudisium; $mhs = $p->user; @endphp
             <div class="bg-white p-4 rounded-2xl border border-[#C9C5BE] shadow-xs flex flex-col justify-between gap-3">
                 <div>
                     <p class="font-bold text-sm text-[#191919]">{{ $mhs?->name }}</p>
@@ -57,7 +61,7 @@
                     <p class="text-xs mt-2">Tahap: <span class="font-semibold">{{ $py?->tahap }}</span></p>
                     <p class="text-xs text-neutral-500">{{ $p->nomor_tiket ?? '' }}</p>
                 </div>
-                <a href="{{ route('dasbor.dosen.tugas.yudisium.verifikasi', $p) }}" class="mt-2 text-center px-4 py-2 rounded-lg bg-[#191919] text-white text-xs font-semibold hover:bg-[#BB080B]">Lihat Verifikasi</a>
+                <a href="{{ route('dasbor.dosen.tugas.yudisium.verifikasi', $p) }}" class="mt-2 text-center px-4 py-2 rounded-lg bg-[#191919] text-white text-xs font-semibold hover:bg-[#BB080B]">{{ $adalahKaprodi ? 'Lihat Data' : 'Buka Checklist PA' }}</a>
             </div>
         @empty
             <p class="text-sm text-neutral-600 col-span-full">Tidak ada pengajuan yudisium yang cocok.</p>

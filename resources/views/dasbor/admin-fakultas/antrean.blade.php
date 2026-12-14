@@ -13,9 +13,6 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#C9C5BE] pb-5">
             <div>
                 <h1 class="text-2xl font-extrabold text-[#191919] tracking-tight">Antrean Verifikasi Permohonan</h1>
-                <p class="text-xs sm:text-sm text-neutral-600 mt-1">
-                    Daftar pengajuan surat akademik dan administrasi mahasiswa FRS UTS yang membutuhkan pemeriksaan berkas.
-                </p>
             </div>
         </div>
 
@@ -41,8 +38,7 @@
 
         <!-- Filter & Pencarian -->
         <div class="bg-white p-4 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4">
-            <form method="GET" action="{{ route('dasbor.admin-fakultas.antrean.index') }}" class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-                <input type="hidden" name="status" value="{{ $statusAktif }}">
+            <form method="GET" action="{{ route('dasbor.admin-fakultas.antrean.index') }}" data-skip-submit-lock="true" class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
                 <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1 max-w-xl">
                     <div class="relative flex-1">
                         <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-neutral-400">
@@ -56,6 +52,8 @@
                             class="w-full min-h-[44px] pl-9 pr-4 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] placeholder:text-neutral-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                         >
                     </div>
+
+                    <input type="hidden" name="status" value="{{ $statusAktif }}">
 
                     <select 
                         name="layanan_id" 
@@ -71,7 +69,7 @@
                     </select>
                 </div>
 
-                <!-- Pilihan Filter Status -->
+                <!-- Filter Status (tautan GET) -->
                 <div class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
                     @php
                         $opsiStatus = [
@@ -84,15 +82,12 @@
                         ];
                     @endphp
                     @foreach($opsiStatus as $key => $label)
-                        <button 
-                            type="submit" 
-                            name="status" 
-                            value="{{ $key }}"
-                            onclick="const h = this.form.querySelector('input[name=status]'); if (h) h.disabled = true;"
-                            class="min-h-[40px] px-3.5 py-2 rounded-xl text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] {{ ($statusAktif === $key) ? 'bg-[#BB080B] text-white font-bold' : 'bg-[#F0EDE8] text-neutral-700 font-medium hover:bg-[#E8E5DF]' }}"
+                        <a 
+                            href="{{ request()->fullUrlWithQuery(['status' => $key, 'page' => null]) }}"
+                            class="min-h-[40px] px-3.5 py-2 rounded-xl text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] inline-flex items-center {{ ($statusAktif === $key) ? 'bg-[#BB080B] text-white font-bold' : 'bg-[#F0EDE8] text-neutral-700 font-medium hover:bg-[#E8E5DF]' }}"
                         >
                             {{ $label }}
-                        </button>
+                        </a>
                     @endforeach
                 </div>
             </form>

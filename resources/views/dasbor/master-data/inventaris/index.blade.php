@@ -72,8 +72,7 @@
     >
         <!-- Judul & Tombol Tambah -->
         <x-judul-halaman 
-            judul="Master Data Inventaris Fakultas" 
-            deskripsi="Kelola stok barang inventaris milik fakultas untuk dipinjam (kamera, LCD portable, mikrofon, dll.) secara terpisah dari fasilitas tetap ruangan."
+            judul="Master Data Inventaris Fakultas"
         >
             <x-slot:aksi>
                 @if($bisaKelola)

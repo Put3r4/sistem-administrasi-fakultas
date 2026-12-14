@@ -2,13 +2,19 @@
 
 namespace Tests\Feature;
 
+use App\Enums\JenisJabatan;
 use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
 use App\Enums\StatusPeminjamanRuangan;
 use App\Enums\StatusPengajuan;
+use App\Enums\TahapYudisium;
+use App\Models\JabatanDosen;
 use App\Models\Layanan;
 use App\Models\PeminjamanRuangan;
+use App\Models\PendaftaranYudisium;
 use App\Models\Pengajuan;
+use App\Models\Prodi;
+use App\Models\ProfilMahasiswa;
 use App\Models\Ruangan;
 use App\Models\User;
 use App\Support\LencanaMenu;
@@ -177,5 +183,73 @@ class LencanaMenuSidebarTest extends TestCase
         $response->assertSee('PINJAM-R-DSN-7001', false);
         $response->assertSee('Ajukan / Lihat semua', false);
         $response->assertDontSee('Belum ada ruangan atau inventaris yang sedang dipinjam.', false);
+    }
+
+    public function test_lencana_kaprodi_tidak_naik_dari_yudisium_pantauan(): void
+    {
+        $prodi = Prodi::query()->where('kode', 'IF')->firstOrFail();
+
+        $kaprodi = User::factory()->create([
+            'nama' => 'Kaprodi IF Lencana',
+            'email' => 'kaprodi.lencana@uts.ac.id',
+            'status_akun' => StatusAkun::Aktif,
+        ]);
+        $kaprodi->tetapkanPeran(PeranKode::Dosen);
+
+        JabatanDosen::create([
+            'dosen_id' => $kaprodi->id,
+            'prodi_id' => $prodi->id,
+            'jenis' => JenisJabatan::Kaprodi,
+            'mulai' => now()->subMonth()->toDateString(),
+        ]);
+
+        $mahasiswa = User::factory()->create([
+            'nama' => 'Mahasiswa IF Yudisium',
+            'email' => 'mhs.yudisium.lencana@uts.ac.id',
+            'status_akun' => StatusAkun::Aktif,
+        ]);
+        $mahasiswa->tetapkanPeran(PeranKode::Mahasiswa);
+        ProfilMahasiswa::factory()->create([
+            'user_id' => $mahasiswa->id,
+            'nim' => '211001999',
+            'prodi_id' => $prodi->id,
+        ]);
+
+        $dosenPa = User::factory()->create([
+            'nama' => 'Dosen PA Lencana',
+            'email' => 'pa.lencana@uts.ac.id',
+            'status_akun' => StatusAkun::Aktif,
+        ]);
+        $dosenPa->tetapkanPeran(PeranKode::Dosen);
+
+        $layanan = Layanan::factory()->create(['is_active' => true, 'kode' => '15_16']);
+        $pengajuan = Pengajuan::factory()->create([
+            'user_id' => $mahasiswa->id,
+            'layanan_id' => $layanan->id,
+            'status' => StatusPengajuan::Diajukan,
+        ]);
+
+        PendaftaranYudisium::query()->create([
+            'pengajuan_id' => $pengajuan->id,
+            'dosen_pa_id' => $dosenPa->id,
+            'tahap' => TahapYudisium::VerifikasiPa,
+            'status_pa' => 'Menunggu',
+            'judul_skripsi' => 'Judul Pantauan Kaprodi',
+        ]);
+
+        Cache::flush();
+
+        $hitung = LencanaMenu::hitungSemua($kaprodi, 'dosen', 'Semua Jabatan');
+        $this->assertSame(0, $hitung['kaprodi']);
+
+        $this->actingAs($kaprodi);
+        session(['peran_aktif' => 'dosen', 'tampilan_peran' => 'Semua Jabatan']);
+
+        $menu = MenuHelper::menuUntukPeran('dosen');
+        $tugasItem = collect($menu)->flatMap(fn ($g) => $g['item'])->firstWhere('kunci', 'tugas-jabatan');
+        $kaprodiSub = collect($tugasItem['sub_items'] ?? [])->firstWhere('kunci', 'kaprodi');
+
+        $this->assertNotNull($kaprodiSub);
+        $this->assertArrayNotHasKey('lencana', $kaprodiSub);
     }
 }

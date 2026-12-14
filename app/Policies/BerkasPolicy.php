@@ -57,24 +57,27 @@ class BerkasPolicy
             }
         }
 
-        // 1b. Berkas persyaratan pada pengajuan Draf yudisium dapat dilihat PA/Kaprodi setelah dikirim
+        // 1b. Berkas pada pengajuan Draf/Dibatalkan: non-pemilik dikunci, kecuali PA/Kaprodi yudisium pasca Isi Data
+        // (status pengajuan yudisium tetap Draf saat tahap VerifikasiPa).
         if ($berkas->pengajuan_id && $jenisValue !== JenisBerkas::DokumenTerbit->value) {
             $pengajuan = $berkas->pengajuan;
             if ($pengajuan && (int) $pengajuan->user_id === (int) $user->id) {
                 return true;
             }
             if ($pengajuan && $pengajuan->adalahDrafAtauDibatalkan()) {
-                $pengajuan->loadMissing(['yudisium', 'layanan']);
-                $tahap = $pengajuan->yudisium?->tahap;
-                $drafYudisium = ($pengajuan->layanan?->kode === '15_16' || $pengajuan->layanan?->slug === 'yudisium')
-                    && $tahap !== null
-                    && $tahap !== TahapYudisium::Persiapan->value;
+                $pengajuan->loadMissing(['yudisium', 'layanan', 'user']);
+                $tahapVal = $pengajuan->yudisium?->tahap instanceof TahapYudisium
+                    ? $pengajuan->yudisium->tahap->value
+                    : (string) ($pengajuan->yudisium?->tahap ?? '');
+                $drafYudisiumPascaPersiapan = ($pengajuan->layanan?->kode === '15_16' || $pengajuan->layanan?->slug === 'yudisium')
+                    && $tahapVal !== ''
+                    && $tahapVal !== TahapYudisium::Persiapan->value;
 
                 $dosenTerkait = ($pengajuan->yudisium && (int) $pengajuan->yudisium->dosen_pa_id === (int) $user->id)
-                    || ($pengajuan->yudisium && (int) $pengajuan->yudisium->kaprodi_id === (int) $user->id)
+                    || ($pengajuan->yudisium && (int) ($pengajuan->yudisium->kaprodi_id ?? 0) === (int) $user->id)
                     || ($user->punyaPeran(PeranKode::Dosen) && $user->apakahKaprodiDari($pengajuan->user));
 
-                if (! ($drafYudisium && $dosenTerkait && $user->punyaPeran([PeranKode::Dosen, PeranKode::SuperAdmin]))) {
+                if (! ($drafYudisiumPascaPersiapan && $dosenTerkait && $user->punyaPeran([PeranKode::Dosen, PeranKode::SuperAdmin]))) {
                     return false;
                 }
             }
@@ -257,6 +260,10 @@ class BerkasPolicy
             $pengajuan = $berkas->pengajuan;
             if (! $pengajuan) {
                 return true;
+            }
+
+            if ($pengajuan->yudisium?->tahap === TahapYudisium::VerifikasiPa) {
+                return false;
             }
 
             return in_array($pengajuan->status, [StatusPengajuan::Draf, StatusPengajuan::PerluRevisi, StatusPengajuan::Ditolak], true);

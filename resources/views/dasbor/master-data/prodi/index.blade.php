@@ -29,8 +29,7 @@
     >
         <!-- Judul & Tombol Tambah -->
         <x-judul-halaman 
-            judul="Master Data Program Studi" 
-            deskripsi="Konfigurasi 4 program studi di lingkungan Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa."
+            judul="Master Data Program Studi"
         >
             <x-slot:aksi>
                 @if($bisaKelola)
@@ -70,7 +69,6 @@
             <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Daftar Program Studi ({{ $prodiList->count() }})</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Struktur program studi resmi FRS UTS sebagai rujukan civitas dan jabatan struktural.</p>
                 </div>
             </div>
 

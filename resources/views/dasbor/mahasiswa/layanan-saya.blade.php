@@ -23,13 +23,6 @@
                     {{ $isDosen ? 'Portal Pelayanan Dosen' : 'Portal Pelayanan Mahasiswa' }}
                 </span>
                 <h1 class="text-2xl font-extrabold text-[#191919] tracking-tight mt-1">{{ $judulHalaman }}</h1>
-                <p class="text-xs sm:text-sm text-neutral-600 mt-1">
-                    @if($isDosen)
-                        Pantau status permohonan Surat Tugas Dosen (STD) dan pengajuan administrasi kelembagaan Anda.
-                    @else
-                        Pantau status verifikasi berkas permohonan surat keterangan aktif kuliah, izin riset, dan administrasi akademik Anda.
-                    @endif
-                </p>
             </div>
             <div class="flex items-center gap-3 shrink-0">
                 <a 
@@ -64,8 +57,7 @@
 
         <!-- Filter & Pencarian -->
         <div class="bg-white p-4 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4">
-            <form method="GET" action="{{ route($ruteDaftar) }}" class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
-                <input type="hidden" name="status" value="{{ $statusAktif }}">
+            <form method="GET" action="{{ route($ruteDaftar) }}" data-skip-submit-lock="true" class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
                 <div class="relative flex-1 max-w-md">
                     <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-neutral-400">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
@@ -77,9 +69,10 @@
                         placeholder="Cari nomor tiket (FRS-2026-...) atau layanan..." 
                         class="w-full min-h-[44px] pl-9 pr-4 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] placeholder:text-neutral-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                     >
+                    <input type="hidden" name="status" value="{{ $statusAktif }}">
                 </div>
 
-                <!-- Tombol Filter Status -->
+                <!-- Filter Status (tautan GET, bukan submit yang dikunci spinner) -->
                 <div class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
                     @php
                         $opsiStatus = [
@@ -92,15 +85,12 @@
                         ];
                     @endphp
                     @foreach($opsiStatus as $key => $label)
-                        <button 
-                            type="submit" 
-                            name="status" 
-                            value="{{ $key }}"
-                            onclick="const h = this.form.querySelector('input[name=status]'); if (h) h.disabled = true;"
-                            class="min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] {{ ($statusAktif === $key) ? 'bg-[#BB080B] text-white font-semibold' : 'bg-[#F0EDE8] text-neutral-700 hover:bg-[#E8E5DF]' }}"
+                        <a 
+                            href="{{ request()->fullUrlWithQuery(['status' => $key, 'page' => null]) }}"
+                            class="min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] inline-flex items-center {{ ($statusAktif === $key) ? 'bg-[#BB080B] text-white font-semibold' : 'bg-[#F0EDE8] text-neutral-700 hover:bg-[#E8E5DF]' }}"
                         >
                             {{ $label }}
-                        </button>
+                        </a>
                     @endforeach
                 </div>
             </form>

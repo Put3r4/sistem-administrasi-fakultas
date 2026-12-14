@@ -13,9 +13,6 @@
         <div class="border-b border-[#C9C5BE] pb-5">
             <span class="text-xs font-bold tracking-wider uppercase text-[#BB080B]">Formulir Pelaporan</span>
             <h1 class="text-2xl font-extrabold text-[#191919] tracking-tight mt-1">Ajukan Pencatatan Prestasi</h1>
-            <p class="text-xs sm:text-sm text-[#403E3B] mt-1">
-                Lengkapi rincian capaian kejuaraan atau rekognisi ilmiah beserta berkas piagam penghargaan resmi.
-            </p>
         </div>
 
         @if($errors->any())

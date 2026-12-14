@@ -21,13 +21,12 @@ class DatabaseSeederProduksiGuardTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_database_seeder_ditolak_di_production_tanpa_superadmin_password(): void
+    public function test_database_seeder_ditolak_tanpa_superadmin_password(): void
     {
-        App::detectEnvironment(fn () => 'production');
         config(['frs.superadmin.password' => null]);
 
         $this->expectException(RuntimeException::class);
-        $this->expectExceptionMessage('DatabaseSeeder ditolak di production');
+        $this->expectExceptionMessage('SUPERADMIN_PASSWORD wajib diisi di .env');
 
         (new DatabaseSeeder)->run();
     }

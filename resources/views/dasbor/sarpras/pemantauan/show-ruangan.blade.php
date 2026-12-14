@@ -11,8 +11,7 @@
 
     <div class="space-y-6">
         <x-judul-halaman 
-            judul="Detail Peminjaman Ruangan" 
-            deskripsi="Informasi terperinci permohonan reservasi ruangan beserta audit log riwayat status."
+            judul="Detail Peminjaman Ruangan"
         >
             <x-slot:aksi>
                 @php

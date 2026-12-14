@@ -68,8 +68,7 @@
     >
         <!-- Judul Halaman dan Aksi Massal -->
         <x-judul-halaman 
-            judul="Pemberitahuan Sistem" 
-            deskripsi="Informasi status pengajuan, verifikasi berkas, persetujuan akademik, dan pengumuman fakultas terkini."
+            judul="Pemberitahuan Sistem"
         >
             <x-slot:aksi>
                 <button

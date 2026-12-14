@@ -488,7 +488,7 @@
                     </x-alert>
 
                     <x-alert tipe="peringatan" judul="Pemeriksaan Berkas" :bisaDitutup="true">
-                        Ada 2 berkas yang membutuhkan persetujuan Kaprodi sebelum batas waktu.
+                        Ada 2 berkas yang membutuhkan revisi sebelum batas waktu.
                     </x-alert>
 
                     <x-alert tipe="bahaya" judul="Pengajuan Ditolak">

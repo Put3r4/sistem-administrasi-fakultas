@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\PeranKode;
 use App\Models\AuditLog;
 use App\Services\PerubahanDataService;
+use App\Support\UrutanTabel;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -80,7 +81,13 @@ class AuditLogController extends Controller
         $perPageInput = (int) $request->input('per_page', 10);
         $perPage = in_array($perPageInput, [10, 20, 50, 100], true) ? $perPageInput : 10;
 
-        $logs = $query->latest('created_at')->paginate($perPage)->withQueryString();
+        UrutanTabel::terapkan($query, $request, [
+            'waktu' => 'created_at',
+            'aksi' => 'aksi',
+            'pelaku' => 'nama_pelaku',
+        ], 'waktu', 'desc');
+
+        $logs = $query->paginate($perPage)->withQueryString();
 
         // Daftar aksi unik untuk dropdown filter
         $daftarAksi = AuditLog::select('aksi')

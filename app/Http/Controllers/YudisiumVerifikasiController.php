@@ -11,12 +11,12 @@ use App\Models\Pengajuan;
 use App\Models\PenilaianPersyaratanPa;
 use App\Models\Prodi;
 use App\Models\User;
-use App\Services\PenerbitanService;
 use App\Services\YudisiumService;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class YudisiumVerifikasiController extends Controller
@@ -39,24 +39,26 @@ class YudisiumVerifikasiController extends Controller
             ->filter(function (Pengajuan $p) use ($user, $adalahKaprodi) {
                 $py = $p->yudisium;
                 if ($adalahKaprodi) {
-                    $kaprodiId = $py->kaprodi_id ?? $this->yudisiumService->cariKaprodi($p)?->id;
-                    $prodiId = $p->pemohon?->profilMahasiswa?->prodi_id;
-                    $boleh = $kaprodiId && (int) $kaprodiId === (int) $user->id;
-                    if (! $boleh) {
+                    $kaprodiUntukProdi = $this->yudisiumService->cariKaprodi($p);
+                    if (! $kaprodiUntukProdi || (int) $kaprodiUntukProdi->id !== (int) $user->id) {
                         return false;
                     }
 
-                    return in_array((string) ($py->tahap ?? ''), [TahapYudisium::MenungguKaprodi->value, TahapYudisium::SiapDiajukan->value], true);
+                    // Kaprodi memantau semua tahap pendaftaran yudisium di prodi-nya.
+                    return true;
                 }
 
                 return (int) $py->dosen_pa_id === (int) $user->id;
             })
             ->filter(function (Pengajuan $p) use ($q, $prodiId, $tahap, $belumSelesai) {
                 $py = $p->yudisium;
-                $mhs = $p->pemohon;
+                $mhs = $p->user;
                 $profil = $mhs?->profilMahasiswa;
                 $namaPm = $mhs?->name ?? '';
                 $nimPm = $profil?->nim ?? '';
+                $tahapVal = $py?->tahap instanceof TahapYudisium
+                    ? $py->tahap->value
+                    : (string) ($py?->tahap ?? '');
 
                 if ($q !== '' && ! str_contains(strtolower($namaPm.' '.$nimPm.' '.($p->nomor_tiket ?? '')), strtolower($q))) {
                     return false;
@@ -64,18 +66,24 @@ class YudisiumVerifikasiController extends Controller
                 if ($prodiId && (int) $profil?->prodi_id !== (int) $prodiId) {
                     return false;
                 }
-                if ($tahap !== 'semua' && (string) ($py->tahap ?? '') !== $tahap) {
+                if ($tahap !== 'semua' && $tahapVal !== $tahap) {
                     return false;
                 }
-                if ($belumSelesai && in_array((string) ($py->tahap ?? ''), [TahapYudisium::SiapDiajukan->value], true)) {
+                if ($belumSelesai && $tahapVal === TahapYudisium::SiapDiajukan->value) {
                     return false;
                 }
 
                 return true;
             })
-            ->sortByDesc(fn (Pengajuan $p) => (string) ($p->yudisium->tahap ?? '') === TahapYudisium::VerifikasiPa->value ? $p->updated_at : $p->updated_at);
+            ->sortByDesc(fn (Pengajuan $p) => $p->updated_at);
 
-        $diurut = $daftar->sortBy(fn ($p) => in_array((string) ($p->yudisium->tahap ?? ''), [TahapYudisium::VerifikasiPa->value, TahapYudisium::MenungguKaprodi->value], true) ? 0 : 1)
+        $nilaiTahap = static function (Pengajuan $p): string {
+            $tahap = $p->yudisium?->tahap;
+
+            return $tahap instanceof TahapYudisium ? $tahap->value : (string) ($tahap ?? '');
+        };
+
+        $diurut = $daftar->sortBy(fn ($p) => $nilaiTahap($p) === TahapYudisium::VerifikasiPa->value ? 0 : 1)
             ->values();
 
         $perHalaman = 10;
@@ -105,10 +113,17 @@ class YudisiumVerifikasiController extends Controller
     public function tunjukkan(Request $request, Pengajuan $pengajuan): View
     {
         $user = $request->user();
-        $pengajuan->loadMissing(['layanan.persyaratan', 'yudisium', 'pemohon.profilMahasiswa.prodi', 'berkasAktif.persyaratan', 'berkas.persyaratan', 'dokumenPersetujuan']);
+        $pengajuan->loadMissing([
+            'layanan.persyaratan',
+            'yudisium.dokumenPersetujuan',
+            'user.profilMahasiswa.prodi',
+            'berkasAktif.persyaratan',
+            'berkas.persyaratan',
+            'linimasa.pelaku',
+        ]);
         $this->pastikanBolehLihat($user, $pengajuan);
 
-        $persyaratan = $pengajuan->layanan->persyaratan()->where('is_active', true)->orderBy('urutan_tab')->get();
+        $persyaratan = $pengajuan->layanan->persyaratan()->where('is_active', true)->orderBy('urutan')->get();
         $penilaian = PenilaianPersyaratanPa::query()
             ->where('pengajuan_id', $pengajuan->id)
             ->with(['persyaratan', 'berkas'])
@@ -120,6 +135,7 @@ class YudisiumVerifikasiController extends Controller
             'persyaratan' => $persyaratan,
             'penilaian' => $penilaian,
             'adalahKaprodi' => $user->punyaJabatan(JenisJabatan::Kaprodi),
+            'logTrail' => $pengajuan->cuplikanLinimasa(5),
         ]);
     }
 
@@ -147,7 +163,12 @@ class YudisiumVerifikasiController extends Controller
     {
         $validated = $request->validate([
             'keputusan' => ['required', 'in:setujui,tolak'],
-            'catatan' => ['nullable', 'string', 'max:1000'],
+            'catatan' => [
+                Rule::requiredIf(fn () => $request->input('keputusan') === 'tolak'),
+                'nullable',
+                'string',
+                'max:1000',
+            ],
             'ipk_riil' => [
                 'nullable',
                 function (string $attribute, mixed $value, Closure $fail): void {
@@ -171,6 +192,13 @@ class YudisiumVerifikasiController extends Controller
             'kurikulum_peminatan' => ['nullable', 'boolean'],
             'kurikulum_pilihan' => ['nullable', 'boolean'],
             'kurikulum_pkl_ppl_magang' => ['nullable', 'boolean'],
+        ], [
+            'keputusan.required' => 'Pilih keputusan Setujui atau Kembalikan untuk Revisi terlebih dahulu.',
+            'keputusan.in' => 'Keputusan tidak valid. Pilih Setujui atau Kembalikan untuk Revisi.',
+            'catatan.required' => 'Catatan wajib diisi saat mengembalikan data yudisium kepada mahasiswa.',
+            'catatan.max' => 'Catatan maksimal 1000 karakter.',
+            'sks_riil.integer' => 'SKS Riil harus berupa angka bulat.',
+            'sks_riil.min' => 'SKS Riil minimal 144.',
         ]);
 
         $checklist = $request->only([
@@ -182,19 +210,9 @@ class YudisiumVerifikasiController extends Controller
 
         $this->yudisiumService->putusPa($pengajuan, $request->user(), $checklist, $validated['keputusan'] === 'setujui', $validated['catatan'] ?? null);
 
-        return back()->with('status', $validated['keputusan'] === 'setujui' ? 'PA menyetujui; paket diteruskan ke Kaprodi.' : 'PA menolak; mahasiswa wajib merevisi.');
-    }
-
-    public function putusKaprodi(Request $request, Pengajuan $pengajuan, PenerbitanService $penerbitan): RedirectResponse
-    {
-        $validated = $request->validate([
-            'keputusan' => ['required', 'in:setujui,tolak'],
-            'catatan' => ['required_if:keputusan,tolak', 'nullable', 'string', 'min:5', 'max:1000'],
-        ]);
-
-        $this->yudisiumService->putusKaprodi($pengajuan, $request->user(), $validated['keputusan'] === 'setujui', $validated['catatan'] ?? null, $penerbitan);
-
-        return back()->with('status', $validated['keputusan'] === 'setujui' ? 'Kaprodi menyetujui; Surat Persetujuan Yudisium diterbitkan.' : 'Kaprodi menolak; mahasiswa wajib merevisi.');
+        return back()->with('status', $validated['keputusan'] === 'setujui'
+            ? 'PA menyetujui Surat Persetujuan Yudisium. Mahasiswa dapat mencetak surat untuk TTD basah, lalu unggah berkas fakultas.'
+            : 'PA mengembalikan data; mahasiswa wajib merevisi lalu kirim ulang.');
     }
 
     private function pastikanBolehLihat(?User $user, Pengajuan $pengajuan): void

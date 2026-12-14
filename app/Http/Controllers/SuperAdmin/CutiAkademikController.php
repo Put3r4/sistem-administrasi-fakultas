@@ -34,7 +34,7 @@ class CutiAkademikController extends Controller
                 $sub->where('alasan', 'like', "%{$cari}%")
                     ->orWhere('tahun_akademik_mulai', 'like', "%{$cari}%")
                     ->orWhereHas('user', function ($userQuery) use ($cari) {
-                        $userQuery->where('name', 'like', "%{$cari}%")
+                        $userQuery->where('nama', 'like', "%{$cari}%")
                             ->orWhereHas('profilMahasiswa', fn ($profil) => $profil->where('nim', 'like', "%{$cari}%"));
                     });
             });
@@ -57,9 +57,9 @@ class CutiAkademikController extends Controller
         $mahasiswaOpsi = User::query()
             ->whereHas('perans', fn ($q) => $q->where('kode', PeranKode::Mahasiswa->value))
             ->with('profilMahasiswa')
-            ->orderBy('name')
+            ->orderBy('nama')
             ->limit(300)
-            ->get(['id', 'name']);
+            ->get(['id', 'nama']);
 
         return view('dasbor.super-admin.cuti-akademik.index', [
             'daftar' => $daftar,

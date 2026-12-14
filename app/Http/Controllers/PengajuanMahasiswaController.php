@@ -6,6 +6,7 @@ use App\Enums\JenisJabatan;
 use App\Enums\KelasBerkas;
 use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
+use App\Enums\TahapYudisium;
 use App\Models\Berkas;
 use App\Models\Layanan;
 use App\Models\Pengajuan;
@@ -621,15 +622,31 @@ class PengajuanMahasiswaController extends Controller
                 return redirect()->route("{$rutePrefix}.pengajuan.show", $pengajuan->id)
                     ->with('warning', 'Pengajuan ini telah diserahkan dan tidak dapat diubah sebagai draf.');
             }
-            $pengajuan->loadMissing(['berkasAktif', 'statusPersyaratan', 'pengajuanSebelumnya']);
+            $pengajuan->loadMissing(['berkasAktif', 'statusPersyaratan', 'pengajuanSebelumnya', 'yudisium']);
         } else {
             // Cek apakah ada draf yang belum diajukan untuk layanan ini
             $pengajuan = Pengajuan::where('user_id', $user->id)
                 ->where('layanan_id', $layanan->id)
                 ->where('status', StatusPengajuan::Draf)
-                ->with(['berkasAktif', 'statusPersyaratan', 'pengajuanSebelumnya'])
+                ->with(['berkasAktif', 'statusPersyaratan', 'pengajuanSebelumnya', 'yudisium'])
                 ->latest()
                 ->first();
+        }
+
+        // Yudisium: isian data hanya di menu Pendaftaran Yudisium sampai PA menyetujui.
+        if (($layanan->kode === '15_16' || $layanan->slug === 'yudisium') && ! $isDosen) {
+            $revisiFakultas = $pengajuan && in_array($pengajuan->status, [StatusPengajuan::PerluRevisi, StatusPengajuan::Ditolak], true);
+            $tahapMentah = $pengajuan?->yudisium?->tahap;
+            $tahapYudisium = $tahapMentah instanceof TahapYudisium
+                ? $tahapMentah
+                : (TahapYudisium::tryFrom((string) ($tahapMentah ?? '')) ?? TahapYudisium::Persiapan);
+            $siapFakultas = $tahapYudisium === TahapYudisium::SiapDiajukan;
+
+            if (! $revisiFakultas && ! $siapFakultas) {
+                return redirect()
+                    ->route('dasbor.mahasiswa.yudisium')
+                    ->with('status', 'Isi data yudisium dan kirim ke Dosen PA lewat menu Pendaftaran Yudisium. Setelah disetujui, unggah Daftar Persyaratan di sini.');
+            }
         }
 
         $layanan->load([
@@ -713,6 +730,20 @@ class PengajuanMahasiswaController extends Controller
         }
 
         $dataForm = $this->bersihkanIsian($request->except(['_token', 'berkas']));
+
+        // Yudisium fase fakultas: isian kolom ada di snapshot menu Pendaftaran Yudisium.
+        if ($layanan->kode === '15_16' || $layanan->slug === 'yudisium') {
+            $drafYudisium = Pengajuan::query()
+                ->where('user_id', $user->id)
+                ->where('layanan_id', $layanan->id)
+                ->latest('created_at')
+                ->first();
+            $snapshotForm = $drafYudisium?->snapshot_data['data_form'] ?? [];
+            if (is_array($snapshotForm) && $snapshotForm !== []) {
+                $dataForm = array_merge($snapshotForm, $dataForm);
+            }
+        }
+
         $galatIpk = $this->pengajuanService->validasiIpkTerisi($layanan, $dataForm);
         if ($galatIpk !== []) {
             return response(

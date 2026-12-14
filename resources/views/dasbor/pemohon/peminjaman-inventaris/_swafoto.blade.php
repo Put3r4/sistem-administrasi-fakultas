@@ -21,9 +21,6 @@
     <div class="bg-white rounded-3xl border border-[#C9C5BE] p-6 shadow-xs space-y-4 text-xs">
         <div class="border-b border-[#C9C5BE] pb-3">
             <h2 class="text-base font-bold text-[#191919]">Pengembalian Barang</h2>
-            <p class="text-xs text-neutral-500 mt-0.5">
-                Kirim permintaan pengembalian beserta swafoto barang dan kelengkapan. Petugas akan memverifikasi kelengkapan.
-            </p>
         </div>
 
         <x-kamera-swafoto

@@ -17,7 +17,6 @@
     <div class="space-y-6">
         <x-judul-halaman
             judul="Tinjau Permohonan Perubahan Data"
-            deskripsi="Bandingkan data lama dan baru, periksa bukti pendukung, lalu putuskan permohonan."
         />
 
         @if($errors->any())

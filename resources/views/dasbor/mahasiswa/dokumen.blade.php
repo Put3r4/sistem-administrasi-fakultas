@@ -17,8 +17,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
                 <h1 class="text-xl sm:text-2xl font-extrabold text-[#191919] tracking-tight">Dokumen Saya</h1>
-                <p class="text-xs sm:text-sm text-neutral-500 mt-0.5">Daftar seluruh surat layanan resmi dan lembar disposisi sarpras ber-QR Code yang telah diterbitkan untuk Anda.</p>
-            </div>
+                            </div>
 
             <!-- Form Pencarian -->
             <form method="GET" action="{{ route('dasbor.mahasiswa.dokumen') }}" class="flex items-center gap-2">

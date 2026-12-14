@@ -72,74 +72,33 @@
             </a>
         </div>
 
-        <!-- Panel Verifikasi Form 06 (Khusus Dosen PA Yudisium) -->
-        @if($bisaVerifikasiForm06 && $pengajuan->yudisium)
+        <!-- Panel Verifikasi Yudisium (Khusus Dosen PA) -->
+        @if(($bisaVerifikasiYudisium ?? false) && $pengajuan->yudisium)
             @php
                 $yud = $pengajuan->yudisium;
             @endphp
             <div class="bg-white p-6 rounded-2xl border-2 border-[#BB080B]/40 shadow-xs space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#C9C5BE] pb-3">
                     <div>
-                        <h2 class="text-base font-extrabold text-[#191919]">Verifikasi Form 06 Yudisium (Dosen PA)</h2>
-                        <p class="text-xs text-neutral-500">Berikan persetujuan kelayakan akademik agar Admin Fakultas dapat memproses kelulusan yudisium.</p>
+                        <h2 class="text-base font-extrabold text-[#191919]">Verifikasi Yudisium (Dosen PA)</h2>
+                        <p class="text-xs text-neutral-500">Isi checklist Surat Persetujuan Yudisium agar mahasiswa dapat mencetak dokumen untuk TTD basah.</p>
                     </div>
                     <span class="px-3 py-1 rounded-full text-xs font-bold {{ $yud->status_pa === 'Disetujui' ? 'bg-[#EAF5EA] text-[#1E6B37]' : ($yud->status_pa === 'Ditolak' ? 'bg-[#FDE8E8] text-[#BB080B]' : 'bg-[#FEF7E8] text-[#945B00]') }}">
                         Status PA: {{ $yud->status_pa }}
                     </span>
                 </div>
 
-                <form action="{{ route('dasbor.dosen.tugas.pa.form06', $pengajuan->id) }}" method="POST" class="space-y-4 text-xs" x-data="{ keputusan: 'setujui' }">
-                    @csrf
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <label class="flex items-center gap-2 p-3 rounded-xl border cursor-pointer" :class="keputusan === 'setujui' ? 'border-[#1E6B37] bg-[#EAF5EA] text-[#1E6B37] font-bold' : 'border-[#C9C5BE] bg-white'">
-                            <input type="radio" name="keputusan" value="setujui" x-model="keputusan">
-                            <span>Setujui Form 06</span>
-                        </label>
-                        <label class="flex items-center gap-2 p-3 rounded-xl border cursor-pointer" :class="keputusan === 'tolak' ? 'border-[#BB080B] bg-[#FDE8E8] text-[#BB080B] font-bold' : 'border-[#C9C5BE] bg-white'">
-                            <input type="radio" name="keputusan" value="tolak" x-model="keputusan">
-                            <span>Tolak / Kembalikan ke Mahasiswa</span>
-                        </label>
-                    </div>
-
-                    <div x-show="keputusan === 'setujui'" class="grid grid-cols-1 sm:grid-cols-2 gap-2 p-3.5 rounded-2xl bg-[#EAF5EA]/50 border border-[#A3D9A5]">
-                        <label class="flex items-start gap-2 cursor-pointer">
-                            <input type="checkbox" name="syarat_sks_lengkap" value="1" checked class="mt-0.5">
-                            <span>SKS lulus (&ge; 144 SKS) terpenuhi</span>
-                        </label>
-                        <label class="flex items-start gap-2 cursor-pointer">
-                            <input type="checkbox" name="syarat_bebas_tunggakan" value="1" checked class="mt-0.5">
-                            <span>Bebas tunggakan administrasi</span>
-                        </label>
-                        <label class="flex items-start gap-2 cursor-pointer">
-                            <input type="checkbox" name="syarat_nilai_lengkap" value="1" checked class="mt-0.5">
-                            <span>Seluruh nilai mata kuliah lengkap</span>
-                        </label>
-                        <label class="flex items-start gap-2 cursor-pointer">
-                            <input type="checkbox" name="syarat_naskah_skripsi" value="1" checked class="mt-0.5">
-                            <span>Naskah skripsi final sesuai</span>
-                        </label>
-                        <label class="flex items-start gap-2 cursor-pointer sm:col-span-2">
-                            <input type="checkbox" name="syarat_rekomendasi_kelulusan" value="1" checked class="mt-0.5">
-                            <span>Merekomendasikan mahasiswa untuk Yudisium</span>
-                        </label>
-                    </div>
-
-                    <div>
-                        <label class="block font-semibold text-[#191919] mb-1">Catatan Dosen PA</label>
-                        <textarea
-                            name="catatan"
-                            rows="2"
-                            placeholder="Catatan akademik atau alasan penolakan (wajib jika ditolak)..."
-                            class="w-full p-3 rounded-xl border border-[#C9C5BE] text-xs text-[#191919]"
-                        >{{ old('catatan', $yud->catatan_pa) }}</textarea>
-                    </div>
-
-                    <div class="flex justify-end">
-                        <button type="submit" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-bold transition-colors">
-                            Simpan Verifikasi Form 06
-                        </button>
-                    </div>
-                </form>
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <p class="text-xs text-neutral-600">
+                        Checklist lengkap tersedia di halaman Verifikasi Yudisium (IPK/SKS riil, kurikulum, dan keputusan PA).
+                    </p>
+                    <a
+                        href="{{ route('dasbor.dosen.tugas.yudisium.verifikasi', $pengajuan) }}"
+                        class="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-bold transition-colors inline-flex items-center justify-center"
+                    >
+                        Buka Checklist PA
+                    </a>
+                </div>
             </div>
         @endif
 

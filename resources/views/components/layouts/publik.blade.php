@@ -335,12 +335,7 @@
                     <p class="text-xs text-[#C9C5BE] leading-relaxed">
                         Satu pintu pelayanan terintegrasi untuk mahasiswa, dosen, dan staf. Menghadirkan efisiensi administrasi akademik dengan validasi keaslian dokumen ber-QR Code.
                     </p>
-                    <div class="pt-2">
-                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-white/10 text-[#F0EDE8] border border-white/10">
-                            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-                            Sistem Operasional Aktif · WITA (GMT+8)
-                        </span>
-                    </div>
+                    <p class="pt-2 text-[11px] text-[#C9C5BE]">Waktu layanan · WITA (GMT+8)</p>
                 </div>
 
                 <!-- Kolom 2: Tautan Halaman -->

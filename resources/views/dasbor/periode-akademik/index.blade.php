@@ -123,8 +123,7 @@
     >
         <!-- Judul Halaman -->
         <x-judul-halaman 
-            :judul="$bisaUbah ? 'Pengaturan Periode Akademik & Jadwal Layanan' : 'Pemantauan Periode Akademik'" 
-            deskripsi="Pilih tahun akademik, lalu atur semester Ganjil atau Genap beserta rentang tanggalnya."
+            :judul="$bisaUbah ? 'Pengaturan Periode Akademik & Jadwal Layanan' : 'Pemantauan Periode Akademik'"
         >
         </x-judul-halaman>
 
@@ -466,13 +465,17 @@
                                     @endif
                                 </td>
                                 <td class="px-4 py-3.5">
-                                    @if($agenda->status_kegiatan === 'berlangsung')
-                                        <x-badge status="sukses" label="Sedang Berlangsung" ukuran="sm" />
-                                    @elseif($agenda->status_kegiatan === 'akan_datang')
-                                        <x-badge status="info" label="Akan Datang" ukuran="sm" />
-                                    @else
-                                        <x-badge status="netral" label="Selesai" ukuran="sm" />
-                                    @endif
+                                    @php
+                                        $stripAgenda = match ($agenda->status_kegiatan) {
+                                            'berlangsung' => 'bg-[#BB080B]',
+                                            'akan_datang' => 'bg-[#C9C5BE]',
+                                            default => 'bg-[#66625C]',
+                                        };
+                                    @endphp
+                                    <span class="inline-flex items-center gap-2 text-xs text-[#403E3B]">
+                                        <span class="w-1.5 h-4 {{ $stripAgenda }} shrink-0" aria-hidden="true"></span>
+                                        <span class="font-mono text-[11px]">{{ $agenda->tanggal_mulai?->diffForHumans() }}</span>
+                                    </span>
                                 </td>
                                 @if($bisaUbah)
                                     <td class="px-4 py-3.5 text-right space-x-1.5 whitespace-nowrap">

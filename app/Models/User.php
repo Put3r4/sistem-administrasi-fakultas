@@ -7,6 +7,7 @@ use App\Enums\JenisRelasi;
 use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
 use App\Enums\StatusRelasi;
+use App\Notifications\ResetKataSandi;
 use App\Services\RelasiAkademikService;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -69,6 +70,14 @@ class User extends Authenticatable
             get: fn ($value, array $attributes) => $attributes['nama'] ?? $value,
             set: fn ($value) => ['nama' => $value],
         );
+    }
+
+    /**
+     * Kirim notifikasi reset kata sandi berbahasa Indonesia.
+     */
+    public function sendPasswordResetNotification(#[\SensitiveParameter] $token): void
+    {
+        $this->notify(new ResetKataSandi($token));
     }
 
     /**

@@ -1,4 +1,4 @@
-@php
+﻿@php
     $isDosen = $isDosen ?? false;
     $rutePrefix = $rutePrefix ?? ($isDosen ? 'dasbor.dosen' : 'dasbor.mahasiswa');
     $ruteDaftar = $ruteDaftar ?? ($isDosen ? 'dasbor.dosen.pengajuan' : 'dasbor.mahasiswa.layanan-saya');
@@ -23,6 +23,7 @@
         $draftData = $pengajuan?->snapshot_data['data_form'] ?? [];
         $persyaratanPemohon = $layanan->persyaratan
             ->where('kelas_berkas', '!=', \App\Enums\KelasBerkas::Admin)
+            ->filter(fn ($syarat) => $syarat->is_active !== false)
             ->sortBy('urutan')
             ->values();
         $hasPersyaratan = $persyaratanPemohon->count() > 0;
@@ -34,14 +35,39 @@
         $isLayananTurnitin = ($layanan->kode ?? null) === '13' || ($layanan->slug ?? null) === 'cek-turnitin';
         $nilaiPemeriksaanTurnitinKe = (int) ($pemeriksaanTurnitinKe ?? 1);
 
-        $langkahItems = [
-            ['nomor' => 1, 'judul' => 'Isian Formulir', 'deskripsi' => 'Biodata & Keperluan'],
-        ];
-        if ($hasPersyaratan) {
-            $langkahItems[] = ['nomor' => 2, 'judul' => 'Unggah Berkas', 'deskripsi' => 'Persyaratan Dokumen'];
-            $langkahItems[] = ['nomor' => 3, 'judul' => 'Konfirmasi', 'deskripsi' => 'Periksa & Ajukan'];
+        $adalahYudisiumAwal = ($layanan->kode ?? null) === '15_16';
+        $isModeRevisiAwal = in_array($pengajuan?->status, [\App\Enums\StatusPengajuan::PerluRevisi, \App\Enums\StatusPengajuan::Ditolak], true);
+        $pendaftaranYudisiumAwal = $adalahYudisiumAwal ? $pengajuan?->yudisium : null;
+        $tahapYudisiumAwal = $adalahYudisiumAwal
+            ? ($pendaftaranYudisiumAwal?->tahap instanceof \App\Enums\TahapYudisium
+                ? $pendaftaranYudisiumAwal->tahap->value
+                : (\App\Enums\TahapYudisium::tryFrom((string) ($pendaftaranYudisiumAwal?->tahap ?? 'Persiapan'))?->value ?? 'Persiapan'))
+            : null;
+        $yudisiumBerkasSaja = $adalahYudisiumAwal && ($isModeRevisiAwal || $tahapYudisiumAwal === 'SiapDiajukan');
+
+        if ($yudisiumBerkasSaja) {
+            $langkahItems = [
+                ['nomor' => 1, 'judul' => 'Unggah Daftar Persyaratan', 'deskripsi' => 'Berkas untuk Admin FRS'],
+                ['nomor' => 2, 'judul' => 'Konfirmasi & Ajukan', 'deskripsi' => 'Ajukan ke Fakultas'],
+            ];
         } else {
-            $langkahItems[] = ['nomor' => 2, 'judul' => 'Konfirmasi', 'deskripsi' => 'Periksa & Ajukan'];
+            $langkahItems = [
+                ['nomor' => 1, 'judul' => 'Isian Formulir', 'deskripsi' => $adalahYudisiumAwal ? 'Data yudisium' : 'Biodata & Keperluan'],
+            ];
+            if ($hasPersyaratan) {
+                $langkahItems[] = [
+                    'nomor' => 2,
+                    'judul' => $adalahYudisiumAwal ? 'Unggah Daftar Persyaratan' : 'Unggah Berkas',
+                    'deskripsi' => $adalahYudisiumAwal ? 'Berkas untuk Admin FRS' : 'Persyaratan Dokumen',
+                ];
+                $langkahItems[] = [
+                    'nomor' => 3,
+                    'judul' => $adalahYudisiumAwal ? 'Konfirmasi & Ajukan' : 'Konfirmasi',
+                    'deskripsi' => $adalahYudisiumAwal ? 'Ajukan ke Fakultas' : 'Periksa & Ajukan',
+                ];
+            } else {
+                $langkahItems[] = ['nomor' => 2, 'judul' => 'Konfirmasi', 'deskripsi' => 'Periksa & Ajukan'];
+            }
         }
 
         $nilaiOtomatis = fn ($kolom) => match ($kolom->nama_kolom) {
@@ -73,6 +99,17 @@
             if ($isLayananTurnitin && in_array($kolomItem->nama_kolom, ['pengajuan_ke', 'pengajuan_sebelumnya_id'], true)) {
                 if ($kolomItem->nama_kolom === 'pengajuan_ke') {
                     $nilaiAwal['pengajuan_ke'] = (string) $nilaiPemeriksaanTurnitinKe;
+                }
+
+                continue;
+            }
+
+            // Yudisium fase fakultas: data sudah dari menu Pendaftaran Yudisium — jangan validasi ulang di klien.
+            if ($yudisiumBerkasSaja) {
+                if ($kolomItem->tipe_kolom->value === 'otomatis_dari_akun') {
+                    $nilaiAwal[$kolomItem->nama_kolom] = $nilaiScalar($nilaiOtomatis($kolomItem));
+                } else {
+                    $nilaiAwal[$kolomItem->nama_kolom] = $nilaiScalar(old($kolomItem->nama_kolom, $draftData[$kolomItem->nama_kolom] ?? ''));
                 }
 
                 continue;
@@ -162,6 +199,9 @@
 
         $berkasTerisi = [];
         foreach ($persyaratanPemohon as $syaratItem) {
+            if ($adalahYudisiumAwal && in_array($syaratItem->kode_slot, ['bukti_upload_repositori', \App\Services\YudisiumService::KODE_SLOT_TRANSKRIP_PA], true)) {
+                continue;
+            }
             $kunciBerkas = 'berkas_' . $syaratItem->kode_slot;
             $aturanKlien[$kunciBerkas] = $syaratItem->konfigurasiKlien();
             $berkasTerisi[$kunciBerkas] = (bool) $pengajuan?->berkasAktif?->firstWhere('persyaratan_id', $syaratItem->id);
@@ -193,9 +233,12 @@
         $adaGalatKolom = collect($galatServer)->keys()->contains(fn ($kunci) => array_key_exists($kunci, $aturanKlien) && ! str_starts_with($kunci, 'berkas_'));
 
         $konfigurasiFormulir = [
-            'langkahAwal' => ($adaGalatBerkas && ! $adaGalatKolom && $hasPersyaratan) ? 2 : 1,
+            'langkahAwal' => $yudisiumBerkasSaja
+                ? 1
+                : (($adaGalatBerkas && ! $adaGalatKolom && $hasPersyaratan) ? 2 : 1),
             'totalLangkah' => count($langkahItems),
-            'hasPersyaratan' => $hasPersyaratan,
+            'hasPersyaratan' => $yudisiumBerkasSaja ? true : $hasPersyaratan,
+            'yudisiumBerkasSaja' => $yudisiumBerkasSaja,
             'aturan' => $aturanKlien,
             'nilai' => $nilaiAwal,
             'berkasTerisi' => $berkasTerisi,
@@ -212,11 +255,17 @@
             ? route($rutePrefix . '.ajukan.draf', ['layanan' => $layanan->slug, 'pengajuan' => $pengajuan->id])
             : route($rutePrefix . '.ajukan.draf', ['layanan' => $layanan->slug]);
 
-        $isModeRevisi = in_array($pengajuan?->status, [\App\Enums\StatusPengajuan::PerluRevisi, \App\Enums\StatusPengajuan::Ditolak], true);
+        $isModeRevisi = $isModeRevisiAwal;
         $statusPersyaratanMap = $pengajuan?->statusPersyaratan?->keyBy('persyaratan_id') ?? collect();
-        $adalahYudisium = $layanan->kode === '15_16';
-        $pendaftaranYudisium = $adalahYudisium ? $pengajuan?->yudisium : null;
-        $tahapYudisium = $adalahYudisium ? ($pendaftaranYudisium?->tahap ?? 'Persiapan') : null;
+        $adalahYudisium = $adalahYudisiumAwal;
+        $pendaftaranYudisium = $pendaftaranYudisiumAwal;
+        $tahapYudisiumEnum = $adalahYudisium
+            ? ($pendaftaranYudisium?->tahap instanceof \App\Enums\TahapYudisium
+                ? $pendaftaranYudisium->tahap
+                : (\App\Enums\TahapYudisium::tryFrom((string) ($pendaftaranYudisium?->tahap ?? 'Persiapan')) ?? \App\Enums\TahapYudisium::Persiapan))
+            : null;
+        $tahapYudisium = $tahapYudisiumEnum?->value;
+        $yudisiumSiapFakultas = $yudisiumBerkasSaja;
         $daftarTurnitin = $adalahYudisium ? app(\App\Services\YudisiumService::class)->daftarTurnitinPilihan(auth()->user(), (string) ($pendaftaranYudisium?->judul_skripsi_id ?? '')) : [];
         $dosenPaNama = $pendaftaranYudisium?->dosenPa?->name ?? null;
         $pembimbingNama = $pendaftaranYudisium?->pembimbing_nama ?? null;
@@ -284,30 +333,37 @@
         </div>
 
         @if($adalahYudisium)
-            <div class="p-4 rounded-2xl bg-[#FEF7E8] border-2 border-[#F7DCB0] text-xs text-[#945B00] space-y-1">
-                <div class="font-bold">Yudisium — tahap saat ini: {{ $tahapYudisium }}</div>
+            <div class="p-4 rounded-2xl bg-[#FEF7E8] border-2 border-[#F7DCB0] text-xs text-[#945B00] space-y-2">
+                <div class="font-bold">Yudisium — {{ $tahapYudisiumEnum?->label() ?? 'Persiapan' }}</div>
                 <p class="text-neutral-700">
-                    @if($tahapYudisium === 'Persiapan')
-                        Unggah berkas, lalu kirim ke Dosen PA. Uji Plagiasi Turnitin bersifat opsional.
-                        @if($dosenPaRelasiNama)
-                            Dosen PA Anda (dari relasi akademik): <strong>{{ $dosenPaRelasiNama }}</strong>.
-                        @elseif($dosenPaNama)
-                            Dosen PA Anda: <strong>{{ $dosenPaNama }}</strong>.
-                        @else
+                    @if(! $yudisiumSiapFakultas)
+                        Halaman ini untuk <strong>unggah Daftar Persyaratan</strong> dan <strong>Ajukan ke Fakultas</strong> setelah Dosen PA menyetujui Surat Persetujuan Yudisium.
+                        Selesaikan dulu alur di menu
+                        <a href="{{ route('dasbor.mahasiswa.yudisium') }}" class="font-semibold underline hover:text-[#7A4500]">Pendaftaran Yudisium</a>
+                        (kirim ke PA → cetak TTD basah).
+                        @if(! $dosenPaRelasiNama && ! $dosenPaNama)
                             Anda belum memiliki relasi Dosen PA yang dikonfirmasi —
                             <a href="{{ route('dasbor.mahasiswa.ajukan-relasi') }}" class="font-semibold underline hover:text-[#7A4500]">ajukan relasi dulu</a>.
                         @endif
-                        @if($pembimbingNama) Pembimbing TA: <strong>{{ $pembimbingNama }}</strong> (tersinkron dari relasi akademik). @endif
-                    @elseif($tahapYudisium === 'VerifikasiPa')
-                        Berkas sedang diverifikasi Dosen PA satu per satu. Ajukan ke Fakultas terkunci sampai PA & Kaprodi menyetujui.
-                    @elseif($tahapYudisium === 'MenungguKaprodi')
-                        PA telah menyetujui. Menunggu persetujuan Kaprodi.
-                    @elseif($tahapYudisium === 'RevisiMahasiswa')
-                        Ada berkas yang perlu direvisi. Ganti berkas yang ditandai, lalu kirim ulang ke Dosen PA.
-                    @elseif($tahapYudisium === 'SiapDiajukan')
-                        PA & Kaprodi telah menyetujui; Surat Persetujuan Yudisium diterbitkan. Anda dapat Ajukan ke Fakultas.
+                    @else
+                        PA telah menyetujui Surat Persetujuan Yudisium. Data formulir sudah terkunci dari menu Pendaftaran Yudisium — di sini cukup unggah Daftar Persyaratan (termasuk scan Surat Persetujuan Yudisium bertanda tangan basah), lalu Ajukan ke Fakultas.
+                        @if($pengajuan)
+                            <a href="{{ route('dasbor.mahasiswa.yudisium.unduh-surat', $pengajuan) }}" class="font-semibold underline hover:text-[#7A4500]">Unduh surat siap cetak</a>
+                            ·
+                            <a href="{{ route('dasbor.mahasiswa.yudisium') }}" class="font-semibold underline hover:text-[#7A4500]">Lihat status di menu Pendaftaran</a>
+                        @endif
                     @endif
                 </p>
+                @if($yudisiumSiapFakultas && $pendaftaranYudisium)
+                    <dl class="grid sm:grid-cols-2 gap-2 pt-2 border-t border-[#F7DCB0] text-[11px] text-[#403E3B]">
+                        <div><dt class="text-[#945B00] font-semibold">Judul (ID)</dt><dd class="text-[#191919]">{{ $pendaftaranYudisium->judul_skripsi_id ?: '—' }}</dd></div>
+                        <div><dt class="text-[#945B00] font-semibold">Judul (EN)</dt><dd class="text-[#191919]">{{ $pendaftaranYudisium->judul_skripsi_en ?: '—' }}</dd></div>
+                        <div><dt class="text-[#945B00] font-semibold">Nilai TA</dt><dd class="text-[#191919]">{{ $pendaftaranYudisium->nilai_ta ?: '—' }}</dd></div>
+                        <div><dt class="text-[#945B00] font-semibold">Ukuran toga</dt><dd class="text-[#191919]">{{ $pendaftaranYudisium->ukuran_toga ?: '—' }}</dd></div>
+                        <div><dt class="text-[#945B00] font-semibold">Pembimbing</dt><dd class="text-[#191919]">{{ $pendaftaranYudisium->pembimbing_nama ?: '—' }}</dd></div>
+                        <div><dt class="text-[#945B00] font-semibold">Penguji</dt><dd class="text-[#191919]">{{ trim(($pendaftaranYudisium->penguji_1_nama ?? '').' / '.($pendaftaranYudisium->penguji_2_nama ?? ''), ' /') ?: '—' }}</dd></div>
+                    </dl>
+                @endif
             </div>
         @endif
 
@@ -401,6 +457,7 @@
             @csrf
 
             <!-- ================= LANGKAH 1: ISIAN FORMULIR & BIODATA ================= -->
+            @unless($yudisiumBerkasSaja)
             <div x-show="langkahAktif === 1" class="space-y-6">
                 <div class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-6">
                     <div class="border-b border-[#C9C5BE]/60 pb-3">
@@ -992,10 +1049,11 @@
                     </div>
                 </div>
             </div>
+            @endunless
 
             <!-- ================= LANGKAH 2: PERSYARATAN BERKAS (JIKA ADA) ================= -->
             @if($hasPersyaratan)
-                <div x-show="langkahAktif === 2" x-cloak class="space-y-6">
+                <div x-show="yudisiumBerkasSaja ? langkahAktif === 1 : langkahAktif === 2" x-cloak class="space-y-6">
                     <div class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-6">
                         <div class="border-b border-[#C9C5BE]/60 pb-3">
                             <h2 class="text-base font-bold text-[#191919]">Unggah Berkas Persyaratan</h2>
@@ -1006,7 +1064,7 @@
 
                         <div class="space-y-4">
                             @foreach($persyaratanPemohon as $syarat)
-                                @if($adalahYudisium && $syarat->kode_slot === 'bukti_upload_repositori')
+                                @if($adalahYudisium && in_array($syarat->kode_slot, ['bukti_upload_repositori', \App\Services\YudisiumService::KODE_SLOT_TRANSKRIP_PA], true))
                                     @continue
                                 @endif
                                 @php
@@ -1037,30 +1095,41 @@
 
                                     @if($adalahYudisium && $syarat->kode_slot === 'bukti_turnitin')
                                         @php $penTurnitin = $pengajuan?->penilaianPa?->firstWhere('persyaratan_id', $syarat->id); @endphp
-                                        <form method="POST" action="{{ $pengajuan ? route('dasbor.mahasiswa.yudisium.pilih-turnitin', $pengajuan) : '#' }}" class="p-4 rounded-xl border border-[#C9C5BE] bg-white space-y-2">
-                                            @csrf
+                                        <div class="p-4 rounded-xl border border-[#C9C5BE] bg-white space-y-2">
                                             <label class="block text-sm font-medium">
                                                 Uji Plagiasi Turnitin — pilih dari pengajuan Layanan 13 Anda
                                                 <span class="ml-1 text-[10px] font-semibold uppercase tracking-wide text-neutral-500">(Opsional)</span>
                                             </label>
-                                            <select name="pengajuan_turnitin_id" class="w-full border border-[#C9C5BE] rounded-lg px-3 py-2 text-sm">
-                                                <option value="">— Lewati / belum memilih —</option>
-                                                @foreach($daftarTurnitin as $item)
-                                                    <option value="{{ $item['pengajuan']->id }}" @disabled(!$item['layak']) @selected($pendaftaranYudisium?->pengajuan_turnitin_id == $item['pengajuan']->id)>
-                                                        {{ $item['pengajuan']->nomor_tiket }} — {{ $item['judul'] ?: 'Tanpa judul' }} @if(!$item['layak']) ({{ $item['alasan_tidak_layak'] }}) @endif
-                                                    </option>
-                                                @endforeach
-                                            </select>
-                                            @foreach($daftarTurnitin as $item)
-                                                @if($item['peringatan_judul'])
-                                                    <p class="text-xs text-amber-700">Peringatan: judul Turnitin berbeda dari judul skripsi yudisium.</p>
-                                                @endif
-                                            @endforeach
-                                            @if($penTurnitin)
-                                                <p class="text-xs">Penilaian PA: <strong>{{ $penTurnitin->status }}</strong> @if($penTurnitin->catatan) — {{ $penTurnitin->catatan }} @endif</p>
+                                            @if(! $pengajuan)
+                                                <p class="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                                                    Simpan draf pengajuan yudisium terlebih dahulu sebelum memilih bukti Turnitin.
+                                                </p>
+                                                <button type="button" disabled class="px-4 py-2 rounded-lg bg-neutral-300 text-neutral-500 text-xs font-semibold cursor-not-allowed">
+                                                    Pilih Bukti Ini
+                                                </button>
+                                            @else
+                                                <form method="POST" action="{{ route('dasbor.mahasiswa.yudisium.pilih-turnitin', $pengajuan) }}" class="space-y-2">
+                                                    @csrf
+                                                    <select name="pengajuan_turnitin_id" class="w-full border border-[#C9C5BE] rounded-lg px-3 py-2 text-sm">
+                                                        <option value="">— Lewati / belum memilih —</option>
+                                                        @foreach($daftarTurnitin as $item)
+                                                            <option value="{{ $item['pengajuan']->id }}" @disabled(!$item['layak']) @selected($pendaftaranYudisium?->pengajuan_turnitin_id == $item['pengajuan']->id)>
+                                                                {{ $item['pengajuan']->nomor_tiket }} — {{ $item['judul'] ?: 'Tanpa judul' }} @if(!$item['layak']) ({{ $item['alasan_tidak_layak'] }}) @endif
+                                                            </option>
+                                                        @endforeach
+                                                    </select>
+                                                    @foreach($daftarTurnitin as $item)
+                                                        @if($item['peringatan_judul'])
+                                                            <p class="text-xs text-amber-700">Peringatan: judul Turnitin berbeda dari judul skripsi yudisium.</p>
+                                                        @endif
+                                                    @endforeach
+                                                    @if($penTurnitin)
+                                                        <p class="text-xs">Penilaian PA: <strong>{{ $penTurnitin->status }}</strong> @if($penTurnitin->catatan) — {{ $penTurnitin->catatan }} @endif</p>
+                                                    @endif
+                                                    <button type="submit" class="px-4 py-2 rounded-lg bg-[#191919] text-white text-xs font-semibold">Pilih Bukti Ini</button>
+                                                </form>
                                             @endif
-                                            <button class="px-4 py-2 rounded-lg bg-[#191919] text-white text-xs font-semibold">Pilih Bukti Ini</button>
-                                        </form>
+                                        </div>
                                     @else
                                     @php
                                         $isTemplateDinamis = (
@@ -1096,17 +1165,26 @@
                         </div>
 
                         <div class="flex items-center justify-between pt-4 border-t border-[#C9C5BE]/60">
-                            <button 
-                                type="button" 
-                                @click="langkahAktif = 1"
-                                class="px-4 py-2.5 rounded-xl border border-[#C9C5BE] text-neutral-700 text-xs font-semibold hover:bg-[#F0EDE8]"
-                            >
-                                &larr; Kembali ke Form
-                            </button>
+                            @if($yudisiumBerkasSaja)
+                                <a
+                                    href="{{ route('dasbor.mahasiswa.yudisium') }}"
+                                    class="px-4 py-2.5 rounded-xl border border-[#C9C5BE] text-neutral-700 text-xs font-semibold hover:bg-[#F0EDE8]"
+                                >
+                                    &larr; Kembali ke Pendaftaran Yudisium
+                                </a>
+                            @else
+                                <button 
+                                    type="button" 
+                                    @click="langkahAktif = 1"
+                                    class="px-4 py-2.5 rounded-xl border border-[#C9C5BE] text-neutral-700 text-xs font-semibold hover:bg-[#F0EDE8]"
+                                >
+                                    &larr; Kembali ke Form
+                                </button>
+                            @endif
 
                             <button 
                                 type="button" 
-                                @click="lanjut(2)"
+                                @click="lanjut(yudisiumBerkasSaja ? 1 : 2)"
                                 class="px-5 py-2.5 rounded-xl bg-[#BB080B] text-white text-xs font-semibold hover:bg-[#990609]"
                             >
                                 Periksa Ringkasan &rarr;
@@ -1117,7 +1195,7 @@
             @endif
 
             <!-- ================= LANGKAH TERAKHIR: PRATINJAU & KONFIRMASI ================= -->
-            <div x-show="(hasPersyaratan && langkahAktif === 3) || (!hasPersyaratan && langkahAktif === 2)" x-cloak class="space-y-6">
+            <div x-show="yudisiumBerkasSaja ? langkahAktif === 2 : ((hasPersyaratan && langkahAktif === 3) || (!hasPersyaratan && langkahAktif === 2))" x-cloak class="space-y-6">
                 <div class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-6">
                     <div class="border-b border-[#C9C5BE]/60 pb-3">
                         <h2 class="text-base font-bold text-[#191919]">Konfirmasi & Pernyataan Kebenaran Data</h2>
@@ -1146,7 +1224,11 @@
                             <div>
                                 <h3 class="text-sm font-bold text-[#191919]">Pratinjau surat</h3>
                                 <p class="text-xs text-neutral-600 mt-1 leading-relaxed">
-                                    Buka draf surat dari isian di layar ini. Pratinjau bertanda draf, belum ditandatangani, dan tidak menyimpan permohonan.
+                                    @if($adalahYudisium)
+                                        Pratinjau <strong>Surat Keterangan Lulus (draf)</strong> dari isian di layar ini. IPK dan tanggal yudisium diisi Admin Fakultas setelah verifikasi. Pratinjau bertanda draf, belum ditandatangani, dan tidak menyimpan permohonan.
+                                    @else
+                                        Buka draf surat dari isian di layar ini. Pratinjau bertanda draf, belum ditandatangani, dan tidak menyimpan permohonan.
+                                    @endif
                                 </p>
                             </div>
                             <div class="flex flex-col sm:flex-row gap-2">
@@ -1196,10 +1278,10 @@
                     <div class="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-[#C9C5BE]/60">
                         <button 
                             type="button" 
-                            @click="langkahAktif = hasPersyaratan ? 2 : 1"
+                            @click="langkahAktif = yudisiumBerkasSaja ? 1 : (hasPersyaratan ? 2 : 1)"
                             class="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-[#C9C5BE] text-neutral-700 text-xs font-semibold hover:bg-[#F0EDE8]"
                         >
-                            &larr; Periksa Kembali Isian
+                            &larr; {{ $yudisiumBerkasSaja ? 'Periksa Kembali Berkas' : 'Periksa Kembali Isian' }}
                         </button>
 
                         <div class="flex items-center gap-3 w-full sm:w-auto justify-end">
@@ -1213,13 +1295,17 @@
                                 {{ $isModeRevisi ? 'Simpan Perubahan Sementara' : 'Simpan Draf' }}
                             </button>
 
+                            @php
+                                $ajukanYudisiumTerkunci = $adalahYudisium && ! $yudisiumSiapFakultas;
+                            @endphp
                             <button 
                                 type="submit" 
-                                @disabled($kuotaCutiHabis)
-                                class="px-6 py-2.5 rounded-xl bg-[#BB080B] text-white text-xs font-bold hover:bg-[#990609] transition-all shadow-md flex items-center gap-2 {{ $kuotaCutiHabis ? 'opacity-50 cursor-not-allowed' : '' }}"
+                                @disabled($kuotaCutiHabis || $ajukanYudisiumTerkunci)
+                                title="{{ $ajukanYudisiumTerkunci ? 'Selesaikan Surat Persetujuan Yudisium PA di menu Pendaftaran Yudisium dulu.' : '' }}"
+                                class="px-6 py-2.5 rounded-xl bg-[#BB080B] text-white text-xs font-bold hover:bg-[#990609] transition-all shadow-md flex items-center gap-2 {{ ($kuotaCutiHabis || $ajukanYudisiumTerkunci) ? 'opacity-50 cursor-not-allowed' : '' }}"
                             >
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                                <span>{{ $isModeRevisi ? 'Kirim Ulang Pengajuan' : 'Ajukan Permohonan Resmi' }}</span>
+                                <span>{{ $isModeRevisi ? 'Kirim Ulang Pengajuan' : ($adalahYudisium ? 'Ajukan ke Fakultas' : 'Ajukan Permohonan Resmi') }}</span>
                             </button>
                         </div>
                     </div>
@@ -1240,6 +1326,7 @@
                     langkahAktif: konfigurasi.langkahAwal,
                     totalLangkah: konfigurasi.totalLangkah,
                     hasPersyaratan: konfigurasi.hasPersyaratan,
+                    yudisiumBerkasSaja: Boolean(konfigurasi.yudisiumBerkasSaja),
                     aturan: konfigurasi.aturan,
                     nilai: konfigurasi.nilai,
                     berkasTerisi: konfigurasi.berkasTerisi,
@@ -1293,7 +1380,11 @@
                     },
 
                     langkahDari(nama) {
-                        return this.aturan[nama] && this.aturan[nama].tipe === 'berkas' ? 2 : 1;
+                        if (this.aturan[nama] && this.aturan[nama].tipe === 'berkas') {
+                            return this.yudisiumBerkasSaja ? 1 : 2;
+                        }
+
+                        return 1;
                     },
 
                     namaPadaLangkah(langkah) {
@@ -1395,7 +1486,7 @@
                     },
 
                     galatAturan(aturan, teks, nama = '') {
-                        if (nama === 'ipk' && aturan.numerik) {
+                        if ((nama === 'ipk' || nama === 'nilai_ta') && aturan.numerik) {
                             if (!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(teks)) {
                                 return `${aturan.label} hanya boleh berisi angka dengan pemisah titik (.) maksimal 2 desimal tanpa nol di depan, contoh 3.75.`;
                             }

@@ -11,7 +11,6 @@
     <div class="space-y-6">
         <x-judul-halaman
             judul="Cuti Akademik"
-            deskripsi="Pencatatan mahasiswa yang cuti mandiri, dicutikan kampus, serta sinkronisasi aktif kuliah kembali agar form dan audit tetap terhubung."
         />
 
         @if (session('status'))

@@ -47,8 +47,7 @@
         class="space-y-6"
     >
         <x-judul-halaman 
-            judul="Pemeriksaan Berkas & Data Pendaftar" 
-            deskripsi="Tinjau kesesuaian identitas resmi sivitas akademika sebelum menyetujui aktivasi akun."
+            judul="Pemeriksaan Berkas & Data Pendaftar"
         />
 
         @if(session('status'))
@@ -203,7 +202,6 @@
                 <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
                     <div class="border-b border-[#C9C5BE] pb-3">
                         <h3 class="font-bold text-sm text-[#191919]">Berkas Bukti Identitas</h3>
-                        <p class="text-xs text-neutral-500 mt-0.5">Disimpan di disk privat dengan rute aman (BerkasPolicy).</p>
                     </div>
 
                     @forelse($berkasList as $berkas)

@@ -14,9 +14,6 @@
             <div>
                 <span class="text-xs font-bold tracking-wider uppercase text-[#BB080B]">Administrasi & SIMKATMAWA</span>
                 <h1 class="text-2xl font-extrabold text-[#191919] tracking-tight mt-1">Verifikasi Prestasi Mahasiswa</h1>
-                <p class="text-xs sm:text-sm text-[#403E3B] mt-1">
-                    Validasi keabsahan piagam dan sertifikat kejuaraan mahasiswa FRS UTS untuk pelaporan PD-DIKTI / SIMKATMAWA.
-                </p>
             </div>
             <div>
                 <a 

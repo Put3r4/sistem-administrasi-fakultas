@@ -175,9 +175,11 @@
                     $terbuka = $layanan->apakahTerbuka($periodeAktifMhs);
                     $ketJadwal = $layanan->keteranganJadwal($periodeAktifMhs);
 
-                    $ruteAjukan = ($layanan->slug === 'peminjaman-ruangan' || $layanan->kelompok === 'fasilitas')
-                        ? route('dasbor.mahasiswa.peminjaman-ruangan')
-                        : route('dasbor.mahasiswa.ajukan.buat', $layanan->slug);
+                    $ruteAjukan = ($layanan->slug === 'yudisium' || $layanan->kode === '15_16')
+                        ? route('dasbor.mahasiswa.yudisium')
+                        : (($layanan->slug === 'peminjaman-ruangan' || $layanan->kelompok === 'fasilitas')
+                            ? route('dasbor.mahasiswa.peminjaman-ruangan')
+                            : route('dasbor.mahasiswa.ajukan.buat', $layanan->slug));
 
                     return [
                         'id' => $layanan->id,
@@ -221,7 +223,7 @@
                     <span class="w-2.5 h-2.5 rounded-full bg-[#945B00] shrink-0 animate-pulse" aria-hidden="true"></span>
                     <div class="text-xs">
                         <span class="font-bold">Mode pratinjau antarmuka</span>
-                        <span class="text-neutral-700 ml-1">Â· Angka dan daftar pada dasbor ini berasal dari data sistem.</span>
+                        <span class="text-neutral-700 ml-1">· Angka dan daftar pada dasbor ini berasal dari data sistem.</span>
                     </div>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
@@ -237,18 +239,9 @@
             
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
                 <div class="space-y-2 max-w-2xl">
-                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-white/10 text-white border border-white/20">
-                        <span class="w-2 h-2 rounded-full bg-[#BB080B]"></span>
-                        <span>Ruang Kerja: Mahasiswa FRS UTS</span>
-                    </div>
-
                     <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
                         Selamat Datang, {{ $namaPengguna }}!
                     </h1>
-
-                    <p class="text-xs sm:text-sm text-neutral-300 leading-relaxed">
-                        Kelola seluruh pengajuan surat akademik, permohonan riset tugas akhir, pendaftaran yudisium, dan peminjaman fasilitas laboratorium tanpa antrean fisik.
-                    </p>
                 </div>
 
                 <div class="flex flex-wrap gap-2.5 shrink-0">
@@ -326,14 +319,14 @@
             <x-alert tipe="bahaya" judul="Perhatian: Berkas Pengajuan Memerlukan Revisi!">
                 <div class="space-y-2 mt-1">
                     <p class="text-xs text-neutral-700 leading-relaxed">
-                        <strong class="text-[#BB080B]">{{ $data['alert_revisi']['nomor_tiket'] }}</strong> Â· {{ $data['alert_revisi']['layanan'] }}
+                        <strong class="text-[#BB080B]">{{ $data['alert_revisi']['nomor_tiket'] }}</strong> · {{ $data['alert_revisi']['layanan'] }}
                     </p>
                     <div class="p-3 rounded-xl bg-white/80 border border-[#F8B4B4] text-xs text-[#191919] font-medium leading-relaxed">
                         <span class="font-bold text-[#BB080B]">Alasan Pengembalian:</span> {{ $data['alert_revisi']['alasan'] }}
                     </div>
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
                         <span class="text-[11px] text-neutral-500">
-                            Dikembalikan pada: {{ $data['alert_revisi']['waktu'] }} Â· Tenggat perbaikan: <strong class="text-[#BB080B]">{{ $data['alert_revisi']['tenggat'] }}</strong>
+                            Dikembalikan pada: {{ $data['alert_revisi']['waktu'] }} · Tenggat perbaikan: <strong class="text-[#BB080B]">{{ $data['alert_revisi']['tenggat'] }}</strong>
                         </span>
                         @if(!empty($data['alert_revisi']['id']))
                             <x-tombol 
@@ -371,7 +364,7 @@
                         </h3>
                     </div>
                     <a href="{{ route('dasbor.mahasiswa.tagihan.index') }}" class="text-xs font-bold text-[#BB080B] hover:underline shrink-0">
-                        Lihat Semua Tagihan â†’
+                        Lihat Semua Tagihan ?
                     </a>
                 </div>
                 <div class="divide-y divide-[#C9C5BE]/60 bg-white rounded-xl border border-[#C9C5BE] overflow-hidden">
@@ -420,7 +413,6 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Layanan Saya</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Daftar permohonan surat dan status penanganan administratif aktif.</p>
                 </div>
                 <a href="{{ route('dasbor.mahasiswa.layanan-saya') }}" class="text-xs font-semibold text-[#BB080B] hover:underline flex items-center gap-1">
                     <span>Lihat Semua Riwayat</span>
@@ -503,7 +495,6 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Peminjaman Sarpras & Fasilitas Laboratorium</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Ruangan dan inventaris yang sedang Anda pinjam atau pakai saat ini.</p>
                 </div>
                 <div class="flex items-center gap-2">
                     <a 
@@ -536,10 +527,10 @@
                                     ? $p->details->map(fn ($d) => $d->ruangan?->nama)->filter()->implode(', ')
                                     : ($p->ruangan?->nama ?? 'Ruangan');
                                 $jadwal = $p->waktuMulai()->timezone('Asia/Makassar')->format('d/m/Y H.i')
-                                    .' â€“ '.$p->waktuSelesai()->timezone('Asia/Makassar')->format('H.i').' WITA';
+                                    .' – '.$p->waktuSelesai()->timezone('Asia/Makassar')->format('H.i').' WITA';
                                 $urlDetail = route('dasbor.mahasiswa.peminjaman-ruangan.show', $p->id);
                             } else {
-                                $namaFasilitas = $p->details->map(fn ($d) => ($d->inventaris?->nama ?? 'Barang').' Ã—'.$d->jumlah_pinjam)->implode(', ');
+                                $namaFasilitas = $p->details->map(fn ($d) => ($d->inventaris?->nama ?? 'Barang').' ×'.$d->jumlah_pinjam)->implode(', ');
                                 $jadwal = $p->rencana_kembali
                                     ? 'Rencana kembali '.$p->rencana_kembali->timezone('Asia/Makassar')->format('d/m/Y')
                                     : 'Jadwal belum ditetapkan';
@@ -573,7 +564,6 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Katalog Ajukan Layanan Terpadu</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Layanan administrasi online dengan jadwal periode buka dan tutup resmi.</p>
                 </div>
                 <div class="flex items-center gap-2">
                     <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-[#EAF5ED] text-[#1E6B37] border border-[#B6DFCA]">
@@ -614,10 +604,6 @@
                             <h3 class="text-sm font-bold text-[#191919] leading-snug">
                                 {{ $layanan['nama'] }}
                             </h3>
-
-                            <p class="text-xs text-neutral-600 line-clamp-2 leading-relaxed">
-                                {{ $layanan['deskripsi'] }}
-                            </p>
                         </div>
 
                         <div class="pt-4 mt-3 border-t border-[#C9C5BE]/50 flex items-center justify-between gap-2">
@@ -653,7 +639,6 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Kalender Akademik</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">{{ $data['mini_kalender']['semester'] }}</p>
                 </div>
                 <a href="{{ route('kalender-akademik') }}" class="text-xs font-semibold text-[#BB080B] hover:underline flex items-center gap-1">
                     <span>Buka Kalender Lengkap</span>

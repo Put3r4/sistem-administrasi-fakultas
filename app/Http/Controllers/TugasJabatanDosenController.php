@@ -9,6 +9,7 @@ use App\Enums\StatusPeminjamanInventaris;
 use App\Enums\StatusPeminjamanRuangan;
 use App\Enums\StatusPengajuan;
 use App\Enums\StatusRelasi;
+use App\Enums\TahapYudisium;
 use App\Models\Layanan;
 use App\Models\PeminjamanInventaris;
 use App\Models\PeminjamanRuangan;
@@ -88,6 +89,7 @@ class TugasJabatanDosenController extends Controller
         if ($user->apakahDosenPaAktif()) {
             $yudisiumMenunggu = PendaftaranYudisium::where('dosen_pa_id', $user->id)
                 ->where('status_pa', 'Menunggu')
+                ->where('tahap', TahapYudisium::VerifikasiPa)
                 ->whereHas('pengajuan', fn ($q) => $q->bukanDrafAtauDibatalkan())
                 ->count();
             $mhsPaAktif = count($this->mahasiswaRelasiIds($user, [JenisRelasi::Pa->value]));
@@ -96,11 +98,11 @@ class TugasJabatanDosenController extends Controller
                 'kunci' => 'dosen_pa',
                 'judul' => 'Dosen Pembimbing Akademik (PA)',
                 'kategori' => 'Penugasan Akademik',
-                'deskripsi' => "Verifikasi Form 06 kelayakan yudisium dan pemantauan pengajuan {$mhsPaAktif} mahasiswa bimbingan PA.",
+                'deskripsi' => "Verifikasi kelayakan yudisium dan pemantauan pengajuan {$mhsPaAktif} mahasiswa bimbingan PA.",
                 'jumlah' => $yudisiumMenunggu,
-                'satuan' => 'Form 06 Menunggu',
-                'rute' => route('dasbor.dosen.tugas.pa'),
-                'aksi' => 'Buka Ruang Kerja PA',
+                'satuan' => 'Yudisium Menunggu',
+                'rute' => route('dasbor.dosen.tugas.yudisium', ['belum_selesai' => 1]),
+                'aksi' => 'Buka Verifikasi Yudisium',
             ];
         }
 
@@ -205,7 +207,7 @@ class TugasJabatanDosenController extends Controller
     }
 
     /**
-     * Ruang kerja Dosen Pembimbing Akademik (PA): Verifikasi Form 06 Yudisium & pantauan pengajuan mahasiswa PA.
+     * Ruang kerja Dosen Pembimbing Akademik (PA): Verifikasi yudisium & pantauan pengajuan mahasiswa PA.
      */
     public function dosenPa(Request $request): View
     {
@@ -259,6 +261,7 @@ class TugasJabatanDosenController extends Controller
 
         $menungguForm06 = PendaftaranYudisium::where('dosen_pa_id', $user->id)
             ->where('status_pa', 'Menunggu')
+            ->where('tahap', TahapYudisium::VerifikasiPa)
             ->whereHas('pengajuan', fn ($q) => $q->bukanDrafAtauDibatalkan())
             ->count();
 
@@ -273,7 +276,7 @@ class TugasJabatanDosenController extends Controller
     }
 
     /**
-     * Simpan keputusan verifikasi Form 06 Yudisium oleh Dosen PA.
+     * Simpan keputusan verifikasi yudisium legacy (portal privat PA).
      */
     public function verifikasiForm06(Request $request, Pengajuan $pengajuan): RedirectResponse
     {
@@ -293,7 +296,7 @@ class TugasJabatanDosenController extends Controller
             'syarat_naskah_skripsi' => ['nullable', 'boolean'],
             'syarat_rekomendasi_kelulusan' => ['nullable', 'boolean'],
         ], [
-            'keputusan.required' => 'Keputusan verifikasi Form 06 wajib dipilih.',
+            'keputusan.required' => 'Keputusan verifikasi yudisium wajib dipilih.',
             'catatan.required_if' => 'Catatan alasan wajib diisi apabila rekomendasi yudisium ditolak.',
             'catatan.min' => 'Catatan penolakan minimal 5 karakter.',
         ]);
@@ -316,8 +319,8 @@ class TugasJabatanDosenController extends Controller
         );
 
         $pesan = $setujui
-            ? "Form 06 yudisium tiket {$pengajuan->nomor_tiket} berhasil disetujui dan diteruskan ke Admin Fakultas."
-            : "Form 06 yudisium tiket {$pengajuan->nomor_tiket} ditolak dengan catatan untuk mahasiswa.";
+            ? "Persetujuan yudisium tiket {$pengajuan->nomor_tiket} berhasil disetujui dan diteruskan ke Admin Fakultas."
+            : "Persetujuan yudisium tiket {$pengajuan->nomor_tiket} ditolak dengan catatan untuk mahasiswa.";
 
         return back()->with('status', $pesan);
     }
@@ -421,15 +424,20 @@ class TugasJabatanDosenController extends Controller
             'persetujuanDosenPaYudisium',
         ]);
 
-        $bisaVerifikasiForm06 = $pengajuan->yudisium !== null
-            && (int) $pengajuan->yudisium->dosen_pa_id === (int) $user->id;
+        $yudisium = $pengajuan->yudisium;
+        $tahapYudisium = $yudisium?->tahap instanceof TahapYudisium
+            ? $yudisium->tahap
+            : TahapYudisium::tryFrom((string) ($yudisium?->tahap ?? ''));
+        $bisaVerifikasiYudisium = $yudisium !== null
+            && (int) $yudisium->dosen_pa_id === (int) $user->id
+            && $tahapYudisium === TahapYudisium::VerifikasiPa;
 
         return view('dasbor.dosen.tugas.detail-pengajuan', [
             'pengajuan' => $pengajuan,
             'layanan' => $pengajuan->layanan,
             'statusPersyaratan' => $pengajuan->statusPersyaratan->keyBy('persyaratan_id'),
             'berkasAktif' => $pengajuan->berkas->where('aktif', true)->keyBy('persyaratan_id'),
-            'bisaVerifikasiForm06' => $bisaVerifikasiForm06,
+            'bisaVerifikasiYudisium' => $bisaVerifikasiYudisium,
             'rincianForm' => $pengajuan->rincianFormUntukTampilan(['kontak_simpan', 'whatsapp_simpan']),
         ]);
     }

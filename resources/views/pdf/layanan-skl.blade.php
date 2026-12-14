@@ -27,13 +27,30 @@
         <tr>
             <td class="label">IPK</td>
             <td class="titik-dua">:</td>
-            <td class="nilai"><strong>{{ number_format((float) ($ipk ?? ($data_form['ipk'] ?? 0)), 2, '.', '') }}</strong></td>
+            <td class="nilai"><strong>
+                @php
+                    $ipkNilai = $ipk ?? ($data_form['ipk'] ?? null);
+                    $ipkKosong = $ipkNilai === null || $ipkNilai === '' || $ipkNilai === '-';
+                @endphp
+                @if(! empty($isPratinjau) && $ipkKosong)
+                    Diisi Admin Fakultas
+                @else
+                    {{ number_format((float) ($ipkNilai ?? 0), 2, '.', '') }}
+                @endif
+            </strong></td>
         </tr>
     </table>
 
     <!-- Paragraf Inti Kelulusan -->
+    @php
+        $tanggalLulusNilai = $tanggal_lulus ?? null;
+        $tanggalLulusKosong = $tanggalLulusNilai === null || $tanggalLulusNilai === '' || $tanggalLulusNilai === '-';
+        $teksTanggalLulus = (! empty($isPratinjau) && $tanggalLulusKosong)
+            ? 'Diisi Admin Fakultas'
+            : ($tanggalLulusNilai ?? '-');
+    @endphp
     <p style="text-align: justify; margin-bottom: 14px; line-height: 1.5;">
-        Adalah benar mahasiswa pada Program Studi {{ $prodi ?? ($pemohon['prodi'] ?? 'Teknik Elektro') }}, Fakultas Rekayasa Sistem, Universitas Teknologi Sumbawa, dan yang bersangkutan telah dinyatakan <strong>LULUS</strong> (Yudisium pada tanggal {{ $tanggal_lulus ?? '-' }}).
+        Adalah benar mahasiswa pada Program Studi {{ $prodi ?? ($pemohon['prodi'] ?? 'Teknik Elektro') }}, Fakultas Rekayasa Sistem, Universitas Teknologi Sumbawa, dan yang bersangkutan telah dinyatakan <strong>LULUS</strong> (Yudisium pada tanggal {{ $teksTanggalLulus }}).
     </p>
 
     <!-- Paragraf Penutup Sesuai Template Baku -->

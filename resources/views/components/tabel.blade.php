@@ -4,7 +4,7 @@
 
 <div class="w-full overflow-hidden rounded-2xl border border-[#C9C5BE] bg-white shadow-xs">
     <div class="overflow-x-auto custom-scrollbar" x-data="{ sortCol: '', sortAsc: true, setSort(col) { if (this.sortCol === col) { this.sortAsc = !this.sortAsc; } else { this.sortCol = col; this.sortAsc = true; } } }">
-        <table {{ $attributes->merge(['class' => 'w-full text-left text-sm text-[#191919] border-collapse']) }}>
+        <table {{ $attributes->merge(['class' => 'w-full text-left text-sm text-[#191919] border-collapse [&_th:first-child]:sticky [&_th:first-child]:left-0 [&_th:first-child]:bg-[#E8E5DF] [&_th:first-child]:z-10 [&_td:first-child]:sticky [&_td:first-child]:left-0 [&_td:first-child]:bg-white [&_td:first-child]:z-[1]']) }}>
             @if(isset($header) || count($kolom) > 0)
                 <thead class="bg-[#E8E5DF] text-xs font-bold text-[#191919] uppercase tracking-wider border-b border-[#C9C5BE]">
                     @if(isset($header))

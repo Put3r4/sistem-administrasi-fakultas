@@ -140,13 +140,16 @@
                         <span class="text-[#403E3B] font-medium">Ingat saya (7 hari)</span>
                     </label>
 
-                    <!-- Teks Bantuan Statis Wajib -->
-                    <span class="text-[#66625C] font-medium">
-                        Lupa kata sandi? <span class="text-[#191919] font-semibold">Hubungi Super Admin.</span>
-                    </span>
+                    <a
+                        href="{{ route('password.request') }}"
+                        class="text-[#66625C] font-medium hover:text-[#BB080B] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] rounded min-h-[44px] inline-flex items-center"
+                    >
+                        Lupa kata sandi?
+                    </a>
                 </div>
                 <p class="text-[11px] text-[#66625C] leading-snug">
                     Jangan aktifkan <span class="font-semibold text-[#403E3B]">Ingat saya</span> jika menggunakan komputer umum atau laboratorium kampus.
+                    Tidak dapat mengakses email terdaftar? Hubungi Super Admin.
                 </p>
             </div>
 

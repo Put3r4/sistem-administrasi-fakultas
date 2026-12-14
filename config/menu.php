@@ -10,7 +10,7 @@
  * - ikon: nama ikon visual
  * - rute: nama rute aplikasi Laravel
  * - lencana: lencana opsional (jumlah tugas/berkas baru)
- * - modul: penanda modul (M2 sampai M7) untuk halaman penampung
+ * - modul: penanda internal milestone (M2–M7); tidak ditampilkan ke pengguna
  * - gate: hak akses Gate otorisasi Laravel
  */
 $menuMahasiswa = [
@@ -71,9 +71,10 @@ $menuDosen = [
                 'gate' => 'tugas-jabatan-dosen',
                 'modul' => 'M2 (Persetujuan & Tugas Jabatan Dosen)',
                 'sub_items' => [
-                    ['kunci' => 'kaprodi', 'label' => 'Kaprodi', 'rute' => 'dasbor.dosen.tugas.kaprodi', 'gate' => 'tugas-kaprodi', 'modul' => 'M2 (Pantauan & Rekomendasi Kaprodi)'],
+                    ['kunci' => 'kaprodi', 'label' => 'Kaprodi', 'rute' => 'dasbor.dosen.tugas.kaprodi', 'gate' => 'tugas-kaprodi', 'modul' => 'M2 (Pantauan Kaprodi)'],
                     ['kunci' => 'sekprodi', 'label' => 'Sekprodi', 'rute' => 'dasbor.dosen.tugas.sekprodi', 'gate' => 'tugas-sekprodi', 'modul' => 'M2 (Pantauan Sekprodi)'],
-                    ['kunci' => 'dosen-pa', 'label' => 'Dosen PA', 'rute' => 'dasbor.dosen.tugas.pa', 'gate' => 'tugas-dosen-pa', 'modul' => 'M2 (Verifikasi Form 06 & Bimbingan PA)'],
+                    ['kunci' => 'dosen-pa', 'label' => 'Dosen PA', 'rute' => 'dasbor.dosen.tugas.pa', 'gate' => 'tugas-dosen-pa', 'modul' => 'M2 (Verifikasi Yudisium & Bimbingan PA)'],
+                    ['kunci' => 'verifikasi-yudisium', 'label' => 'Verifikasi Yudisium', 'rute' => 'dasbor.dosen.tugas.yudisium', 'gate' => 'tugas-verifikasi-yudisium', 'modul' => 'M6 (Checklist Surat Persetujuan Yudisium PA)'],
                     ['kunci' => 'pembimbing', 'label' => 'Pembimbing', 'rute' => 'dasbor.dosen.tugas.pembimbing', 'gate' => 'tugas-pembimbing', 'modul' => 'M2 (Bimbingan Tugas Akhir/Skripsi)'],
                     ['kunci' => 'kepala-lab', 'label' => 'Kepala Lab', 'rute' => 'dasbor.dosen.laboratorium', 'gate' => 'tugas-kepala-lab', 'modul' => 'M4 (Pengesahan Penggunaan Laboratorium)'],
                 ],

@@ -108,6 +108,8 @@ class LayananDosenLengkapTest extends TestCase
                 ->get($url);
 
             $response->assertOk();
+            $response->assertSee('Katalog Layanan Dosen &amp; Sarpras', false);
+            $response->assertDontSee('Katalog 13 Layanan Administrasi Terpadu');
             $response->assertSee('Surat Tugas Dosen');
             $response->assertSee('Surat Pengantar Izin Penelitian Dosen');
             $response->assertSee('Surat Pengantar Izin Pengabdian Dosen');

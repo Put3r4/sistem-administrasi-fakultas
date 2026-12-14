@@ -81,8 +81,7 @@
     >
         <!-- Judul Halaman -->
         <x-judul-halaman 
-            judul="Ruang Kerja Kepala Laboratorium" 
-            deskripsi="Otorisasi disposisi penggunaan laboratorium dan sirkulasi peralatan inventaris dalam cakupan program studi Anda."
+            judul="Ruang Kerja Kepala Laboratorium"
         >
             <x-slot:aksi>
                 <a 

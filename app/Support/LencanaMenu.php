@@ -2,7 +2,6 @@
 
 namespace App\Support;
 
-use App\Enums\JenisJabatan;
 use App\Enums\JenisRelasi;
 use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
@@ -177,9 +176,10 @@ class LencanaMenu
             ->where('status', StatusRelasi::MenungguKonfirmasi)
             ->count();
 
-        $form06 = PendaftaranYudisium::query()
+        $yudisiumMenungguPa = PendaftaranYudisium::query()
             ->where('dosen_pa_id', $user->id)
             ->where('status_pa', 'Menunggu')
+            ->where('tahap', TahapYudisium::VerifikasiPa)
             ->whereHas('pengajuan', fn (Builder $q) => $q->bukanDrafAtauDibatalkan())
             ->count();
 
@@ -189,7 +189,6 @@ class LencanaMenu
             ->where('jenis', JenisRelasi::Pa)
             ->count();
 
-        $kaprodi = static::hitungKaprodi($user);
         $kepalaLab = static::hitungKepalaLab($user);
 
         $ruangan = PeminjamanRuangan::query()
@@ -212,31 +211,15 @@ class LencanaMenu
         return [
             'pengajuan-saya' => $pengajuanSaya,
             'konfirmasi-relasi' => $relasiMenunggu,
-            'dosen-pa' => $form06 + $relasiPa,
-            'kaprodi' => $kaprodi,
+            'dosen-pa' => $relasiPa,
+            'verifikasi-yudisium' => $yudisiumMenungguPa,
+            // Kaprodi hanya pantau + TTD basah; tidak ada antrean aksi digital.
+            'kaprodi' => 0,
             'kepala-lab' => $kepalaLab,
             'peminjaman-ruangan' => $ruangan,
             'peminjaman-inventaris' => $inventaris,
             'notifikasi' => static::unread($user),
         ];
-    }
-
-    private static function hitungKaprodi(User $user): int
-    {
-        $prodiIds = $user->jabatanAktif()
-            ->where('jenis', JenisJabatan::Kaprodi)
-            ->pluck('prodi_id')
-            ->filter()
-            ->all();
-
-        if ($prodiIds === []) {
-            return 0;
-        }
-
-        return PendaftaranYudisium::query()
-            ->where('tahap', TahapYudisium::MenungguKaprodi->value)
-            ->whereHas('pengajuan.user.profilMahasiswa', fn (Builder $q) => $q->whereIn('prodi_id', $prodiIds))
-            ->count();
     }
 
     private static function hitungKepalaLab(User $user): int

@@ -498,6 +498,9 @@ class TagihanFondasiDanAlurTest extends TestCase
             ->assertSee('Tarif &amp; Rekening', false)
             ->assertSee('Tinjau &amp; Terbitkan', false)
             ->assertSee('(Opsional)')
+            ->assertSee('Mahasiswa Dikecualikan')
+            ->assertSee('Masukkan kembali')
+            ->assertSee('masukkanKembali(', false)
             ->assertDontSee('Jika lewat tanggal ini, mahasiswa yang belum membayar otomatis ditutup (Tidak Bayar).');
 
         $this->assertMatchesRegularExpression('/<div\s+class="space-y-6"\s+x-data="formBuatTagihan\([^"]*\)"\s*>/', $responBuat->getContent());
@@ -539,7 +542,21 @@ class TagihanFondasiDanAlurTest extends TestCase
                 'angkatan' => ['2024'],
             ]))
             ->assertOk()
-            ->assertJsonPath('total', 1);
+            ->assertJsonPath('total', 1)
+            ->assertJsonPath('dikecualikan', []);
+
+        $this->actingAs($this->adminFakultas)
+            ->getJson(route('dasbor.tagihan.pratinjau-penerima', [
+                'prodi_ids' => [$this->prodiElektro->id],
+                'angkatan' => ['2024'],
+                'dikecualikan_user_ids' => [$mhs->id],
+            ]))
+            ->assertOk()
+            ->assertJsonPath('total', 0)
+            ->assertJsonCount(1, 'dikecualikan')
+            ->assertJsonPath('dikecualikan.0.id', $mhs->id)
+            ->assertJsonPath('dikecualikan.0.nim', '241013099')
+            ->assertJsonPath('dikecualikan.0.sumber', 'batch');
 
         $this->actingAs($this->adminFakultas)
             ->getJson(route('dasbor.tagihan.cari-mahasiswa', [

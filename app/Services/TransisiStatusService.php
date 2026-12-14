@@ -46,13 +46,17 @@ class TransisiStatusService
                 ]);
             }
 
-            // Yudisium baru: admin hanya memverifikasi setelah PA & Kaprodi menyetujui
+            // Yudisium: admin hanya memverifikasi setelah Dosen PA menyetujui Surat Persetujuan Yudisium.
+            // Persetujuan Kaprodi diwakili TTD basah pada scan yang diunggah mahasiswa.
             $locked->loadMissing(['yudisium', 'layanan']);
             if ($locked->layanan?->kode === '15_16' && $locked->yudisium) {
-                $tahap = (string) ($locked->yudisium->tahap ?? TahapYudisium::Persiapan->value);
-                if ($tahap !== TahapYudisium::Persiapan->value && $locked->yudisium->status_kaprodi !== 'Disetujui') {
+                $tahapMentah = $locked->yudisium->tahap ?? TahapYudisium::Persiapan;
+                $tahap = $tahapMentah instanceof TahapYudisium
+                    ? $tahapMentah->value
+                    : (string) $tahapMentah;
+                if ($tahap !== TahapYudisium::Persiapan->value && $locked->yudisium->status_pa !== 'Disetujui') {
                     throw ValidationException::withMessages([
-                        'tahap_yudisium' => 'Verifikasi admin belum dapat dimulai sebelum Dosen PA dan Kaprodi menyetujui pengajuan yudisium.',
+                        'tahap_yudisium' => 'Verifikasi admin belum dapat dimulai sebelum Dosen PA menyetujui Surat Persetujuan Yudisium.',
                     ]);
                 }
             }

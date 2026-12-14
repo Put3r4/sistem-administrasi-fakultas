@@ -16,14 +16,7 @@
     <div class="space-y-6">
         <x-judul-halaman
             :judul="'Ruang Kerja ' . $peranJabatan . ': ' . $namaProdis"
-            :deskripsi="$deskripsi"
-        >
-            <x-slot:aksi>
-                <span class="px-3 py-1.5 rounded-full text-xs font-bold bg-[#FDE8E8] text-[#BB080B] border border-[#F8B4B4]">
-                    Cakupan: {{ $namaProdis }}
-                </span>
-            </x-slot:aksi>
-        </x-judul-halaman>
+        />
 
         <!-- Ringkasan Statistik Prodi -->
         <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
@@ -120,7 +113,7 @@
                         <td class="px-4 py-3.5 text-xs">
                             <div class="font-semibold text-[#191919]">{{ $p->layanan?->nama ?? '-' }}</div>
                             @if($p->yudisium)
-                                <span class="text-[10px] font-semibold text-neutral-500">Form 06 PA: {{ $p->yudisium->status_pa }}</span>
+                                <span class="text-[10px] font-semibold text-neutral-500">Status PA: {{ $p->yudisium->status_pa }}</span>
                             @endif
                         </td>
                         <td class="px-4 py-3.5 text-xs text-neutral-600 tabular-nums whitespace-nowrap">

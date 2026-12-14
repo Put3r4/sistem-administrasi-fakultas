@@ -245,11 +245,12 @@ class RevisiSuperAdminTest extends TestCase
                 'kaprodi_prodi_id' => $this->prodiIf->id,
             ])->assertSessionHasErrors('peran_kodes');
 
-        // 4. >= 3 entri peran pada dosen1 -> topbar menampilkan dropdown tanpa label UI Saja
+        // 4. >= 3 entri peran pada dosen1 -> topbar menampilkan dropdown tanpa deskripsi header / UI Saja
         $this->actingAs($this->dosen1)
             ->get(route('dasbor'))
             ->assertOk()
-            ->assertSee('Pengalih Peran &amp; Jabatan', false)
+            ->assertDontSee('Pengalih Peran & Jabatan')
+            ->assertDontSee('Aktif Riil')
             ->assertDontSee('UI Saja');
 
         // 5. Tepat 2 peran pada dosen2 (Dosen + Wakil Dekan) -> topbar menampilkan tombol langsung "Ganti Akun"

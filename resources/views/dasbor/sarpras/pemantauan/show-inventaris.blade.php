@@ -11,8 +11,7 @@
 
     <div class="space-y-6">
         <x-judul-halaman 
-            judul="Detail Sirkulasi Peminjaman Inventaris" 
-            deskripsi="Informasi terperinci permohonan peminjaman barang, serah terima, kondisi inspeksi pengembalian, dan audit log."
+            judul="Detail Sirkulasi Peminjaman Inventaris"
         >
             <x-slot:aksi>
                 @php

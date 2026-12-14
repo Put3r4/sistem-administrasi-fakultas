@@ -160,11 +160,19 @@ class MenuHelper
                             $subLabel = strtolower($sub['label']);
                             $tampilanKecil = strtolower($tampilanAktif);
 
+                            $kunciSub = (string) ($sub['kunci'] ?? '');
                             $cocok = str_contains($subLabel, $tampilanKecil)
                                 || str_contains($tampilanKecil, $subLabel)
-                                || (str_contains($tampilanKecil, 'dosen pa') && (str_contains($subLabel, '(pa)') || str_contains($subLabel, 'dosen pa')))
+                                || (str_contains($tampilanKecil, 'dosen pa') && (
+                                    str_contains($subLabel, '(pa)')
+                                    || str_contains($subLabel, 'dosen pa')
+                                    || in_array($kunciSub, ['dosen-pa', 'verifikasi-yudisium'], true)
+                                ))
                                 || (str_contains($tampilanKecil, 'kepala lab') && (str_contains($subLabel, 'laboratorium') || str_contains($subLabel, 'kepala lab')))
-                                || (str_contains($tampilanKecil, 'kaprodi') && str_contains($subLabel, 'kaprodi'))
+                                || (str_contains($tampilanKecil, 'kaprodi') && (
+                                    str_contains($subLabel, 'kaprodi')
+                                    || $kunciSub === 'verifikasi-yudisium'
+                                ))
                                 || (str_contains($tampilanKecil, 'sekprodi') && str_contains($subLabel, 'sekprodi'))
                                 || (str_contains($tampilanKecil, 'pembimbing') && str_contains($subLabel, 'pembimbing'));
 

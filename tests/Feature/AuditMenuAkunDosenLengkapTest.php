@@ -421,7 +421,7 @@ class AuditMenuAkunDosenLengkapTest extends TestCase
             'dosen_pa_id' => $this->dosenPa->id,
             'judul_skripsi' => 'Skripsi Yudisium',
             'judul_skripsi_en' => 'Yudisium Thesis',
-            'nilai_ta' => 'A',
+            'nilai_ta' => '3.50',
         ], $this->mahasiswaIf);
 
         // 1. Otorisasi sub-halaman jabatan menolak dosen murni (403), tapi indeks mengembalikan 200 kosong
@@ -469,7 +469,7 @@ class AuditMenuAkunDosenLengkapTest extends TestCase
             ->assertSee('TIK-TA-001')
             ->assertSee('Pembimbing 1');
 
-        // 5. Dosen PA melihat Form 06 Yudisium dan bisa menyetujuinya, sedangkan dosen lain ditolak 403
+        // 5. Dosen PA dapat menyetujui checklist yudisium (legacy), sedangkan dosen lain ditolak 403
         $this->actingAs($this->dosenMurni)
             ->post(route('dasbor.dosen.tugas.pa.form06', $pengajuanYud->id), [
                 'keputusan' => 'setujui',
@@ -484,7 +484,13 @@ class AuditMenuAkunDosenLengkapTest extends TestCase
         $this->actingAs($this->dosenPa)
             ->get(route('dasbor.dosen.tugas.pa'))
             ->assertStatus(200)
-            ->assertSee('TIK-YUD-001');
+            ->assertSee('TIK-YUD-001')
+            ->assertDontSee('Form 06');
+
+        $this->actingAs($this->dosenPa)
+            ->get(route('dasbor.dosen.tugas.yudisium'))
+            ->assertStatus(200)
+            ->assertSee('Verifikasi Yudisium');
 
         $this->actingAs($this->dosenPa)
             ->post(route('dasbor.dosen.tugas.pa.form06', $pengajuanYud->id), [

@@ -151,8 +151,7 @@
     >
         <!-- Judul Halaman -->
         <x-judul-halaman 
-            judul="Manajemen Jabatan Dosen" 
-            deskripsi="Kelola penugasan pejabat struktural Kaprodi (1 per Prodi), Sekprodi, dan Kepala Laboratorium untuk 4 program studi Fakultas Rekayasa Sistem."
+            judul="Manajemen Jabatan Dosen"
         >
             <x-slot:aksi>
                 @if(!$bisaKelola)
@@ -196,7 +195,6 @@
                         <div class="flex items-center justify-between border-b border-[#C9C5BE]/60 pb-3">
                             <div>
                                 <h3 class="text-base font-extrabold text-[#191919]">Program Studi {{ $prodi->nama }} ({{ $prodi->kode }})</h3>
-                                <p class="text-xs text-neutral-500 mt-0.5">Daftar pemegang aktif pejabat struktural di tingkat program studi.</p>
                             </div>
                             <span class="px-3 py-1 rounded-full text-xs font-bold bg-[#E8E5DF] text-neutral-700">
                                 Kode: {{ $prodi->kode }}

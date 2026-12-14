@@ -261,6 +261,14 @@ class AppServiceProvider extends ServiceProvider
             return $user->punyaPeran(PeranKode::Dosen) && $user->apakahDosenPaAktif();
         });
 
+        Gate::define('tugas-verifikasi-yudisium', function (User $user) {
+            if (! $user->punyaPeran(PeranKode::Dosen)) {
+                return false;
+            }
+
+            return $user->apakahDosenPaAktif() || $user->punyaJabatan(JenisJabatan::Kaprodi);
+        });
+
         Gate::define('tugas-pembimbing', function (User $user) {
             return $user->punyaPeran(PeranKode::Dosen) && $user->apakahPembimbingAktif();
         });

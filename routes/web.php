@@ -3,6 +3,7 @@
 use App\Http\Controllers\AntreanVerifikasiController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\Auth\LupaKataSandiController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\StatusAkunController;
 use App\Http\Controllers\Auth\TwoFactorController;
@@ -51,6 +52,7 @@ use App\Http\Controllers\YudisiumMahasiswaController;
 use App\Http\Controllers\YudisiumVerifikasiController;
 use App\Models\HalamanStatis;
 use App\Models\KontenBeranda;
+use App\Models\Pengajuan;
 use App\Models\PeriodeAkademik;
 use App\Support\MenuHelper;
 use Illuminate\Http\Request;
@@ -184,6 +186,20 @@ Route::get('/inventaris/{token}', [InventarisPublikController::class, 'tunjukkan
 // Masuk (Login)
 Route::get('/login', [LoginController::class, 'showLoginForm'])->name('login');
 Route::post('/login', [LoginController::class, 'login']);
+
+// Lupa / Reset Kata Sandi (email terdaftar)
+Route::middleware('guest')->group(function () {
+    Route::get('/lupa-kata-sandi', [LupaKataSandiController::class, 'tampilkanFormPermintaan'])
+        ->name('password.request');
+    Route::post('/lupa-kata-sandi', [LupaKataSandiController::class, 'kirimTautan'])
+        ->middleware('throttle:5,1')
+        ->name('password.email');
+    Route::get('/reset-kata-sandi/{token}', [LupaKataSandiController::class, 'tampilkanFormReset'])
+        ->name('password.reset');
+    Route::post('/reset-kata-sandi', [LupaKataSandiController::class, 'reset'])
+        ->middleware('throttle:5,1')
+        ->name('password.update');
+});
 
 // Keluar (Logout) & Heartbeat Keamanan Sesi
 Route::post('/logout', [LoginController::class, 'logout'])
@@ -437,7 +453,9 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::post('/dasbor/mahasiswa/ajukan/{layanan:slug}/draf/{pengajuan?}', [PengajuanMahasiswaController::class, 'simpanDraf'])->name('dasbor.mahasiswa.ajukan.draf');
     Route::post('/dasbor/mahasiswa/ajukan/{layanan:slug}/kirim/{pengajuan?}', [PengajuanMahasiswaController::class, 'ajukan'])->name('dasbor.mahasiswa.ajukan.kirim');
     Route::get('/dasbor/mahasiswa/yudisium', [YudisiumMahasiswaController::class, 'index'])->name('dasbor.mahasiswa.yudisium');
-    Route::post('/dasbor/mahasiswa/yudisium/{pengajuan}/kirim-ke-pa', [YudisiumMahasiswaController::class, 'kirimKePa'])->name('dasbor.mahasiswa.yudisium.kirim');
+    Route::post('/dasbor/mahasiswa/yudisium/kirim-ke-pa', [YudisiumMahasiswaController::class, 'kirimKePa'])->name('dasbor.mahasiswa.yudisium.kirim');
+    Route::get('/dasbor/mahasiswa/yudisium/{pengajuan}/unduh-surat-persetujuan', [YudisiumMahasiswaController::class, 'unduhSuratPersetujuan'])->name('dasbor.mahasiswa.yudisium.unduh-surat');
+    Route::get('/dasbor/mahasiswa/yudisium/{pengajuan}/unduh-form-persetujuan', fn (Pengajuan $pengajuan) => redirect()->route('dasbor.mahasiswa.yudisium.unduh-surat', $pengajuan))->name('dasbor.mahasiswa.yudisium.unduh-form');
     Route::post('/dasbor/mahasiswa/yudisium/{pengajuan}/pilih-turnitin', [YudisiumMahasiswaController::class, 'pilihTurnitin'])->name('dasbor.mahasiswa.yudisium.pilih-turnitin');
     Route::get('/dasbor/mahasiswa/pengajuan/{pengajuan}', [PengajuanMahasiswaController::class, 'show'])->name('dasbor.mahasiswa.pengajuan.show');
     Route::post('/dasbor/mahasiswa/pengajuan/{pengajuan}/batalkan', [PengajuanMahasiswaController::class, 'batalkan'])->name('dasbor.mahasiswa.pengajuan.batalkan');
@@ -480,13 +498,9 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::get('/dasbor/mahasiswa/tagihan/{tagihanMahasiswa}', [TagihanMahasiswaController::class, 'show'])->name('dasbor.mahasiswa.tagihan.show');
     Route::post('/dasbor/mahasiswa/tagihan/{tagihanMahasiswa}/bayar', [TagihanMahasiswaController::class, 'bayar'])->name('dasbor.mahasiswa.tagihan.bayar');
 
+    // Fitur pengajuan Dosen PA sudah live di Profil; route nama lama diarahkan agar tautan lama tidak ke halaman "pengerjaan".
     Route::get('/dasbor/mahasiswa/ajukan-relasi', function () {
-        return view('dasbor.pengerjaan', [
-            'judul' => 'Ajukan Dosen PA / Pembimbing',
-            'modul' => 'M2 (Pengajuan Relasi Akademik)',
-            'deskripsi' => 'Formulir permohonan penetapan Dosen Pembimbing Akademik atau Dosen Pembimbing Skripsi.',
-            'ikon' => 'tambah-dokumen',
-        ]);
+        return redirect()->to(route('profil').'#dosen-pa');
     })->name('dasbor.mahasiswa.ajukan-relasi')->middleware(['auth', 'can:ajukan-relasi']);
 
     // Menu Dosen: Konfirmasi Relasi & Daftar Mahasiswa Bimbingan
@@ -525,7 +539,6 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::post('/dasbor/dosen/tugas/yudisium/{pengajuan}/berkas/nilai', [YudisiumVerifikasiController::class, 'nilai'])->name('dasbor.dosen.tugas.yudisium.nilai');
     Route::post('/dasbor/dosen/tugas/yudisium/{pengajuan}/berkas/nilai-massal', [YudisiumVerifikasiController::class, 'nilaiMassal'])->name('dasbor.dosen.tugas.yudisium.nilai-massal');
     Route::post('/dasbor/dosen/tugas/yudisium/{pengajuan}/keputusan-pa', [YudisiumVerifikasiController::class, 'putusPa'])->name('dasbor.dosen.tugas.yudisium.putus-pa');
-    Route::post('/dasbor/dosen/tugas/yudisium/{pengajuan}/keputusan-kaprodi', [YudisiumVerifikasiController::class, 'putusKaprodi'])->name('dasbor.dosen.tugas.yudisium.putus-kaprodi');
     Route::get('/dasbor/dosen/tugas/pembimbing', [TugasJabatanDosenController::class, 'pembimbing'])->name('dasbor.dosen.tugas.pembimbing');
     Route::get('/dasbor/dosen/tugas/pengajuan/{pengajuan}', [TugasJabatanDosenController::class, 'showPengajuan'])->name('dasbor.dosen.tugas.pengajuan.show');
     Route::post('/dasbor/dosen/tugas/pengajuan/{pengajuan}/catatan', [TugasJabatanDosenController::class, 'simpanCatatanInternal'])->name('dasbor.dosen.tugas.pengajuan.catatan');

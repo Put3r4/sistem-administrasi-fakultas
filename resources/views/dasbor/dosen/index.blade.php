@@ -145,18 +145,9 @@
             
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
                 <div class="space-y-2 max-w-2xl">
-                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-white/10 text-white border border-white/20">
-                        <span class="w-2 h-2 rounded-full bg-[#BB080B]"></span>
-                        <span>Ruang Kerja Dosen: {{ $tampilanAktif }}</span>
-                    </div>
-
                     <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
                         Selamat Datang, {{ $namaPengguna }}!
                     </h1>
-
-                    <p class="text-xs sm:text-sm text-neutral-300 leading-relaxed">
-                        Kelola permohonan persuratan dosen serta selesaikan tugas jabatan struktural (Kaprodi, Dosen PA, Pembimbing Skripsi, dan Kepala Lab) dalam satu portal terpadu.
-                    </p>
                 </div>
 
                 <div class="flex flex-wrap gap-2.5 shrink-0">
@@ -203,7 +194,6 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Layanan Saya</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Daftar permohonan surat dan status penanganan administratif aktif.</p>
                 </div>
                 <div class="flex flex-wrap items-center gap-3 shrink-0">
                     <a
@@ -325,7 +315,6 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Peminjaman Sarpras & Fasilitas Laboratorium</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Ruangan dan inventaris yang sedang Anda pinjam atau pakai saat ini.</p>
                 </div>
                 <a
                     href="{{ route('dasbor.dosen.peminjaman-ruangan') }}"
@@ -397,9 +386,6 @@
                             <span class="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-[#BB080B] text-white">
                                 Tugas Kepala Laboratorium
                             </span>
-                            <span class="text-xs text-neutral-500 font-medium">
-                                Cakupan: {{ $tugasKalab['ruangan_cakupan'] }} Laboratorium Terdaftar
-                            </span>
                         </div>
                         <h2 class="text-base font-bold text-[#191919]">Antrean Otorisasi Fasilitas & Inspeksi Alat Lab</h2>
                     </div>
@@ -462,7 +448,6 @@
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                         <h2 class="text-base font-bold text-[#191919]">Distribusi Tugas Jabatan Struktural</h2>
-                        <p class="text-xs text-neutral-500 mt-0.5">Daftar beban verifikasi persetujuan berdasarkan peran jabatan yang diemban.</p>
                     </div>
                     <span class="text-xs text-neutral-500 font-mono">Pilihan Tampilan: <strong>{{ $tampilanAktif }}</strong></span>
                 </div>
@@ -502,20 +487,19 @@
             </div>
         @endif
 
-        <!-- Antrean Verifikasi Form 06 Yudisium (Dosen PA) -->
+        <!-- Antrean Verifikasi Yudisium (Dosen PA) -->
         @if(count($form06Menunggu) > 0)
             <div class="p-6 rounded-3xl bg-white border-2 border-[#1B4D89]/30 shadow-xs space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                     <div>
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#1B4D89] text-white">Form 06 Yudisium</span>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#1B4D89] text-white">Yudisium</span>
                         <h2 class="text-base font-bold text-[#191919] mt-1">Verifikasi Kelayakan Yudisium (Dosen PA)</h2>
-                        <p class="text-xs text-neutral-500 mt-0.5">Mahasiswa bimbingan berikut menunggu persetujuan Form 06 sebelum dapat diproses Admin Fakultas.</p>
                     </div>
                     <a
-                        href="{{ route('dasbor.dosen.tugas.pa') }}"
+                        href="{{ route('dasbor.dosen.tugas.yudisium', ['belum_selesai' => 1]) }}"
                         class="min-h-[44px] px-4 py-2 rounded-xl bg-[#1B4D89] hover:bg-[#153D6D] text-white text-xs font-semibold transition-colors flex items-center gap-2 shrink-0"
                     >
-                        <span>Buka Ruang Kerja PA</span>
+                        <span>Buka Verifikasi Yudisium</span>
                     </a>
                 </div>
 
@@ -529,7 +513,7 @@
                             </div>
                             @if($f06['pengajuan_id'])
                                 <a
-                                    href="{{ route('dasbor.dosen.tugas.pengajuan.show', $f06['pengajuan_id']) }}"
+                                    href="{{ route('dasbor.dosen.tugas.yudisium.verifikasi', $f06['pengajuan_id']) }}"
                                     class="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold shrink-0 inline-flex items-center"
                                 >
                                     Verifikasi
@@ -547,7 +531,6 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Antrean Tugas Jabatan: {{ $tampilanAktif }}</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Persetujuan kelayakan yudisium, rekomendasi cuti, pengesahan remedial, dan bimbingan skripsi.</p>
                 </div>
                 <div class="text-xs text-neutral-500">
                     Menampilkan <span class="font-bold text-[#191919] tabular-nums">{{ count($data['tugas_jabatan']) }}</span> permohonan menunggu tindakan
@@ -631,7 +614,6 @@
                     <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#C9C5BE]">
                         <div>
                             <h2 class="text-base font-bold text-[#191919]">Dokumen Terbit Terbaru</h2>
-                            <p class="text-xs text-neutral-500 mt-0.5">Surat Tugas Dosen dan Lembar Disposisi Sarpras sah terbaru.</p>
                         </div>
                         <a
                             href="{{ route('dasbor.dosen.dokumen') }}"
@@ -694,7 +676,6 @@
                     <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#C9C5BE]">
                         <div>
                             <h2 class="text-base font-bold text-[#191919]">Ringkasan Mahasiswa Bimbingan</h2>
-                            <p class="text-xs text-neutral-500 mt-0.5">Jumlah mahasiswa bimbingan aktif per kategori.</p>
                         </div>
                         <span class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-[#F0EDE8] text-[#191919] tabular-nums">
                             {{ $ringkasanBimbingan['total'] }} Aktif
@@ -742,7 +723,6 @@
                     <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#C9C5BE]">
                         <div>
                             <h2 class="text-base font-bold text-[#191919]">Pengumuman Resmi Fakultas</h2>
-                            <p class="text-xs text-neutral-500 mt-0.5">Siaran informasi terbaru untuk dosen FRS UTS.</p>
                         </div>
                         <a
                             href="{{ route('dasbor.pengumuman.index') }}"

@@ -175,7 +175,7 @@ class TahapM66YudisiumTerpaduTest extends TestCase
     }
 
     /**
-     * Uji 2: Portal privat Dosen PA Form 06.
+     * Uji 2: Portal privat Dosen PA checklist yudisium.
      * Hanya Dosen PA yang berwenang, dan 5 checklist wajib terpenuhi.
      */
     public function test_alur_privat_dosen_pa_verifikasi_form_06(): void
@@ -200,7 +200,7 @@ class TahapM66YudisiumTerpaduTest extends TestCase
                     'pembimbing_nama' => 'Dr. Pembimbing Akademik, M.T.',
                     'penguji_1_nama' => 'Penguji Satu, M.Kom.',
                     'penguji_2_nama' => 'Penguji Dua, M.Sc.',
-                    'nilai_ta' => 'A',
+                    'nilai_ta' => '3.50',
                     'ukuran_toga' => 'L',
                 ],
             ],
@@ -213,7 +213,7 @@ class TahapM66YudisiumTerpaduTest extends TestCase
             'pembimbing_nama' => $this->dosenPa->id,
             'penguji_1_nama' => $this->dosenLain->id,
             'penguji_2_nama' => $this->dosenLain->id,
-            'nilai_ta' => 'A',
+            'nilai_ta' => '3.50',
             'ukuran_toga' => 'L',
         ], $this->mahasiswa);
 
@@ -244,7 +244,7 @@ class TahapM66YudisiumTerpaduTest extends TestCase
     }
 
     /**
-     * Uji 2b: Dosen PA menyetujui dengan kelengkapan 5 butir checklist Form 06.
+     * Uji 2b: Dosen PA menyetujui dengan kelengkapan 5 butir checklist Surat Persetujuan Yudisium.
      */
     public function test_dosen_pa_berhasil_menyetujui_form_06_dengan_5_checklist(): void
     {
@@ -267,7 +267,7 @@ class TahapM66YudisiumTerpaduTest extends TestCase
         $yudisiumService->daftarkanYudisium($pengajuan, [
             'dosen_pa_id' => $this->dosenPa->id,
             'judul_skripsi' => 'Sistem Rekomendasi Akademik',
-            'nilai_ta' => 'A',
+            'nilai_ta' => '3.50',
             'ukuran_toga' => 'XL',
         ], $this->mahasiswa);
 
@@ -340,11 +340,11 @@ class TahapM66YudisiumTerpaduTest extends TestCase
         $yudisiumService->daftarkanYudisium($pengajuan, [
             'dosen_pa_id' => $this->dosenPa->id,
             'judul_skripsi' => 'Analisis Performa Sistem Jaringan',
-            'nilai_ta' => 'A',
+            'nilai_ta' => '3.50',
             'ukuran_toga' => 'M',
         ], $this->mahasiswa);
 
-        // A. Coba input kelulusan saat Form 06 belum disetujui Dosen PA -> Tolak
+        // A. Coba input kelulusan saat Surat Persetujuan belum disetujui Dosen PA -> Tolak
         try {
             $yudisiumService->inputManualKelulusanAdmin($pengajuan, $this->adminFakultas, 3.50, 146, '2026-11-20');
             $this->fail('Harusnya ditolak sebelum Dosen PA menyetujui.');
@@ -352,7 +352,7 @@ class TahapM66YudisiumTerpaduTest extends TestCase
             $this->assertArrayHasKey('dosen_pa', $e->errors());
         }
 
-        // Setujui Form 06 oleh Dosen PA
+        // Setujui checklist yudisium oleh Dosen PA
         $yudisiumService->verifikasiForm06(
             $pengajuan,
             $this->dosenPa,
@@ -428,7 +428,7 @@ class TahapM66YudisiumTerpaduTest extends TestCase
                 'data_form' => [
                     'dosen_pa_id' => $this->dosenPa->id,
                     'judul_skripsi' => 'Pengembangan Sistem Tenaga Surya Mandiri',
-                    'nilai_ta' => 'A',
+                    'nilai_ta' => '3.50',
                     'ukuran_toga' => 'L',
                 ],
             ],
@@ -437,11 +437,11 @@ class TahapM66YudisiumTerpaduTest extends TestCase
         $yudisiumService->daftarkanYudisium($pengajuan, [
             'dosen_pa_id' => $this->dosenPa->id,
             'judul_skripsi' => 'Pengembangan Sistem Tenaga Surya Mandiri',
-            'nilai_ta' => 'A',
+            'nilai_ta' => '3.50',
             'ukuran_toga' => 'L',
         ], $this->mahasiswa);
 
-        // Verifikasi Form 06
+        // Verifikasi checklist yudisium
         $yudisiumService->verifikasiForm06(
             $pengajuan,
             $this->dosenPa,
@@ -496,7 +496,7 @@ class TahapM66YudisiumTerpaduTest extends TestCase
                 'data_form' => [
                     'dosen_pa_id' => $this->dosenPa->id,
                     'judul_skripsi' => 'Perancangan Motor Induksi Efisiensi Tinggi',
-                    'nilai_ta' => 'A',
+                    'nilai_ta' => '3.50',
                     'ukuran_toga' => 'XL',
                 ],
             ],
@@ -505,7 +505,7 @@ class TahapM66YudisiumTerpaduTest extends TestCase
         $yudisiumService->daftarkanYudisium($pengajuan, [
             'dosen_pa_id' => $this->dosenPa->id,
             'judul_skripsi' => 'Perancangan Motor Induksi Efisiensi Tinggi',
-            'nilai_ta' => 'A',
+            'nilai_ta' => '3.50',
             'ukuran_toga' => 'XL',
         ], $this->mahasiswa);
 

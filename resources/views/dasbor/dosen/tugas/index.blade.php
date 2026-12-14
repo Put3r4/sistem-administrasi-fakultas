@@ -11,7 +11,6 @@
     <div class="space-y-6">
         <x-judul-halaman
             judul="Tugas & Otorisasi Jabatan Dosen"
-            deskripsi="Ikhtisar ruang kerja jabatan struktural (Kaprodi, Sekprodi, Kepala Lab) dan penugasan pembimbingan akademik/skripsi yang sedang aktif Anda emban."
         >
             @if(($relasiMenunggu ?? 0) > 0)
                 <x-slot:aksi>
@@ -50,10 +49,6 @@
                             <h2 class="text-base font-extrabold text-[#191919] leading-snug">
                                 {{ $kartu['judul'] }}
                             </h2>
-
-                            <p class="text-xs text-neutral-600 leading-relaxed">
-                                {{ $kartu['deskripsi'] }}
-                            </p>
                         </div>
 
                         <div class="pt-4 border-t border-[#C9C5BE]/60">

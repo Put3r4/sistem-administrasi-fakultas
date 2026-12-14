@@ -18,9 +18,6 @@
             <div>
                 <span class="text-xs font-bold tracking-wider uppercase text-[#BB080B]">Arsip Resmi Dosen</span>
                 <h1 class="text-xl sm:text-2xl font-extrabold text-[#191919] tracking-tight mt-1">Dokumen Saya</h1>
-                <p class="text-xs sm:text-sm text-neutral-600 mt-0.5">
-                    Arsip Surat Tugas Dosen (STD), SK resmi, serta Lembar Disposisi Peminjaman Sarpras ber-QR Code yang sah untuk akun Anda.
-                </p>
             </div>
 
             <form method="GET" action="{{ route('dasbor.dosen.dokumen') }}" class="flex items-center gap-2">

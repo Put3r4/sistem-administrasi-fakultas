@@ -11,6 +11,7 @@ use App\Enums\TipeKolom;
 use App\Models\Berkas;
 use App\Models\KolomLayanan;
 use App\Models\Layanan;
+use App\Models\PendaftaranYudisium;
 use App\Models\Pengajuan;
 use App\Models\PersyaratanLayanan;
 use App\Models\Prodi;
@@ -55,13 +56,14 @@ class FormulirYudisiumRevisiTest extends TestCase
         $kodeUrut = $persyaratan->pluck('kode_slot')->values()->all();
         $idxProdi = array_search('form_01_bebas_perpus_prodi', $kodeUrut, true);
         $idxUniv = array_search('bebas_perpus_universitas', $kodeUrut, true);
-        $idxTurnitin = array_search('bukti_turnitin', $kodeUrut, true);
+        $idxScanPersetujuan = array_search('surat_persetujuan_yudisium_ttd', $kodeUrut, true);
 
         $this->assertNotFalse($idxProdi);
         $this->assertNotFalse($idxUniv);
         $this->assertLessThan($idxUniv, $idxProdi);
-        $this->assertFalse($persyaratan->firstWhere('kode_slot', 'bukti_turnitin')?->wajib);
-        $this->assertNotFalse($idxTurnitin);
+        $this->assertNotFalse($idxScanPersetujuan);
+        $this->assertTrue($persyaratan->firstWhere('kode_slot', 'surat_persetujuan_yudisium_ttd')?->wajib);
+        $this->assertNull($persyaratan->firstWhere('kode_slot', 'bukti_turnitin'));
 
         $kolomWa = KolomLayanan::query()
             ->where('layanan_id', $layanan->id)
@@ -70,7 +72,7 @@ class FormulirYudisiumRevisiTest extends TestCase
         $this->assertSame(TipeKolom::OtomatisDariAkun, $kolomWa->tipe_kolom);
     }
 
-    public function test_halaman_formulir_yudisium_menampilkan_wa_dari_akun_dan_relasi_pa(): void
+    public function test_ajukan_yudisium_sebelum_siap_mengalihkan_ke_menu_pendaftaran(): void
     {
         $mahasiswa = $this->buatMahasiswa(['no_wa' => '081355512345']);
         $dosenPa = $this->buatDosenAktif();
@@ -84,14 +86,128 @@ class FormulirYudisiumRevisiTest extends TestCase
         $halaman = $this->actingAs($mahasiswa)
             ->get(route('dasbor.mahasiswa.ajukan.buat', 'yudisium'));
 
+        $halaman->assertRedirect(route('dasbor.mahasiswa.yudisium'));
+    }
+
+    public function test_menu_pendaftaran_yudisium_menampilkan_kolom_katalog_dan_relasi_pa(): void
+    {
+        $mahasiswa = $this->buatMahasiswa(['no_wa' => '081355512345']);
+        $dosenPa = $this->buatDosenAktif();
+        RelasiAkademik::factory()->dikonfirmasi()->create([
+            'mahasiswa_id' => $mahasiswa->id,
+            'dosen_id' => $dosenPa->id,
+            'jenis' => JenisRelasi::Pa,
+            'diajukan_oleh' => $mahasiswa->id,
+        ]);
+
+        $halaman = $this->actingAs($mahasiswa)
+            ->get(route('dasbor.mahasiswa.yudisium'));
+
         $halaman->assertOk();
-        $halaman->assertSee('Nomor WhatsApp Aktif Mahasiswa');
-        $halaman->assertSee('(Otomatis dari Akun)', false);
-        $halaman->assertSee('Dari Relasi Akademik', false);
+        $halaman->assertSee('Judul Skripsi (Bahasa Indonesia)');
+        $halaman->assertSee('Judul Skripsi (Bahasa Inggris / US)');
+        $halaman->assertSee('Nama Dosen Pembimbing Skripsi');
+        $halaman->assertSee('Nama Dosen Penguji 1');
+        $halaman->assertSee('Nama Dosen Penguji 2');
+        $halaman->assertSee('Nilai Tugas Akhir');
+        $halaman->assertSee('Ukuran Baju Toga Wisuda');
+        $halaman->assertSee('Transkrip Nilai');
+        $halaman->assertSee('Dosen PA aktif');
+        $halaman->assertDontSee('Nomor WhatsApp Aktif Mahasiswa');
+    }
+
+    public function test_halaman_unggah_fakultas_yudisium_setelah_siap_tanpa_form_ganda(): void
+    {
+        $mahasiswa = $this->buatMahasiswa(['no_wa' => '081355512345']);
+        $dosenPa = $this->buatDosenAktif();
+        RelasiAkademik::factory()->dikonfirmasi()->create([
+            'mahasiswa_id' => $mahasiswa->id,
+            'dosen_id' => $dosenPa->id,
+            'jenis' => JenisRelasi::Pa,
+            'diajukan_oleh' => $mahasiswa->id,
+        ]);
+
+        $pengajuan = $this->buatPengajuanSiapFakultas($mahasiswa, $dosenPa);
+
+        $halaman = $this->actingAs($mahasiswa)
+            ->get(route('dasbor.mahasiswa.ajukan.edit', ['yudisium', $pengajuan]));
+
+        $halaman->assertOk();
         $halaman->assertSee('Bebas Perpustakaan Program Studi');
-        $halaman->assertDontSee('Form 01 -');
-        $halaman->assertSee('(Opsional)', false);
-        $halaman->assertSee('Uji Plagiasi Turnitin');
+        $halaman->assertSee('Surat Persetujuan Yudisium (Scan TTD Basah)');
+        $halaman->assertSee('Periksa Ringkasan', false);
+        $halaman->assertDontSee('berkas_bukti_upload_repositori', false);
+        $halaman->assertDontSee('Bukti Unggah Mandiri Repositori Perpustakaan UTS', false);
+        $halaman->assertDontSee('Uji Plagiasi Turnitin');
+        $halaman->assertDontSee('Data Permohonan & Biodata Akademik');
+        $halaman->assertSee('Data formulir sudah terkunci', false);
+    }
+
+    public function test_pratinjau_yudisium_mengembalikan_pdf_skl_draf(): void
+    {
+        $mahasiswa = $this->buatMahasiswa(['no_wa' => '081355512345']);
+        $dosenPa = $this->buatDosenAktif();
+        RelasiAkademik::factory()->dikonfirmasi()->create([
+            'mahasiswa_id' => $mahasiswa->id,
+            'dosen_id' => $dosenPa->id,
+            'jenis' => JenisRelasi::Pa,
+            'diajukan_oleh' => $mahasiswa->id,
+        ]);
+
+        $response = $this->actingAs($mahasiswa)->followingRedirects()->post(
+            route('dasbor.mahasiswa.ajukan.pratinjau', 'yudisium'),
+            [
+                'jenis_pratinjau' => 'utama',
+                'dosen_pa_id' => $dosenPa->id,
+                'judul_skripsi' => 'Judul Skripsi Pratinjau Yudisium',
+                'judul_skripsi_en' => 'Yudisium Preview Thesis Title',
+                'pembimbing_nama' => $dosenPa->id,
+                'penguji_1_nama' => $dosenPa->id,
+                'penguji_2_nama' => $dosenPa->id,
+                'nilai_ta' => '3.50',
+                'ukuran_toga' => 'L',
+                'no_hp' => '081355512345',
+            ]
+        );
+
+        $response->assertOk();
+        $this->assertStringStartsWith('%PDF-', $response->getContent());
+        $this->assertSame(0, Pengajuan::query()->count());
+
+        $htmlPratinjau = view('pdf.layanan-skl', [
+            'nomor_surat' => '[DRAF]',
+            'nama_mahasiswa' => $mahasiswa->nama,
+            'nim' => $mahasiswa->profilMahasiswa?->nim,
+            'prodi' => $mahasiswa->profilMahasiswa?->prodi?->nama,
+            'pemohon' => ['nama' => $mahasiswa->nama, 'nim' => $mahasiswa->profilMahasiswa?->nim],
+            'ipk' => '-',
+            'tanggal_lulus' => '-',
+            'isPratinjau' => true,
+        ])->render();
+        $this->assertStringContainsString('Diisi Admin Fakultas', $htmlPratinjau);
+    }
+
+    public function test_halaman_unggah_fakultas_yudisium_menampilkan_pratinjau_skl_setelah_siap(): void
+    {
+        $mahasiswa = $this->buatMahasiswa(['no_wa' => '081355512345']);
+        $dosenPa = $this->buatDosenAktif();
+        RelasiAkademik::factory()->dikonfirmasi()->create([
+            'mahasiswa_id' => $mahasiswa->id,
+            'dosen_id' => $dosenPa->id,
+            'jenis' => JenisRelasi::Pa,
+            'diajukan_oleh' => $mahasiswa->id,
+        ]);
+
+        $pengajuan = $this->buatPengajuanSiapFakultas($mahasiswa, $dosenPa);
+
+        $halaman = $this->actingAs($mahasiswa)
+            ->get(route('dasbor.mahasiswa.ajukan.edit', ['yudisium', $pengajuan]));
+
+        $halaman->assertOk();
+        $halaman->assertSee('Surat Keterangan Lulus (draf)', false);
+        $halaman->assertSee('Pendaftaran Yudisium', false);
+        $halaman->assertSee('Unggah Daftar Persyaratan', false);
+        $halaman->assertSee('Ajukan ke Fakultas', false);
     }
 
     public function test_ajukan_yudisium_menolak_tanpa_relasi_dosen_pa(): void
@@ -109,16 +225,22 @@ class FormulirYudisiumRevisiTest extends TestCase
             'status' => StatusPengajuan::Draf,
             'snapshot_data' => ['data_form' => []],
         ]);
+        PendaftaranYudisium::query()->create([
+            'pengajuan_id' => $pengajuan->id,
+            'dosen_pa_id' => $dosenPa->id,
+            'tahap' => TahapYudisium::SiapDiajukan,
+            'judul_skripsi' => 'Judul Skripsi Tanpa Relasi PA',
+        ]);
 
         try {
-            app(PengajuanService::class)->ajukan($pengajuan, [
+            app(PengajuanService::class)->ajukan($pengajuan->fresh(['yudisium', 'layanan']), [
                 'dosen_pa_id' => $dosenPa->id,
                 'judul_skripsi' => 'Judul Skripsi Tanpa Relasi PA',
                 'judul_skripsi_en' => 'Thesis Without Academic Advisor Relation',
                 'pembimbing_nama' => $pembimbing->id,
                 'penguji_1_nama' => $penguji1->id,
                 'penguji_2_nama' => $penguji2->id,
-                'nilai_ta' => 'A',
+                'nilai_ta' => '3.50',
                 'ukuran_toga' => 'L',
                 'no_hp' => '081234567890',
             ]);
@@ -129,7 +251,118 @@ class FormulirYudisiumRevisiTest extends TestCase
         }
     }
 
-    public function test_kirim_ke_pa_boleh_tanpa_pilih_turnitin_opsional(): void
+    public function test_ajukan_yudisium_lolos_gerbang_tahap_saat_siap_diajukan(): void
+    {
+        $mahasiswa = $this->buatMahasiswa(['no_wa' => '081355512345']);
+        $dosenPa = $this->buatDosenAktif();
+        $pembimbing = $this->buatDosenAktif();
+        $penguji1 = $this->buatDosenAktif();
+        $penguji2 = $this->buatDosenAktif();
+        RelasiAkademik::factory()->dikonfirmasi()->create([
+            'mahasiswa_id' => $mahasiswa->id,
+            'dosen_id' => $dosenPa->id,
+            'jenis' => JenisRelasi::Pa,
+            'diajukan_oleh' => $mahasiswa->id,
+        ]);
+
+        $layanan = Layanan::query()->where('kode', '15_16')->firstOrFail();
+        $pengajuan = Pengajuan::factory()->draf()->create([
+            'layanan_id' => $layanan->id,
+            'user_id' => $mahasiswa->id,
+        ]);
+
+        app(YudisiumService::class)->daftarkanYudisium($pengajuan, [
+            'judul_skripsi' => 'Judul Skripsi Siap Diajukan',
+        ], $mahasiswa);
+        $pengajuan->fresh('yudisium')->yudisium->update([
+            'tahap' => TahapYudisium::SiapDiajukan,
+        ]);
+
+        foreach ($layanan->persyaratan()->where('is_active', true)->where('wajib', true)->get() as $syarat) {
+            if ($syarat->kode_slot === 'bukti_turnitin') {
+                continue;
+            }
+            Berkas::factory()->create([
+                'pengajuan_id' => $pengajuan->id,
+                'persyaratan_id' => $syarat->id,
+                'aktif' => true,
+                'diunggah_oleh' => $mahasiswa->id,
+            ]);
+        }
+
+        try {
+            app(PengajuanService::class)->ajukan($pengajuan->fresh(['yudisium', 'layanan']), [
+                'dosen_pa_id' => $dosenPa->id,
+                'judul_skripsi' => 'Judul Skripsi Siap Diajukan',
+                'judul_skripsi_en' => 'Thesis Ready To Submit',
+                'pembimbing_nama' => $pembimbing->id,
+                'penguji_1_nama' => $penguji1->id,
+                'penguji_2_nama' => $penguji2->id,
+                'nilai_ta' => '3.50',
+                'ukuran_toga' => 'L',
+                'no_hp' => '081355512345',
+            ]);
+        } catch (ValidationException $e) {
+            $this->assertArrayNotHasKey('tahap_yudisium', $e->errors());
+        }
+    }
+
+    public function test_ajukan_yudisium_ditolak_saat_tahap_persiapan(): void
+    {
+        $mahasiswa = $this->buatMahasiswa(['no_wa' => '081355512345']);
+        $dosenPa = $this->buatDosenAktif();
+        $pembimbing = $this->buatDosenAktif();
+        $penguji1 = $this->buatDosenAktif();
+        $penguji2 = $this->buatDosenAktif();
+        RelasiAkademik::factory()->dikonfirmasi()->create([
+            'mahasiswa_id' => $mahasiswa->id,
+            'dosen_id' => $dosenPa->id,
+            'jenis' => JenisRelasi::Pa,
+            'diajukan_oleh' => $mahasiswa->id,
+        ]);
+
+        $layanan = Layanan::query()->where('kode', '15_16')->firstOrFail();
+        $pengajuan = Pengajuan::factory()->draf()->create([
+            'layanan_id' => $layanan->id,
+            'user_id' => $mahasiswa->id,
+        ]);
+
+        app(YudisiumService::class)->daftarkanYudisium($pengajuan, [
+            'judul_skripsi' => 'Judul Skripsi Masih Persiapan',
+        ], $mahasiswa);
+
+        foreach ($layanan->persyaratan()->where('is_active', true)->where('wajib', true)->get() as $syarat) {
+            if ($syarat->kode_slot === 'bukti_turnitin') {
+                continue;
+            }
+            Berkas::factory()->create([
+                'pengajuan_id' => $pengajuan->id,
+                'persyaratan_id' => $syarat->id,
+                'aktif' => true,
+                'diunggah_oleh' => $mahasiswa->id,
+            ]);
+        }
+
+        try {
+            app(PengajuanService::class)->ajukan($pengajuan->fresh(['yudisium', 'layanan']), [
+                'dosen_pa_id' => $dosenPa->id,
+                'judul_skripsi' => 'Judul Skripsi Masih Persiapan',
+                'judul_skripsi_en' => 'Thesis Still In Preparation',
+                'pembimbing_nama' => $pembimbing->id,
+                'penguji_1_nama' => $penguji1->id,
+                'penguji_2_nama' => $penguji2->id,
+                'nilai_ta' => '3.50',
+                'ukuran_toga' => 'L',
+                'no_hp' => '081355512345',
+            ]);
+            $this->fail('Seharusnya ditolak karena tahap masih Persiapan.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('tahap_yudisium', $e->errors());
+            $this->assertStringContainsString('Dosen PA', $e->errors()['tahap_yudisium'][0]);
+        }
+    }
+
+    public function test_kirim_ke_pa_wajib_transkrip_tapi_tanpa_unggah_berkas_fakultas(): void
     {
         $mahasiswa = $this->buatMahasiswa();
         $dosenPa = $this->buatDosenAktif();
@@ -147,25 +380,34 @@ class FormulirYudisiumRevisiTest extends TestCase
         ]);
 
         app(YudisiumService::class)->daftarkanYudisium($pengajuan, [
-            'judul_skripsi' => 'Judul Skripsi Tanpa Turnitin',
+            'judul_skripsi' => 'Judul Skripsi Tanpa Berkas Fakultas',
         ], $mahasiswa);
 
-        foreach ($layanan->persyaratan()->where('is_active', true)->where('wajib', true)->get() as $syarat) {
-            if ($syarat->kode_slot === 'bukti_turnitin') {
-                continue;
-            }
-            Berkas::factory()->create([
-                'pengajuan_id' => $pengajuan->id,
-                'persyaratan_id' => $syarat->id,
-                'aktif' => true,
-                'diunggah_oleh' => $mahasiswa->id,
-            ]);
+        try {
+            app(YudisiumService::class)->kirimKePa($pengajuan->fresh(['yudisium', 'layanan.persyaratan', 'berkas']), $mahasiswa);
+            $this->fail('Seharusnya ditolak karena Transkrip Nilai belum diunggah.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('berkas_'.YudisiumService::KODE_SLOT_TRANSKRIP_PA, $e->errors());
         }
 
-        $pendaftaran = app(YudisiumService::class)->kirimKePa($pengajuan->fresh(['yudisium', 'layanan.persyaratan']), $mahasiswa);
+        $syaratTranskrip = $layanan->persyaratan()
+            ->where('kode_slot', YudisiumService::KODE_SLOT_TRANSKRIP_PA)
+            ->firstOrFail();
+        Berkas::factory()->create([
+            'pengajuan_id' => $pengajuan->id,
+            'persyaratan_id' => $syaratTranskrip->id,
+            'diunggah_oleh' => $mahasiswa->id,
+            'aktif' => true,
+            'nama_asli' => 'Transkrip_Nilai.pdf',
+        ]);
+
+        $pendaftaran = app(YudisiumService::class)->kirimKePa($pengajuan->fresh(['yudisium', 'layanan', 'berkas']), $mahasiswa);
 
         $this->assertSame(TahapYudisium::VerifikasiPa, $pendaftaran->tahap);
-        $this->assertNull($pendaftaran->pengajuan_turnitin_id);
+        $this->assertSame(1, $pengajuan->berkasAktif()->count());
+        $this->assertTrue(
+            $pengajuan->berkasAktif()->where('persyaratan_id', $syaratTranskrip->id)->exists()
+        );
     }
 
     public function test_halaman_buat_tagihan_memakai_dropdown_tahun_angkatan_dari_data_aktif(): void
@@ -207,7 +449,7 @@ class FormulirYudisiumRevisiTest extends TestCase
 
         $halaman = $this->actingAs($admin)->get(route('dasbor.admin-fakultas.pembayaran'));
         $halaman->assertOk();
-        $halaman->assertSee('Remedial, Yudisium, serta Tagihan Praktikum/Skripsi');
+        $halaman->assertSee('Pencatatan & Verifikasi Pembayaran Layanan');
         $halaman->assertSee('Praktikum &amp; Skripsi', false);
         $halaman->assertSee('Remedial &amp; Yudisium', false);
     }
@@ -233,5 +475,41 @@ class FormulirYudisiumRevisiTest extends TestCase
         ProfilDosen::factory()->create(['user_id' => $dosen->id]);
 
         return $dosen;
+    }
+
+    private function buatPengajuanSiapFakultas(User $mahasiswa, User $dosenPa): Pengajuan
+    {
+        $layanan = Layanan::query()->where('kode', '15_16')->firstOrFail();
+        $pengajuan = Pengajuan::factory()->draf()->create([
+            'layanan_id' => $layanan->id,
+            'user_id' => $mahasiswa->id,
+            'snapshot_data' => [
+                'data_form' => [
+                    'judul_skripsi' => 'Judul Skripsi Siap Fakultas',
+                    'judul_skripsi_en' => 'Faculty Ready Thesis Title',
+                    'nilai_ta' => '3.50',
+                    'ukuran_toga' => 'L',
+                    'pembimbing_nama' => $dosenPa->id,
+                    'penguji_1_nama' => $dosenPa->id,
+                    'penguji_2_nama' => $this->buatDosenAktif()->id,
+                ],
+            ],
+        ]);
+
+        app(YudisiumService::class)->daftarkanYudisium($pengajuan, [
+            'judul_skripsi' => 'Judul Skripsi Siap Fakultas',
+            'judul_skripsi_en' => 'Faculty Ready Thesis Title',
+            'nilai_ta' => '3.50',
+            'ukuran_toga' => 'L',
+            'pembimbing_nama' => $dosenPa->id,
+            'penguji_1_nama' => $dosenPa->id,
+            'penguji_2_nama' => $this->buatDosenAktif()->id,
+        ], $mahasiswa);
+
+        $pengajuan->fresh('yudisium')->yudisium->update([
+            'tahap' => TahapYudisium::SiapDiajukan,
+        ]);
+
+        return $pengajuan->fresh(['yudisium', 'layanan.persyaratan', 'berkasAktif']);
     }
 }

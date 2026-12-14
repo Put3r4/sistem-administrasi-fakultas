@@ -18,7 +18,6 @@
     <div class="space-y-6">
         <x-judul-halaman
             :judul="$tagihan?->judul ?? 'Detail Tagihan'"
-            :deskripsi="($tagihan?->kategori?->label() ?? 'Tagihan') . ' • ' . ($tagihan?->periode?->nama ?? '-') . ' • ' . ($tp?->prodi?->nama ?? '-')"
         >
             <x-slot:aksi>
                 <span class="px-3.5 py-1.5 rounded-xl border text-xs font-bold {{ $tagihanMahasiswa->status->badgeClass() }}">

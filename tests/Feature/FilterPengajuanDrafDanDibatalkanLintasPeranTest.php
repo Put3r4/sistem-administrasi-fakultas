@@ -421,7 +421,7 @@ class FilterPengajuanDrafDanDibatalkanLintasPeranTest extends TestCase
                 $this->assertFalse($policy->terbitkan($pihakLain, $pengajuan));
             }
 
-            // Yudisium Form 06 oleh Dosen PA juga menolak Draf & Dibatalkan
+            // Verifikasi yudisium oleh Dosen PA juga menolak Draf & Dibatalkan
             PendaftaranYudisium::create([
                 'pengajuan_id' => $pengajuan->id,
                 'dosen_pa_id' => $this->dosenPa->id,

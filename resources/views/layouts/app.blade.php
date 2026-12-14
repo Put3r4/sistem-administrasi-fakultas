@@ -146,21 +146,13 @@
                     </div>
                 </div>
 
-                <!-- Sisi Kanan: Jam WITA, Chip Tampilan, Notifikasi, Pengalih Peran, Akun -->
+                <!-- Sisi Kanan: Jam WITA, Notifikasi, Pengalih Peran, Akun -->
                 <div class="flex items-center gap-2 sm:gap-3 shrink-0">
                     <!-- Jam & Tanggal WITA Resmi -->
                     <div class="hidden xl:flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-[#C9C5BE] text-xs font-medium text-neutral-700 shadow-2xs">
                         <svg class="w-3.5 h-3.5 text-neutral-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         <span x-text="waktuWita">{{ \Carbon\Carbon::now('Asia/Makassar')->locale('id')->isoFormat('dddd, DD/MM/Y · HH.mm [WITA]') }}</span>
                     </div>
-
-                    <!-- Chip Tampilan Khusus (Bila Sedang Menyaring Peran/Jabatan) -->
-                    @if($tampilanChip = \App\Support\MenuHelper::tampilanAktif())
-                        <div class="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-[#BB080B]/10 text-[#BB080B] border border-[#BB080B]/25">
-                            <span class="w-1.5 h-1.5 rounded-full bg-[#BB080B]"></span>
-                            <span>Tampilan: {{ $tampilanChip }}</span>
-                        </div>
-                    @endif
 
                     <!-- Lonceng Notifikasi Interaktif -->
                     <x-lonceng-notifikasi />

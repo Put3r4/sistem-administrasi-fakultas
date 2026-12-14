@@ -26,6 +26,7 @@ use App\Notifications\JabatanDiakhiri;
 use App\Notifications\JabatanDitetapkan;
 use App\Services\AkunService;
 use App\Services\PerubahanDataService;
+use App\Support\UrutanTabel;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -82,7 +83,14 @@ class KelolaAkunController extends Controller
         $perPageInput = (int) $request->input('per_page', 10);
         $perPage = in_array($perPageInput, [10, 15, 25, 50], true) ? $perPageInput : 10;
 
-        $semuaAkun = $query->latest()->paginate($perPage)->withQueryString();
+        UrutanTabel::terapkan($query, $request, [
+            'nama' => 'nama',
+            'email' => 'email',
+            'status' => 'status_akun',
+            'dibuat' => 'created_at',
+        ], 'dibuat', 'desc');
+
+        $semuaAkun = $query->paginate($perPage)->withQueryString();
 
         $daftarPeran = Peran::orderBy('nama')->get();
         $daftarProdi = Prodi::orderBy('nama')->get();

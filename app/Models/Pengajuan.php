@@ -215,6 +215,59 @@ class Pengajuan extends Model
         return $this->hasMany(LinimasaPengajuan::class, 'pengajuan_id')->orderBy('created_at');
     }
 
+    /**
+     * Cuplikan jejak linimasa untuk tampilan trail (urut kronologis, batasi entri terbaru).
+     *
+     * @return array{
+     *     items: list<array{status: string, judul: string, waktu: string, aktor: string, catatan: ?string}>,
+     *     total: int,
+     *     dipotong: bool
+     * }
+     */
+    public function cuplikanLinimasa(int $batas = 5): array
+    {
+        $batas = max(1, $batas);
+
+        if ($this->relationLoaded('linimasa')) {
+            $semua = $this->linimasa->sortBy('created_at')->values();
+            $total = $semua->count();
+            $cuplikan = $semua->slice(max(0, $total - $batas))->values();
+        } else {
+            $total = $this->linimasa()->count();
+            $cuplikan = $this->linimasa()
+                ->with('pelaku')
+                ->reorder()
+                ->orderByDesc('created_at')
+                ->limit($batas)
+                ->get()
+                ->sortBy('created_at')
+                ->values();
+        }
+
+        $items = $cuplikan->map(function (LinimasaPengajuan $entri): array {
+            $statusKe = $entri->status_ke;
+            if ($statusKe instanceof \BackedEnum) {
+                $statusKe = $statusKe->value;
+            }
+
+            return [
+                'status' => (string) ($statusKe ?: 'Proses'),
+                'judul' => (string) ($entri->aksi ?: 'Perubahan status pengajuan'),
+                'waktu' => $entri->created_at
+                    ? $entri->created_at->timezone('Asia/Makassar')->format('d/m/Y · H:i').' WITA'
+                    : '-',
+                'aktor' => $entri->pelaku?->nama ?? $entri->pelaku?->name ?? 'Sistem',
+                'catatan' => $entri->catatan,
+            ];
+        })->all();
+
+        return [
+            'items' => $items,
+            'total' => $total,
+            'dipotong' => $total > $batas,
+        ];
+    }
+
     public function catatanInternal(): HasMany
     {
         return $this->hasMany(CatatanInternal::class, 'pengajuan_id')->orderBy('created_at', 'desc');

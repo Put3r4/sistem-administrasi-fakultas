@@ -83,18 +83,9 @@
             
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
                 <div class="space-y-2 max-w-2xl">
-                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-white/10 text-white border border-white/20">
-                        <span class="w-2 h-2 rounded-full bg-[#BB080B]"></span>
-                        <span>Ruang Kerja: Dekan Fakultas Rekayasa Sistem</span>
-                    </div>
-
                     <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
                         Selamat Datang, {{ $namaPengguna }}!
                     </h1>
-
-                    <p class="text-xs sm:text-sm text-neutral-300 leading-relaxed">
-                        Tinjauan kebijakan eksekutif fakultas: pengesahan SK resmi bertanda tangan digital QR Code, pengaturan periode akademik aktif, dan pembatalan dokumen terbit.
-                    </p>
                 </div>
 
                 <div class="flex flex-wrap gap-2.5 shrink-0">
@@ -186,7 +177,6 @@
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Periode Akademik dan Jadwal Layanan</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Penetapan rentang waktu buka dan tutup pendaftaran layanan administrasi fakultas.</p>
                 </div>
                 <a href="{{ route('dasbor.dekan.periode-akademik') }}" class="text-xs font-semibold text-[#BB080B] hover:underline flex items-center gap-1">
                     <span>Kelola Seluruh Jadwal</span>
@@ -247,7 +237,6 @@
                 <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
                     <div>
                         <h2 class="text-base font-bold text-[#191919]">Dokumen Diterbitkan Atas Nama Dekan</h2>
-                        <p class="text-xs text-neutral-500 mt-0.5">Umpan penerbitan surat dan SK bertanda tangan digital QR.</p>
                     </div>
                     <a href="{{ route('dasbor.dekan.dokumen-terbit') }}" class="min-h-[44px] inline-flex items-center text-xs font-semibold text-[#BB080B] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
                         Arsip Lengkap
@@ -295,7 +284,6 @@
                 <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
                     <div>
                         <h2 class="text-base font-bold text-[#191919]">Statistik Per Program Studi</h2>
-                        <p class="text-xs text-neutral-500 mt-0.5">Sebaran berkas pengajuan dan dokumen pada program studi fakultas.</p>
                     </div>
                     <span class="text-xs text-neutral-500 font-mono">{{ count($statistikProdi) }} Prodi</span>
                 </div>
@@ -335,7 +323,6 @@
                     <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
                         <div>
                             <h2 class="text-base font-bold text-[#191919]">Statistik Pengajuan & Penerbitan Dokumen Per Layanan</h2>
-                            <p class="text-xs text-neutral-500 mt-0.5">Sebaran berkas permohonan dan surat keterangan sah per jenis layanan akademik aktif.</p>
                         </div>
                         <span class="text-xs text-neutral-500 font-mono">{{ count($statistikLayanan) }} Layanan Aktif</span>
                     </div>

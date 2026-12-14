@@ -91,7 +91,6 @@
     >
         <x-judul-halaman
             judul="Buat Tagihan Baru (Praktikum / Skripsi)"
-            deskripsi="Ikuti 4 langkah: pilih program studi, filter angkatan/mahasiswa individual, atur tarif & rekening, lalu terbitkan."
         />
 
         <!-- Stepper 4 Langkah -->
@@ -288,11 +287,19 @@
                         <h2 class="text-sm font-bold text-[#191919]">
                             Langkah 2: Angkatan &amp; Penerima <span class="text-[#BB080B]">*</span>
                         </h2>
-                        <p class="text-xs text-[#66625C] mt-0.5">Hanya mahasiswa berstatus Aktif pada prodi terpilih yang masuk ke daftar penerima.</p>
                     </div>
-                    <span class="px-3 py-1.5 rounded-xl bg-[#EAF5ED] text-[#1E6B37] text-xs font-bold tabular-nums">
-                        Total Terpilih: <span x-text="pratinjau.total"></span> Mahasiswa
-                    </span>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span
+                            x-show="daftarDikecualikan.length > 0"
+                            x-cloak
+                            class="px-3 py-1.5 rounded-xl bg-[#FEF7E8] text-[#945B00] text-xs font-bold tabular-nums"
+                        >
+                            Dikecualikan: <span x-text="daftarDikecualikan.length"></span>
+                        </span>
+                        <span class="px-3 py-1.5 rounded-xl bg-[#EAF5ED] text-[#1E6B37] text-xs font-bold tabular-nums">
+                            Total Terpilih: <span x-text="pratinjau.total"></span> Mahasiswa
+                        </span>
+                    </div>
                 </div>
 
                 <!-- Pilihan Batch Angkatan (Dropdown dari data mahasiswa aktif prodi terpilih) -->
@@ -425,6 +432,58 @@
                         role="alert"
                         class="mt-1 text-xs font-medium text-[#BB080B]"
                     ></p>
+                </div>
+
+                <!-- Mahasiswa Dikecualikan (dapat dimasukkan kembali) -->
+                <div
+                    x-show="daftarDikecualikan.length > 0"
+                    x-cloak
+                    class="space-y-2 p-4 rounded-xl border border-[#E8D4A8] bg-[#FEF7E8]"
+                    aria-live="polite"
+                >
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                        <div>
+                            <h3 class="text-xs font-bold text-[#191919]">
+                                Mahasiswa Dikecualikan
+                                (<span x-text="daftarDikecualikan.length" class="tabular-nums"></span>)
+                            </h3>
+                            <p class="text-[11px] text-[#945B00] mt-0.5">
+                                Mereka tidak akan ditagih. Gunakan “Masukkan kembali” bila pengecualian dibatalkan.
+                            </p>
+                        </div>
+                    </div>
+                    <div class="border border-[#E8D4A8] rounded-xl overflow-hidden max-h-48 overflow-y-auto bg-white">
+                        <table class="w-full text-left border-collapse text-xs">
+                            <thead class="bg-[#FEF9C3]/60 border-b border-[#E8D4A8] text-[11px] font-bold uppercase text-[#66625C]">
+                                <tr>
+                                    <th class="py-2 px-3">NIM</th>
+                                    <th class="py-2 px-3">Nama Mahasiswa</th>
+                                    <th class="py-2 px-3">Prodi</th>
+                                    <th class="py-2 px-3">Angkatan</th>
+                                    <th class="py-2 px-3 text-right">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-[#E8D4A8]/60">
+                                <template x-for="m in daftarDikecualikan" :key="'dk-' + m.id">
+                                    <tr class="bg-white">
+                                        <td class="py-2 px-3 font-mono text-[#66625C]" x-text="m.nim"></td>
+                                        <td class="py-2 px-3 font-semibold text-[#191919]" x-text="m.nama"></td>
+                                        <td class="py-2 px-3 text-[#66625C]" x-text="m.prodi_nama"></td>
+                                        <td class="py-2 px-3 text-[#66625C]" x-text="m.angkatan"></td>
+                                        <td class="py-2 px-3 text-right">
+                                            <button
+                                                type="button"
+                                                @click="masukkanKembali(m.id)"
+                                                class="inline-flex items-center min-h-[32px] px-2.5 py-1 rounded-lg bg-[#1E6B37] hover:bg-[#17552C] text-white text-[11px] font-bold cursor-pointer"
+                                            >
+                                                Masukkan kembali
+                                            </button>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
 
                 <div class="flex justify-between pt-2 border-t border-[#C9C5BE]/60">
@@ -690,6 +749,7 @@
                     angkatanTerpilihDraft: '',
                     tambahanIds: konfig.tambahanIds || [],
                     kecualiIds: konfig.kecualiIds || [],
+                    dikecualikanLokal: [],
                     oldProdi: konfig.oldProdi || {},
                     galatServer: konfig.galatServer || {},
                     sentuh: {},
@@ -698,11 +758,24 @@
                     urlCariMahasiswa: konfig.urlCariMahasiswa,
                     konfigProdi: {},
                     nominalSkripsiMassal: '',
-                    pratinjau: { total: 0, per_prodi: {}, mahasiswa: [], dilewati: [] },
+                    pratinjau: { total: 0, per_prodi: {}, mahasiswa: [], dikecualikan: [], dilewati: [] },
                     sedangMuatPratinjau: false,
                     kataKunciCari: '',
                     hasilCari: [],
                     sedangCari: false,
+
+                    get daftarDikecualikan() {
+                        const peta = {};
+                        (this.pratinjau.dikecualikan || []).forEach((m) => {
+                            peta[m.id] = m;
+                        });
+                        (this.dikecualikanLokal || []).forEach((m) => {
+                            if (! peta[m.id]) {
+                                peta[m.id] = m;
+                            }
+                        });
+                        return Object.values(peta).sort((a, b) => String(a.nama || '').localeCompare(String(b.nama || ''), 'id'));
+                    },
 
                     get daftarAngkatanTersedia() {
                         if (! Array.isArray(this.prodiIds) || this.prodiIds.length === 0) {
@@ -1054,7 +1127,8 @@
 
                     async muatPratinjau() {
                         if (this.prodiIds.length === 0) {
-                            this.pratinjau = { total: 0, per_prodi: {}, mahasiswa: [], dilewati: [] };
+                            this.pratinjau = { total: 0, per_prodi: {}, mahasiswa: [], dikecualikan: [], dilewati: [] };
+                            this.dikecualikanLokal = [];
                             return;
                         }
                         this.sedangMuatPratinjau = true;
@@ -1069,6 +1143,11 @@
                             });
                             if (res.ok) {
                                 this.pratinjau = await res.json();
+                                const idsTerpilih = new Set((this.pratinjau.mahasiswa || []).map((m) => m.id));
+                                const idsServerKecuali = new Set((this.pratinjau.dikecualikan || []).map((m) => m.id));
+                                this.dikecualikanLokal = (this.dikecualikanLokal || []).filter(
+                                    (m) => ! idsTerpilih.has(m.id) && ! idsServerKecuali.has(m.id)
+                                );
                             }
                         } finally {
                             this.sedangMuatPratinjau = false;
@@ -1102,6 +1181,7 @@
                     tambahIndividu(id) {
                         id = Number(id);
                         this.kecualiIds = this.kecualiIds.filter((x) => x !== id);
+                        this.dikecualikanLokal = (this.dikecualikanLokal || []).filter((m) => m.id !== id);
                         if (!this.tambahanIds.includes(id)) {
                             this.tambahanIds.push(id);
                         }
@@ -1113,12 +1193,40 @@
 
                     kecualikan(id) {
                         id = Number(id);
+                        const baris = (this.pratinjau.mahasiswa || []).find((m) => m.id === id);
+                        if (baris && ! (this.dikecualikanLokal || []).some((m) => m.id === id)) {
+                            this.dikecualikanLokal.push({ ...baris });
+                        }
                         if (this.tambahanIds.includes(id)) {
                             this.tambahanIds = this.tambahanIds.filter((x) => x !== id);
-                        } else if (!this.kecualiIds.includes(id)) {
+                        }
+                        if (! this.kecualiIds.includes(id)) {
                             this.kecualiIds.push(id);
                         }
                         this.sentuhField('penerima');
+                        this.muatPratinjau();
+                    },
+
+                    masukkanKembali(id) {
+                        id = Number(id);
+                        const dariLokal = (this.dikecualikanLokal || []).find((m) => m.id === id);
+                        const dariServer = (this.pratinjau.dikecualikan || []).find((m) => m.id === id);
+                        const baris = dariLokal || dariServer || null;
+                        const sumber = baris?.sumber || 'batch';
+                        const angkatanMhs = String(baris?.angkatan || '').trim();
+                        const masihDalamBatch = angkatanMhs !== '' && this.angkatan.includes(angkatanMhs);
+
+                        this.kecualiIds = this.kecualiIds.filter((x) => x !== id);
+                        this.dikecualikanLokal = (this.dikecualikanLokal || []).filter((m) => m.id !== id);
+
+                        if (sumber === 'individual' || ! masihDalamBatch) {
+                            if (! this.tambahanIds.includes(id)) {
+                                this.tambahanIds.push(id);
+                            }
+                        }
+
+                        this.sentuhField('penerima');
+                        this.ubahField('angkatan');
                         this.muatPratinjau();
                     },
                 };

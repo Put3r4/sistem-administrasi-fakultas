@@ -37,10 +37,7 @@
             </div>
         @endif
         <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <h1 class="text-xl sm:text-2xl font-extrabold text-[#191919] tracking-tight">Arsip Dokumen Terbit FRS</h1>
-                <p class="text-xs sm:text-sm text-neutral-500 mt-0.5">Seluruh arsip surat dinas dan dokumen resmi bertanda tangan digital QR Code.</p>
-            </div>
+            <h1 class="text-xl sm:text-2xl font-extrabold text-[#191919] tracking-tight">Arsip Dokumen Terbit FRS</h1>
             <p class="text-sm font-semibold text-[#191919] tabular-nums sm:text-right shrink-0">
                 {{ $dokumenList->total() }} dokumen{{ request()->anyFilled(['cari', 'kategori', 'status', 'layanan', 'dari', 'sampai']) ? ' cocok dengan saringan ini' : ' dalam arsip' }}
             </p>

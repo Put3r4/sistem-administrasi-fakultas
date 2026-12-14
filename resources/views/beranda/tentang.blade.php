@@ -67,16 +67,9 @@
                 <div class="absolute top-0 left-0 w-2 h-full bg-[#BB080B]"></div>
                 <div class="max-w-3xl space-y-4">
                     <span class="text-xs font-bold tracking-wider uppercase text-[#BB080B]">Visi Utama Fakultas</span>
-                    <blockquote class="text-lg sm:text-2xl lg:text-3xl font-extrabold text-[#191919] leading-snug">
-                        &ldquo;{{ $teksVisi }}&rdquo;
-                    </blockquote>
-                    <div class="pt-2 flex flex-wrap items-center gap-2 sm:gap-3 text-xs text-[#66625C]">
-                        <span class="font-semibold text-[#191919]">Surat Keputusan Dekan</span>
-                        <span>&bull;</span>
-                        <span>{{ $visiMisi['pengesahan']['pejabat'] }} (NIDN: {{ $visiMisi['pengesahan']['nidn'] }})</span>
-                        <span>&bull;</span>
-                        <span>{{ $visiMisi['pengesahan']['tanggal'] }}</span>
-                    </div>
+                    <p class="text-lg sm:text-2xl lg:text-3xl font-extrabold text-[#191919] leading-snug">
+                        {{ $teksVisi }}
+                    </p>
                 </div>
             </div>
 

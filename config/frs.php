@@ -4,12 +4,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Super Admin Credentials & Defaults
+    | Super Admin Credentials
     |--------------------------------------------------------------------------
     |
-    | Konfigurasi akun Super Admin untuk inisialisasi awal sistem FRS.
-    | Password tidak memiliki nilai bawaan dan harus disetel via environment
-    | saat di lingkungan produksi.
+    | Kredensial akun Super Admin awal hanya dari .env (SUPERADMIN_*).
+    | Password tidak punya nilai bawaan; seeder menolak bila kosong.
+    | Di production password wajib minimal 14 karakter.
     |
     */
 
