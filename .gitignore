@@ -25,7 +25,11 @@ _ide_helper.php
 
 # Bahan kerja lokal: template, arsip, rancangan, prompt, rekap, dan residu panduan.
 /bahan-kerja/
+/Administrasi FRS/
+**/form_raw.html
+**/*_raw.html
 credentials.json
+token.json
 /Rekap-*.md
 /**/Rekap-*.md
 /REKAP-*.md
