@@ -34,8 +34,17 @@
         namaOrganisasi: '',
         durasiMenit: 120,
 
+        formatJam(nilai) {
+            const digit = String(nilai).replace(/\D/g, '').slice(0, 4);
+            return digit.length <= 2 ? digit : digit.slice(0, 2) + ':' + digit.slice(2);
+        },
+
+        jamValid(jam) {
+            return /^([01]\d|2[0-3]):[0-5]\d$/.test(jam);
+        },
+
         hitungDurasi() {
-            if (!this.jamMulai || !this.jamSelesai) {
+            if (!this.jamValid(this.jamMulai) || !this.jamValid(this.jamSelesai)) {
                 this.durasiMenit = 0;
                 return;
             }
@@ -56,7 +65,7 @@
             if (el) el.scrollIntoView({ behavior: 'smooth' });
         }
     }"
-    @slot-kosong-dipilih.window="pilihSlot($event.detail)"
+    x-on:slot-kosong-dipilih.window="pilihSlot($event.detail)"
     >
         <!-- Header Halaman -->
         <div class="border-b border-[#C9C5BE] pb-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -137,7 +146,7 @@
 
                         <div>
                             <label class="block text-xs font-bold text-[#191919] uppercase tracking-wider mb-2">Tanggal Penggunaan <span class="text-[#BB080B]">*</span></label>
-                            <input type="date" name="tanggal_pinjam" x-model="tanggal" min="{{ now('Asia/Makassar')->toDateString() }}" class="w-full rounded-xl border border-[#C9C5BE] bg-white px-4 py-2.5 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
+                            <input type="text" name="tanggal_pinjam" x-model="tanggal" x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el, { minDate: 'today' })" class="w-full rounded-xl border border-[#C9C5BE] bg-white px-4 py-2.5 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
                             <p class="text-[11px] text-neutral-500 mt-1">Tanggal peminjaman tidak boleh di masa lampau.</p>
                         </div>
                     </div>
@@ -171,14 +180,28 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
                             <label class="block text-xs font-bold text-[#191919] uppercase tracking-wider mb-2">Jam Mulai (WITA) <span class="text-[#BB080B]">*</span></label>
-                            <input type="time" name="jam_mulai" x-model="jamMulai" @change="hitungDurasi()" min="08:00" max="17:00" class="w-full rounded-xl border border-[#C9C5BE] bg-white px-4 py-2.5 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
-                            <p class="text-[11px] text-neutral-500 mt-1">Jam buka operasional: 08.00 WITA.</p>
+                            <div class="relative">
+                                <input type="text" name="jam_mulai" autocomplete="off" inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="([01]\d|2[0-3]):[0-5]\d" :value="jamMulai" x-init="window.initTimePicker && window.initTimePicker($el)" @input="jamMulai = formatJam($event.target.value); $event.target.value = jamMulai; hitungDurasi()" class="w-full rounded-xl border border-[#C9C5BE] bg-white px-4 py-2.5 pr-10 text-xs font-mono text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
+                                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3.5 text-neutral-500">
+                                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    </svg>
+                                </div>
+                            </div>
+                            <p class="text-[11px] text-neutral-500 mt-1">Format 24 jam (HH:MM). Jam buka operasional: 08:00 WITA.</p>
                         </div>
 
                         <div>
                             <label class="block text-xs font-bold text-[#191919] uppercase tracking-wider mb-2">Jam Selesai (WITA) <span class="text-[#BB080B]">*</span></label>
-                            <input type="time" name="jam_selesai" x-model="jamSelesai" @change="hitungDurasi()" min="08:30" max="17:00" class="w-full rounded-xl border border-[#C9C5BE] bg-white px-4 py-2.5 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
-                            <p class="text-[11px] text-neutral-500 mt-1">Jam tutup operasional: 17.00 WITA.</p>
+                            <div class="relative">
+                                <input type="text" name="jam_selesai" autocomplete="off" inputmode="numeric" maxlength="5" placeholder="HH:MM" pattern="([01]\d|2[0-3]):[0-5]\d" :value="jamSelesai" x-init="window.initTimePicker && window.initTimePicker($el)" @input="jamSelesai = formatJam($event.target.value); $event.target.value = jamSelesai; hitungDurasi()" class="w-full rounded-xl border border-[#C9C5BE] bg-white px-4 py-2.5 pr-10 text-xs font-mono text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
+                                <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3.5 text-neutral-500">
+                                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                    </svg>
+                                </div>
+                            </div>
+                            <p class="text-[11px] text-neutral-500 mt-1">Format 24 jam (HH:MM). Jam tutup operasional: 17:00 WITA.</p>
                         </div>
                     </div>
 

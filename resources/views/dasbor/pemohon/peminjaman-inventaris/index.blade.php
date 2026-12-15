@@ -11,6 +11,7 @@
     <div class="space-y-8" x-data="{
         keranjang: [],
         kategoriPeminjam: 'pribadi',
+        adaSelfie: false,
         tanggalPinjam: '{{ now('Asia/Makassar')->addDay()->toDateString() }}',
         rencanaKembali: '{{ now('Asia/Makassar')->addDays(3)->toDateString() }}',
 
@@ -142,7 +143,20 @@
                                 </div>
                             </div>
 
-                            <div class="pt-3 mt-3 border-t border-[#C9C5BE]/60">
+                            <div class="pt-3 mt-3 border-t border-[#C9C5BE]/60 space-y-2">
+                                <x-lihat-foto-inventaris :inventaris="$item" lebar-penuh />
+                                @if($item->kelengkapan->isNotEmpty())
+                                    <button
+                                        type="button"
+                                        onclick="window.dispatchEvent(new CustomEvent('buka-modal-kelengkapan-{{ $item->id }}'))"
+                                        class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-xs font-semibold text-[#191919] transition-all"
+                                    >
+                                        <svg class="w-3.5 h-3.5 text-[#BB080B]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/></svg>
+                                        <span>Lihat Kelengkapan ({{ $item->kelengkapan->count() }})</span>
+                                    </button>
+                                @else
+                                    <p class="text-[11px] text-neutral-400 text-center">Tanpa kelengkapan tambahan</p>
+                                @endif
                                 <button 
                                     type="button" 
                                     @click="tambahKeKeranjang({ id: {{ $item->id }}, nama: '{{ addslashes($item->nama) }}', kode: '{{ $item->kode }}', tersedia: {{ $item->tersedia }} })"
@@ -150,7 +164,7 @@
                                     class="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8] hover:bg-[#E8E5DF] text-xs font-semibold text-[#191919] transition-all disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                     <svg class="w-3.5 h-3.5 text-[#BB080B]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>
-                                    <span>{{ $item->tersedia > 0 ? '+ Tambah ke Keranjang' : 'Stok Kosong' }}</span>
+                                    <span>{{ $item->tersedia > 0 ? 'Tambah ke Keranjang' : 'Stok Kosong' }}</span>
                                 </button>
                             </div>
                         </div>
@@ -160,11 +174,23 @@
                         </div>
                     @endforelse
                 </div>
+
+                @if($daftarInventaris->hasPages())
+                    <div class="pt-1">
+                        {{ $daftarInventaris->links() }}
+                    </div>
+                @endif
+
+                @foreach($daftarInventaris as $item)
+                    @if($item->kelengkapan->isNotEmpty())
+                        <x-modal-kelengkapan :nama="'kelengkapan-'.$item->id" :judul="'Kelengkapan: '.$item->nama" :items="$item->kelengkapan" />
+                    @endif
+                @endforeach
             </div>
 
-            <!-- Kolom Kanan: Keranjang Pinjam & Formulir (5 Kolom) -->
-            <div class="lg:col-span-5 space-y-6">
-                <div class="bg-white rounded-3xl border border-[#C9C5BE] p-6 shadow-xs space-y-6">
+            <!-- Kolom Kanan: Keranjang Pinjam & Formulir (5 Kolom) — sticky agar sejajar katalog -->
+            <div class="lg:col-span-5 space-y-6 lg:sticky lg:top-24 lg:self-start">
+                <div class="bg-white rounded-3xl border border-[#C9C5BE] p-6 shadow-xs space-y-6 max-h-[calc(100vh-7rem)] overflow-y-auto">
                     <div class="border-b border-[#C9C5BE] pb-4 flex items-center justify-between">
                         <div>
                             <h2 class="text-base font-bold text-[#191919] flex items-center gap-2">
@@ -220,11 +246,11 @@
                         <div class="grid grid-cols-2 gap-3">
                             <div>
                                 <label class="block text-[11px] font-bold text-[#191919] uppercase mb-1">Tgl Pinjam <span class="text-[#BB080B]">*</span></label>
-                                <input type="date" name="tanggal_pinjam" x-model="tanggalPinjam" min="{{ now('Asia/Makassar')->toDateString() }}" required class="w-full rounded-xl border border-[#C9C5BE] px-3 py-2 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
+                                <input type="text" name="tanggal_pinjam" x-model="tanggalPinjam" x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el, { minDate: 'today' })" required class="w-full rounded-xl border border-[#C9C5BE] px-3 py-2 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
                             </div>
                             <div>
                                 <label class="block text-[11px] font-bold text-[#191919] uppercase mb-1">Rencana Kembali <span class="text-[#BB080B]">*</span></label>
-                                <input type="date" name="rencana_kembali" x-model="rencanaKembali" :min="tanggalPinjam" required class="w-full rounded-xl border border-[#C9C5BE] px-3 py-2 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
+                                <input type="text" name="rencana_kembali" x-model="rencanaKembali" x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el, { minDate: tanggalPinjam || null })" required class="w-full rounded-xl border border-[#C9C5BE] px-3 py-2 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
                             </div>
                         </div>
 
@@ -263,9 +289,18 @@
                             <input type="file" name="surat_pengantar" accept="application/pdf" class="w-full text-xs text-neutral-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-[11px] file:font-semibold file:bg-[#E8E5DF] file:text-[#191919]">
                         </div>
 
+                        <div class="p-3.5 rounded-2xl border border-[#C9C5BE] bg-[#F0EDE8]/40 space-y-2" @selfie-berubah="adaSelfie = $event.detail">
+                            <label class="block text-[11px] font-bold text-[#191919] uppercase">Swafoto Pemohon <span class="text-[#BB080B]">*</span></label>
+                            <x-kamera-swafoto
+                                tanpa-form
+                                wajib
+                                petunjuk="Ambil swafoto wajah Anda yang jelas (kamera atau berkas). Swafoto wajib dilampirkan bersama permohonan."
+                            />
+                        </div>
+
                         <button 
                             type="submit" 
-                            :disabled="keranjang.length === 0"
+                            :disabled="keranjang.length === 0 || !adaSelfie"
                             class="w-full py-2.5 rounded-xl bg-[#BB080B] text-white text-xs font-bold hover:bg-[#990609] transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-xs"
                         >
                             Ajukan Peminjaman Inventaris

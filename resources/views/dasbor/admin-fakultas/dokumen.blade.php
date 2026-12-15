@@ -9,7 +9,7 @@
     </x-slot:breadcrumbs>
 
     <div
-        class="space-y-6"
+        class="space-y-4"
         x-data="{
             modalBatal: false,
             dokTerpilih: null,
@@ -36,33 +36,17 @@
                 </ul>
             </div>
         @endif
-        <!-- Header -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <h1 class="text-xl sm:text-2xl font-extrabold text-[#191919] tracking-tight">Arsip Dokumen Terbit FRS</h1>
                 <p class="text-xs sm:text-sm text-neutral-500 mt-0.5">Seluruh arsip surat dinas dan dokumen resmi bertanda tangan digital QR Code.</p>
             </div>
-
-            <!-- Form Pencarian & Filter Status -->
-            <form method="GET" action="{{ route('dasbor.admin-fakultas.dokumen-terbit') }}" class="flex flex-wrap items-center gap-2">
-                <select name="status" class="min-h-[44px] px-3 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
-                    <option value="">Semua Status</option>
-                    <option value="Sah" {{ request('status') === 'Sah' ? 'selected' : '' }}>Sah</option>
-                    <option value="Dibatalkan" {{ request('status') === 'Dibatalkan' ? 'selected' : '' }}>Dibatalkan</option>
-                </select>
-
-                <input 
-                    type="text" 
-                    name="cari" 
-                    value="{{ request('cari') }}" 
-                    placeholder="Nomor dokumen, nama pemohon, token..." 
-                    class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] w-64 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                >
-                <button type="submit" class="min-h-[44px] px-4 py-2 rounded-xl bg-[#BB080B] text-white text-xs font-semibold hover:bg-[#990609] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
-                    Filter
-                </button>
-            </form>
+            <p class="text-sm font-semibold text-[#191919] tabular-nums sm:text-right shrink-0">
+                {{ $dokumenList->total() }} dokumen{{ request()->anyFilled(['cari', 'status', 'layanan', 'dari', 'sampai']) ? ' cocok dengan saringan ini' : ' dalam arsip' }}
+            </p>
         </div>
+
+        <x-filter-arsip-dokumen :daftar-layanan="$daftarLayanan" />
 
         <!-- Tabel Dokumen -->
         <div class="bg-white rounded-2xl border border-[#C9C5BE] overflow-hidden shadow-xs">
@@ -81,6 +65,10 @@
                     </thead>
                     <tbody class="divide-y divide-[#C9C5BE]/40 text-[#191919]">
                         @forelse($dokumenList as $dok)
+                            @php
+                                $pemohonDok = $dok->pemohonUtama();
+                                $identitasDok = $pemohonDok?->profilMahasiswa?->nim ?? $pemohonDok?->profilDosen?->nidn ?? '-';
+                            @endphp
                             <tr class="hover:bg-[#F0EDE8]/30 transition-colors">
                                 <td class="py-3 px-4 font-mono font-bold text-[#BB080B]">
                                     <a href="{{ route('dokumen.show', $dok->id) }}" class="hover:underline">
@@ -89,11 +77,11 @@
                                     <span class="block font-sans text-[10px] text-neutral-400 font-normal">Token: {{ substr($dok->token_qr, 0, 10) }}...</span>
                                 </td>
                                 <td class="py-3 px-4">
-                                    <strong class="text-[#191919] block">{{ $dok->pengajuan?->user?->name ?? '-' }}</strong>
-                                    <span class="text-[11px] text-neutral-500 font-mono">{{ $dok->pengajuan?->user?->profilMahasiswa?->nim ?? '-' }}</span>
+                                    <strong class="text-[#191919] block">{{ $pemohonDok?->name ?? '-' }}</strong>
+                                    <span class="text-[11px] text-neutral-500 font-mono">{{ $identitasDok }}</span>
                                 </td>
                                 <td class="py-3 px-4 font-medium">
-                                    {{ $dok->pengajuan?->layanan?->nama ?? 'Surat Resmi' }}
+                                    {{ $dok->labelJenisDokumen() }}
                                 </td>
                                 <td class="py-3 px-4 text-neutral-600">
                                     {{ $dok->diterbitkanOleh?->name ?? 'Admin FRS' }}
@@ -105,9 +93,9 @@
                                     <x-badge :status="$dok->status->value" ukuran="sm" />
                                 </td>
                                 <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
-                                    @if($dok->berkas)
+                                    @if($dok->punyaBerkasFisik())
                                         <a 
-                                            href="{{ route('berkas.lihat', $dok->berkas->id) }}" 
+                                            href="{{ route('dokumen.lihat', $dok->id) }}" 
                                             target="_blank" 
                                             class="min-h-[38px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] text-xs font-semibold text-neutral-700 hover:bg-[#F0EDE8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                                             title="Buka Dokumen PDF"
@@ -115,7 +103,7 @@
                                             Buka
                                         </a>
                                         <a 
-                                            href="{{ route('berkas.unduh', $dok->berkas->id) }}" 
+                                            href="{{ route('dokumen.unduh', $dok->id) }}" 
                                             class="min-h-[38px] inline-flex items-center px-3 py-1.5 rounded-xl bg-[#191919] text-white text-xs font-semibold hover:bg-neutral-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-600"
                                             title="Unduh Berkas PDF"
                                         >
@@ -130,7 +118,7 @@
                                     >
                                         QR
                                     </a>
-                                    @if($dok->status->value === 'Sah')
+                                    @if($dok->isSah() && Auth::user()?->can('batalkan', $dok))
                                         <button
                                             type="button"
                                             @click="bukaModalBatal({ id: {{ $dok->id }}, nomor_surat: @js($dok->nomor_surat) })"
@@ -145,7 +133,11 @@
                         @empty
                             <tr>
                                 <td colspan="7" class="py-8 px-4 text-center text-neutral-400 italic">
-                                    Tidak ada dokumen terbit yang ditemukan.
+                                    @if(request()->anyFilled(['cari', 'status', 'layanan', 'dari', 'sampai']))
+                                        Tidak ada dokumen yang cocok dengan saringan ini.
+                                    @else
+                                        Tidak ada dokumen terbit yang ditemukan.
+                                    @endif
                                 </td>
                             </tr>
                         @endforelse
@@ -174,7 +166,7 @@
                 </p>
 
                 <form
-                    :action="dokTerpilih ? ('{{ url('/dasbor/dokumen') }}/' + dokTerpilih.id + '/batalkan') : '#'"
+                    :action="dokTerpilih ? ('{{ url('/dokumen') }}/' + dokTerpilih.id + '/batalkan') : '#'"
                     method="POST"
                     class="space-y-4"
                 >

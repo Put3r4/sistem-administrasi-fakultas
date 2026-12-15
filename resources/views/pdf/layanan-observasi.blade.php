@@ -51,10 +51,13 @@
 
     <!-- Tujuan Surat -->
     <div style="margin-bottom: 14px; font-size: 11pt; line-height: 1.35;">
-        Kepada Yth.<br>
-        <strong>{{ $tujuan_surat ?? ($nama_instansi ?? 'Pimpinan Instansi') }}</strong><br>
+        Yth.<br>
+        @php $tampilPejabat = (($pencantuman_penerima ?? null) === 'nama_pejabat') || (empty($pencantuman_penerima) && ((!empty($penerima_jabatan) && $penerima_jabatan !== '-') || (!empty($jabatan_tujuan) && $jabatan_tujuan !== '-'))); $tj = $penerima_jabatan ?? (!empty($jabatan_tujuan) && $jabatan_tujuan !== '-' ? $jabatan_tujuan : null); $tn = $penerima_nama ?? (!empty($pejabat_tujuan_nama) ? $pejabat_tujuan_nama : null); @endphp
+        @if($tampilPejabat && !empty($tj))<strong>{{ $tj }}</strong><br>@endif
+        @if($tampilPejabat && !empty($tn))<strong>{{ $tn }}</strong><br>@endif
+        <strong>{{ $tujuan_surat ?? ($nama_instansi ?? 'Instansi Tujuan') }}</strong><br>
         di -<br>
-        &nbsp;&nbsp;&nbsp;&nbsp;{{ $alamat_instansi ?? 'tempat' }}
+        &nbsp;&nbsp;&nbsp;&nbsp;Tempat
     </div>
 
     <!-- Paragraf Pembuka -->
@@ -97,7 +100,7 @@
                 <td class="nilai">{{ $data_observasi ?? '-' }}</td>
             </tr>
             <tr>
-                <td class="label">Kontak</td>
+                <td class="label">Narahubung</td>
                 <td class="titik-dua">:</td>
                 <td class="nilai">{{ $nama_mahasiswa ?? '-' }} - {{ $kontak_cetak ?? '-' }}</td>
             </tr>
@@ -136,7 +139,7 @@
                 <td class="nilai">{{ $data_observasi ?? '-' }}</td>
             </tr>
             <tr>
-                <td class="label">Kontak</td>
+                <td class="label">Narahubung</td>
                 <td class="titik-dua">:</td>
                 <td class="nilai"><strong>{{ $nama_mahasiswa ?? '-' }} (Ketua)</strong> - {{ $kontak_cetak ?? '-' }}</td>
             </tr>
@@ -150,7 +153,12 @@
     <p style="margin-bottom: 12px; text-align: justify; line-height: 1.4;">
         Demikian surat pengantar observasi ini, atas perhatian dan kerjasamanya kami ucapkan terima kasih.
     </p>
+@endsection
 
+@section('lampiran')
+    @php
+        $isKelompok = ($jenis_pengajuan ?? 'Mandiri') === 'Kelompok';
+    @endphp
     @if($isKelompok)
         <!-- ================= HALAMAN 2: LEMBAR LAMPIRAN ANGGOTA KELOMPOK ================= -->
         <div class="page-break"></div>
@@ -158,7 +166,7 @@
         <div style="margin-top: 10px; margin-bottom: 12px;">
             <table style="width: 100%; font-size: 11pt;">
                 <tr>
-                    <td style="width: 80px; font-weight: bold;">Lampiran</td>
+                    <td style="width: 90px; font-weight: bold;">Lampiran</td>
                     <td style="width: 15px; text-align: center;">:</td>
                     <td>Daftar Mahasiswa Pelaksana Observasi</td>
                 </tr>
@@ -205,12 +213,14 @@
                         <td>
                             <strong>{{ $mhs['nama'] ?? '-' }}</strong>
                             @if(!empty($mhs['is_ketua']) || $idx === 0)
-                                <span style="font-size: 9pt; color: #1B4D89; font-weight: bold;">(Ketua)</span>
+                                <span style="font-size: 9pt; font-weight: bold;">(Ketua)</span>
                             @endif
                         </td>
                         <td style="text-align: center; font-family: monospace;">{{ $mhs['nim'] ?? '-' }}</td>
                         <td>{{ $mhs['prodi'] ?? ($prodi ?? '-') }}</td>
-                        <td style="text-align: center;">{{ $periode_observasi ?? '-' }}</td>
+                        @if($idx === 0)
+                            <td rowspan="{{ count($listAnggota) }}" style="text-align: center; vertical-align: middle;">{{ $periode_observasi ?? '-' }}</td>
+                        @endif
                     </tr>
                 @endforeach
             </tbody>

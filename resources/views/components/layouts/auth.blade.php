@@ -31,14 +31,31 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     @stack('styles')
+
+    <script>
+        (function () {
+            try {
+                window.sessionStorage.removeItem('frs_sidebar_scroll');
+                window.sessionStorage.removeItem('frs_sidebar_scroll_session');
+                window.sessionStorage.removeItem('frs_sidebar_submenus');
+                @guest
+                window.localStorage.removeItem('frs_sinyal_logout_sesi');
+                window.localStorage.removeItem('frs_aktivitas_terakhir');
+                window.localStorage.removeItem('frs_sesi_user_id');
+                @endguest
+            } catch (_) {}
+        })();
+    </script>
+    @include('layouts.partials.page-scroll-script')
 </head>
 <body class="min-h-full bg-[#F0EDE8] text-[#191919] font-sans antialiased selection:bg-[#BB080B] selection:text-white flex overflow-x-hidden">
-    <!-- Komponen Global Toast -->
+    <!-- Komponen Global Toast & Pemantau Keamanan Sesi (Aktif pada Status Akun saat Login) -->
     <x-toast />
+    <x-modal-batas-sesi />
 
     <div class="flex-1 flex min-h-screen">
         <!-- KOLOM KIRI (Carbon Black #191919 dengan aksen Milano Red #BB080B, Disembunyikan pada layar kecil) -->
-        <aside class="hidden lg:flex lg:sticky lg:top-0 lg:h-screen lg:w-5/12 xl:w-1/2 shrink-0 bg-[#191919] text-[#F0EDE8] relative overflow-hidden flex-col justify-between p-10 xl:p-14 border-r border-[#191919]">
+        <aside class="hidden lg:flex lg:w-5/12 xl:w-1/2 shrink-0 bg-[#191919] text-[#F0EDE8] relative overflow-hidden flex-col border-r border-[#191919]">
             <!-- Pola Motif Kisi Presisi Arsitektural Tanpa Blur Blob -->
             <div class="absolute inset-0 pointer-events-none opacity-20">
                 <svg class="w-full h-full" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%">
@@ -59,6 +76,8 @@
                 </svg>
             </div>
 
+            <!-- Isi panel kiri: sticky setinggi layar di dalam panel yang mengikuti tinggi form -->
+            <div class="relative z-10 flex flex-col justify-between w-full p-10 xl:p-14 lg:sticky lg:top-0 lg:h-screen">
             <!-- Bagian Atas: Identitas Fakultas & Kampus -->
             <div class="relative z-10">
                 <a href="{{ route('beranda') }}" class="group inline-flex items-center gap-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] rounded-xl p-1">
@@ -110,6 +129,7 @@
             <div class="relative z-10 pt-6 border-t border-white/10 flex items-center justify-between text-xs text-[#C9C5BE]">
                 <span>&copy; {{ date('Y') }} FRS UTS</span>
                 <span>Waktu Pelayanan: WITA (GMT+8)</span>
+            </div>
             </div>
         </aside>
 

@@ -4,14 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Enums\JenisBerkas;
 use App\Enums\JenisRelasi;
+use App\Enums\KolomIdentitas;
 use App\Enums\PeranKode;
-use App\Enums\StatusAkun;
 use App\Enums\StatusRelasi;
 use App\Models\AuditLog;
 use App\Models\Berkas;
 use App\Models\BerkasProfil;
-use App\Models\User;
-use Carbon\Carbon;
+use App\Models\PermohonanPerubahanData;
+use App\Models\Prodi;
+use App\Models\ProfilMahasiswa;
+use App\Services\PerubahanDataService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -41,7 +43,6 @@ class ProfileController extends Controller
         $pengajuanMenunggu = null;
         $pengajuanDitolakTerakhir = null;
         $riwayatRelasi = collect();
-        $daftarDosenAktif = collect();
         $berkasKtm = null;
 
         if ($user->punyaPeran(PeranKode::Mahasiswa)) {
@@ -81,12 +82,15 @@ class ProfileController extends Controller
                 ->take(10)
                 ->get();
 
-            $daftarDosenAktif = User::whereHas('perans', fn ($q) => $q->where('kode', 'dosen'))
-                ->where('status_akun', StatusAkun::Aktif->value)
-                ->with('profilDosen.prodi')
-                ->orderBy('nama')
-                ->get();
         }
+
+        $kolomPermohonan = KolomIdentitas::untukUser($user, langsung: false);
+
+        $riwayatPermohonan = PermohonanPerubahanData::where('user_id', $user->id)
+            ->with(['items', 'pemutus'])
+            ->latest('id')
+            ->take(10)
+            ->get();
 
         return view('dasbor.profil', [
             'user' => $user,
@@ -94,103 +98,53 @@ class ProfileController extends Controller
             'pengajuanMenunggu' => $pengajuanMenunggu,
             'pengajuanDitolakTerakhir' => $pengajuanDitolakTerakhir,
             'riwayatRelasi' => $riwayatRelasi,
-            'daftarDosenAktif' => $daftarDosenAktif,
             'berkasKtm' => $berkasKtm,
+            'kolomPermohonan' => $kolomPermohonan,
+            'kolomLangsung' => KolomIdentitas::untukUser($user, langsung: true),
+            'riwayatPermohonan' => $riwayatPermohonan,
+            'daftarProdi' => Prodi::orderBy('nama')->get(),
+            'daftarAngkatan' => ProfilMahasiswa::daftarAngkatanTersedia(),
         ]);
     }
 
     /**
-     * Perbarui data diri pengguna sesuai peran (NIM/NIDN/NIP tidak dapat diubah sendiri).
+     * Perbarui data kontak (nomor WhatsApp dan alamat domisili) secara langsung.
+     *
+     * Identitas inti (nama, NIM/NIDN/NIP, tempat/tanggal lahir, prodi, angkatan, gelar, email)
+     * tidak dapat diubah di sini; perubahannya wajib melalui permohonan (PerubahanDataController).
      */
-    public function update(Request $request): RedirectResponse
+    public function update(Request $request, PerubahanDataService $perubahanDataService): RedirectResponse
     {
-        $user = Auth::user();
+        $user = Auth::user()->loadMissing(['profilMahasiswa', 'profilDosen', 'profilPejabat']);
 
-        $rules = [
-            'nama' => ['required', 'string', 'min:3', 'max:150'],
-        ];
+        $kolomLangsung = KolomIdentitas::untukUser($user, langsung: true);
 
-        if ($user->punyaPeran(PeranKode::Mahasiswa)) {
-            $rawTanggal = $request->input('tanggal_lahir');
-            if (is_string($rawTanggal) && trim($rawTanggal) !== '') {
-                $trimmed = trim($rawTanggal);
-                if (preg_match('/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/', $trimmed, $m)) {
-                    if (checkdate((int) $m[2], (int) $m[1], (int) $m[3])) {
-                        $request->merge([
-                            'tanggal_lahir' => sprintf('%04d-%02d-%02d', (int) $m[3], (int) $m[2], (int) $m[1]),
-                        ]);
-                    }
-                }
-            }
-
-            $batasTermuda = now()->subYears(15)->toDateString();
-            $batasTertua = now()->subYears(70)->toDateString();
-
-            $rules['no_wa'] = ['required', 'string', 'regex:/^08[0-9]{10,11}$/'];
-            $rules['tempat_lahir'] = ['nullable', 'string', 'min:2', 'max:100', 'not_regex:/[0-9]/'];
-            $rules['tanggal_lahir'] = ['nullable', 'date', "after_or_equal:{$batasTertua}", "before_or_equal:{$batasTermuda}"];
-            $rules['alamat'] = ['nullable', 'string', 'min:5', 'max:500'];
-        } elseif ($user->punyaPeran(PeranKode::Dosen)) {
-            $rules['no_wa'] = ['required', 'string', 'regex:/^08[0-9]{10,11}$/'];
-            $rules['gelar'] = ['nullable', 'string', 'max:50'];
-        } elseif ($user->profilPejabat) {
-            $rules['no_wa'] = ['required', 'string', 'regex:/^08[0-9]{10,11}$/'];
+        if ($kolomLangsung === []) {
+            return back()->with('status', 'Akun ini tidak memiliki data kontak yang dapat diperbarui.');
         }
 
+        $dibersihkan = [];
+        $rules = [];
+        foreach ($kolomLangsung as $kolom) {
+            if ($request->has($kolom->value)) {
+                $dibersihkan[$kolom->value] = $kolom->bersihkan($request->input($kolom->value));
+            }
+            $rules[$kolom->value] = array_merge(['sometimes'], $kolom->aturan($user));
+        }
+        $request->merge($dibersihkan);
+
         $validated = $request->validate($rules, [
-            'nama.required' => 'Nama lengkap wajib diisi.',
-            'nama.min' => 'Nama lengkap minimal 3 karakter.',
             'no_wa.required' => 'Nomor WhatsApp wajib diisi.',
             'no_wa.regex' => 'Nomor WhatsApp wajib diawali 08 dan berjumlah tepat 12–13 digit angka.',
-            'tempat_lahir.min' => 'Tempat lahir minimal 2 karakter.',
-            'tempat_lahir.not_regex' => 'Tempat lahir tidak boleh mengandung angka.',
-            'tanggal_lahir.date' => 'Format tanggal lahir tidak valid (gunakan dd/mm/yyyy).',
-            'tanggal_lahir.before_or_equal' => 'Tanggal lahir tidak logis (usia mahasiswa minimal 15 tahun).',
-            'tanggal_lahir.after_or_equal' => 'Tanggal lahir tidak logis (usia mahasiswa maksimal 70 tahun).',
+            'alamat.required' => 'Alamat tinggal wajib diisi.',
             'alamat.min' => 'Alamat tinggal minimal 5 karakter.',
         ]);
 
-        $user->nama = $validated['nama'];
-        $user->save();
+        $rekam = $perubahanDataService->perbaruiKontakMandiri($user, $validated);
 
-        if ($user->profilMahasiswa) {
-            $tanggal = $user->profilMahasiswa->tanggal_lahir;
-            if (! empty($validated['tanggal_lahir'])) {
-                try {
-                    $tanggal = str_contains($validated['tanggal_lahir'], '/')
-                        ? Carbon::createFromFormat('d/m/Y', trim($validated['tanggal_lahir']))->format('Y-m-d')
-                        : Carbon::parse($validated['tanggal_lahir'])->format('Y-m-d');
-                } catch (\Throwable) {
-                    $tanggal = $user->profilMahasiswa->tanggal_lahir;
-                }
-            }
-
-            $user->profilMahasiswa->update([
-                'no_wa' => $validated['no_wa'] ?? $user->profilMahasiswa->no_wa,
-                'tempat_lahir' => $validated['tempat_lahir'] ?? $user->profilMahasiswa->tempat_lahir,
-                'tanggal_lahir' => $tanggal,
-                'alamat' => $validated['alamat'] ?? $user->profilMahasiswa->alamat,
-            ]);
-        } elseif ($user->profilDosen) {
-            $user->profilDosen->update([
-                'no_wa' => $validated['no_wa'] ?? $user->profilDosen->no_wa,
-                'gelar' => $validated['gelar'] ?? $user->profilDosen->gelar,
-            ]);
-        } elseif ($user->profilPejabat) {
-            $user->profilPejabat->update([
-                'no_wa' => $validated['no_wa'] ?? $user->profilPejabat->no_wa,
-            ]);
-        }
-
-        AuditLog::catat(
-            'perbarui_profil',
-            'User',
-            (string) $user->id,
-            ['nama' => $user->nama],
-            $user
-        );
-
-        return back()->with('status', 'Data profil Anda berhasil diperbarui.');
+        return back()->with('status', $rekam === []
+            ? 'Tidak ada perubahan pada data kontak Anda.'
+            : 'Data kontak Anda berhasil diperbarui.');
     }
 
     /**

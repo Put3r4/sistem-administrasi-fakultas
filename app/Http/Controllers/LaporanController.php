@@ -33,8 +33,8 @@ class LaporanController extends Controller
         $prodiFilter = $request->input('prodi', 'semua');
         $statusFilter = $request->input('status', 'semua');
 
-        // Statistik Utama
-        $totalPengajuan = Pengajuan::count();
+        // Statistik Utama (hanya pengajuan resmi yang bukan Draf maupun Dibatalkan)
+        $totalPengajuan = Pengajuan::bukanDrafAtauDibatalkan()->count();
         $totalSelesai = Pengajuan::where('status', StatusPengajuan::Selesai->value)->count();
         $totalDiproses = Pengajuan::whereIn('status', [
             StatusPengajuan::Diajukan->value,
@@ -50,7 +50,7 @@ class LaporanController extends Controller
         $daftarProdi = Prodi::orderBy('id')->get();
         $statistikProdi = [];
         foreach ($daftarProdi as $pr) {
-            $count = Pengajuan::where(function ($q) use ($pr) {
+            $count = Pengajuan::bukanDrafAtauDibatalkan()->where(function ($q) use ($pr) {
                 $q->whereHas('user.profilMahasiswa', fn ($m) => $m->where('prodi_id', $pr->id))
                     ->orWhereHas('user.profilDosen', fn ($d) => $d->where('prodi_id', $pr->id));
             })->count();
@@ -73,7 +73,7 @@ class LaporanController extends Controller
             'user.profilDosen.prodi',
             'layanan',
             'dokumen',
-        ]);
+        ])->bukanDrafAtauDibatalkan();
 
         if ($prodiFilter !== 'semua') {
             $queryTerbaru->where(function ($q) use ($prodiFilter) {

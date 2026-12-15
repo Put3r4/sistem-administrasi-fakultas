@@ -9,6 +9,8 @@
     'galat' => null,
     'disabled' => false,
     'dosenList' => null,
+    'prodiId' => null,
+    'prodiAlpine' => null,
 ])
 
 <x-pemilih-dosen
@@ -22,5 +24,7 @@
     :galat="$galat"
     :disabled="$disabled"
     :dosenList="$dosenList"
+    :prodi-id="$prodiId"
+    :prodi-alpine="$prodiAlpine"
     {{ $attributes }}
 />

@@ -93,7 +93,7 @@ class UjiCobaPenggunaAlurPenuhTest extends TestCase
         ]);
 
         $this->wadek = User::factory()->create([
-            'nama' => 'Nora Dery Sofya, S.Kom., M.M.Inov.',
+            'nama' => 'Ulfaturrahmi, S.T., M.T.',
             'email' => 'wadek@uts.ac.id',
             'status_akun' => StatusAkun::Aktif,
         ]);
@@ -199,20 +199,14 @@ class UjiCobaPenggunaAlurPenuhTest extends TestCase
         $resDetail = $this->actingAs($this->adminFakultas)->get(route('dasbor.admin-fakultas.antrean.show', $pengajuan));
         $resDetail->assertStatus(200);
 
-        // 5. Admin Fakultas menyetujui pengajuan
-        $resSetujui = $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan));
-        $resSetujui->assertRedirect();
-        $pengajuan->refresh();
-        $this->assertEquals(StatusPengajuan::Disetujui, $pengajuan->status);
-
-        // 6. Admin / Dekan memeriksa Pratinjau Surat Keluar PDF
+        // 5. Admin / Dekan memeriksa Pratinjau Surat Keluar PDF sebelum menyetujui & menerbitkan
         $resPratinjau = $this->actingAs($this->adminFakultas)->get(route('dasbor.admin-fakultas.antrean.pratinjau', $pengajuan));
         $resPratinjau->assertStatus(200);
         $this->assertEquals('application/pdf', $resPratinjau->headers->get('content-type'));
 
-        // 7. Penerbitan Dokumen Resmi (Menghasilkan Nomor Surat No-Gap & QR)
-        $resTerbitkan = $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.terbitkan', $pengajuan));
-        $resTerbitkan->assertRedirect();
+        // 6. Admin Fakultas menyetujui pengajuan -> langsung menerbitkan dokumen resmi 1 langkah (Nomor Surat No-Gap & QR)
+        $resSetujui = $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan));
+        $resSetujui->assertRedirect();
 
         $pengajuan->refresh();
         $this->assertEquals(StatusPengajuan::Diterbitkan, $pengajuan->status);
@@ -228,7 +222,7 @@ class UjiCobaPenggunaAlurPenuhTest extends TestCase
         $resVerif->assertStatus(200);
         $resVerif->assertSee('DOKUMEN RESMI &amp; SAH', false);
         $resVerif->assertSee($dokumen->nomor_surat);
-        $resVerif->assertSee('220***001'); // NIM disamarkan (UU PDP)
+        $resVerif->assertSee('22***1***1'); // NIM disamarkan (UU PDP)
         $resVerif->assertSee('Ah*** Da***'); // Nama disamarkan (UU PDP)
 
         // 9. Dekan melakukan pembatalan dokumen resmi

@@ -1,13 +1,16 @@
 <?php
 
+use App\Http\Middleware\CegahCacheHalamanTamu;
 use App\Http\Middleware\EnsureAccountIsActive;
 use App\Http\Middleware\PastikanDuaLangkahAktif;
+use App\Http\Middleware\PeriksaBatasWaktuSesi;
 use App\Models\AuditLog;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Session\TokenMismatchException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -23,9 +26,12 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'akun.aktif' => EnsureAccountIsActive::class,
             'dua_faktor.wajib' => PastikanDuaLangkahAktif::class,
+            'sesi.idle' => PeriksaBatasWaktuSesi::class,
         ]);
 
         $middleware->web(append: [
+            CegahCacheHalamanTamu::class,
+            PeriksaBatasWaktuSesi::class,
             PastikanDuaLangkahAktif::class,
         ]);
     })
@@ -72,6 +78,39 @@ return Application::configure(basePath: dirname(__DIR__))
             ], 403);
         };
 
+        $tanganiSesiKedaluwarsa419 = function (Request $request) {
+            $pesan419 = 'Sesi keamanan Anda telah berakhir karena tidak ada aktivitas. Silakan masuk kembali untuk melanjutkan.';
+
+            if ($request->is('api/*') || $request->expectsJson()) {
+                if ($request->hasSession()) {
+                    $request->session()->flash('peringatan_sesi', $pesan419);
+                }
+
+                return response()->json([
+                    'message' => $pesan419,
+                    'redirect' => route('login', ['alasan' => 'sesi-berakhir']),
+                ], 419);
+            }
+
+            if ($request->hasSession()) {
+                $request->session()->regenerateToken();
+
+                $pengalihan = redirect()->route('login')->with('peringatan_sesi', $pesan419);
+
+                if ($request->is('login') && $request->isMethod('POST')) {
+                    $pengalihan->withInput($request->only('email', 'remember'));
+                }
+
+                return $pengalihan;
+            }
+
+            return redirect()->route('login', ['alasan' => 'sesi-berakhir']);
+        };
+
+        $exceptions->render(function (TokenMismatchException $e, Request $request) use ($tanganiSesiKedaluwarsa419) {
+            return $tanganiSesiKedaluwarsa419($request);
+        });
+
         $exceptions->render(function (AuthorizationException $e, Request $request) use ($catatDanRender403) {
             return $catatDanRender403($e, $request);
         });
@@ -80,9 +119,13 @@ return Application::configure(basePath: dirname(__DIR__))
             return $catatDanRender403($e, $request);
         });
 
-        $exceptions->render(function (HttpException $e, Request $request) use ($catatDanRender403) {
+        $exceptions->render(function (HttpException $e, Request $request) use ($catatDanRender403, $tanganiSesiKedaluwarsa419) {
             if ($e->getStatusCode() === 403) {
                 return $catatDanRender403($e, $request);
+            }
+
+            if ($e->getStatusCode() === 419) {
+                return $tanganiSesiKedaluwarsa419($request);
             }
 
             return null;

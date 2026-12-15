@@ -8,20 +8,40 @@
         ]
     </x-slot:breadcrumbs>
 
+    @php
+        $tabQuery = request('tab');
+        if (in_array($tabQuery, ['ruangan', 'inventaris', 'kalender'], true)) {
+            $tabAwal = $tabQuery;
+        } elseif (request()->has('page_inventaris') && ! request()->has('page_ruangan')) {
+            $tabAwal = 'inventaris';
+        } else {
+            $tabAwal = 'ruangan';
+        }
+    @endphp
+
     <div 
         class="space-y-6"
         x-data="{
-            tabAktif: 'ruangan',
+            tabAktif: @js($tabAwal),
+            modalSetujui: false,
             modalTolak: false,
             modalSerahTerima: false,
             modalKembali: false,
+            konfirmasiKembali: false,
             targetItem: null,
             tipeTarget: 'ruangan',
+            urlSetujui: '',
+            pesanSetujui: '',
             alasanTolak: '',
             catatanSerahTerima: '',
             catatanKembali: '',
             laporanKembaliItems: [],
 
+            bukaSetujui(url, pesan) {
+                this.urlSetujui = url;
+                this.pesanSetujui = pesan;
+                this.modalSetujui = true;
+            },
             bukaTolak(item, tipe) {
                 this.targetItem = item;
                 this.tipeTarget = tipe;
@@ -36,6 +56,7 @@
             bukaKembali(item) {
                 this.targetItem = item;
                 this.catatanKembali = '';
+                this.konfirmasiKembali = false;
                 this.laporanKembaliItems = (item.details || []).map(d => ({
                     detail_id: d.id,
                     nama: d.inventaris ? d.inventaris.nama : 'Barang #' + d.inventaris_id,
@@ -43,7 +64,8 @@
                     layak: d.jumlah_pinjam,
                     rusak: 0,
                     hilang: 0,
-                    catatan: ''
+                    catatan: '',
+                    kelengkapan: (d.kelengkapan || []).map(k => ({ id: k.id, nama: k.nama, jumlah: k.jumlah, kondisi: 'kembali' }))
                 }));
                 this.modalKembali = true;
             }
@@ -219,12 +241,13 @@
                         </td>
                         <td class="px-4 py-3.5 text-right whitespace-nowrap space-x-1.5">
                             @if($p->status->value === 'diajukan')
-                                <form action="{{ route('dasbor.admin-fakultas.sarpras.ruangan.setujui', $p) }}" method="POST" class="inline" onsubmit="return confirm('Setujui permohonan peminjaman ruangan ini?');">
-                                    @csrf
-                                    <button type="submit" class="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#1E6B37] hover:bg-[#16522a] text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]">
-                                        Setujui
-                                    </button>
-                                </form>
+                                <button 
+                                    type="button" 
+                                    @click="bukaSetujui('{{ route('dasbor.admin-fakultas.sarpras.ruangan.setujui', $p) }}', 'Apakah Anda yakin ingin menyetujui permohonan peminjaman ruangan ini?')" 
+                                    class="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#1E6B37] hover:bg-[#16522a] text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]"
+                                >
+                                    Setujui
+                                </button>
                                 <button 
                                     type="button" 
                                     @click="bukaTolak({{ json_encode($p) }}, 'ruangan')"
@@ -232,11 +255,10 @@
                                 >
                                     Tolak
                                 </button>
-                            @else
-                                <a href="{{ route('dasbor.sarpras.pemantauan.ruangan', $p) }}" class="min-h-[40px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-xs font-semibold text-[#191919] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
-                                    Detail
-                                </a>
                             @endif
+                            <a href="{{ route('dasbor.sarpras.pemantauan.ruangan', $p) }}" class="min-h-[40px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-xs font-semibold text-[#191919] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
+                                Periksa
+                            </a>
                         </td>
                     </tr>
                 @empty
@@ -284,7 +306,12 @@
                         <td class="px-4 py-3.5 text-xs text-neutral-700">
                             <ul class="space-y-0.5">
                                 @foreach($inv->details as $d)
-                                    <li><span class="font-bold font-mono text-[#191919]">{{ $d->jumlah_pinjam }}x</span> {{ $d->inventaris?->nama ?? '-' }}</li>
+                                    <li>
+                                        <span class="font-bold font-mono text-[#191919]">{{ $d->jumlah_pinjam }}x</span> {{ $d->inventaris?->nama ?? '-' }}
+                                        @if($d->kelengkapan->isNotEmpty())
+                                            <span class="block text-[11px] text-neutral-500">Termasuk: {{ $d->kelengkapan->map(fn ($k) => $k->nama.($k->jumlah > 1 ? ' ('.$k->jumlah.')' : ''))->implode(', ') }}</span>
+                                        @endif
+                                    </li>
                                 @endforeach
                             </ul>
                         </td>
@@ -299,12 +326,13 @@
                         </td>
                         <td class="px-4 py-3.5 text-right whitespace-nowrap space-x-1.5">
                             @if($inv->status->value === 'diajukan')
-                                <form action="{{ route('dasbor.admin-fakultas.sarpras.inventaris.setujui', $inv) }}" method="POST" class="inline" onsubmit="return confirm('Setujui peminjaman dan kurangi stok inventaris?');">
-                                    @csrf
-                                    <button type="submit" class="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#1E6B37] hover:bg-[#16522a] text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]">
-                                        Setujui
-                                    </button>
-                                </form>
+                                <button 
+                                    type="button" 
+                                    @click="bukaSetujui('{{ route('dasbor.admin-fakultas.sarpras.inventaris.setujui', $inv) }}', 'Setujui verifikasi peminjaman (berkas, form, selfie)? Status akan menjadi Dipinjam dan stok berkurang.')" 
+                                    class="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#1E6B37] hover:bg-[#16522a] text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]"
+                                >
+                                    Setujui
+                                </button>
                                 <button 
                                     type="button" 
                                     @click="bukaTolak({{ json_encode($inv) }}, 'inventaris')"
@@ -312,27 +340,20 @@
                                 >
                                     Tolak
                                 </button>
-                            @elseif($inv->status->value === 'disetujui')
-                                <button 
-                                    type="button" 
-                                    @click="bukaSerahTerima({{ json_encode($inv) }})"
-                                    class="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                                >
-                                    Catat Serah Terima
-                                </button>
-                            @elseif(in_array($inv->status->value, ['dipinjam', 'terlambat']))
+                            @elseif(in_array($inv->status->value, ['dipinjam', 'terlambat'], true))
+                                <span class="inline-block max-w-[11rem] text-[11px] text-neutral-500 italic whitespace-normal text-right">Menunggu pengembalian + swafoto dari peminjam</span>
+                            @elseif(in_array($inv->status->value, ['dikembalikan', 'menunggu_konfirmasi'], true))
                                 <button 
                                     type="button" 
                                     @click="bukaKembali({{ json_encode($inv) }})"
                                     class="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#191919] hover:bg-neutral-800 text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-600"
                                 >
-                                    Konfirmasi Kembali
+                                    Verifikasi Pengembalian
                                 </button>
-                            @else
-                                <a href="{{ route('dasbor.sarpras.pemantauan.inventaris', $inv) }}" class="min-h-[40px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-xs font-semibold text-[#191919] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
-                                    Detail
-                                </a>
                             @endif
+                            <a href="{{ route('dasbor.sarpras.pemantauan.inventaris', $inv) }}" class="min-h-[40px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-xs font-semibold text-[#191919] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
+                                Periksa
+                            </a>
                         </td>
                     </tr>
                 @empty
@@ -362,9 +383,9 @@
             @keydown.escape.window="modalTolak = false"
         >
             <div class="bg-white rounded-3xl p-6 max-w-md w-full space-y-4 shadow-xl border border-[#E5E0D8]">
-                <h3 class="text-sm font-bold text-[#191919]">Tolak Permohonan Peminjaman</h3>
+                <h3 class="text-sm font-bold text-[#191919]">Kembalikan untuk Perbaikan</h3>
                 <p class="text-xs text-neutral-600">
-                    Sebutkan alasan penolakan definitif untuk nomor permohonan <span class="font-mono font-bold text-[#191919]" x-text="targetItem ? targetItem.nomor_peminjaman : ''"></span>. Pemohon akan menerima notifikasi alasan ini.
+                    Permohonan <span class="font-mono font-bold text-[#191919]" x-text="targetItem ? targetItem.nomor_peminjaman : ''"></span> akan dikembalikan ke pemohon untuk perbaikan (bukan penolakan permanen).
                 </p>
 
                 <form 
@@ -376,24 +397,25 @@
                 >
                     @csrf
                     <div>
-                        <label class="block text-xs font-semibold text-neutral-700 mb-1">Alasan Penolakan <span class="text-red-600">*</span></label>
+                        <label class="block text-xs font-semibold text-neutral-700 mb-1">Catatan Perbaikan <span class="text-red-600">*</span></label>
                         <textarea 
                             name="alasan_penolakan" 
                             x-model="alasanTolak" 
                             required 
                             minlength="5" 
+                            maxlength="500"
                             rows="3" 
                             class="w-full text-xs p-3 rounded-xl border border-[#C9C5BE] focus:border-[#BB080B] focus:ring-1 focus:ring-[#BB080B] outline-none"
-                            placeholder="Contoh: Bentrok dengan agenda rapat senat / barang sedang dalam perbaikan..."
+                            placeholder="Contoh: Lengkapi surat pengantar / unggah ulang scan yang lebih jelas..."
                         ></textarea>
                     </div>
 
                     <div class="flex justify-end gap-2 pt-2">
                         <button type="button" @click="modalTolak = false" class="min-h-[44px] px-4 py-2 rounded-xl border border-[#C9C5BE] text-xs font-semibold text-neutral-700 hover:bg-[#F0EDE8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
-                            Batal
+                            Tidak
                         </button>
-                        <button type="submit" class="min-h-[44px] px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
-                            Kirim Penolakan
+                        <button type="submit" :disabled="alasanTolak.trim().length < 5" class="min-h-[44px] px-5 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
+                            Ya
                         </button>
                     </div>
                 </form>
@@ -419,6 +441,22 @@
                     class="space-y-4"
                 >
                     @csrf
+                    <x-bukti-swafoto-inventaris kunci="mulai" />
+
+                    <div class="space-y-1.5 text-xs" x-show="targetItem && (targetItem.details || []).some(d => (d.kelengkapan || []).length)">
+                        <span class="block font-semibold text-neutral-700">Kelengkapan yang diserahkan</span>
+                        <template x-for="d in (targetItem ? (targetItem.details || []) : [])" :key="d.id">
+                            <div x-show="(d.kelengkapan || []).length" class="p-2.5 rounded-xl bg-[#F0EDE8]/50 border border-[#E5E0D8]">
+                                <p class="font-bold text-[#191919]" x-text="d.inventaris ? d.inventaris.nama : 'Barang #' + d.inventaris_id"></p>
+                                <ul class="mt-1 list-disc pl-4 text-neutral-700">
+                                    <template x-for="k in d.kelengkapan" :key="k.id">
+                                        <li x-text="k.nama + ' x' + k.jumlah"></li>
+                                    </template>
+                                </ul>
+                            </div>
+                        </template>
+                    </div>
+
                     <div>
                         <label class="block text-xs font-semibold text-neutral-700 mb-1">Catatan Kelengkapan / Kondisi Awal</label>
                         <textarea 
@@ -459,8 +497,11 @@
                     :action="'{{ url('/dasbor/admin-fakultas/sarpras/inventaris') }}/' + (targetItem ? targetItem.id : '') + '/pengembalian'" 
                     method="POST" 
                     class="space-y-4"
+                    @submit.prevent="konfirmasiKembali ? $el.submit() : (konfirmasiKembali = true)"
                 >
                     @csrf
+                    <x-bukti-swafoto-inventaris kunci="selesai" />
+
                     <div class="space-y-3 max-h-64 overflow-y-auto pr-1">
                         <template x-for="(item, idx) in laporanKembaliItems" :key="item.detail_id">
                             <div class="p-3.5 rounded-2xl bg-[#F0EDE8]/50 border border-[#E5E0D8] space-y-2 text-xs">
@@ -520,6 +561,20 @@
                                 <div x-show="(item.layak + item.rusak + item.hilang) !== item.jumlah_pinjam" class="text-[11px] text-[#BB080B] font-semibold">
                                     ⚠️ Total (<span x-text="item.layak + item.rusak + item.hilang"></span>) belum sama dengan dipinjam (<span x-text="item.jumlah_pinjam"></span>)
                                 </div>
+
+                                <div x-show="item.kelengkapan.length" class="pt-2 border-t border-[#E5E0D8] space-y-1.5">
+                                    <span class="block text-[11px] font-semibold text-neutral-700">Kelengkapan (catatan kondisi, tidak mengubah stok)</span>
+                                    <template x-for="k in item.kelengkapan" :key="k.id">
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-[11px] text-[#191919]" x-text="k.nama + ' x' + k.jumlah"></span>
+                                            <select :name="'kelengkapan[' + k.id + ']'" x-model="k.kondisi" class="min-h-[36px] px-2 text-[11px] rounded-lg border border-[#C9C5BE] bg-white outline-none focus:border-[#BB080B]">
+                                                <option value="kembali">Kembali</option>
+                                                <option value="rusak">Rusak</option>
+                                                <option value="hilang">Hilang</option>
+                                            </select>
+                                        </div>
+                                    </template>
+                                </div>
                             </div>
                         </template>
                     </div>
@@ -535,14 +590,39 @@
                         ></textarea>
                     </div>
 
-                    <div class="flex justify-end gap-2 pt-2">
+                    <div class="flex justify-end gap-2 pt-2" x-show="! konfirmasiKembali">
                         <button type="button" @click="modalKembali = false" class="min-h-[44px] px-4 py-2 rounded-xl border border-[#C9C5BE] text-xs font-semibold text-neutral-700 hover:bg-[#F0EDE8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
-                            Batal
+                            Tidak
                         </button>
                         <button type="submit" class="min-h-[44px] px-4 py-2 rounded-xl bg-[#191919] hover:bg-neutral-800 text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-600">
                             Konfirmasi Selesai
                         </button>
                     </div>
+
+                    <div x-show="konfirmasiKembali" class="p-4 rounded-xl bg-[#FEF7E8] border border-[#F7DCB0] space-y-3">
+                        <p class="text-xs text-[#191919]">Sahkan pengembalian dan selesaikan sirkulasi inventaris ini?</p>
+                        <div class="flex justify-end gap-2">
+                            <button type="button" @click="konfirmasiKembali = false" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-[#C9C5BE] text-xs font-semibold">Tidak</button>
+                            <button type="submit" class="min-h-[40px] px-5 py-1.5 rounded-xl bg-[#191919] text-white text-xs font-bold">Ya</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Modal Konfirmasi Persetujuan Sarpras (Ya / Tidak) -->
+        <div x-show="modalSetujui" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
+            <div @click.away="modalSetujui = false" class="bg-white rounded-3xl max-w-md w-full p-6 border border-[#C9C5BE] shadow-xl space-y-4">
+                <h3 class="text-base font-bold text-[#191919]">Konfirmasi Persetujuan Sarpras</h3>
+                <p class="text-xs text-neutral-600 leading-relaxed" x-text="pesanSetujui"></p>
+                <form :action="urlSetujui" method="POST" class="flex justify-end gap-2 pt-2">
+                    @csrf
+                    <button type="button" @click="modalSetujui = false" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-[#C9C5BE] text-xs font-semibold text-neutral-700 hover:bg-[#F0EDE8] transition-colors">
+                        Tidak
+                    </button>
+                    <button type="submit" class="min-h-[40px] px-5 py-1.5 rounded-xl bg-[#1E6B37] hover:bg-[#16522a] text-white text-xs font-bold transition-colors">
+                        Ya
+                    </button>
                 </form>
             </div>
         </div>

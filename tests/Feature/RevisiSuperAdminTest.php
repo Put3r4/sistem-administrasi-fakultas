@@ -152,19 +152,18 @@ class RevisiSuperAdminTest extends TestCase
             'aktif' => true,
         ]);
 
-        // Tambah barang inventaris fakultas tanpa ruangan_id
+        // Tambah barang inventaris fakultas tanpa ruangan_id; kode dibuat otomatis
         $this->actingAs($this->superAdmin)
             ->post(route('dasbor.super-admin.master-data.inventaris.store'), [
-                'kode' => 'INV-CAM-99',
                 'nama' => 'Kamera Mirrorless Fakultas',
                 'kategori_id' => $kategori->id,
                 'total' => 3,
-                'tersedia' => 3,
-                'aktif' => 1,
             ])->assertRedirect();
 
-        $inventaris = Inventaris::where('kode', 'INV-CAM-99')->firstOrFail();
+        $inventaris = Inventaris::where('nama', 'Kamera Mirrorless Fakultas')->firstOrFail();
         $this->assertNull($inventaris->ruangan_id);
+        $this->assertNotEmpty($inventaris->kode);
+        $this->assertStringStartsWith('INV-', $inventaris->kode);
 
         // Tambah/ubah fasilitas tetap DI DALAM ruangan lewat Ubah Ruangan
         $this->actingAs($this->superAdmin)
@@ -413,11 +412,12 @@ class RevisiSuperAdminTest extends TestCase
         $respAntrean->assertDontSee('05_data_penelitian - Surat Permohonan Data Penelitian');
         $respAntrean->assertDontSee('Kode 05_data_penelitian');
 
-        // 2. Pembayaran: tanpa satuan WITA di Total Dana Masuk + skrip menjaga posisi scroll
+        // 2. Pembayaran: tanpa satuan WITA di Total Dana Masuk + skrip global menjaga posisi scroll
         $respPembayaran = $this->actingAs($this->superAdmin)->get(route('dasbor.admin-fakultas.pembayaran'));
         $respPembayaran->assertOk();
         $respPembayaran->assertDontSee('<span class="text-xs font-semibold text-[#66625C]">WITA</span>', false);
-        $respPembayaran->assertSee('frs_pembayaran_scroll_y');
+        $respPembayaran->assertSee('FrsPageScroll', false);
+        $respPembayaran->assertDontSee('frs_pembayaran_scroll_y');
 
         // 3. Inventaris: judul tanpa (N) & tanpa deskripsi bawah judul
         $respInventaris = $this->actingAs($this->superAdmin)->get(route('dasbor.super-admin.master-data.inventaris'));
@@ -457,5 +457,30 @@ class RevisiSuperAdminTest extends TestCase
                 }
             }
         }
+    }
+
+    public function test_dasbor_super_admin_menampilkan_antrean_verifikasi_berkas_yang_masuk(): void
+    {
+        $layanan = Layanan::where('is_active', true)->firstOrFail();
+        $pengajuanMasuk = Pengajuan::factory()->create([
+            'user_id' => $this->dosen1->id,
+            'layanan_id' => $layanan->id,
+            'nomor_tiket' => 'FRS-2026-9901',
+            'status' => StatusPengajuan::Diajukan,
+        ]);
+        Pengajuan::factory()->create([
+            'user_id' => $this->dosen2->id,
+            'layanan_id' => $layanan->id,
+            'nomor_tiket' => 'FRS-2026-9902',
+            'status' => StatusPengajuan::Draf,
+        ]);
+
+        $resp = $this->actingAs($this->superAdmin)->get(route('dasbor'));
+        $resp->assertOk()
+            ->assertSee('Antrean Berkas Masuk')
+            ->assertSee('Antrean Verifikasi Berkas')
+            ->assertSee('FRS-2026-9901')
+            ->assertSee(route('dasbor.admin-fakultas.antrean.show', $pengajuanMasuk->id), false)
+            ->assertDontSee('FRS-2026-9902');
     }
 }

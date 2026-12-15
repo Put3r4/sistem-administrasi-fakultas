@@ -1,5 +1,14 @@
 @extends('pdf.layouts.surat-keluar')
 
+@section('styles')
+    <style>
+        .blok-ttd .qr-box img {
+            width: 36mm;
+            height: 36mm;
+        }
+    </style>
+@endsection
+
 @section('konten')
     <!-- Judul & Nomor Surat Tugas Dosen -->
     <div class="judul-surat">

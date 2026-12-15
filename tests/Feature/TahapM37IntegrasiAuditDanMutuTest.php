@@ -182,7 +182,7 @@ class TahapM37IntegrasiAuditDanMutuTest extends TestCase
         $responsePublik->assertStatus(200);
         $responsePublik->assertSee('DOKUMEN RESMI &amp; SAH', false);
         $responsePublik->assertSee($dokumen->nomor_surat);
-        $responsePublik->assertSee('220***099'); // NIM tersamar
+        $responsePublik->assertSee('22***1***9'); // NIM tersamar
 
         // 6. UJI INTEGRITAS FILE PDF PADA ENDPOINT CEK-BERKAS
         $fileFisik = Storage::disk('local')->get($dokumen->path_berkas);
@@ -199,7 +199,7 @@ class TahapM37IntegrasiAuditDanMutuTest extends TestCase
         $penerbitanService->batalkanDokumen($dokumen, $alasanBatal, $this->dekan);
 
         $this->assertEquals(StatusDokumen::Dibatalkan, $dokumen->fresh()->status);
-        $this->assertEquals(StatusPengajuan::Dibatalkan, $pengajuan->fresh()->status);
+        $this->assertEquals(StatusPengajuan::PerluRevisi, $pengajuan->fresh()->status);
 
         // 8. VERIFIKASI PUBLIK KINI MENUNJUKKAN STATUS BATAL
         $responsePublikBatal = $this->get(route('verifikasi', ['token' => $dokumen->token_qr]));

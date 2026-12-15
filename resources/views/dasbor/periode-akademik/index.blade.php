@@ -8,10 +8,14 @@
         ]
     </x-slot:breadcrumbs>
 
+    @php
+        $tabAwal = in_array(request('tab'), ['periode', 'jadwal', 'agenda'], true) ? request('tab') : 'periode';
+    @endphp
+
     <div 
         class="space-y-6"
         x-data="{
-            tabAktif: 'periode',
+            tabAktif: @js($tabAwal),
             modalTambahPeriode: false,
             modalEditPeriode: false,
             modalAturJadwal: false,
@@ -69,6 +73,18 @@
                 }
                 this.modalAturJadwal = true;
             },
+            bukaDatetimeTampil() {
+                const cocok = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(this.jadwalForm.tanggal_buka || ''));
+                return cocok ? `${cocok[3]}/${cocok[2]}/${cocok[1]} ${cocok[4]}:${cocok[5]}` : '';
+            },
+            tutupDatetimeTampil() {
+                const cocok = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(this.jadwalForm.tanggal_tutup || ''));
+                return cocok ? `${cocok[3]}/${cocok[2]}/${cocok[1]} ${cocok[4]}:${cocok[5]}` : '';
+            },
+            aturDatetimeTampil(field, val) {
+                const cocok = /^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})$/.exec(String(val || '').trim());
+                this.jadwalForm[field] = cocok ? `${cocok[3]}-${cocok[2]}-${cocok[1]}T${cocok[4]}:${cocok[5]}` : '';
+            },
             bukaTambahAgenda() {
                 this.agendaForm = {
                     id: null,
@@ -92,26 +108,24 @@
                     urutan: a.urutan || 1
                 };
                 this.modalAgenda = true;
+            },
+            modalKonfirmasi: false,
+            ringkasanKonfirmasi: '',
+            aksiKonfirmasi: '',
+            kataKonfirmasi: '',
+            bukaKonfirmasi(aksi, ringkasan) {
+                this.aksiKonfirmasi = aksi;
+                this.ringkasanKonfirmasi = ringkasan;
+                this.kataKonfirmasi = '';
+                this.modalKonfirmasi = true;
             }
         }"
     >
         <!-- Judul Halaman -->
         <x-judul-halaman 
             :judul="$bisaUbah ? 'Pengaturan Periode Akademik & Jadwal Layanan' : 'Pemantauan Periode Akademik'" 
-            deskripsi="Kelola masa aktif perkuliahan, rentang operasional jadwal layanan, dan agenda kalender resmi fakultas."
+            deskripsi="Pilih tahun akademik, lalu atur semester Ganjil atau Genap beserta rentang tanggalnya."
         >
-            <x-slot:aksi>
-                @if($bisaUbah)
-                    <button 
-                        type="button" 
-                        @click="modalTambahPeriode = true"
-                        class="px-4 py-2.5 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-all shadow-xs flex items-center gap-2"
-                    >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-                        <span>Tambah Periode Baru</span>
-                    </button>
-                @endif
-            </x-slot:aksi>
         </x-judul-halaman>
 
         <!-- Banner Otorisasi / Peringatan -->
@@ -162,6 +176,7 @@
 
             <!-- Form Pilih Periode yang Sedang Dilihat -->
             <form method="GET" class="flex items-center gap-2">
+                <input type="hidden" name="tab" :value="tabAktif">
                 <label for="pilih_periode" class="text-xs font-semibold text-neutral-600 whitespace-nowrap">Tampilkan Data Periode:</label>
                 <select 
                     id="pilih_periode" 
@@ -208,70 +223,126 @@
 
         <!-- TAB 1: DAFTAR PERIODE AKADEMIK -->
         <div x-show="tabAktif === 'periode'" class="space-y-4">
-            <div class="bg-white rounded-2xl border border-[#C9C5BE] overflow-hidden">
-                <table class="w-full text-xs text-left">
-                    <thead class="bg-[#F0EDE8] border-b border-[#C9C5BE] text-[#191919] font-bold">
-                        <tr>
-                            <th class="px-4 py-3">Nama Periode</th>
-                            <th class="px-4 py-3">Semester</th>
-                            <th class="px-4 py-3">Tahun Akademik</th>
-                            <th class="px-4 py-3">Rentang Tanggal</th>
-                            <th class="px-4 py-3">Status</th>
-                            @if($bisaUbah)
-                                <th class="px-4 py-3 text-right">Aksi</th>
-                            @endif
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-[#C9C5BE]/60">
-                        @forelse($semuaPeriode as $p)
-                            <tr class="hover:bg-[#F0EDE8]/30 transition-colors">
-                                <td class="px-4 py-3.5 font-bold text-[#191919]">
-                                    {{ $p->nama }}
-                                </td>
-                                <td class="px-4 py-3.5 capitalize">{{ $p->semester }}</td>
-                                <td class="px-4 py-3.5">{{ $p->tahun_mulai }} / {{ $p->tahun_selesai }}</td>
-                                <td class="px-4 py-3.5">
-                                    {{ $p->tanggal_mulai ? $p->tanggal_mulai->format('d/m/Y') : '-' }} s.d. {{ $p->tanggal_selesai ? $p->tanggal_selesai->format('d/m/Y') : '-' }}
-                                </td>
-                                <td class="px-4 py-3.5">
-                                    @if($p->is_active)
-                                        <x-badge status="sukses" label="AKTIF" ukuran="sm" />
-                                    @else
-                                        <x-badge status="netral" label="TIDAK AKTIF" ukuran="sm" />
-                                    @endif
-                                </td>
-                                @if($bisaUbah)
-                                    <td class="px-4 py-3.5 text-right space-x-1.5">
-                                        @if(! $p->is_active)
-                                            <form method="POST" action="{{ route('dasbor.periode-akademik.aktifkan', $p->id) }}" class="inline">
-                                                @csrf
-                                                <button 
-                                                    type="submit" 
-                                                    class="px-2.5 py-1 rounded-lg bg-[#1E6B37] hover:bg-[#154B26] text-white font-semibold text-[11px] transition-all"
-                                                >
-                                                    Aktifkan
-                                                </button>
-                                            </form>
-                                        @endif
-                                        <button 
-                                            type="button" 
-                                            @click="bukaEditPeriode({{ Js::from($p) }})"
-                                            class="px-2.5 py-1 rounded-lg border border-[#C9C5BE] bg-white hover:bg-[#E8E5DF] text-[#191919] font-medium text-[11px]"
-                                        >
-                                            Ubah
-                                        </button>
-                                    </td>
+            @php
+                $namaRutePeriode = request()->route()?->getName() ?? 'dasbor.dekan.periode-akademik';
+            @endphp
+            <div class="space-y-4">
+                <div class="bg-white rounded-2xl border border-[#C9C5BE] p-3">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-neutral-500 px-1 mb-2">Tahun Akademik</p>
+                    <div class="flex flex-wrap gap-2">
+                        @foreach($daftarTahun as $tahun)
+                            <a
+                                href="{{ route($namaRutePeriode, ['tahun' => $tahun, 'tab' => 'periode']) }}"
+                                class="rounded-xl px-3 py-2 text-xs font-semibold {{ (int) $tahunDipilih === (int) $tahun ? 'bg-[#BB080B] text-white' : 'bg-[#F0EDE8] text-[#191919] hover:bg-[#E8E5DF]' }}"
+                            >
+                                {{ $tahun }}/{{ $tahun + 1 }}
+                            </a>
+                        @endforeach
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+                    @foreach (['ganjil' => 'Ganjil', 'genap' => 'Genap'] as $kodeSemester => $labelSemester)
+                        @php
+                            $periodeSemester = $periodePadaTahun->firstWhere('semester', $kodeSemester);
+                            $namaPeriode = $periodeSemester->nama ?? ($labelSemester.' '.$tahunDipilih.'/'.($tahunDipilih + 1));
+                            $nomorLanjut = $nomorBerikutnyaPerTahun[$tahunDipilih] ?? '0001';
+                            $tahunSama = $periodeAktif && (int) $periodeAktif->tahun_mulai === (int) $tahunDipilih;
+                            $dariPeriode = $periodeAktif?->nama ?? 'belum ada';
+                            $ringkasan = $tahunSama
+                                ? "Periode berjalan berubah dari {$dariPeriode} ke {$namaPeriode}. Tahun akademik tetap {$tahunDipilih}/".($tahunDipilih + 1).". Nomor surat dilanjutkan. Surat berikutnya memakai nomor {$nomorLanjut}. Surat yang sudah terbit tidak diubah."
+                                : "Periode berjalan berubah dari {$dariPeriode} ke {$namaPeriode}. Tahun akademik berganti ke {$tahunDipilih}/".($tahunDipilih + 1).". Nomor surat pada tahun akademik baru dimulai dari {$nomorLanjut}. Surat tahun akademik sebelumnya tidak diubah.";
+                        @endphp
+                        <section class="bg-white rounded-2xl border border-[#C9C5BE] p-4 space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h3 class="text-sm font-bold text-[#191919]">{{ $labelSemester }} {{ $tahunDipilih }}/{{ $tahunDipilih + 1 }}</h3>
+                                    <p class="text-[11px] text-neutral-500">Rentang tanggal semester {{ strtolower($labelSemester) }}.</p>
+                                </div>
+                                @if($periodeSemester?->is_active)
+                                    <x-badge status="sukses" label="AKTIF BERJALAN" ukuran="sm" />
+                                @elseif($periodeSemester)
+                                    <x-badge status="netral" label="TIDAK AKTIF" ukuran="sm" />
+                                @else
+                                    <x-badge status="netral" label="BELUM DIATUR" ukuran="sm" />
                                 @endif
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="{{ $bisaUbah ? 6 : 5 }}" class="px-4 py-8 text-center text-neutral-500">
-                                    Belum ada data periode akademik. Silakan tambahkan periode baru.
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
+                            </div>
+
+                            @if($bisaUbah && ! $periodeSemester?->is_active)
+                                <p class="text-xs leading-relaxed text-[#78350F] bg-[#FFF8E6] border border-[#FEE685] rounded-xl p-3">{{ $ringkasan }}</p>
+                            @endif
+
+                            @if($periodeSemester)
+                                <p class="text-xs text-[#191919]">
+                                    {{ $periodeSemester->tanggal_mulai?->format('d/m/Y') }} s.d. {{ $periodeSemester->tanggal_selesai?->format('d/m/Y') }}
+                                </p>
+                                @if($bisaUbah)
+                                    <form method="POST" action="{{ route('dasbor.periode-akademik.update', $periodeSemester->id) }}" class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                                        @csrf
+                                        @method('PUT')
+                                        <input type="hidden" name="nama" value="{{ $periodeSemester->nama }}">
+                                        <input type="hidden" name="tahun_mulai" value="{{ $periodeSemester->tahun_mulai }}">
+                                        <input type="hidden" name="tahun_selesai" value="{{ $periodeSemester->tahun_selesai }}">
+                                        <input type="hidden" name="semester" value="{{ $periodeSemester->semester }}">
+                                        <input type="hidden" name="is_active" value="{{ $periodeSemester->is_active ? 1 : 0 }}">
+                                        <div>
+                                            <label class="block font-semibold text-[#191919] mb-1">Tanggal Mulai</label>
+                                            <input type="text" name="tanggal_mulai" value="{{ $periodeSemester->tanggal_mulai?->format('Y-m-d') }}" x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el)" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
+                                        </div>
+                                        <div>
+                                            <label class="block font-semibold text-[#191919] mb-1">Tanggal Selesai</label>
+                                            <input type="text" name="tanggal_selesai" value="{{ $periodeSemester->tanggal_selesai?->format('Y-m-d') }}" x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el)" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
+                                        </div>
+                                        <div class="sm:col-span-2 flex flex-wrap items-center justify-end gap-2">
+                                            <button type="submit" class="px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white text-[#191919] font-semibold">Simpan Rentang</button>
+                                            @if(! $periodeSemester->is_active)
+                                                <button
+                                                    type="button"
+                                                    @click="bukaKonfirmasi('{{ route('dasbor.periode-akademik.aktifkan', $periodeSemester->id) }}', @js($ringkasan))"
+                                                    class="px-3 py-1.5 rounded-xl bg-[#1E6B37] text-white font-semibold"
+                                                >
+                                                    Jadikan Periode Berjalan
+                                                </button>
+                                            @endif
+                                        </div>
+                                    </form>
+                                @endif
+                            @elseif($bisaUbah)
+                                <form method="POST" action="{{ route('dasbor.periode-akademik.store') }}" class="space-y-3 text-xs" x-data="{ jadikanAktif: false }">
+                                    @csrf
+                                    <input type="hidden" name="nama" value="{{ $namaPeriode }}">
+                                    <input type="hidden" name="tahun_mulai" value="{{ $tahunDipilih }}">
+                                    <input type="hidden" name="tahun_selesai" value="{{ $tahunDipilih + 1 }}">
+                                    <input type="hidden" name="semester" value="{{ $kodeSemester }}">
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label class="block font-semibold text-[#191919] mb-1">Tanggal Mulai</label>
+                                            <input type="text" name="tanggal_mulai" x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el)" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
+                                        </div>
+                                        <div>
+                                            <label class="block font-semibold text-[#191919] mb-1">Tanggal Selesai</label>
+                                            <input type="text" name="tanggal_selesai" x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el)" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
+                                        </div>
+                                    </div>
+                                    <label class="flex items-center gap-2 font-semibold text-[#191919]">
+                                        <input type="checkbox" name="is_active" value="1" x-model="jadikanAktif" class="rounded border-[#C9C5BE] text-[#BB080B] focus:ring-[#BB080B]">
+                                        <span>Tetapkan sebagai periode berjalan</span>
+                                    </label>
+                                    <div x-show="jadikanAktif" x-cloak class="rounded-xl border border-[#FEE685] bg-[#FFF8E6] p-3 space-y-2">
+                                        <p class="text-[#78350F]">{{ $ringkasan }}</p>
+                                        <label class="block font-semibold text-[#191919]">Ketik KONFIRMASI</label>
+                                        <input type="text" name="konfirmasi" :required="jadikanAktif" autocomplete="off" class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
+                                    </div>
+                                    <div class="flex justify-end">
+                                        <button type="submit" class="px-3 py-1.5 rounded-xl bg-[#BB080B] text-white font-semibold">Simpan {{ $labelSemester }}</button>
+                                    </div>
+                                </form>
+                            @else
+                                <p class="text-xs text-neutral-500">Semester ini belum memiliki rentang tanggal.</p>
+                            @endif
+                        </section>
+                    @endforeach
+                </div>
             </div>
         </div>
 
@@ -435,116 +506,26 @@
         </div>
 
         @if($bisaUbah)
-            <!-- MODAL TAMBAH PERIODE -->
-            <div x-show="modalTambahPeriode" class="fixed inset-0 z-50 overflow-y-auto" style="display: none;">
-                <div class="fixed inset-0 bg-black/40 backdrop-blur-xs" @click="modalTambahPeriode = false"></div>
+            <!-- MODAL KONFIRMASI PERIODE BERJALAN -->
+            <div x-show="modalKonfirmasi" x-cloak class="fixed inset-0 z-50 overflow-y-auto" style="display: none;">
+                <div class="fixed inset-0 bg-black/40 backdrop-blur-xs" @click="modalKonfirmasi = false"></div>
                 <div class="relative min-h-screen flex items-center justify-center p-4">
-                    <div class="relative bg-white rounded-3xl max-w-lg w-full p-6 shadow-xl space-y-4">
+                    <form method="POST" :action="aksiKonfirmasi" class="relative bg-white rounded-3xl max-w-lg w-full p-6 shadow-xl space-y-4 text-xs">
+                        @csrf
                         <div class="flex items-center justify-between border-b border-[#C9C5BE] pb-3">
-                            <h3 class="text-base font-bold text-[#191919]">Tambah Periode Akademik Baru</h3>
-                            <button @click="modalTambahPeriode = false" class="text-neutral-400 hover:text-neutral-600">&times;</button>
+                            <h3 class="text-base font-bold text-[#191919]">Konfirmasi Periode Berjalan</h3>
+                            <button type="button" @click="modalKonfirmasi = false" class="text-neutral-400 hover:text-neutral-600">&times;</button>
                         </div>
-                        <form method="POST" action="{{ route('dasbor.periode-akademik.store') }}" class="space-y-4 text-xs">
-                            @csrf
-                            <div>
-                                <label class="block font-semibold text-[#191919] mb-1">Nama Periode *</label>
-                                <input type="text" name="nama" placeholder="Contoh: 2026/2027 Ganjil" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
-                            </div>
-                            <div class="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label class="block font-semibold text-[#191919] mb-1">Tahun Mulai *</label>
-                                    <input type="number" name="tahun_mulai" value="2026" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
-                                </div>
-                                <div>
-                                    <label class="block font-semibold text-[#191919] mb-1">Tahun Selesai *</label>
-                                    <input type="number" name="tahun_selesai" value="2027" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
-                                </div>
-                            </div>
-                            <div>
-                                <label class="block font-semibold text-[#191919] mb-1">Semester *</label>
-                                <select name="semester" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
-                                    <option value="ganjil">Ganjil</option>
-                                    <option value="genap">Genap</option>
-                                    <option value="pendek">Pendek</option>
-                                </select>
-                            </div>
-                            <div class="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label class="block font-semibold text-[#191919] mb-1">Tanggal Mulai *</label>
-                                    <input type="date" name="tanggal_mulai" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
-                                </div>
-                                <div>
-                                    <label class="block font-semibold text-[#191919] mb-1">Tanggal Selesai *</label>
-                                    <input type="date" name="tanggal_selesai" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
-                                </div>
-                            </div>
-                            <div class="flex items-center gap-2 pt-2">
-                                <input type="checkbox" id="tambah_is_active" name="is_active" value="1" class="rounded border-[#C9C5BE] text-[#BB080B] focus:ring-[#BB080B]">
-                                <label for="tambah_is_active" class="font-semibold text-[#191919]">Tetapkan sebagai periode aktif sekarang</label>
-                            </div>
-                            <div class="flex items-center justify-end gap-2 pt-4 border-t border-[#C9C5BE]">
-                                <button type="button" @click="modalTambahPeriode = false" class="px-4 py-2 rounded-xl border border-[#C9C5BE] text-[#191919]">Batal</button>
-                                <button type="submit" class="px-4 py-2 rounded-xl bg-[#BB080B] text-white font-semibold">Simpan Periode</button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            </div>
-
-            <!-- MODAL EDIT PERIODE -->
-            <div x-show="modalEditPeriode" class="fixed inset-0 z-50 overflow-y-auto" style="display: none;">
-                <div class="fixed inset-0 bg-black/40 backdrop-blur-xs" @click="modalEditPeriode = false"></div>
-                <div class="relative min-h-screen flex items-center justify-center p-4">
-                    <div class="relative bg-white rounded-3xl max-w-lg w-full p-6 shadow-xl space-y-4">
-                        <div class="flex items-center justify-between border-b border-[#C9C5BE] pb-3">
-                            <h3 class="text-base font-bold text-[#191919]">Ubah Periode Akademik</h3>
-                            <button @click="modalEditPeriode = false" class="text-neutral-400 hover:text-neutral-600">&times;</button>
+                        <p class="text-[#191919] leading-relaxed" x-text="ringkasanKonfirmasi"></p>
+                        <div>
+                            <label class="block font-semibold text-[#191919] mb-1">Ketik KONFIRMASI</label>
+                            <input type="text" name="konfirmasi" x-model="kataKonfirmasi" required autocomplete="off" class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
                         </div>
-                        <form method="POST" :action="'/dasbor/periode-akademik/' + periodeEdit.id" class="space-y-4 text-xs">
-                            @csrf
-                            @method('PUT')
-                            <div>
-                                <label class="block font-semibold text-[#191919] mb-1">Nama Periode *</label>
-                                <input type="text" name="nama" x-model="periodeEdit.nama" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
-                            </div>
-                            <div class="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label class="block font-semibold text-[#191919] mb-1">Tahun Mulai *</label>
-                                    <input type="number" name="tahun_mulai" x-model="periodeEdit.tahun_mulai" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
-                                </div>
-                                <div>
-                                    <label class="block font-semibold text-[#191919] mb-1">Tahun Selesai *</label>
-                                    <input type="number" name="tahun_selesai" x-model="periodeEdit.tahun_selesai" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
-                                </div>
-                            </div>
-                            <div>
-                                <label class="block font-semibold text-[#191919] mb-1">Semester *</label>
-                                <select name="semester" x-model="periodeEdit.semester" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
-                                    <option value="ganjil">Ganjil</option>
-                                    <option value="genap">Genap</option>
-                                    <option value="pendek">Pendek</option>
-                                </select>
-                            </div>
-                            <div class="grid grid-cols-2 gap-3">
-                                <div>
-                                    <label class="block font-semibold text-[#191919] mb-1">Tanggal Mulai *</label>
-                                    <input type="date" name="tanggal_mulai" x-model="periodeEdit.tanggal_mulai" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
-                                </div>
-                                <div>
-                                    <label class="block font-semibold text-[#191919] mb-1">Tanggal Selesai *</label>
-                                    <input type="date" name="tanggal_selesai" x-model="periodeEdit.tanggal_selesai" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
-                                </div>
-                            </div>
-                            <div class="flex items-center gap-2 pt-2">
-                                <input type="checkbox" id="edit_is_active" name="is_active" value="1" x-model="periodeEdit.is_active" class="rounded border-[#C9C5BE] text-[#BB080B] focus:ring-[#BB080B]">
-                                <label for="edit_is_active" class="font-semibold text-[#191919]">Periode aktif berjalan</label>
-                            </div>
-                            <div class="flex items-center justify-end gap-2 pt-4 border-t border-[#C9C5BE]">
-                                <button type="button" @click="modalEditPeriode = false" class="px-4 py-2 rounded-xl border border-[#C9C5BE] text-[#191919]">Batal</button>
-                                <button type="submit" class="px-4 py-2 rounded-xl bg-[#BB080B] text-white font-semibold">Simpan Perubahan</button>
-                            </div>
-                        </form>
-                    </div>
+                        <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#C9C5BE]">
+                            <button type="button" @click="modalKonfirmasi = false" class="px-4 py-2 rounded-xl border border-[#C9C5BE] text-[#191919]">Batal</button>
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-[#1E6B37] text-white font-semibold" :disabled="kataKonfirmasi !== 'KONFIRMASI'">Aktifkan Periode</button>
+                        </div>
+                    </form>
                 </div>
             </div>
 
@@ -564,12 +545,46 @@
                             @csrf
                             <input type="hidden" name="layanan_id" :value="jadwalForm.layanan_id">
                             <div>
-                                <label class="block font-semibold text-[#191919] mb-1">Waktu Buka Operasional (WITA) *</label>
-                                <input type="datetime-local" name="tanggal_buka" x-model="jadwalForm.tanggal_buka" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
+                                <label class="block font-semibold text-[#191919] mb-1">Tanggal &amp; Jam Buka Operasional (WITA, 24 Jam) *</label>
+                                <div class="relative">
+                                    <input
+                                        type="text"
+                                        name="tanggal_buka"
+                                        :value="bukaDatetimeTampil()"
+                                        x-init="window.initDateTimePicker && window.initDateTimePicker($el)"
+                                        @input="aturDatetimeTampil('tanggal_buka', $el.value)"
+                                        @change="aturDatetimeTampil('tanggal_buka', $el.value)"
+                                        required
+                                        autocomplete="off"
+                                        class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs font-mono focus:ring-2 focus:ring-[#BB080B] focus:outline-none"
+                                    >
+                                    <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3.5 text-neutral-500">
+                                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                        </svg>
+                                    </div>
+                                </div>
                             </div>
                             <div>
-                                <label class="block font-semibold text-[#191919] mb-1">Waktu Tutup Operasional (WITA) *</label>
-                                <input type="datetime-local" name="tanggal_tutup" x-model="jadwalForm.tanggal_tutup" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
+                                <label class="block font-semibold text-[#191919] mb-1">Tanggal &amp; Jam Tutup Operasional (WITA, 24 Jam) *</label>
+                                <div class="relative">
+                                    <input
+                                        type="text"
+                                        name="tanggal_tutup"
+                                        :value="tutupDatetimeTampil()"
+                                        x-init="window.initDateTimePicker && window.initDateTimePicker($el)"
+                                        @input="aturDatetimeTampil('tanggal_tutup', $el.value)"
+                                        @change="aturDatetimeTampil('tanggal_tutup', $el.value)"
+                                        required
+                                        autocomplete="off"
+                                        class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs font-mono focus:ring-2 focus:ring-[#BB080B] focus:outline-none"
+                                    >
+                                    <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3.5 text-neutral-500">
+                                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                        </svg>
+                                    </div>
+                                </div>
                             </div>
                             <div class="flex items-center gap-2 pt-2">
                                 <input type="checkbox" id="jadwal_aktif" name="is_active" value="1" x-model="jadwalForm.is_active" class="rounded border-[#C9C5BE] text-[#BB080B] focus:ring-[#BB080B]">
@@ -612,11 +627,11 @@
                             <div class="grid grid-cols-2 gap-3">
                                 <div>
                                     <label class="block font-semibold text-[#191919] mb-1">Tanggal Mulai *</label>
-                                    <input type="date" name="tanggal_mulai" x-model="agendaForm.tanggal_mulai" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
+                                    <input type="text" name="tanggal_mulai" x-model="agendaForm.tanggal_mulai" x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el)" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
                                 </div>
                                 <div>
                                     <label class="block font-semibold text-[#191919] mb-1">Tanggal Selesai *</label>
-                                    <input type="date" name="tanggal_selesai" x-model="agendaForm.tanggal_selesai" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
+                                    <input type="text" name="tanggal_selesai" x-model="agendaForm.tanggal_selesai" x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el)" required class="w-full rounded-xl border border-[#C9C5BE] px-3.5 py-2 text-xs focus:ring-2 focus:ring-[#BB080B] focus:outline-none">
                                 </div>
                             </div>
                             <div>

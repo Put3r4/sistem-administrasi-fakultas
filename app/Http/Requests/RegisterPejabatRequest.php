@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Support\IdentitasAkunUnik;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -31,7 +32,10 @@ class RegisterPejabatRequest extends FormRequest
 
         $noWa = $this->input('no_wa') ?? $this->input('admin_whatsapp') ?? $this->input('pimpinan_whatsapp');
 
+        $rawEmail = $this->input('email');
+
         $this->merge([
+            'email' => is_string($rawEmail) ? mb_strtolower(trim($rawEmail)) : $rawEmail,
             'nama' => $nama,
             'nip_nidn' => $nip,
             'jabatan_struktural' => $jabatan,
@@ -69,9 +73,10 @@ class RegisterPejabatRequest extends FormRequest
                 'regex:/^[0-9]+$/',
                 'max:20',
                 'unique:profil_pejabat,nip_nidn',
+                IdentitasAkunUnik::aturanNomorInduk(),
             ],
             'jabatan_struktural' => ['required', 'string', 'max:100'],
-            'no_wa' => ['required', 'string', 'regex:/^08[0-9]{10,11}$/'],
+            'no_wa' => ['required', 'string', 'regex:/^08[0-9]{10,11}$/', IdentitasAkunUnik::aturanNoWa()],
             'admin_sk' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
             'pimpinan_sk' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
             'sk_jabatan' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],

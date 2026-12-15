@@ -61,6 +61,38 @@
             <x-alert tipe="sukses" :pesan="session('status')" />
         @endif
 
+        @if($peminjaman->status === \App\Enums\StatusPeminjamanRuangan::PerluRevisi)
+            <div class="p-4 rounded-2xl bg-[#FEF7E8] border border-[#F7DCB0] text-[#945B00] space-y-3">
+                <div>
+                    <p class="text-xs font-bold">Permohonan perlu revisi berkas</p>
+                    <p class="text-xs mt-1 whitespace-pre-line">{{ $peminjaman->alasan_penolakan ?: 'Silakan perbaiki berkas sesuai catatan verifikator.' }}</p>
+                </div>
+                <form method="POST" action="{{ route($peran === 'mahasiswa' ? 'dasbor.mahasiswa.peminjaman-ruangan.kirim-ulang' : 'dasbor.dosen.peminjaman-ruangan.kirim-ulang', $peminjaman->id) }}" enctype="multipart/form-data" class="space-y-3">
+                    @csrf
+                    @if($peminjaman->nama_organisasi)
+                        <div>
+                            <label class="block text-xs font-semibold mb-1">Unggah ulang surat pengantar (opsional bila sudah benar)</label>
+                            <input type="file" name="surat_pengantar" accept=".pdf,image/*" class="w-full p-2 rounded-xl border border-[#C9C5BE] bg-white text-xs">
+                        </div>
+                    @endif
+                    <button type="submit" class="min-h-[40px] px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-bold">
+                        Kirim Ulang setelah Perbaikan
+                    </button>
+                </form>
+            </div>
+        @endif
+
+        @if($errors->any())
+            <div class="p-4 rounded-2xl bg-[#FDE8E8] border border-[#F8B4B4] text-xs text-[#BB080B] space-y-1">
+                <div class="font-bold">Terjadi kesalahan validasi:</div>
+                <ul class="list-disc list-inside">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
         <!-- Grid 2 Kolom: Rincian Peminjaman (Kiri) & Linimasa Riwayat Status (Kanan) -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
             <!-- Kolom Kiri: Rincian Peminjaman (7 Kolom) -->
@@ -135,6 +167,49 @@
                         </div>
                     @endif
                 </div>
+
+                @if(
+                    ($peminjaman->user_id === auth()->id() || auth()->user()?->punyaPeran([\App\Enums\PeranKode::SuperAdmin, \App\Enums\PeranKode::AdminFakultas]))
+                    && in_array($peminjaman->status, [
+                        \App\Enums\StatusPeminjamanRuangan::Disetujui,
+                        \App\Enums\StatusPeminjamanRuangan::Digunakan,
+                        \App\Enums\StatusPeminjamanRuangan::MenungguVerifikasiSelesai,
+                    ], true)
+                )
+                    @php
+                        $ruteSelfieMulai = route($peran === 'mahasiswa' ? 'dasbor.mahasiswa.peminjaman-ruangan.selfie-mulai' : 'dasbor.dosen.peminjaman-ruangan.selfie-mulai', $peminjaman->id);
+                        $ruteSelfieSelesai = route($peran === 'mahasiswa' ? 'dasbor.mahasiswa.peminjaman-ruangan.selfie-selesai' : 'dasbor.dosen.peminjaman-ruangan.selfie-selesai', $peminjaman->id);
+                    @endphp
+                    <div class="bg-white rounded-3xl border border-[#C9C5BE] p-6 shadow-xs space-y-4 text-xs">
+                        <div class="border-b border-[#C9C5BE] pb-3 flex items-center justify-between gap-2">
+                            <div>
+                                <h2 class="text-base font-bold text-[#191919]">Verifikasi Swafoto Penggunaan Ruangan</h2>
+                                <p class="text-xs text-neutral-500 mt-0.5">Unggah foto swafoto di lokasi ruangan saat mulai dan selesai pemakaian fasilitas.</p>
+                            </div>
+                            <x-badge :status="$peminjaman->status->value" :label="$peminjaman->status->label()" :varian="$peminjaman->status->varianBadge()" ukuran="sm" />
+                        </div>
+
+                        @if($peminjaman->status === \App\Enums\StatusPeminjamanRuangan::Disetujui)
+                            <x-kamera-swafoto
+                                :action="$ruteSelfieMulai"
+                                tombol="Unggah Swafoto & Mulai Gunakan"
+                                kelas-tombol="bg-[#1E6B37] hover:bg-[#165129]"
+                                petunjuk="Permohonan telah disetujui. Sebelum menggunakan ruangan, unggah swafoto mulai penggunaan di lokasi ruangan (kamera tidak dicerminkan; waktu dan lokasi akan dicatat)."
+                            />
+                        @elseif($peminjaman->status === \App\Enums\StatusPeminjamanRuangan::Digunakan)
+                            <x-kamera-swafoto
+                                :action="$ruteSelfieSelesai"
+                                tombol="Unggah Swafoto & Selesai Gunakan"
+                                kelas-tombol="bg-[#BB080B] hover:bg-[#990609]"
+                                petunjuk="Ruangan tercatat sedang digunakan. Setelah kegiatan selesai dan ruangan dirapikan, unggah swafoto selesai di lokasi (waktu dan lokasi akan dicatat)."
+                            />
+                        @else
+                            <div class="p-3.5 rounded-2xl bg-[#FEF7E8] border border-[#F7DCB0] text-[#945B00]">
+                                Swafoto selesai penggunaan telah berhasil diunggah. Saat ini menunggu verifikasi fisik oleh petugas sarpras atau Kepala Lab.
+                            </div>
+                        @endif
+                    </div>
+                @endif
             </div>
 
             <!-- Kolom Kanan: Linimasa Perubahan Status (5 Kolom) -->

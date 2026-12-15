@@ -4,9 +4,14 @@ namespace App\Services;
 
 use App\Enums\KodeSurat;
 use App\Models\AuditLog;
+use App\Models\Dokumen;
+use App\Models\PeminjamanInventaris;
+use App\Models\PeminjamanRuangan;
+use App\Models\Pengajuan;
 use App\Models\PenghitungNomorPeminjaman;
 use App\Models\PenghitungNomorSurat;
 use App\Models\PenghitungNomorTiket;
+use App\Models\PeriodeAkademik;
 use App\Models\User;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
@@ -15,54 +20,99 @@ use Illuminate\Validation\ValidationException;
 
 class PenomoranService
 {
+    /**
+     * Lebar segmen nomor urut surat dinas. Volume saat ini masih di bawah 10.000.
+     */
+    public const LEBAR_NOMOR_URUT = 4;
+
     public function __construct(
         protected NormalisasiService $normalisasiService
     ) {}
 
     /**
+     * Tahun mulai dari periode akademik yang sedang berjalan.
+     */
+    public function tahunAkademikAktif(): int
+    {
+        $periode = PeriodeAkademik::aktif();
+
+        if (! $periode) {
+            throw ValidationException::withMessages([
+                'periode' => 'Tidak ada periode akademik aktif. Nomor surat tidak dapat dialokasikan.',
+            ]);
+        }
+
+        return (int) $periode->tahun_mulai;
+    }
+
+    /**
+     * Nomor urut berikutnya pada satu tahun akademik, tanpa menaikkan penghitung.
+     */
+    public function nomorUrutBerikutnya(int $tahunAkademik): int
+    {
+        $counter = PenghitungNomorSurat::query()
+            ->where('tahun', $tahunAkademik)
+            ->value('nomor_terakhir');
+
+        return max((int) $counter, $this->nomorUrutTertinggi($tahunAkademik)) + 1;
+    }
+
+    /**
+     * Segmen nomor urut surat dinas, diisi nol di depan sampai empat digit.
+     */
+    public function formatNomorUrut(int $urut): string
+    {
+        return sprintf('%0'.self::LEBAR_NOMOR_URUT.'d', $urut);
+    }
+
+    /**
+     * Ganti segmen angka di depan nomor surat. Kode, bulan, dan tahun kalender tetap.
+     */
+    public function gantiSegmenAwal(string $nomorSurat, int $urut): string
+    {
+        $hasil = preg_replace('/^\d+/', $this->formatNomorUrut($urut), $nomorSurat, 1);
+
+        return is_string($hasil) ? $hasil : $nomorSurat;
+    }
+
+    /**
      * Alokasi nomor surat dinas resmi FRS UTS secara atomik dan concurrency-safe.
-     * Pola: [Urut 3 digit]/UTS/FRS/[KODE]/[Bulan Romawi]/[Tahun]
-     * Contoh: 001/UTS/FRS/SPP/XI/2026
+     * Satu deret untuk semua kode pada tahun akademik yang sama.
+     * Pola: [Urut 4 digit]/UTS/FRS/[KODE]/[Bulan Romawi]/[Tahun kalender]
+     * Contoh: 0001/UTS/FRS/SPP/XI/2026
      */
     public function alokasiNomor(KodeSurat|string $kodeSurat, ?CarbonInterface $tanggalTerbit = null, ?string $formatKhusus = null): string
     {
         $dt = $tanggalTerbit ?? Carbon::now('Asia/Makassar');
         $kodeStr = $kodeSurat instanceof KodeSurat ? $kodeSurat->value : (string) $kodeSurat;
-        $tahun = $dt->year;
+        $tahunKalender = $dt->year;
+        $tahunAkademik = $this->tahunAkademikAktif();
         $bulanRomawi = $this->normalisasiService->formatBulanRomawi($dt);
 
-        return DB::transaction(function () use ($kodeStr, $tahun, $bulanRomawi, $formatKhusus) {
-            /** @var PenghitungNomorSurat $counter */
-            $counter = PenghitungNomorSurat::where('kode_surat', $kodeStr)
-                ->where('tahun', $tahun)
-                ->lockForUpdate()
-                ->first();
+        return DB::transaction(function () use ($kodeStr, $tahunKalender, $tahunAkademik, $bulanRomawi, $formatKhusus) {
+            $counter = $this->kunciPenghitung($tahunAkademik);
+            $nomorBerikutnya = max((int) $counter->nomor_terakhir, $this->nomorUrutTertinggi($tahunAkademik)) + 1;
 
-            if (! $counter) {
-                $counter = PenghitungNomorSurat::create([
-                    'kode_surat' => $kodeStr,
-                    'tahun' => $tahun,
-                    'nomor_terakhir' => 0,
-                ]);
+            do {
+                $nomorSurat = $formatKhusus
+                    ? str_replace(
+                        ['{nomor}', '{bulan_romawi}', '{tahun}'],
+                        [$this->formatNomorUrut($nomorBerikutnya), $bulanRomawi, $tahunKalender],
+                        $formatKhusus
+                    )
+                    : sprintf('%s/UTS/FRS/%s/%s/%d', $this->formatNomorUrut($nomorBerikutnya), $kodeStr, $bulanRomawi, $tahunKalender);
 
-                $counter = PenghitungNomorSurat::where('kode_surat', $kodeStr)
-                    ->where('tahun', $tahun)
-                    ->lockForUpdate()
-                    ->firstOrFail();
-            }
+                if (! Dokumen::where('nomor_surat', $nomorSurat)->exists()) {
+                    break;
+                }
 
-            $counter->nomor_terakhir += 1;
+                $nomorBerikutnya++;
+            } while (true);
+
+            $counter->nomor_terakhir = $nomorBerikutnya;
             $counter->save();
 
-            if ($formatKhusus) {
-                return str_replace(
-                    ['{nomor}', '{bulan_romawi}', '{tahun}'],
-                    [sprintf('%03d', $counter->nomor_terakhir), $bulanRomawi, $tahun],
-                    $formatKhusus
-                );
-            }
-
-            return sprintf('%03d/UTS/FRS/%s/%s/%d', $counter->nomor_terakhir, $kodeStr, $bulanRomawi, $tahun);
+            return $nomorSurat;
         });
     }
 
@@ -92,10 +142,35 @@ class PenomoranService
                     ->firstOrFail();
             }
 
-            $counter->nomor_terakhir += 1;
+            $prefix = "FRS-{$tahun}-";
+            $tiketTerakhir = Pengajuan::where('nomor_tiket', 'like', $prefix.'%')
+                ->orderByDesc('nomor_tiket')
+                ->value('nomor_tiket');
+
+            $maxNomorTiket = 0;
+            if (is_string($tiketTerakhir) && str_starts_with($tiketTerakhir, $prefix)) {
+                $suffix = substr($tiketTerakhir, strlen($prefix));
+                if (ctype_digit($suffix)) {
+                    $maxNomorTiket = (int) $suffix;
+                }
+            }
+
+            $nomorBerikutnya = max((int) $counter->nomor_terakhir, $maxNomorTiket) + 1;
+
+            do {
+                $nomorTiket = sprintf('FRS-%d-%06d', $tahun, $nomorBerikutnya);
+
+                if (! Pengajuan::where('nomor_tiket', $nomorTiket)->exists()) {
+                    break;
+                }
+
+                $nomorBerikutnya++;
+            } while (true);
+
+            $counter->nomor_terakhir = $nomorBerikutnya;
             $counter->save();
 
-            return sprintf('FRS-%d-%06d', $tahun, $counter->nomor_terakhir);
+            return $nomorTiket;
         });
     }
 
@@ -134,44 +209,67 @@ class PenomoranService
                     ->firstOrFail();
             }
 
-            $counter->nomor_terakhir += 1;
+            $prefixLengkap = sprintf('PINJAM-%s-%04d%02d-', $prefix, $tahun, $bulan);
+            $modelClass = $jenisDb === 'ruangan' ? PeminjamanRuangan::class : PeminjamanInventaris::class;
+
+            $nomorTerakhirTabel = $modelClass::where('nomor_peminjaman', 'like', $prefixLengkap.'%')
+                ->orderByDesc('nomor_peminjaman')
+                ->value('nomor_peminjaman');
+
+            $maxNomorTabel = 0;
+            if (is_string($nomorTerakhirTabel) && str_starts_with($nomorTerakhirTabel, $prefixLengkap)) {
+                $suffix = substr($nomorTerakhirTabel, strlen($prefixLengkap));
+                if (ctype_digit($suffix)) {
+                    $maxNomorTabel = (int) $suffix;
+                }
+            }
+
+            $nomorBerikutnya = max((int) $counter->nomor_terakhir, $maxNomorTabel) + 1;
+
+            do {
+                $nomorUrut = str_pad((string) $nomorBerikutnya, 4, '0', STR_PAD_LEFT);
+                $nomorPeminjaman = $prefixLengkap.$nomorUrut;
+
+                if (! $modelClass::where('nomor_peminjaman', $nomorPeminjaman)->exists()) {
+                    break;
+                }
+
+                $nomorBerikutnya++;
+            } while (true);
+
+            $counter->nomor_terakhir = $nomorBerikutnya;
             $counter->save();
 
-            $nomorUrut = str_pad((string) $counter->nomor_terakhir, 4, '0', STR_PAD_LEFT);
-
-            return sprintf('PINJAM-%s-%04d%02d-%s', $prefix, $tahun, $bulan, $nomorUrut);
+            return $nomorPeminjaman;
         });
     }
 
     /**
      * Dapatkan pratinjau nomor surat berikutnya tanpa menaikkan counter.
+     * Parameter tahun adalah tahun mulai akademik. Bila kosong, dipakai periode aktif.
      */
     public function pratinjauNomorBerikutnya(KodeSurat|string $kodeSurat, ?int $tahun = null, ?string $formatKhusus = null): string
     {
         $dt = Carbon::now('Asia/Makassar');
         $kodeStr = $kodeSurat instanceof KodeSurat ? $kodeSurat->value : (string) $kodeSurat;
-        $tahunAktif = $tahun ?? $dt->year;
+        $tahunAkademik = $tahun ?? $this->tahunAkademikAktif();
         $bulanRomawi = $this->normalisasiService->formatBulanRomawi($dt);
-
-        $counter = PenghitungNomorSurat::where('kode_surat', $kodeStr)
-            ->where('tahun', $tahunAktif)
-            ->first();
-
-        $nomorBerikutnya = ($counter?->nomor_terakhir ?? 0) + 1;
+        $nomorBerikutnya = $this->nomorUrutBerikutnya($tahunAkademik);
 
         if ($formatKhusus) {
             return str_replace(
                 ['{nomor}', '{bulan_romawi}', '{tahun}'],
-                [sprintf('%03d', $nomorBerikutnya), $bulanRomawi, $tahunAktif],
+                [$this->formatNomorUrut($nomorBerikutnya), $bulanRomawi, $dt->year],
                 $formatKhusus
             );
         }
 
-        return sprintf('%03d/UTS/FRS/%s/%s/%d', $nomorBerikutnya, $kodeStr, $bulanRomawi, $tahunAktif);
+        return sprintf('%s/UTS/FRS/%s/%s/%d', $this->formatNomorUrut($nomorBerikutnya), $kodeStr, $bulanRomawi, $dt->year);
     }
 
     /**
-     * Tetapkan nomor awal oleh Admin Fakultas atau Super Admin dengan jejak audit log.
+     * Tetapkan nomor terakhir penghitung bersama satu tahun akademik.
+     * Argumen kode surat dipertahankan agar pemanggil lama tetap sah, tetapi tidak memecah deret.
      */
     public function setNomorAwal(KodeSurat|string $kodeSurat, int $tahun, int $nomorAwal, User $pelaku): void
     {
@@ -184,41 +282,68 @@ class PenomoranService
         }
 
         DB::transaction(function () use ($kodeStr, $tahun, $nomorAwal, $pelaku) {
-            $counter = PenghitungNomorSurat::where('kode_surat', $kodeStr)
-                ->where('tahun', $tahun)
-                ->lockForUpdate()
-                ->first();
+            $counter = $this->kunciPenghitung($tahun);
+            $nomorLama = (int) $counter->nomor_terakhir;
 
-            $nomorLama = $counter?->nomor_terakhir ?? 0;
-
-            if ($counter) {
-                if ($nomorAwal < $counter->nomor_terakhir) {
-                    throw ValidationException::withMessages([
-                        'nomor_awal' => "Nomor awal baru ({$nomorAwal}) tidak boleh lebih kecil dari nomor terakhir yang sudah dialokasikan ({$counter->nomor_terakhir}).",
-                    ]);
-                }
-                $counter->nomor_terakhir = $nomorAwal;
-                $counter->save();
-            } else {
-                PenghitungNomorSurat::create([
-                    'kode_surat' => $kodeStr,
-                    'tahun' => $tahun,
-                    'nomor_terakhir' => $nomorAwal,
+            if ($nomorAwal < $nomorLama) {
+                throw ValidationException::withMessages([
+                    'nomor_awal' => "Nomor awal baru ({$nomorAwal}) tidak boleh lebih kecil dari nomor terakhir yang sudah dialokasikan ({$nomorLama}).",
                 ]);
             }
+
+            $counter->nomor_terakhir = $nomorAwal;
+            $counter->save();
 
             AuditLog::catat(
                 'set_nomor_awal_surat',
                 'penghitung_nomor_surat',
-                "{$kodeStr}_{$tahun}",
+                (string) $tahun,
                 [
-                    'kode_surat' => $kodeStr,
-                    'tahun' => $tahun,
+                    'tahun_akademik' => $tahun,
+                    'kode_pemanggil' => $kodeStr,
                     'nomor_sebelumnya' => $nomorLama,
                     'nomor_baru' => $nomorAwal,
                 ],
                 $pelaku
             );
         });
+    }
+
+    /**
+     * Kunci satu baris penghitung untuk tahun mulai akademik.
+     */
+    private function kunciPenghitung(int $tahunAkademik): PenghitungNomorSurat
+    {
+        $counter = PenghitungNomorSurat::query()
+            ->where('tahun', $tahunAkademik)
+            ->lockForUpdate()
+            ->first();
+
+        if (! $counter) {
+            PenghitungNomorSurat::query()->create([
+                'kode_surat' => '',
+                'tahun' => $tahunAkademik,
+                'nomor_terakhir' => 0,
+                'nomor_awal' => 1,
+            ]);
+
+            $counter = PenghitungNomorSurat::query()
+                ->where('tahun', $tahunAkademik)
+                ->lockForUpdate()
+                ->firstOrFail();
+        }
+
+        return $counter;
+    }
+
+    /**
+     * Nomor urut tertinggi surat dinas yang sudah tercatat pada tahun akademik.
+     */
+    private function nomorUrutTertinggi(int $tahunAkademik): int
+    {
+        return (int) (Dokumen::query()
+            ->where('tahun_akademik', $tahunAkademik)
+            ->where('kode_surat', '!=', KodeSurat::DISP->value)
+            ->max('nomor_urut') ?? 0);
     }
 }

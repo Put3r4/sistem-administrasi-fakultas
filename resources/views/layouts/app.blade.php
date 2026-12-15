@@ -31,21 +31,47 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     @stack('styles')
+
+    @include('layouts.partials.sidebar-nav-script')
 </head>
 <body 
     x-data="{ 
         sidebarTerbuka: false, 
         sidebarCiut: false,
-        waktuWita: '{{ \Carbon\Carbon::now('Asia/Makassar')->locale('id')->isoFormat('dddd, DD/MM/Y · HH.mm [WITA]') }}'
+        sidebarSubmenu: window.FrsSidebarNav ? window.FrsSidebarNav.getSubmenus() : {},
+        waktuWita: '{{ \Carbon\Carbon::now('Asia/Makassar')->locale('id')->isoFormat('dddd, DD/MM/Y · HH.mm [WITA]') }}',
+        isSubmenuTerbuka(kunci, defaultBuka) {
+            if (Object.prototype.hasOwnProperty.call(this.sidebarSubmenu, kunci)) {
+                return Boolean(this.sidebarSubmenu[kunci]);
+            }
+            return Boolean(defaultBuka);
+        },
+        toggleSubmenu(kunci, defaultBuka) {
+            const sekarang = this.isSubmenuTerbuka(kunci, defaultBuka);
+            this.sidebarSubmenu = { ...this.sidebarSubmenu, [kunci]: !sekarang };
+            window.FrsSidebarNav?.setSubmenus(this.sidebarSubmenu);
+        }
     }" 
+    x-init="
+        $watch('sidebarTerbuka', (buka) => {
+            if (buka) {
+                $nextTick(() => {
+                    window.FrsSidebarNav?.restoreMobile();
+                });
+            } else {
+                window.FrsSidebarNav?.markMobileClosed();
+            }
+        });
+    "
     @keydown.escape.window="sidebarTerbuka = false"
     @resize.window="if (window.innerWidth >= 1024) sidebarTerbuka = false"
     x-effect="document.documentElement.classList.toggle('overflow-hidden', sidebarTerbuka)"
     :class="{ 'overflow-hidden lg:overflow-auto': sidebarTerbuka }"
     class="min-h-screen bg-[#F0EDE8] text-[#191919] font-sans antialiased selection:bg-[#BB080B] selection:text-white flex overflow-x-clip"
 >
-    <!-- Komponen Global Toast -->
+    <!-- Komponen Global Toast & Pemantau Keamanan Sesi -->
     <x-toast />
+    <x-modal-batas-sesi />
 
     <!-- 1. SIDEBAR DESKTOP (Layar Lebar >= 1024px, Fixed ke Viewport) -->
     <div 
@@ -213,7 +239,7 @@
                             </div>
 
                             <div class="p-1.5">
-                                <form method="POST" action="{{ route('logout') }}" class="m-0">
+                                <form method="POST" action="{{ route('logout') }}" data-reset-sidebar-nav="true" class="m-0">
                                     @csrf
                                     <button 
                                         type="submit" 
@@ -242,7 +268,7 @@
         <!-- FOOTER KECIL DASBOR -->
         <footer class="mt-auto py-5 px-4 sm:px-6 text-center text-xs text-neutral-500 border-t border-[#C9C5BE]/80 bg-[#F0EDE8]">
             <p class="font-medium text-[#191919]">
-                &copy; {{ date('Y') }} Sistem Administrasi Fakultas Rekayasa Sistem (FRS), Universitas Teknologi Sumbawa
+                &copy; {{ date('Y') }} Sistem Administrasi Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa
             </p>
         </footer>
     </div>

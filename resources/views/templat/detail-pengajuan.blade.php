@@ -277,124 +277,126 @@
                 </div>
             </div>
         </div>
+
+        <!-- Modal Tolak Pengajuan Berkas Wajib Alasan -->
+        <x-modal nama="tolak-detail" judul="Tolak / Minta Revisi Berkas" ukuran="md">
+            <form 
+                action="#" 
+                method="POST" 
+                @submit.prevent="
+                    window.dispatchEvent(new CustomEvent('tutup-modal-tolak-detail'));
+                    window.dispatchEvent(new CustomEvent('tampil-toast', { detail: { pesan: 'Berkas pengajuan ditolak! Catatan revisi telah disampaikan ke pemohon.', tipe: 'bahaya' } }));
+                " 
+                class="space-y-4"
+            >
+                <div class="space-y-1.5">
+                    <label for="alasan-tolak-detail" class="block text-xs font-semibold text-[#191919]">
+                        Alasan Penolakan / Butir yang Harus Direvisi <span class="text-[#BB080B]">*</span>
+                    </label>
+                    <textarea 
+                        id="alasan-tolak-detail" 
+                        name="alasan" 
+                        x-model="alasanTolak" 
+                        required 
+                        minlength="5"
+                        maxlength="500"
+                        rows="4" 
+                        placeholder="Sebutkan berkas dan nomor halaman yang perlu diperbaiki oleh mahasiswa..."
+                        class="w-full rounded-xl border border-[#C9C5BE] bg-white p-3 text-xs text-[#191919] placeholder-neutral-400 focus:border-[#BB080B] focus:ring-2 focus:ring-[#BB080B] focus:outline-none"
+                    ></textarea>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
+                    <x-tombol 
+                        type="button" 
+                        varian="sekunder" 
+                        ukuran="sm" 
+                        onclick="window.dispatchEvent(new CustomEvent('tutup-modal-tolak-detail'))"
+                    >
+                        Batal
+                    </x-tombol>
+                    <x-tombol 
+                        type="submit" 
+                        varian="bahaya" 
+                        ukuran="sm"
+                        ::disabled="alasanTolak.trim().length < 5"
+                    >
+                        Konfirmasi Penolakan
+                    </x-tombol>
+                </div>
+            </form>
+        </x-modal>
+
+        <!-- Modal Setujui Permohonan -->
+        <x-modal nama="setujui-detail" judul="Konfirmasi Persetujuan Pengajuan" ukuran="md">
+            <form 
+                action="#" 
+                method="POST" 
+                @submit.prevent="
+                    window.dispatchEvent(new CustomEvent('tutup-modal-setujui-detail'));
+                    window.dispatchEvent(new CustomEvent('tampil-toast', { detail: { pesan: 'Permohonan berhasil disetujui dan dokumen resmi langsung diterbitkan.', tipe: 'sukses' } }));
+                " 
+                class="space-y-4"
+            >
+                <p class="text-xs text-neutral-600 leading-relaxed">
+                    Anda akan menyetujui tiket <strong class="text-[#191919] font-mono">{{ $data['nomor_tiket'] }}</strong> untuk diteruskan ke tahap penomoran dan penerbitan dokumen resmi ber-QR Code.
+                </p>
+
+                <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
+                    <x-tombol 
+                        type="button" 
+                        varian="sekunder" 
+                        ukuran="sm" 
+                        onclick="window.dispatchEvent(new CustomEvent('tutup-modal-setujui-detail'))"
+                    >
+                        Batal
+                    </x-tombol>
+                    <x-tombol 
+                        type="submit" 
+                        varian="utama" 
+                        ukuran="sm"
+                    >
+                        Setujui Sekarang
+                    </x-tombol>
+                </div>
+            </form>
+        </x-modal>
+
+        <!-- Modal Unggah Revisi Detail -->
+        <x-modal nama="unggah-revisi-detail" judul="Unggah Berkas Revisi" ukuran="lg">
+            <form 
+                action="#" 
+                method="POST" 
+                @submit.prevent="
+                    window.dispatchEvent(new CustomEvent('tutup-modal-unggah-revisi-detail'));
+                    window.dispatchEvent(new CustomEvent('tampil-toast', { detail: { pesan: 'Berkas perbaikan berhasil diunggah! Status tiket kembali Dalam Verifikasi.', tipe: 'sukses' } }));
+                " 
+                class="space-y-4"
+            >
+                <x-unggah-berkas 
+                    label="Unggah Berkas Proposal / Surat Revisi yang Telah Disahkan"
+                    bantuan="Format PDF, ukuran maksimal 10 MB. Wajib mencantumkan stempel basah."
+                    :wajib="true"
+                />
+
+                <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
+                    <x-tombol 
+                        type="button" 
+                        varian="sekunder" 
+                        ukuran="sm" 
+                        onclick="window.dispatchEvent(new CustomEvent('tutup-modal-unggah-revisi-detail'))"
+                    >
+                        Batal
+                    </x-tombol>
+                    <x-tombol 
+                        type="submit" 
+                        varian="utama" 
+                        ukuran="sm"
+                    >
+                        Kirim Berkas Revisi
+                    </x-tombol>
+                </div>
+            </form>
+        </x-modal>
     </div>
-
-    <!-- Modal Tolak Pengajuan Berkas Wajib Alasan -->
-    <x-modal nama="tolak-detail" judul="Tolak / Minta Revisi Berkas" ukuran="md">
-        <form 
-            action="#" 
-            method="POST" 
-            @submit.prevent="
-                window.dispatchEvent(new CustomEvent('tutup-modal-tolak-detail'));
-                window.dispatchEvent(new CustomEvent('tampil-toast', { detail: { pesan: 'Berkas pengajuan ditolak! Catatan revisi telah disampaikan ke pemohon.', tipe: 'bahaya' } }));
-            " 
-            class="space-y-4"
-        >
-            <div class="space-y-1.5">
-                <label for="alasan-tolak-detail" class="block text-xs font-semibold text-[#191919]">
-                    Alasan Penolakan / Butir yang Harus Direvisi <span class="text-[#BB080B]">*</span>
-                </label>
-                <textarea 
-                    id="alasan-tolak-detail" 
-                    name="alasan" 
-                    x-model="alasanTolak" 
-                    required 
-                    rows="4" 
-                    placeholder="Sebutkan berkas dan nomor halaman yang perlu diperbaiki oleh mahasiswa..."
-                    class="w-full rounded-xl border border-[#C9C5BE] bg-white p-3 text-xs text-[#191919] placeholder-neutral-400 focus:border-[#BB080B] focus:ring-2 focus:ring-[#BB080B] focus:outline-none"
-                ></textarea>
-            </div>
-
-            <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
-                <x-tombol 
-                    type="button" 
-                    varian="sekunder" 
-                    ukuran="sm" 
-                    onclick="window.dispatchEvent(new CustomEvent('tutup-modal-tolak-detail'))"
-                >
-                    Batal
-                </x-tombol>
-                <x-tombol 
-                    type="submit" 
-                    varian="bahaya" 
-                    ukuran="sm"
-                    ::disabled="!alasanTolak.trim()"
-                >
-                    Konfirmasi Penolakan
-                </x-tombol>
-            </div>
-        </form>
-    </x-modal>
-
-    <!-- Modal Setujui Permohonan -->
-    <x-modal nama="setujui-detail" judul="Konfirmasi Persetujuan Pengajuan" ukuran="md">
-        <form 
-            action="#" 
-            method="POST" 
-            @submit.prevent="
-                window.dispatchEvent(new CustomEvent('tutup-modal-setujui-detail'));
-                window.dispatchEvent(new CustomEvent('tampil-toast', { detail: { pesan: 'Permohonan berhasil disetujui! Status berkas kini Siap Diterbitkan.', tipe: 'sukses' } }));
-            " 
-            class="space-y-4"
-        >
-            <p class="text-xs text-neutral-600 leading-relaxed">
-                Anda akan menyetujui tiket <strong class="text-[#191919] font-mono">{{ $data['nomor_tiket'] }}</strong> untuk diteruskan ke tahap penomoran dan penerbitan dokumen resmi ber-QR Code.
-            </p>
-
-            <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
-                <x-tombol 
-                    type="button" 
-                    varian="sekunder" 
-                    ukuran="sm" 
-                    onclick="window.dispatchEvent(new CustomEvent('tutup-modal-setujui-detail'))"
-                >
-                    Batal
-                </x-tombol>
-                <x-tombol 
-                    type="submit" 
-                    varian="utama" 
-                    ukuran="sm"
-                >
-                    Setujui Sekarang
-                </x-tombol>
-            </div>
-        </form>
-    </x-modal>
-
-    <!-- Modal Unggah Revisi Detail -->
-    <x-modal nama="unggah-revisi-detail" judul="Unggah Berkas Revisi" ukuran="lg">
-        <form 
-            action="#" 
-            method="POST" 
-            @submit.prevent="
-                window.dispatchEvent(new CustomEvent('tutup-modal-unggah-revisi-detail'));
-                window.dispatchEvent(new CustomEvent('tampil-toast', { detail: { pesan: 'Berkas perbaikan berhasil diunggah! Status tiket kembali Dalam Verifikasi.', tipe: 'sukses' } }));
-            " 
-            class="space-y-4"
-        >
-            <x-unggah-berkas 
-                label="Unggah Berkas Proposal / Surat Revisi yang Telah Disahkan"
-                bantuan="Format PDF, ukuran maksimal 10 MB. Wajib mencantumkan stempel basah."
-                :wajib="true"
-            />
-
-            <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
-                <x-tombol 
-                    type="button" 
-                    varian="sekunder" 
-                    ukuran="sm" 
-                    onclick="window.dispatchEvent(new CustomEvent('tutup-modal-unggah-revisi-detail'))"
-                >
-                    Batal
-                </x-tombol>
-                <x-tombol 
-                    type="submit" 
-                    varian="utama" 
-                    ukuran="sm"
-                >
-                    Kirim Berkas Revisi
-                </x-tombol>
-            </div>
-        </form>
-    </x-modal>
 </x-layouts.app>

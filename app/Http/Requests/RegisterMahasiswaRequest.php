@@ -3,6 +3,9 @@
 namespace App\Http\Requests;
 
 use App\Models\Prodi;
+use App\Models\ProfilMahasiswa;
+use App\Support\DaftarDosenPilihan;
+use App\Support\IdentitasAkunUnik;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -45,7 +48,7 @@ class RegisterMahasiswaRequest extends FormRequest
         $namaBersih = is_string($rawNama) ? trim((string) preg_replace('/\s+/', ' ', $rawNama)) : $rawNama;
 
         $rawEmail = $this->input('email');
-        $emailBersih = is_string($rawEmail) && trim($rawEmail) !== '' ? trim($rawEmail) : null;
+        $emailBersih = is_string($rawEmail) && trim($rawEmail) !== '' ? mb_strtolower(trim($rawEmail)) : null;
 
         $rawDosenPa = $this->input('dosen_pa_id') ?? $this->input('mhs_dosen_pa');
         $dosenPaId = ($rawDosenPa !== null && $rawDosenPa !== '') ? $rawDosenPa : null;
@@ -61,16 +64,14 @@ class RegisterMahasiswaRequest extends FormRequest
 
         $rawNim = $this->input('nim') ?? $this->input('mhs_nim');
         $nimBersih = is_string($rawNim) ? trim($rawNim) : $rawNim;
-
-        $rawAngkatan = $this->input('angkatan') ?? $this->input('mhs_angkatan');
-        $angkatanBersih = is_string($rawAngkatan) ? trim($rawAngkatan) : $rawAngkatan;
+        $angkatanDariNim = is_string($nimBersih) ? ProfilMahasiswa::angkatanDariNim($nimBersih) : null;
 
         $this->merge([
             'nama' => $namaBersih,
             'email' => $emailBersih,
             'nim' => $nimBersih,
             'prodi_id' => $prodiId,
-            'angkatan' => $angkatanBersih,
+            'angkatan' => $angkatanDariNim,
             'tempat_lahir' => $tempatLahirBersih,
             'tanggal_lahir' => $tanggalFormatted,
             'alamat' => $alamatBersih,
@@ -86,11 +87,11 @@ class RegisterMahasiswaRequest extends FormRequest
     {
         $batasTermuda = now()->subYears(15)->toDateString();
         $batasTertua = now()->subYears(70)->toDateString();
-        $tahunMaksimal = now()->year + 1;
+        $daftarAngkatan = ProfilMahasiswa::daftarAngkatanTersedia();
 
         return [
             'nama' => ['required', 'string', 'min:3', 'max:150'],
-            'email' => ['nullable', 'string', 'email', 'max:255', 'unique:users,email'],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => [
                 'required',
                 'string',
@@ -110,19 +111,49 @@ class RegisterMahasiswaRequest extends FormRequest
                 'required',
                 'string',
                 'regex:/^[0-9]+$/',
+                'min:2',
                 'max:20',
                 'unique:profil_mahasiswa,nim',
+                IdentitasAkunUnik::aturanNomorInduk(),
             ],
             'prodi_id' => ['required', 'exists:prodi,id'],
-            'angkatan' => ['required', 'digits:4', 'integer', 'min:2000', "max:{$tahunMaksimal}"],
+            'angkatan' => [
+                'required',
+                'digits:4',
+                function (string $attribute, mixed $value, Closure $fail) use ($daftarAngkatan): void {
+                    $tahun = (int) $value;
+                    if (in_array($tahun, $daftarAngkatan, true)) {
+                        return;
+                    }
+
+                    if ($tahun < min($daftarAngkatan)) {
+                        $fail('Angkatan '.$tahun.' sudah tidak dapat diterima karena sudah melewati masa studi.');
+
+                        return;
+                    }
+
+                    $fail('Angkatan '.$tahun.' belum termasuk angkatan yang dapat didaftarkan.');
+                },
+            ],
             'tempat_lahir' => ['required', 'string', 'min:2', 'max:100', 'not_regex:/[0-9]/'],
             'tanggal_lahir' => ['required', 'date', "after_or_equal:{$batasTertua}", "before_or_equal:{$batasTermuda}"],
             'alamat' => ['required', 'string', 'min:5', 'max:500'],
-            'no_wa' => ['required', 'string', 'regex:/^08[0-9]{10,11}$/'],
+            'no_wa' => ['required', 'string', 'regex:/^08[0-9]{10,11}$/', IdentitasAkunUnik::aturanNoWa()],
             'mhs_foto_ktm' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
             'foto_ktm' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
             'berkas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
-            'dosen_pa_id' => ['nullable', 'exists:users,id'],
+            'dosen_pa_id' => [
+                'nullable',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if ($value === null || $value === '') {
+                        return;
+                    }
+
+                    if (! DaftarDosenPilihan::adalahDosenAktif($value)) {
+                        $fail('Dosen PA yang dipilih harus akun dosen yang aktif.');
+                    }
+                },
+            ],
         ];
     }
 
@@ -135,22 +166,22 @@ class RegisterMahasiswaRequest extends FormRequest
             'nama.required' => 'Nama lengkap wajib diisi.',
             'nama.min' => 'Nama lengkap minimal 3 karakter.',
             'nama.max' => 'Nama lengkap maksimal 150 karakter.',
+            'email.required' => 'Alamat surel wajib diisi.',
             'email.email' => 'Format alamat surel tidak valid.',
+            'email.max' => 'Alamat surel maksimal 255 karakter.',
             'email.unique' => 'Alamat surel sudah terdaftar dalam sistem.',
             'password.required' => 'Kata sandi wajib diisi.',
             'password.min' => 'Kata sandi minimal 8 karakter.',
             'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
             'nim.required' => 'Nomor Induk Mahasiswa (NIM) wajib diisi.',
             'nim.regex' => 'Hanya boleh angka, maksimal 20 karakter',
+            'nim.min' => 'NIM minimal 2 digit karena dua digit awal menentukan angkatan masuk.',
             'nim.max' => 'Hanya boleh angka, maksimal 20 karakter',
             'nim.unique' => 'Nomor Induk Mahasiswa (NIM) sudah terdaftar.',
             'prodi_id.required' => 'Program studi wajib dipilih.',
             'prodi_id.exists' => 'Program studi yang dipilih tidak valid.',
-            'angkatan.required' => 'Tahun angkatan wajib dipilih.',
+            'angkatan.required' => 'Dua digit awal NIM belum membentuk tahun angkatan.',
             'angkatan.digits' => 'Tahun angkatan harus 4 digit angka.',
-            'angkatan.integer' => 'Tahun angkatan tidak valid.',
-            'angkatan.min' => 'Tahun angkatan tidak valid.',
-            'angkatan.max' => 'Tahun angkatan tidak valid.',
             'tempat_lahir.required' => 'Tempat lahir wajib diisi.',
             'tempat_lahir.min' => 'Tempat lahir minimal 2 karakter.',
             'tempat_lahir.not_regex' => 'Tempat lahir tidak boleh mengandung angka.',
@@ -169,7 +200,7 @@ class RegisterMahasiswaRequest extends FormRequest
             'foto_ktm.max' => 'Ukuran berkas KTM maksimal 10 MB.',
             'berkas.mimes' => 'Berkas KTM harus berformat JPG, JPEG, PNG, atau PDF.',
             'berkas.max' => 'Ukuran berkas KTM maksimal 10 MB.',
-            'dosen_pa_id.exists' => 'Dosen PA yang dipilih tidak terdaftar dalam sistem.',
+            'dosen_pa_id.exists' => 'Dosen PA yang dipilih harus akun dosen yang aktif.',
         ];
     }
 }

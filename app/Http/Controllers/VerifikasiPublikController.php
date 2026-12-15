@@ -141,10 +141,10 @@ class VerifikasiPublikController extends Controller
                         'rincian_peminjaman' => ($pR->ruangan?->nama ?? 'Ruangan').' (Kapasitas: '.($pR->ruangan?->kapasitas ?? '-').' orang) - Keperluan: '.$pR->keperluan,
                         'waktu_pemakaian' => $waktuPemakaian,
                         'penandatangan' => $penandatanganSnapshot['nama'] ?? 'Tata Usaha FRS',
-                        'jabatan' => $penandatanganSnapshot['jabatan'] ?? 'Kepala Tata Usaha',
+                        'jabatan' => 'Dekan Fakultas Rekayasa Sistem',
                         'keterangan_penerbit' => ! empty($penandatanganSnapshot['keterangan_an'])
-                            ? 'Dokumen sah & ditandatangani secara elektronik ('.$penandatanganSnapshot['keterangan_an'].').'
-                            : 'Dokumen sah & ditandatangani secara elektronik oleh Kepala Laboratorium.',
+                            ? 'Dokumen sah & ditandatangani secara elektronik '.$penandatanganSnapshot['keterangan_an'].'.'
+                            : 'Dokumen sah & ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem.',
                         'hash_potongan' => substr($dokumen->hash_sha256, 0, 16).'...',
                         'hash_lengkap' => $dokumen->hash_sha256,
                         'token' => $dokumen->token_qr,
@@ -189,10 +189,10 @@ class VerifikasiPublikController extends Controller
                         'rincian_peminjaman' => $ringkasanBarang.' - Keperluan: '.$pInv->keperluan,
                         'waktu_pemakaian' => $waktuPemakaian,
                         'penandatangan' => $penandatanganSnapshot['nama'] ?? 'Tata Usaha FRS',
-                        'jabatan' => $penandatanganSnapshot['jabatan'] ?? 'Kepala Tata Usaha',
+                        'jabatan' => 'Dekan Fakultas Rekayasa Sistem',
                         'keterangan_penerbit' => ! empty($penandatanganSnapshot['keterangan_an'])
-                            ? 'Dokumen sah & ditandatangani secara elektronik ('.$penandatanganSnapshot['keterangan_an'].').'
-                            : 'Dokumen sah & ditandatangani secara elektronik oleh Kepala Laboratorium.',
+                            ? 'Dokumen sah & ditandatangani secara elektronik '.$penandatanganSnapshot['keterangan_an'].'.'
+                            : 'Dokumen sah & ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem.',
                         'hash_potongan' => substr($dokumen->hash_sha256, 0, 16).'...',
                         'hash_lengkap' => $dokumen->hash_sha256,
                         'token' => $dokumen->token_qr,
@@ -256,7 +256,7 @@ class VerifikasiPublikController extends Controller
                     }
 
                     $keteranganPenerbit = ! empty($penandatanganSnapshot['keterangan_an'])
-                        ? 'Dokumen sah & ditandatangani secara elektronik ('.$penandatanganSnapshot['keterangan_an'].').'
+                        ? 'Dokumen sah & ditandatangani secara elektronik '.$penandatanganSnapshot['keterangan_an'].'.'
                         : 'Dokumen sah & ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem.';
 
                     $hasil = [
@@ -392,8 +392,8 @@ class VerifikasiPublikController extends Controller
     }
 
     /**
-     * Samarkan NIM pemohon: ambil 3 karakter awal dan 3 karakter akhir, tengah diganti ***
-     * Contoh: 2201010001 -> 220***001
+     * Samarkan NIM: 2 digit awal, 1 digit tengah (posisi ke-6), dan 1 digit akhir terlihat.
+     * Contoh: 241001049 -> 24***1**9; 2201010001 -> 22***1***1
      */
     protected function samarkanNim(string $nim): string
     {
@@ -403,7 +403,13 @@ class VerifikasiPublikController extends Controller
             return $nim;
         }
 
-        return substr($nim, 0, 3).'***'.substr($nim, -3);
+        $hasil = '';
+        for ($i = 0; $i < $len; $i++) {
+            $tampil = $i < 2 || $i === ($len - 1) || ($len >= 6 && $i === 5);
+            $hasil .= $tampil ? $nim[$i] : '*';
+        }
+
+        return $hasil;
     }
 
     /**

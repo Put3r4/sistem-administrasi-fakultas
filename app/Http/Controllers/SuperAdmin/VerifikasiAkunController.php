@@ -7,6 +7,7 @@ use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
 use App\Enums\StatusRelasi;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\SuperAdmin\SetujuiAkunMassalRequest;
 use App\Models\AuditLog;
 use App\Models\BerkasProfil;
 use App\Models\RelasiAkademik;
@@ -17,6 +18,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class VerifikasiAkunController extends Controller
@@ -51,10 +53,17 @@ class VerifikasiAkunController extends Controller
 
         $daftarAkun = $query->paginate(15)->withQueryString();
 
+        $idsMassal = $daftarAkun->getCollection()
+            ->filter(fn (User $akun): bool => $akun->bolehDisetujuiMassal())
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->values();
+
         return view('dasbor.super-admin.verifikasi-akun', [
             'daftarAkun' => $daftarAkun,
             'peranFilter' => $peranFilter,
             'search' => $search,
+            'idsMassal' => $idsMassal,
         ]);
     }
 
@@ -73,9 +82,18 @@ class VerifikasiAkunController extends Controller
             ->get()
             ->pluck('berkas');
 
+        $riwayatPenolakan = AuditLog::where('aksi', 'verifikasi_akun_ditolak')
+            ->where('objek_tipe', 'User')
+            ->where('objek_id', (string) $user->id)
+            ->with('user')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
         return view('dasbor.super-admin.verifikasi-detail', [
             'pendaftar' => $user,
             'berkasList' => $berkasList,
+            'riwayatPenolakan' => $riwayatPenolakan,
         ]);
     }
 
@@ -101,48 +119,56 @@ class VerifikasiAkunController extends Controller
         }
 
         DB::transaction(function () use ($user) {
-            $user->update([
-                'status_akun' => StatusAkun::Aktif->value,
-                'diverifikasi_oleh' => auth()->id(),
-                'diverifikasi_pada' => now(),
-                'alasan_penolakan' => null,
-            ]);
-
-            // Jika mahasiswa memilih Dosen PA saat registrasi, buat relasi akademik berstatus menunggu konfirmasi
-            if ($user->punyaPeran(PeranKode::Mahasiswa) && $user->profilMahasiswa?->dosen_pa_sementara_id) {
-                $dosenId = $user->profilMahasiswa->dosen_pa_sementara_id;
-
-                $relasi = RelasiAkademik::create([
-                    'mahasiswa_id' => $user->id,
-                    'dosen_id' => $dosenId,
-                    'jenis' => JenisRelasi::Pa,
-                    'status' => StatusRelasi::MenungguKonfirmasi,
-                    'diajukan_oleh' => $user->id,
-                    'mulai' => now()->toDateString(),
-                ]);
-
-                $dosen = User::find($dosenId);
-                if ($dosen) {
-                    $dosen->notify(new RelasiDiminta($user, $relasi));
-                }
-            }
-
-            AuditLog::catat(
-                'verifikasi_akun_disetujui',
-                'User',
-                (string) $user->id,
-                [
-                    'nama' => $user->nama,
-                    'email' => $user->email,
-                    'peran' => $user->perans->pluck('kode')->all(),
-                ],
-                auth()->user()
-            );
+            $this->aktifkanPendaftaran($user);
         });
 
         return redirect()->route('dasbor.super-admin.verifikasi-akun')->with(
             'status',
             "Akun {$user->nama} berhasil disetujui dan telah aktif."
+        );
+    }
+
+    /**
+     * Setujui beberapa akun Mahasiswa dan Dosen sekaligus.
+     */
+    public function setujuiMassal(SetujuiAkunMassalRequest $request): RedirectResponse
+    {
+        $ids = collect($request->validated('ids'))
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
+
+        $jumlah = DB::transaction(function () use ($ids): int {
+            $pengguna = User::query()
+                ->whereIn('id', $ids)
+                ->lockForUpdate()
+                ->get();
+
+            $pengguna->load(['perans', 'profilMahasiswa']);
+
+            if ($pengguna->count() !== count($ids)) {
+                throw ValidationException::withMessages([
+                    'ids' => 'Sebagian akun yang dipilih tidak ditemukan.',
+                ]);
+            }
+
+            foreach ($pengguna as $akun) {
+                if ($akun->status_akun !== StatusAkun::Menunggu->value || ! $akun->bolehDisetujuiMassal()) {
+                    throw ValidationException::withMessages([
+                        'ids' => 'Persetujuan massal hanya untuk akun Mahasiswa dan Dosen yang masih menunggu verifikasi. Akun lain harus diverifikasi satu per satu.',
+                    ]);
+                }
+            }
+
+            foreach ($pengguna as $akun) {
+                $this->aktifkanPendaftaran($akun);
+            }
+
+            return $pengguna->count();
+        });
+
+        return redirect()->route('dasbor.super-admin.verifikasi-akun')->with(
+            'status',
+            "{$jumlah} akun Mahasiswa dan Dosen berhasil disetujui dan telah aktif."
         );
     }
 
@@ -184,6 +210,51 @@ class VerifikasiAkunController extends Controller
         return redirect()->route('dasbor.super-admin.verifikasi-akun')->with(
             'status',
             "Pendaftaran akun {$user->nama} telah ditolak dengan alasan tercatat."
+        );
+    }
+
+    /**
+     * Aktifkan pendaftaran akun yang sudah lolos pemeriksaan peran.
+     */
+    private function aktifkanPendaftaran(User $user): void
+    {
+        $user->loadMissing(['perans', 'profilMahasiswa']);
+
+        $user->update([
+            'status_akun' => StatusAkun::Aktif->value,
+            'diverifikasi_oleh' => auth()->id(),
+            'diverifikasi_pada' => now(),
+            'alasan_penolakan' => null,
+        ]);
+
+        if ($user->punyaPeranDiDb(PeranKode::Mahasiswa) && $user->profilMahasiswa?->dosen_pa_sementara_id) {
+            $dosenId = $user->profilMahasiswa->dosen_pa_sementara_id;
+
+            $relasi = RelasiAkademik::create([
+                'mahasiswa_id' => $user->id,
+                'dosen_id' => $dosenId,
+                'jenis' => JenisRelasi::Pa,
+                'status' => StatusRelasi::MenungguKonfirmasi,
+                'diajukan_oleh' => $user->id,
+                'mulai' => now()->toDateString(),
+            ]);
+
+            $dosen = User::find($dosenId);
+            if ($dosen) {
+                $dosen->notify(new RelasiDiminta($user, $relasi));
+            }
+        }
+
+        AuditLog::catat(
+            'verifikasi_akun_disetujui',
+            'User',
+            (string) $user->id,
+            [
+                'nama' => $user->nama,
+                'email' => $user->email,
+                'peran' => $user->perans->pluck('kode')->all(),
+            ],
+            auth()->user()
         );
     }
 }

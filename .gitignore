@@ -42,3 +42,7 @@ credentials.json
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Manual Book
+/manual-book/
+

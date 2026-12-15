@@ -37,7 +37,7 @@ class PerluRevisi extends Notification
             'pengajuan_id' => $this->pengajuan->id,
             'nomor_tiket' => $tiket,
             'alasan' => $alasanText,
-            'tautan' => route('dasbor.mahasiswa.pengajuan.show', $this->pengajuan->id),
+            'tautan' => $this->pengajuan->tautanDetailUntuk($notifiable),
             'waktu' => now()->toIso8601String(),
         ];
     }

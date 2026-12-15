@@ -5,9 +5,11 @@ namespace App\Enums;
 enum StatusPeminjamanInventaris: string
 {
     case Diajukan = 'diajukan';
-    case Disetujui = 'disetujui';
+    case PerluRevisi = 'perlu_revisi';
+    case Disetujui = 'disetujui'; // legacy; happy-path baru: Diajukan → Dipinjam
     case Dipinjam = 'dipinjam';
-    case MenungguKonfirmasi = 'menunggu_konfirmasi';
+    case MenungguKonfirmasi = 'menunggu_konfirmasi'; // legacy; diganti Dikembalikan
+    case Dikembalikan = 'dikembalikan';
     case Terlambat = 'terlambat';
     case Selesai = 'selesai';
     case SelesaiCatatan = 'selesai_catatan';
@@ -21,9 +23,11 @@ enum StatusPeminjamanInventaris: string
     {
         return match ($this) {
             self::Diajukan => 'Diajukan',
+            self::PerluRevisi => 'Perlu Revisi',
             self::Disetujui => 'Disetujui',
             self::Dipinjam => 'Sedang Dipinjam',
-            self::MenungguKonfirmasi => 'Menunggu Konfirmasi Kembali',
+            self::MenungguKonfirmasi => 'Dikembalikan',
+            self::Dikembalikan => 'Dikembalikan',
             self::Terlambat => 'Terlambat Pengembalian',
             self::Selesai => 'Selesai',
             self::SelesaiCatatan => 'Selesai dengan Catatan',
@@ -38,10 +42,40 @@ enum StatusPeminjamanInventaris: string
     public function varianBadge(): string
     {
         return match ($this) {
-            self::Diajukan, self::MenungguKonfirmasi => 'peringatan',
+            self::Diajukan, self::MenungguKonfirmasi, self::Dikembalikan, self::PerluRevisi => 'peringatan',
             self::Disetujui, self::Dipinjam, self::Selesai => 'sukses',
             self::Terlambat, self::Ditolak, self::Dibatalkan => 'bahaya',
             self::SelesaiCatatan => 'info',
         };
+    }
+
+    /**
+     * Nomor langkah stepper utama (1–4). Null jika di luar happy path.
+     */
+    public function langkahStepper(): ?int
+    {
+        return match ($this) {
+            self::Diajukan, self::PerluRevisi => 1,
+            self::Disetujui, self::Dipinjam, self::Terlambat => 2,
+            self::MenungguKonfirmasi, self::Dikembalikan => 3,
+            self::Selesai, self::SelesaiCatatan => 4,
+            default => null,
+        };
+    }
+
+    /**
+     * Status yang masih menahan stok (sudah dialokasi / masih keluar).
+     *
+     * @return list<string>
+     */
+    public static function statusMenahanStok(): array
+    {
+        return [
+            self::Disetujui->value,
+            self::Dipinjam->value,
+            self::MenungguKonfirmasi->value,
+            self::Dikembalikan->value,
+            self::Terlambat->value,
+        ];
     }
 }

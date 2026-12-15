@@ -3,7 +3,7 @@
 
     @php
         $daftarBulan = [];
-        $adaDataNyata = isset($agendaList) && $agendaList->count() >= 20;
+        $adaDataNyata = isset($agendaList) && $agendaList->isNotEmpty();
 
         if ($adaDataNyata) {
             // Kelompokkan agenda dari database berdasarkan bulan

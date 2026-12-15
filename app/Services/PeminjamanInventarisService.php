@@ -9,6 +9,8 @@ use App\Models\AuditLog;
 use App\Models\Berkas;
 use App\Models\DetailPeminjamanInventaris;
 use App\Models\Inventaris;
+use App\Models\KelengkapanInventaris;
+use App\Models\KelengkapanPeminjamanInventaris;
 use App\Models\PeminjamanInventaris;
 use App\Models\RiwayatPeminjaman;
 use App\Models\User;
@@ -17,7 +19,11 @@ use App\Notifications\PeminjamanDiputuskanAdmin;
 use App\Notifications\PeminjamanDiserahkan;
 use App\Notifications\PeminjamanDisetujui;
 use App\Notifications\PeminjamanDitolak;
+use App\Notifications\PeminjamanPerluAksiVerifikator;
+use App\Support\NotifikasiPeminjaman;
+use App\Support\PenilaianBerkasPeminjaman;
 use Carbon\Carbon;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -94,6 +100,12 @@ class PeminjamanInventarisService
 
             $nomorPeminjaman = $this->alokasiNomorPeminjaman();
 
+            if (empty($data['selfie_mulai_berkas_id'])) {
+                throw ValidationException::withMessages([
+                    'foto_selfie' => 'Swafoto pemohon wajib dilampirkan saat mengajukan peminjaman.',
+                ]);
+            }
+
             $peminjaman = PeminjamanInventaris::create([
                 'nomor_peminjaman' => $nomorPeminjaman,
                 'user_id' => $pemohon->id,
@@ -102,16 +114,19 @@ class PeminjamanInventarisService
                 'keperluan' => $data['keperluan'],
                 'nama_organisasi' => $data['nama_organisasi'] ?? null,
                 'surat_pengantar_berkas_id' => $data['surat_pengantar_berkas_id'] ?? null,
+                'selfie_mulai_berkas_id' => $data['selfie_mulai_berkas_id'],
                 'status' => StatusPeminjamanInventaris::Diajukan,
             ]);
 
             foreach ($items as $item) {
-                DetailPeminjamanInventaris::create([
+                $detail = DetailPeminjamanInventaris::create([
                     'peminjaman_id' => $peminjaman->id,
                     'inventaris_id' => $item['inventaris_id'],
                     'jumlah_pinjam' => max(1, (int) $item['jumlah']),
                     'kondisi_awal' => $item['kondisi_awal'] ?? 'Baik, siap pakai',
                 ]);
+
+                $this->salinKelengkapanKeDetail($detail);
             }
 
             RiwayatPeminjaman::catat(
@@ -141,6 +156,28 @@ class PeminjamanInventarisService
     }
 
     /**
+     * Salin kelengkapan master barang menjadi snapshot pada detail peminjaman.
+     * Jumlah kelengkapan tidak dikalikan jumlah pinjam dan tidak menyentuh stok.
+     */
+    protected function salinKelengkapanKeDetail(DetailPeminjamanInventaris $detail): void
+    {
+        $kelengkapan = KelengkapanInventaris::where('inventaris_id', $detail->inventaris_id)
+            ->orderBy('urutan')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($kelengkapan as $baris) {
+            KelengkapanPeminjamanInventaris::create([
+                'detail_peminjaman_id' => $detail->id,
+                'nama' => $baris->nama,
+                'kode' => $baris->kode,
+                'jumlah' => $baris->jumlah,
+                'urutan' => $baris->urutan,
+            ]);
+        }
+    }
+
+    /**
      * Setujui peminjaman dan alokasikan pengurangan stok tersedia secara atomik.
      *
      * @throws ValidationException
@@ -156,6 +193,15 @@ class PeminjamanInventarisService
                     'status' => 'Permohonan peminjaman inventaris ini sudah diproses sebelumnya.',
                 ]);
             }
+
+            if (! $locked->selfie_mulai_berkas_id) {
+                throw ValidationException::withMessages([
+                    'selfie' => 'Swafoto pemohon wajib ada sebelum permohonan disetujui dan barang diserahkan.',
+                ]);
+            }
+
+            $penilaianSesuai = PenilaianBerkasPeminjaman::tandaiSemuaSesuai($locked, $petugas);
+            $locked->penilaian_berkas = $penilaianSesuai;
 
             $locked->load('details.inventaris.ruangan.prodis');
 
@@ -191,20 +237,25 @@ class PeminjamanInventarisService
             // Terbitkan Lembar Disposisi PDF ber-QR secara atomik di dalam transaksi
             $dokumen = $this->penerbitanService->terbitkanDisposisiInventaris($locked, $petugas);
 
+            // Verifikasi 1: Setujui + serah terima digabung → langsung Dipinjam
             $locked->update([
-                'status' => StatusPeminjamanInventaris::Disetujui,
+                'status' => StatusPeminjamanInventaris::Dipinjam,
                 'dokumen_id' => $dokumen->id,
                 'disetujui_oleh' => $petugas->id,
                 'disetujui_pada' => now(),
+                'petugas_serah_terima_id' => $petugas->id,
+                'diserahkan_pada' => now(),
+                'catatan_serah_terima' => 'Disetujui dan diserahkan setelah verifikasi berkas, form, dan swafoto.',
+                'penilaian_berkas' => $penilaianSesuai,
             ]);
 
             RiwayatPeminjaman::catat(
                 jenis: 'inventaris',
                 peminjamanId: $locked->id,
                 dari: $statusAwal,
-                ke: StatusPeminjamanInventaris::Disetujui->value,
+                ke: StatusPeminjamanInventaris::Dipinjam->value,
                 pelaku: $petugas,
-                catatan: 'Permohonan peminjaman inventaris disetujui dan stok dialokasikan.'
+                catatan: 'Verifikasi peminjaman disetujui: stok dialokasikan dan barang dianggap diserahkan.'
             );
 
             AuditLog::catat(
@@ -214,6 +265,7 @@ class PeminjamanInventarisService
                 [
                     'nomor_peminjaman' => $locked->nomor_peminjaman,
                     'disetujui_oleh' => $petugas->nama,
+                    'status_ke' => StatusPeminjamanInventaris::Dipinjam->value,
                 ],
                 $petugas
             );
@@ -221,6 +273,7 @@ class PeminjamanInventarisService
             // Notifikasi ke pemohon
             if ($locked->user) {
                 $locked->user->notify(new PeminjamanDisetujui($locked));
+                $locked->user->notify(new PeminjamanDiserahkan($locked));
             }
 
             // Jika diputuskan oleh Admin pada fasilitas laboratorium, teruskan ke Kepala Lab terkait
@@ -242,77 +295,169 @@ class PeminjamanInventarisService
     }
 
     /**
-     * Tolak peminjaman inventaris dengan alasan definitif.
-     *
-     * @throws ValidationException
+     * Simpan penilaian satu slot berkas (Revisi / batalkan tanda).
      */
-    public function tolak(PeminjamanInventaris $peminjaman, User $petugas, string $alasan): PeminjamanInventaris
-    {
-        if (trim($alasan) === '') {
+    public function nilaiBerkas(
+        PeminjamanInventaris $peminjaman,
+        User $petugas,
+        string $kunci,
+        string $status,
+        ?string $catatan = null
+    ): PeminjamanInventaris {
+        $status = strtolower($status);
+        if (! in_array($status, [PenilaianBerkasPeminjaman::STATUS_REVISI, 'batal'], true)) {
             throw ValidationException::withMessages([
-                'alasan_penolakan' => 'Alasan penolakan peminjaman wajib diisi.',
+                'status' => 'Status penilaian berkas tidak valid. Gunakan Revisi Berkas atau batalkan tanda.',
             ]);
         }
 
+        if ($status === PenilaianBerkasPeminjaman::STATUS_REVISI && trim((string) $catatan) === '') {
+            throw ValidationException::withMessages([
+                'catatan_revisi' => 'Catatan revisi berkas wajib diisi.',
+            ]);
+        }
+
+        $slotValid = collect(PenilaianBerkasPeminjaman::slotTersedia($peminjaman))->pluck('kunci')->all();
+        if (! in_array($kunci, $slotValid, true)) {
+            throw ValidationException::withMessages([
+                'kunci' => 'Slot berkas tidak tersedia pada permohonan ini.',
+            ]);
+        }
+
+        $penilaian = $status === 'batal'
+            ? PenilaianBerkasPeminjaman::hapusPenilaianSlot($peminjaman->penilaian_berkas, $kunci)
+            : PenilaianBerkasPeminjaman::gabungPenilaian(
+                $peminjaman->penilaian_berkas,
+                $kunci,
+                $status,
+                $catatan,
+                $petugas
+            );
+
+        $peminjaman->update(['penilaian_berkas' => $penilaian]);
+
+        AuditLog::catat(
+            'nilai_berkas_peminjaman_inventaris',
+            'peminjaman_inventaris',
+            (string) $peminjaman->id,
+            [
+                'kunci' => $kunci,
+                'status' => $status,
+                'catatan' => $catatan,
+            ],
+            $petugas
+        );
+
+        return $peminjaman->fresh() ?? $peminjaman;
+    }
+
+    /**
+     * Kembalikan peminjaman ke pemohon untuk perbaikan berkas (Perlu Revisi).
+     */
+    public function mintaRevisi(PeminjamanInventaris $peminjaman, User $petugas, ?string $alasan = null): PeminjamanInventaris
+    {
         return DB::transaction(function () use ($peminjaman, $petugas, $alasan) {
             $locked = PeminjamanInventaris::lockForUpdate()->findOrFail($peminjaman->id);
 
-            // Mencegah keputusan ganda (race condition)
             if ($locked->status !== StatusPeminjamanInventaris::Diajukan) {
                 throw ValidationException::withMessages([
-                    'status' => 'Permohonan peminjaman inventaris ini sudah diproses sebelumnya.',
+                    'status' => 'Permohonan hanya dapat dikembalikan untuk revisi saat berstatus Diajukan.',
+                ]);
+            }
+
+            PenilaianBerkasPeminjaman::pastikanSiapDikembalikanRevisi($locked);
+
+            $catatan = trim((string) $alasan);
+            if ($catatan === '') {
+                $catatan = PenilaianBerkasPeminjaman::ringkasCatatanRevisi($locked->penilaian_berkas, $locked);
+            }
+
+            if ($catatan === '') {
+                throw ValidationException::withMessages([
+                    'alasan_penolakan' => 'Catatan revisi wajib diisi saat mengembalikan permohonan ke pemohon.',
                 ]);
             }
 
             $statusLama = $locked->status->value;
-
             $locked->update([
-                'status' => StatusPeminjamanInventaris::Ditolak,
-                'disetujui_oleh' => $petugas->id,
-                'alasan_penolakan' => $alasan,
+                'status' => StatusPeminjamanInventaris::PerluRevisi,
+                'alasan_penolakan' => $catatan,
             ]);
 
             RiwayatPeminjaman::catat(
                 jenis: 'inventaris',
                 peminjamanId: $locked->id,
                 dari: $statusLama,
-                ke: StatusPeminjamanInventaris::Ditolak->value,
+                ke: StatusPeminjamanInventaris::PerluRevisi->value,
                 pelaku: $petugas,
-                catatan: $alasan
+                catatan: $catatan
             );
 
             AuditLog::catat(
-                'tolak_peminjaman_inventaris',
+                'minta_revisi_peminjaman_inventaris',
                 'peminjaman_inventaris',
                 (string) $locked->id,
-                [
-                    'nomor_peminjaman' => $locked->nomor_peminjaman,
-                    'alasan' => $alasan,
-                ],
+                ['nomor_peminjaman' => $locked->nomor_peminjaman, 'alasan' => $catatan],
                 $petugas
             );
 
-            // Notifikasi ke pemohon
             if ($locked->user) {
-                $locked->user->notify(new PeminjamanDitolak($locked, $alasan));
-            }
-
-            // Jika diputuskan oleh Admin pada fasilitas laboratorium, teruskan ke Kepala Lab terkait
-            if ($petugas->punyaPeran([PeranKode::AdminFakultas, PeranKode::SuperAdmin])) {
-                $prodiIds = $locked->details->flatMap(function ($d) {
-                    return $d->inventaris?->ruangan?->prodis->pluck('id') ?? collect();
-                })->unique()->filter()->values()->toArray();
-
-                if (! empty($prodiIds)) {
-                    $kalabs = User::whereHas('jabatanAktif', fn ($q) => $q->where('jenis', JenisJabatan::KepalaLab->value)->whereIn('prodi_id', $prodiIds))->get();
-                    foreach ($kalabs as $kalab) {
-                        $kalab->notify(new PeminjamanDiputuskanAdmin($locked));
-                    }
-                }
+                $locked->user->notify(new PeminjamanDitolak($locked, $catatan));
             }
 
             return $locked;
         });
+    }
+
+    /**
+     * Pemohon mengirim ulang setelah memperbaiki berkas (Perlu Revisi -> Diajukan).
+     */
+    public function kirimUlangSetelahRevisi(PeminjamanInventaris $peminjaman, User $pemohon, ?int $suratPengantarBerkasId = null): PeminjamanInventaris
+    {
+        return DB::transaction(function () use ($peminjaman, $pemohon, $suratPengantarBerkasId) {
+            $locked = PeminjamanInventaris::lockForUpdate()->findOrFail($peminjaman->id);
+            $this->pastikanPemilik($locked, $pemohon);
+
+            if ($locked->status !== StatusPeminjamanInventaris::PerluRevisi) {
+                throw ValidationException::withMessages([
+                    'status' => 'Pengiriman ulang hanya untuk permohonan berstatus Perlu Revisi.',
+                ]);
+            }
+
+            $dataUpdate = [
+                'status' => StatusPeminjamanInventaris::Diajukan,
+                'alasan_penolakan' => null,
+                'penilaian_berkas' => null,
+            ];
+
+            if ($suratPengantarBerkasId !== null) {
+                $dataUpdate['surat_pengantar_berkas_id'] = $suratPengantarBerkasId;
+            }
+
+            $statusLama = $locked->status->value;
+            $locked->update($dataUpdate);
+
+            RiwayatPeminjaman::catat(
+                jenis: 'inventaris',
+                peminjamanId: $locked->id,
+                dari: $statusLama,
+                ke: StatusPeminjamanInventaris::Diajukan->value,
+                pelaku: $pemohon,
+                catatan: 'Pemohon mengirim ulang setelah perbaikan berkas.'
+            );
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Tolak peminjaman inventaris = kembalikan ke pemohon untuk perbaikan (bukan penolakan permanen).
+     *
+     * @throws ValidationException
+     */
+    public function tolak(PeminjamanInventaris $peminjaman, User $petugas, ?string $alasan = null): PeminjamanInventaris
+    {
+        return $this->mintaRevisi($peminjaman, $petugas, $alasan);
     }
 
     /**
@@ -384,6 +529,12 @@ class PeminjamanInventarisService
                 ]);
             }
 
+            if (! $locked->selfie_mulai_berkas_id) {
+                throw ValidationException::withMessages([
+                    'selfie' => 'Serah terima belum dapat dicatat. Peminjam wajib mengunggah swafoto pengambilan barang terlebih dahulu.',
+                ]);
+            }
+
             $statusLama = $locked->status->value;
 
             $locked->update([
@@ -436,6 +587,7 @@ class PeminjamanInventarisService
      * Konfirmasi pengembalian barang, catat kondisi akhir, dan pulihkan stok yang layak kembali.
      *
      * @param  array<int, array{detail_id: int, layak: int, rusak: int, hilang: int, catatan?: string}>  $laporanKembali
+     * @param  array<int, string>  $kondisiKelengkapan  Peta id kelengkapan snapshot => kembali|rusak|hilang (default kembali)
      *
      * @throws ValidationException
      */
@@ -443,18 +595,28 @@ class PeminjamanInventarisService
         PeminjamanInventaris $peminjaman,
         User $petugas,
         array $laporanKembali,
-        ?string $catatanUmum = null
+        ?string $catatanUmum = null,
+        array $kondisiKelengkapan = []
     ): PeminjamanInventaris {
-        return DB::transaction(function () use ($peminjaman, $petugas, $laporanKembali, $catatanUmum) {
+        return DB::transaction(function () use ($peminjaman, $petugas, $laporanKembali, $catatanUmum, $kondisiKelengkapan) {
             $locked = PeminjamanInventaris::lockForUpdate()->findOrFail($peminjaman->id);
 
-            if (! in_array($locked->status, [StatusPeminjamanInventaris::Dipinjam, StatusPeminjamanInventaris::Terlambat], true)) {
+            if (! in_array($locked->status, [
+                StatusPeminjamanInventaris::Dikembalikan,
+                StatusPeminjamanInventaris::MenungguKonfirmasi,
+            ], true)) {
                 throw ValidationException::withMessages([
-                    'status' => 'Pengembalian hanya dapat diproses untuk peminjaman yang berstatus Dipinjam atau Terlambat.',
+                    'status' => 'Pengembalian hanya dapat disahkan setelah peminjam mengirim swafoto pengembalian (status Dikembalikan).',
                 ]);
             }
 
-            $locked->load('details.inventaris');
+            if (! $locked->selfie_selesai_berkas_id) {
+                throw ValidationException::withMessages([
+                    'selfie' => 'Swafoto pengembalian belum tersedia sebagai bukti.',
+                ]);
+            }
+
+            $locked->load('details.inventaris', 'details.kelengkapan');
             $adaCatatanKekurangan = false;
             $ringkasanCatatan = [];
 
@@ -495,6 +657,31 @@ class PeminjamanInventarisService
                     'jumlah_hilang' => $hilang,
                     'kondisi_akhir' => $kondisiAkhir,
                 ]);
+            }
+
+            // Catat kondisi kelengkapan (hanya catatan pada pinjaman; stok induk tidak berubah)
+            foreach ($locked->details as $detail) {
+                foreach ($detail->kelengkapan as $baris) {
+                    $kondisi = $kondisiKelengkapan[$baris->id] ?? KelengkapanPeminjamanInventaris::KONDISI_KEMBALI;
+                    if (! in_array($kondisi, KelengkapanPeminjamanInventaris::daftarKondisi(), true)) {
+                        throw ValidationException::withMessages([
+                            'kelengkapan' => "Kondisi kelengkapan '{$baris->nama}' tidak valid.",
+                        ]);
+                    }
+
+                    if ($kondisi !== KelengkapanPeminjamanInventaris::KONDISI_KEMBALI) {
+                        if (trim((string) $catatanUmum) === '') {
+                            throw ValidationException::withMessages([
+                                'catatan' => "Catatan pengembalian wajib diisi karena kelengkapan '{$baris->nama}' ditandai {$kondisi}.",
+                            ]);
+                        }
+
+                        $adaCatatanKekurangan = true;
+                        $ringkasanCatatan[] = "Kelengkapan {$detail->inventaris?->nama} - {$baris->nama}: ".ucfirst($kondisi);
+                    }
+
+                    $baris->update(['kondisi_kembali' => $kondisi]);
+                }
             }
 
             // Kunci semua inventaris yang terlibat dengan urutan id untuk menghindari deadlock saat pemulihan stok
@@ -604,6 +791,20 @@ class PeminjamanInventarisService
         return DB::transaction(function () use ($peminjaman, $pemohon, $selfieBerkas) {
             $locked = PeminjamanInventaris::lockForUpdate()->findOrFail($peminjaman->id);
 
+            $this->pastikanPemilik($locked, $pemohon);
+
+            if ($locked->status !== StatusPeminjamanInventaris::Disetujui) {
+                throw ValidationException::withMessages([
+                    'foto_selfie' => 'Swafoto pengambilan hanya dapat diunggah untuk peminjaman yang berstatus Disetujui.',
+                ]);
+            }
+
+            if ($locked->selfie_mulai_berkas_id) {
+                throw ValidationException::withMessages([
+                    'foto_selfie' => 'Swafoto pengambilan sudah diunggah untuk peminjaman ini.',
+                ]);
+            }
+
             $locked->update([
                 'selfie_mulai_berkas_id' => $selfieBerkas->id,
             ]);
@@ -614,7 +815,7 @@ class PeminjamanInventarisService
                 dari: $locked->status instanceof StatusPeminjamanInventaris ? $locked->status->value : $locked->status,
                 ke: $locked->status instanceof StatusPeminjamanInventaris ? $locked->status->value : $locked->status,
                 pelaku: $pemohon,
-                catatan: 'Foto selfie serah terima fasilitas inventaris telah diunggah.'
+                catatan: 'Swafoto pengambilan barang inventaris telah diunggah sebagai bukti serah terima.'
             );
 
             AuditLog::catat(
@@ -628,6 +829,13 @@ class PeminjamanInventarisService
                 $pemohon
             );
 
+            DB::afterCommit(function () use ($locked) {
+                NotifikasiPeminjaman::keVerifikator(
+                    $locked->fresh() ?? $locked,
+                    PeminjamanPerluAksiVerifikator::AKSI_SERAH_TERIMA
+                );
+            });
+
             return $locked;
         });
     }
@@ -640,17 +848,28 @@ class PeminjamanInventarisService
         return DB::transaction(function () use ($peminjaman, $pemohon, $selfieBerkas) {
             $locked = PeminjamanInventaris::lockForUpdate()->findOrFail($peminjaman->id);
 
+            $this->pastikanPemilik($locked, $pemohon);
+
+            if (! in_array($locked->status, [StatusPeminjamanInventaris::Dipinjam, StatusPeminjamanInventaris::Terlambat], true)) {
+                throw ValidationException::withMessages([
+                    'foto_selfie' => 'Swafoto pengembalian hanya dapat diunggah saat barang berstatus Sedang Dipinjam atau Terlambat.',
+                ]);
+            }
+
+            $statusLama = $locked->status->value;
+
             $locked->update([
                 'selfie_selesai_berkas_id' => $selfieBerkas->id,
+                'status' => StatusPeminjamanInventaris::Dikembalikan,
             ]);
 
             RiwayatPeminjaman::catat(
                 jenis: 'inventaris',
                 peminjamanId: $locked->id,
-                dari: $locked->status instanceof StatusPeminjamanInventaris ? $locked->status->value : $locked->status,
-                ke: $locked->status instanceof StatusPeminjamanInventaris ? $locked->status->value : $locked->status,
+                dari: $statusLama,
+                ke: StatusPeminjamanInventaris::Dikembalikan->value,
                 pelaku: $pemohon,
-                catatan: 'Foto selfie pengembalian fasilitas inventaris telah diunggah.'
+                catatan: 'Swafoto pengembalian diunggah. Status Dikembalikan — menunggu verifikasi petugas.'
             );
 
             AuditLog::catat(
@@ -664,7 +883,26 @@ class PeminjamanInventarisService
                 $pemohon
             );
 
+            DB::afterCommit(function () use ($locked) {
+                NotifikasiPeminjaman::keVerifikator(
+                    $locked->fresh() ?? $locked,
+                    PeminjamanPerluAksiVerifikator::AKSI_KONFIRMASI_KEMBALI
+                );
+            });
+
             return $locked;
         });
+    }
+
+    /**
+     * Swafoto hanya boleh diunggah oleh pemilik permohonan.
+     *
+     * @throws AuthorizationException
+     */
+    protected function pastikanPemilik(PeminjamanInventaris $peminjaman, User $pemohon): void
+    {
+        if ((int) $peminjaman->user_id !== (int) $pemohon->id) {
+            throw new AuthorizationException('Hanya pemohon peminjaman yang dapat mengunggah swafoto.');
+        }
     }
 }

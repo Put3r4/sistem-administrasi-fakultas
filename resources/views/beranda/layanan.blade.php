@@ -5,14 +5,46 @@
         $daftarLayananData = $layananList ?? \App\Models\Layanan::with(['persyaratan', 'jadwal' => fn($q) => $q->where('is_active', true)])->where('is_active', true)->orderBy('urutan')->get();
         $isUserLoggedIn = Auth::check();
         $user = Auth::user();
-        $isDosen = $user && method_exists($user, 'punyaPeran') ? $user->punyaPeran(\App\Enums\PeranKode::Dosen) : false;
+        $isDosen = isset($audiensKatalog)
+            ? $audiensKatalog === 'dosen'
+            : ($user && method_exists($user, 'punyaPeran') ? $user->punyaPeran(\App\Enums\PeranKode::Dosen) : false);
+        $punyaPintasanSarpras = in_array($audiensKatalog ?? null, ['mahasiswa', 'dosen'], true)
+            && $daftarLayananData->where('kelompok', 'fasilitas')->isEmpty();
+        $pintasanSarpras = $punyaPintasanSarpras
+            ? [
+                [
+                    'id' => 'pintasan-peminjaman-ruangan',
+                    'nama' => 'Peminjaman Ruangan',
+                    'deskripsi' => 'Reservasi ruang seminar, laboratorium dasar, dan laboratorium lanjut fakultas.',
+                    'rute' => route($isDosen ? 'dasbor.dosen.peminjaman-ruangan' : 'dasbor.mahasiswa.peminjaman-ruangan'),
+                ],
+                [
+                    'id' => 'pintasan-peminjaman-inventaris',
+                    'nama' => 'Peminjaman Inventaris',
+                    'deskripsi' => 'Peminjaman alat dan perlengkapan sarana prasarana fakultas untuk kegiatan Anda.',
+                    'rute' => route($isDosen ? 'dasbor.dosen.peminjaman-inventaris' : 'dasbor.mahasiswa.peminjaman-inventaris'),
+                ],
+            ]
+            : [];
+        $kelompokTampil = fn ($layananItem) => ($isDosen && ($layananItem->kode ?? null) === '05_peminjaman_gedung')
+            ? 'fasilitas'
+            : $layananItem->kelompok;
+        $kelompokTersedia = $daftarLayananData->map($kelompokTampil)->unique()->values()->all();
+        $tabKelompok = [
+            'akademik' => 'Layanan Akademik',
+            'tugas-akhir' => 'Tugas Akhir & Kelulusan',
+            'kemahasiswaan' => 'Kemahasiswaan & Ormawa',
+            'fasilitas' => 'Sarana & Prasarana',
+            'dosen' => 'Khusus Dosen',
+        ];
+        $totalKartu = $daftarLayananData->count() + count($pintasanSarpras);
     @endphp
 
     <div 
         x-data="{
             pencarian: '{{ $kataKunci ?? '' }}',
             kategoriAktif: '{{ $kelompokDipilih ?? 'semua' }}',
-            items: {{ Js::from($daftarLayananData->map(function($l) {
+            items: {{ Js::from($daftarLayananData->map(function($l) use ($kelompokTampil) {
                 return [
                     'id' => $l->id,
                     'kode' => $l->kode,
@@ -20,10 +52,19 @@
                     'nama' => strtolower($l->nama),
                     'nama_asli' => $l->nama,
                     'deskripsi' => strtolower($l->deskripsi ?? ''),
-                    'kelompok' => $l->kelompok,
+                    'kelompok' => $kelompokTampil($l),
                     'aktif' => (bool) $l->aktif,
                 ];
-            })) }},
+            })->concat(collect($pintasanSarpras)->map(fn ($p) => [
+                'id' => $p['id'],
+                'kode' => '',
+                'slug' => '',
+                'nama' => strtolower($p['nama']),
+                'nama_asli' => $p['nama'],
+                'deskripsi' => strtolower($p['deskripsi']),
+                'kelompok' => 'fasilitas',
+                'aktif' => true,
+            ]))->values()) }},
             cekTampil(id) {
                 const item = this.items.find(i => i.id === id);
                 if (!item) return false;
@@ -81,7 +122,7 @@
 
                 <!-- Info Jumlah Hasil -->
                 <div class="text-xs text-[#66625C] font-medium">
-                    Menampilkan <span class="font-bold text-[#191919]" x-text="jumlahTampil">13</span> dari {{ $daftarLayananData->count() }} layanan
+                    Menampilkan <span class="font-bold text-[#191919]" x-text="jumlahTampil">13</span> dari {{ $totalKartu }} layanan
                 </div>
             </div>
 
@@ -93,48 +134,20 @@
                     :class="kategoriAktif === 'semua' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-[#F0EDE8] text-[#191919] hover:bg-[#E8E5DF]'"
                     class="min-h-[44px] px-3.5 py-2 rounded-xl text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                 >
-                    Semua Layanan ({{ $daftarLayananData->count() }})
+                    Semua Layanan ({{ $totalKartu }})
                 </button>
-                <button 
-                    type="button" 
-                    @click="kategoriAktif = 'akademik'"
-                    :class="kategoriAktif === 'akademik' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-[#F0EDE8] text-[#191919] hover:bg-[#E8E5DF]'"
-                    class="min-h-[44px] px-3.5 py-2 rounded-xl text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                >
-                    Layanan Akademik
-                </button>
-                <button 
-                    type="button" 
-                    @click="kategoriAktif = 'tugas-akhir'"
-                    :class="kategoriAktif === 'tugas-akhir' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-[#F0EDE8] text-[#191919] hover:bg-[#E8E5DF]'"
-                    class="min-h-[44px] px-3.5 py-2 rounded-xl text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                >
-                    Tugas Akhir & Kelulusan
-                </button>
-                <button 
-                    type="button" 
-                    @click="kategoriAktif = 'kemahasiswaan'"
-                    :class="kategoriAktif === 'kemahasiswaan' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-[#F0EDE8] text-[#191919] hover:bg-[#E8E5DF]'"
-                    class="min-h-[44px] px-3.5 py-2 rounded-xl text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                >
-                    Kemahasiswaan & Ormawa
-                </button>
-                <button 
-                    type="button" 
-                    @click="kategoriAktif = 'fasilitas'"
-                    :class="kategoriAktif === 'fasilitas' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-[#F0EDE8] text-[#191919] hover:bg-[#E8E5DF]'"
-                    class="min-h-[44px] px-3.5 py-2 rounded-xl text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                >
-                    Sarana & Prasarana
-                </button>
-                <button 
-                    type="button" 
-                    @click="kategoriAktif = 'dosen'"
-                    :class="kategoriAktif === 'dosen' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-[#F0EDE8] text-[#191919] hover:bg-[#E8E5DF]'"
-                    class="min-h-[44px] px-3.5 py-2 rounded-xl text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                >
-                    Khusus Dosen
-                </button>
+                @foreach($tabKelompok as $kunciKelompok => $labelKelompok)
+                    @if(in_array($kunciKelompok, $kelompokTersedia, true) || ($kunciKelompok === 'fasilitas' && $punyaPintasanSarpras))
+                        <button 
+                            type="button" 
+                            @click="kategoriAktif = '{{ $kunciKelompok }}'"
+                            :class="kategoriAktif === '{{ $kunciKelompok }}' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-[#F0EDE8] text-[#191919] hover:bg-[#E8E5DF]'"
+                            class="min-h-[44px] px-3.5 py-2 rounded-xl text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                        >
+                            {{ $labelKelompok }}
+                        </button>
+                    @endif
+                @endforeach
             </div>
         </div>
 
@@ -154,7 +167,7 @@
                         <!-- Header Kartu: Kategori & Status Dibuka/Ditutup -->
                         <div class="flex items-center justify-between gap-2">
                             <span class="text-[11px] font-bold text-[#BB080B] uppercase tracking-wider">
-                                {{ strtoupper(str_replace('-', ' ', $item->kelompok)) }}
+                                {{ strtoupper(str_replace('-', ' ', $kelompokTampil($item))) }}
                             </span>
                             @if($terbuka)
                                 <x-badge status="sukses" label="Dibuka" ukuran="sm" />
@@ -201,7 +214,7 @@
                                 </ul>
                             @else
                                 <p class="text-[11px] text-[#66625C] italic">
-                                    Verifikasi biodata akademik mahasiswa otomatis tersinkronisasi dari basis data fakultas.
+                                    Verifikasi biodata akademik {{ $isDosen ? 'dosen' : 'mahasiswa' }} otomatis tersinkronisasi dari basis data fakultas.
                                 </p>
                             @endif
                         </div>
@@ -210,7 +223,7 @@
                     <!-- Tombol Aksi Bawah (Min 44px) -->
                     <div class="pt-4 mt-5 border-t border-[#C9C5BE]">
                         @php
-                            $punyaTemplate = !empty($item->template_pdf) || (method_exists($item, 'getKey') && app(\App\Services\PdfRegistry::class)->punyaView($item));
+                            $punyaTemplate = $item instanceof \App\Models\Layanan && app(\App\Services\ContohDokumenRegistry::class)->punya($item);
                         @endphp
                         @if($punyaTemplate)
                             <a 
@@ -260,6 +273,34 @@
                                 <span>{{ $ketJadwal ?? 'Layanan Ditutup' }}</span>
                             </button>
                         @endif
+                    </div>
+                </div>
+            @endforeach
+
+            @foreach($pintasanSarpras as $pintasan)
+                <div 
+                    x-show="cekTampil('{{ $pintasan['id'] }}')"
+                    x-transition
+                    class="w-full md:w-[calc(50%-12px)] lg:w-[calc(33.333%-16px)] bg-white rounded-2xl border border-[#C9C5BE] hover:border-[#BB080B] p-5 sm:p-6 shadow-2xs hover:shadow-xs transition-all flex flex-col justify-between"
+                >
+                    <div class="space-y-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[11px] font-bold text-[#BB080B] uppercase tracking-wider">FASILITAS</span>
+                            <x-badge status="sukses" label="Dibuka" ukuran="sm" />
+                        </div>
+                        <div>
+                            <h3 class="text-sm sm:text-base font-bold text-[#191919] leading-snug">{{ $pintasan['nama'] }}</h3>
+                            <p class="text-xs text-[#403E3B] mt-2 leading-relaxed">{{ $pintasan['deskripsi'] }}</p>
+                        </div>
+                    </div>
+                    <div class="pt-4 mt-5 border-t border-[#C9C5BE]">
+                        <a 
+                            href="{{ $pintasan['rute'] }}" 
+                            class="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl bg-[#BB080B] text-white hover:bg-[#990609] transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] shadow-2xs"
+                        >
+                            <span>Ajukan Sekarang</span>
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                        </a>
                     </div>
                 </div>
             @endforeach

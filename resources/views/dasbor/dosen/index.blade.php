@@ -9,13 +9,20 @@
 
     @php
         $tampilanAktif = session('tampilan_peran', 'Semua Jabatan');
-        $data = \App\Support\DataDummyUi::dasborDosen($tampilanAktif);
         $user = auth()->user();
-        $namaPengguna = $user ? $user->nama : 'Rodianto, S.Kom., M.Kom';
+        $namaPengguna = $user ? $user->nama : 'Dosen';
         $isPratinjau = $isPratinjau ?? (request()->routeIs('pratinjau*') || session('mode_pratinjau', false));
-
-        // Statistik dosen riil jika bukan mode pratinjau
+        $data = \App\Support\DataDasborNyata::dosen($user, $tampilanAktif, $isPratinjau);
         $statistikDosen = $data['statistik'];
+        $form06Menunggu = $data['form06_menunggu'] ?? [];
+        $pengajuanTerbaru = $data['pengajuan_terbaru'] ?? [];
+        $pengumumanTerbaru = $data['pengumuman_terbaru'] ?? [];
+        $ringkasanBimbingan = $data['ringkasan_bimbingan'] ?? ['pa' => 0, 'pembimbing_1' => 0, 'pembimbing_2' => 0, 'total' => 0, 'menunggu_konfirmasi' => 0];
+        $dokumenTerbaru = $data['dokumen_terbaru'] ?? [];
+        $punyaPeranTambahan = $isPratinjau || count($data['chip_jabatan']) > 0;
+        $tampilanReset = ($user && \App\Support\MenuHelper::validasiTampilan($user, 'Semua Jabatan'))
+            ? 'Semua Jabatan'
+            : (($user && \App\Support\MenuHelper::validasiTampilan($user, 'Dosen')) ? 'Dosen' : 'Semua Jabatan');
         $peminjamanTerlambatDosen = collect();
         $isKepalaLab = false;
         $tugasKalab = [
@@ -24,28 +31,7 @@
             'ruangan_cakupan' => 0,
         ];
 
-        if (! $isPratinjau && $user) {
-            if (\Illuminate\Support\Facades\Schema::hasTable('relasi_akademik')) {
-                try {
-                    $jumlahBimbinganPa = \App\Models\RelasiAkademik::where('dosen_id', $user->id)
-                        ->where('status', \App\Enums\StatusRelasiAkademik::Dikonfirmasi->value)
-                        ->whereNull('berakhir')
-                        ->count();
-                    $permintaanMenunggu = \App\Models\RelasiAkademik::where('dosen_id', $user->id)
-                        ->where('status', \App\Enums\StatusRelasiAkademik::Menunggu->value)
-                        ->count();
-
-                    if ($permintaanMenunggu > 0) {
-                        $statistikDosen[1]['nilai'] = $permintaanMenunggu;
-                        $statistikDosen[1]['satuan'] = 'Permintaan Relasi';
-                        $statistikDosen[1]['keterangan'] = 'Menunggu konfirmasi Anda';
-                        $statistikDosen[1]['tren'] = $permintaanMenunggu . ' Menunggu';
-                    }
-                } catch (\Throwable) {
-                    $statistikDosen = $data['statistik'];
-                }
-            }
-
+        if ($user) {
             // Peminjaman Sarpras Milik Dosen Sendiri (M4)
             $peminjamanTerlambatDosen = \App\Models\PeminjamanInventaris::where('user_id', $user->id)
                 ->where('status', \App\Enums\StatusPeminjamanInventaris::Terlambat->value)
@@ -96,14 +82,32 @@
                 <div class="flex items-center gap-2.5">
                     <span class="w-2.5 h-2.5 rounded-full bg-[#945B00] shrink-0 animate-pulse" aria-hidden="true"></span>
                     <div class="text-xs">
-                        <span class="font-bold">Mode pratinjau: data contoh</span>
-                        <span class="text-neutral-700 ml-1">· Anda sedang memeriksa antarmuka Dasbor Dosen dengan data simulasi FRS UTS.</span>
+                        <span class="font-bold">Mode pratinjau antarmuka</span>
+                        <span class="text-neutral-700 ml-1">· Angka dan daftar pada dasbor ini berasal dari data sistem.</span>
                     </div>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
                     <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#945B00]/10 text-[#945B00]">Super Admin Demo</span>
                     <a href="{{ route('dasbor') }}" class="text-xs font-semibold text-[#BB080B] hover:underline">Keluar Pratinjau</a>
                 </div>
+            </div>
+        @endif
+
+        @if(session('status'))
+            <div class="p-4 rounded-2xl bg-[#EAF5EA] border border-[#A3D9A5] text-xs text-[#1E6B37] font-semibold flex items-center gap-2">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                <span>{{ session('status') }}</span>
+            </div>
+        @endif
+
+        @if($errors->any())
+            <div class="p-4 rounded-2xl bg-[#FDE8E8] border border-[#F8B4B4] text-xs text-[#BB080B] space-y-1">
+                <div class="font-bold">Peringatan Validasi:</div>
+                <ul class="list-disc list-inside">
+                    @foreach($errors->all() as $err)
+                        <li>{{ $err }}</li>
+                    @endforeach
+                </ul>
             </div>
         @endif
 
@@ -167,7 +171,7 @@
         @endif
 
         <!-- Panel Tugas Kepala Laboratorium (Milestone 4) -->
-        @if($isKepalaLab && ($tampilanAktif === 'Semua Jabatan' || $tampilanAktif === 'Kepala Lab'))
+        @if($isKepalaLab && ($tampilanAktif === 'Semua Jabatan' || $tampilanAktif === 'Dosen' || str_starts_with(strtolower($tampilanAktif), 'kepala lab')))
             <div class="p-6 rounded-3xl bg-white border-2 border-[#BB080B]/30 shadow-xs space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                     <div class="space-y-0.5">
@@ -234,54 +238,93 @@
             @endforeach
         </div>
 
-        <!-- Chip Jumlah Tugas Per Jabatan -->
-        <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-3">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                    <h2 class="text-base font-bold text-[#191919]">Distribusi Tugas Jabatan Struktural</h2>
-                    <p class="text-xs text-neutral-500 mt-0.5">Daftar beban verifikasi persetujuan berdasarkan peran jabatan yang diemban.</p>
+        <!-- Chip Jumlah Tugas Per Jabatan (Tampil hanya jika memiliki jabatan/peran tambahan atau mode pratinjau) -->
+        @if($punyaPeranTambahan)
+            <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-bold text-[#191919]">Distribusi Tugas Jabatan Struktural</h2>
+                        <p class="text-xs text-neutral-500 mt-0.5">Daftar beban verifikasi persetujuan berdasarkan peran jabatan yang diemban.</p>
+                    </div>
+                    <span class="text-xs text-neutral-500 font-mono">Pilihan Tampilan: <strong>{{ $tampilanAktif }}</strong></span>
                 </div>
-                <span class="text-xs text-neutral-500 font-mono">Pilihan Tampilan: <strong>{{ $tampilanAktif }}</strong></span>
-            </div>
 
-            <!-- Deretan Chip Jabatan Interaktif -->
-            <div class="flex flex-wrap items-center gap-2.5 pt-1">
-                @foreach($data['chip_jabatan'] as $chip)
-                    @php
-                        $isSelected = ($tampilanAktif === $chip['kode']) || ($tampilanAktif === 'Semua Jabatan');
-                    @endphp
+                <!-- Deretan Chip Jabatan Interaktif -->
+                <div class="flex flex-wrap items-center gap-2.5 pt-1">
+                    @foreach($data['chip_jabatan'] as $chip)
+                        <form action="{{ route('pengalih-peran') }}" method="POST" class="m-0 inline-block">
+                            @csrf
+                            <input type="hidden" name="peran" value="dosen">
+                            <input type="hidden" name="tampilan" value="{{ $chip['kode'] }}">
+                            <button
+                                type="submit"
+                                class="min-h-[40px] px-3.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] {{ $chip['warna'] }} {{ $tampilanAktif === $chip['kode'] ? 'ring-2 ring-[#BB080B] ring-offset-1 font-bold' : 'hover:opacity-90' }}"
+                            >
+                                <span>{{ $chip['jabatan'] }}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white text-[#191919] shadow-2xs tabular-nums">
+                                    {{ $chip['jumlah'] }}
+                                </span>
+                            </button>
+                        </form>
+                    @endforeach
+
+                    <!-- Tombol Reset ke Semua Jabatan -->
                     <form action="{{ route('pengalih-peran') }}" method="POST" class="m-0 inline-block">
                         @csrf
                         <input type="hidden" name="peran" value="dosen">
-                        <input type="hidden" name="tampilan" value="{{ $chip['kode'] }}">
+                        <input type="hidden" name="tampilan" value="{{ $tampilanReset }}">
                         <button
                             type="submit"
-                            class="min-h-[40px] px-3.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-2 transition-all shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] {{ $chip['warna'] }} {{ $tampilanAktif === $chip['kode'] ? 'ring-2 ring-[#BB080B] ring-offset-1 font-bold' : 'hover:opacity-90' }}"
+                            class="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8] hover:bg-[#E8E5DF] text-xs font-semibold text-neutral-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                         >
-                            <span>{{ $chip['jabatan'] }}</span>
-                            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white text-[#191919] shadow-2xs tabular-nums">
-                                {{ $chip['jumlah'] }}
-                            </span>
+                            Tampilkan Semua ({{ count($data['tugas_jabatan']) + count($form06Menunggu) }})
                         </button>
                     </form>
-                @endforeach
-
-                <!-- Tombol Reset ke Semua Jabatan -->
-                <form action="{{ route('pengalih-peran') }}" method="POST" class="m-0 inline-block">
-                    @csrf
-                    <input type="hidden" name="peran" value="dosen">
-                    <input type="hidden" name="tampilan" value="Semua Jabatan">
-                    <button
-                        type="submit"
-                        class="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8] hover:bg-[#E8E5DF] text-xs font-semibold text-neutral-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                    >
-                        Tampilkan Semua ({{ count($data['tugas_jabatan']) }})
-                    </button>
-                </form>
+                </div>
             </div>
-        </div>
+        @endif
+
+        <!-- Antrean Verifikasi Form 06 Yudisium (Dosen PA) -->
+        @if(count($form06Menunggu) > 0)
+            <div class="p-6 rounded-3xl bg-white border-2 border-[#1B4D89]/30 shadow-xs space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
+                    <div>
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#1B4D89] text-white">Form 06 Yudisium</span>
+                        <h2 class="text-base font-bold text-[#191919] mt-1">Verifikasi Kelayakan Yudisium (Dosen PA)</h2>
+                        <p class="text-xs text-neutral-500 mt-0.5">Mahasiswa bimbingan berikut menunggu persetujuan Form 06 sebelum dapat diproses Admin Fakultas.</p>
+                    </div>
+                    <a
+                        href="{{ route('dasbor.dosen.tugas.pa') }}"
+                        class="min-h-[44px] px-4 py-2 rounded-xl bg-[#1B4D89] hover:bg-[#153D6D] text-white text-xs font-semibold transition-colors flex items-center gap-2 shrink-0"
+                    >
+                        <span>Buka Ruang Kerja PA</span>
+                    </a>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    @foreach($form06Menunggu as $f06)
+                        <div class="p-4 rounded-2xl bg-[#F0EDE8]/50 border border-[#C9C5BE] flex items-center justify-between gap-3">
+                            <div class="min-w-0 space-y-0.5">
+                                <div class="text-[11px] font-mono font-bold text-[#1B4D89]">{{ $f06['nomor_tiket'] }}</div>
+                                <div class="text-xs font-bold text-[#191919] truncate">{{ $f06['mahasiswa'] }} ({{ $f06['nim'] }})</div>
+                                <div class="text-[11px] text-neutral-600 line-clamp-1">{{ $f06['judul_skripsi'] }}</div>
+                            </div>
+                            @if($f06['pengajuan_id'])
+                                <a
+                                    href="{{ route('dasbor.dosen.tugas.pengajuan.show', $f06['pengajuan_id']) }}"
+                                    class="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold shrink-0 inline-flex items-center"
+                                >
+                                    Verifikasi
+                                </a>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @endif
 
         <!-- Tabel "Tugas Jabatan" Mengikuti Pilihan Pengalih Peran -->
+        @if($punyaPeranTambahan || count($data['tugas_jabatan']) > 0)
         <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                 <div>
@@ -359,98 +402,352 @@
                 />
             @endif
         </div>
+        @endif
+
+        <!-- Ringkasan Informasi Terkini Dosen (2 Kolom) -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <!-- Kolom Kiri (7 Kolom): Pengajuan Saya Terbaru & Dokumen Terbit Terbaru -->
+            <div class="lg:col-span-7 space-y-6">
+                <!-- 1. Pengajuan Saya Terbaru -->
+                <section class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#C9C5BE]">
+                        <div>
+                            <h2 class="text-base font-bold text-[#191919]">Pengajuan Saya Terbaru</h2>
+                            <p class="text-xs text-neutral-500 mt-0.5">Riwayat permohonan surat tugas dosen dan layanan administrasi terbaru Anda.</p>
+                        </div>
+                        <div class="flex items-center gap-2 shrink-0">
+                            <a
+                                href="{{ route('dasbor.dosen.ajukan') }}"
+                                class="min-h-[38px] inline-flex items-center px-3 py-1.5 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-colors"
+                            >
+                                + Ajukan
+                            </a>
+                            <a
+                                href="{{ route('dasbor.dosen.pengajuan') }}"
+                                class="min-h-[38px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-[#191919] text-xs font-semibold transition-colors"
+                            >
+                                Lihat Semua
+                            </a>
+                        </div>
+                    </div>
+
+                    @if(count($pengajuanTerbaru) > 0)
+                        <div class="divide-y divide-[#C9C5BE]/50">
+                            @foreach($pengajuanTerbaru as $pt)
+                                <div class="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                    <div class="min-w-0 space-y-0.5">
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            <span class="font-mono text-[11px] font-bold text-[#191919] px-2 py-0.5 rounded bg-[#F0EDE8]">
+                                                {{ $pt['nomor_tiket'] }}
+                                            </span>
+                                            <x-badge :status="$pt['status']" ukuran="sm" />
+                                        </div>
+                                        <p class="text-xs font-bold text-[#191919] truncate pt-0.5">{{ $pt['layanan'] }}</p>
+                                        <p class="text-[11px] text-neutral-500 tabular-nums">{{ $pt['tanggal'] }}</p>
+                                    </div>
+                                    <div class="shrink-0">
+                                        @if($pt['is_draf'] && $pt['slug'])
+                                            <a
+                                                href="{{ route('dasbor.dosen.ajukan.edit', ['layanan' => $pt['slug'], 'pengajuan' => $pt['id']]) }}"
+                                                class="min-h-[36px] inline-flex items-center px-3 py-1.5 rounded-xl bg-[#1B4D89] hover:bg-[#153D6D] text-white text-xs font-semibold transition-colors"
+                                            >
+                                                Lanjutkan
+                                            </a>
+                                        @else
+                                            <a
+                                                href="{{ route('dasbor.dosen.pengajuan.show', $pt['id']) }}"
+                                                class="min-h-[36px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#E8E5DF] text-xs font-semibold text-[#191919] transition-colors"
+                                            >
+                                                Detail
+                                            </a>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <div class="p-6 rounded-2xl bg-[#F0EDE8]/45 border border-[#C9C5BE]/70 text-center space-y-2.5">
+                            <p class="text-xs font-bold text-[#191919]">Belum Ada Pengajuan Layanan</p>
+                            <p class="text-xs text-neutral-500 max-w-sm mx-auto">
+                                Anda belum pernah mengajukan permohonan Surat Tugas Dosen atau persuratan lainnya.
+                            </p>
+                            <a
+                                href="{{ route('dasbor.dosen.ajukan') }}"
+                                class="min-h-[40px] inline-flex items-center px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold transition-colors"
+                            >
+                                Ajukan Surat Tugas Dosen
+                            </a>
+                        </div>
+                    @endif
+                </section>
+
+                <!-- 2. Dokumen Terbit Terbaru -->
+                <section class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
+                    <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#C9C5BE]">
+                        <div>
+                            <h2 class="text-base font-bold text-[#191919]">Dokumen Terbit Terbaru</h2>
+                            <p class="text-xs text-neutral-500 mt-0.5">Surat Tugas Dosen dan Lembar Disposisi Sarpras sah terbaru.</p>
+                        </div>
+                        <a
+                            href="{{ route('dasbor.dosen.dokumen') }}"
+                            class="min-h-[38px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-[#191919] text-xs font-semibold transition-colors shrink-0"
+                        >
+                            Arsip Dokumen
+                        </a>
+                    </div>
+
+                    @if(count($dokumenTerbaru) > 0)
+                        <div class="divide-y divide-[#C9C5BE]/50">
+                            @foreach($dokumenTerbaru as $dok)
+                                <div class="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                                    <div class="min-w-0 space-y-0.5">
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            <span class="font-mono text-xs font-bold text-[#1B4D89]">{{ $dok['nomor_surat'] }}</span>
+                                            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-[#F0EDE8] text-[#191919] border border-[#C9C5BE]/60">{{ $dok['kategori'] }}</span>
+                                        </div>
+                                        <p class="text-xs font-semibold text-[#191919] truncate">{{ $dok['judul'] }}</p>
+                                        <p class="text-[11px] text-neutral-500 tabular-nums">Terbit {{ $dok['tanggal'] }}</p>
+                                    </div>
+                                    <div class="flex items-center gap-1.5 shrink-0">
+                                        <a
+                                            href="{{ route('dokumen.show', $dok['id']) }}"
+                                            class="min-h-[36px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#E8E5DF] text-xs font-semibold text-[#191919]"
+                                        >
+                                            Detail
+                                        </a>
+                                        @if($dok['bisa_unduh'])
+                                            <a
+                                                href="{{ route('dokumen.lihat', $dok['id']) }}"
+                                                target="_blank"
+                                                class="min-h-[36px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#1B4D89] bg-white hover:bg-blue-50 text-xs font-semibold text-[#1B4D89]"
+                                            >
+                                                Buka
+                                            </a>
+                                            <a
+                                                href="{{ route('dokumen.unduh', $dok['id']) }}"
+                                                class="min-h-[36px] inline-flex items-center px-3 py-1.5 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-semibold"
+                                            >
+                                                Unduh
+                                            </a>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                    @else
+                        <div class="p-5 rounded-2xl bg-[#F0EDE8]/45 border border-[#C9C5BE]/70 text-xs text-neutral-500 text-center">
+                            Belum ada dokumen resmi terbit untuk akun Anda saat ini.
+                        </div>
+                    @endif
+                </section>
+            </div>
+
+            <!-- Kolom Kanan (5 Kolom): Ringkasan Bimbingan & Pengumuman Fakultas -->
+            <div class="lg:col-span-5 space-y-6">
+                <!-- 3. Ringkasan Mahasiswa Bimbingan -->
+                <section class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
+                    <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#C9C5BE]">
+                        <div>
+                            <h2 class="text-base font-bold text-[#191919]">Ringkasan Mahasiswa Bimbingan</h2>
+                            <p class="text-xs text-neutral-500 mt-0.5">Jumlah mahasiswa bimbingan aktif per kategori.</p>
+                        </div>
+                        <span class="px-2.5 py-1 rounded-full text-xs font-extrabold bg-[#F0EDE8] text-[#191919] tabular-nums">
+                            {{ $ringkasanBimbingan['total'] }} Aktif
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-2.5 text-center">
+                        <div class="p-3 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE]/60">
+                            <span class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">Dosen PA</span>
+                            <span class="block text-xl font-extrabold text-[#1B4D89] mt-0.5 tabular-nums">{{ $ringkasanBimbingan['pa'] }}</span>
+                        </div>
+                        <div class="p-3 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE]/60">
+                            <span class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">Pemb. 1</span>
+                            <span class="block text-xl font-extrabold text-[#191919] mt-0.5 tabular-nums">{{ $ringkasanBimbingan['pembimbing_1'] }}</span>
+                        </div>
+                        <div class="p-3 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE]/60">
+                            <span class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">Pemb. 2</span>
+                            <span class="block text-xl font-extrabold text-[#191919] mt-0.5 tabular-nums">{{ $ringkasanBimbingan['pembimbing_2'] }}</span>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-2 pt-1">
+                        <a
+                            href="{{ route('dasbor.dosen.mahasiswa-bimbingan') }}"
+                            class="flex-1 min-h-[40px] inline-flex items-center justify-center px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-xs font-semibold text-[#191919] transition-colors"
+                        >
+                            Daftar Bimbingan
+                        </a>
+                        <a
+                            href="{{ route('dasbor.dosen.konfirmasi-relasi') }}"
+                            class="flex-1 min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl {{ $ringkasanBimbingan['menunggu_konfirmasi'] > 0 ? 'bg-[#FEF7E8] border border-[#F7DCB0] text-[#945B00] font-bold' : 'border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-[#191919] font-semibold' }} text-xs transition-colors"
+                        >
+                            <span>Konfirmasi Relasi</span>
+                            @if($ringkasanBimbingan['menunggu_konfirmasi'] > 0)
+                                <span class="px-1.5 py-0.2 rounded-full text-[10px] font-extrabold bg-[#945B00] text-white tabular-nums">
+                                    {{ $ringkasanBimbingan['menunggu_konfirmasi'] }}
+                                </span>
+                            @endif
+                        </a>
+                    </div>
+                </section>
+
+                <!-- 4. Pengumuman Resmi Fakultas Terbaru -->
+                <section class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
+                    <div class="flex items-center justify-between gap-2 pb-3 border-b border-[#C9C5BE]">
+                        <div>
+                            <h2 class="text-base font-bold text-[#191919]">Pengumuman Resmi Fakultas</h2>
+                            <p class="text-xs text-neutral-500 mt-0.5">Siaran informasi terbaru untuk dosen FRS UTS.</p>
+                        </div>
+                        <a
+                            href="{{ route('dasbor.pengumuman.index') }}"
+                            class="min-h-[38px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-[#191919] text-xs font-semibold transition-colors shrink-0"
+                        >
+                            Semua
+                        </a>
+                    </div>
+
+                    @if(count($pengumumanTerbaru) > 0)
+                        <div class="space-y-3">
+                            @foreach($pengumumanTerbaru as $pg)
+                                <a
+                                    href="{{ route('dasbor.pengumuman.show', $pg['id']) }}"
+                                    class="block p-3.5 rounded-2xl bg-[#F0EDE8]/45 border border-[#C9C5BE]/80 hover:border-[#BB080B]/50 hover:bg-[#F0EDE8]/80 transition-colors space-y-1"
+                                >
+                                    <div class="flex items-center justify-between gap-2">
+                                        @if($pg['disematkan'])
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#FDE8E8] text-[#BB080B]">
+                                                Disematkan
+                                            </span>
+                                        @else
+                                            <span class="text-[10px] font-bold uppercase tracking-wider text-neutral-500">Pengumuman</span>
+                                        @endif
+                                        <span class="text-[10px] font-mono text-neutral-500 tabular-nums">{{ $pg['tanggal'] }}</span>
+                                    </div>
+                                    <h3 class="text-xs font-extrabold text-[#191919] leading-snug">{{ $pg['judul'] }}</h3>
+                                    @if($pg['ringkasan'] !== '')
+                                        <p class="text-[11px] text-neutral-600 line-clamp-2 leading-relaxed">{{ $pg['ringkasan'] }}</p>
+                                    @endif
+                                </a>
+                            @endforeach
+                        </div>
+                    @else
+                        <div class="p-5 rounded-2xl bg-[#F0EDE8]/45 border border-[#C9C5BE]/70 text-xs text-neutral-500 text-center">
+                            Belum ada pengumuman aktif untuk dosen saat ini.
+                        </div>
+                    @endif
+                </section>
+            </div>
+        </div>
+
+        <!-- Modal Alasan Tolak Wajib -->
+        <x-modal nama="tolak-tugas" judul="Tolak Permohonan Mahasiswa" ukuran="md">
+            <form 
+                :action="tugasTerpilih && tugasTerpilih.id ? '{{ url('/relasi') }}/' + tugasTerpilih.id + '/tolak' : '#'" 
+                method="POST" 
+                @submit="
+                    if (!tugasTerpilih || !tugasTerpilih.id) {
+                        $event.preventDefault();
+                        window.dispatchEvent(new CustomEvent('tutup-modal-tolak-tugas'));
+                        window.dispatchEvent(new CustomEvent('tampil-toast', { detail: { pesan: 'Permohonan berhasil ditolak dengan alasan yang diteruskan ke mahasiswa.', tipe: 'bahaya' } }));
+                    }
+                " 
+                class="space-y-4"
+            >
+                @csrf
+                <div class="p-3 rounded-xl bg-[#FDE8E8] border border-[#F8B4B4] text-xs text-[#BB080B] space-y-1" x-show="tugasTerpilih">
+                    <p class="font-bold" x-text="tugasTerpilih ? tugasTerpilih.layanan : ''"></p>
+                    <p class="text-neutral-700 text-[11px]" x-text="tugasTerpilih ? 'Pemohon: ' + tugasTerpilih.mahasiswa + ' (' + tugasTerpilih.nim + ')' : ''"></p>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="alasan-penolakan-dosen" class="block text-xs font-semibold text-[#191919]">
+                        Alasan Penolakan / Catatan Perbaikan <span class="text-[#BB080B]">* Wajib (Min. 5 Karakter)</span>
+                    </label>
+                    <textarea 
+                        id="alasan-penolakan-dosen" 
+                        name="alasan_penolakan" 
+                        x-model="alasanTolak" 
+                        required 
+                        minlength="5"
+                        maxlength="500"
+                        rows="4" 
+                        placeholder="Tuliskan secara jelas alasan penolakan atau butir berkas yang harus diperbaiki mahasiswa..."
+                        class="w-full rounded-xl border border-[#C9C5BE] bg-white p-3 text-xs text-[#191919] placeholder-neutral-400 focus:border-[#BB080B] focus:ring-2 focus:ring-[#BB080B] focus:outline-none"
+                    ></textarea>
+                    <div class="flex items-center justify-between text-[11px]">
+                        <span
+                            :class="alasanTolak.trim().length > 0 && alasanTolak.trim().length < 5 ? 'text-[#BB080B] font-semibold' : (alasanTolak.trim().length >= 5 ? 'text-[#1E6B37] font-semibold' : 'text-neutral-500')"
+                            x-text="alasanTolak.trim().length < 5 ? 'Minimal 5 karakter (tidak termasuk spasi).' : 'Alasan penolakan memenuhi panjang minimal.'"
+                        ></span>
+                        <span class="font-mono tabular-nums text-neutral-500" x-text="alasanTolak.trim().length + '/500 karakter'"></span>
+                    </div>
+                    <p class="text-[11px] text-neutral-500">Catatan ini akan dikirimkan kepada mahasiswa pemohon sebagai alasan penolakan.</p>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
+                    <x-tombol 
+                        type="button" 
+                        varian="sekunder" 
+                        ukuran="sm" 
+                        onclick="window.dispatchEvent(new CustomEvent('tutup-modal-tolak-tugas'))"
+                    >
+                        Batal
+                    </x-tombol>
+                    <x-tombol 
+                        type="submit" 
+                        varian="bahaya" 
+                        ukuran="sm"
+                        ::disabled="alasanTolak.trim().length < 5"
+                    >
+                        Konfirmasi Penolakan
+                    </x-tombol>
+                </div>
+            </form>
+        </x-modal>
+
+        <!-- Modal Konfirmasi Setujui Tugas -->
+        <x-modal nama="setujui-tugas" judul="Konfirmasi Persetujuan Jabatan" ukuran="md">
+            <form 
+                :action="tugasTerpilih && tugasTerpilih.id ? '{{ url('/relasi') }}/' + tugasTerpilih.id + '/konfirmasi' : '#'" 
+                method="POST" 
+                @submit="
+                    if (!tugasTerpilih || !tugasTerpilih.id) {
+                        $event.preventDefault();
+                        window.dispatchEvent(new CustomEvent('tutup-modal-setujui-tugas'));
+                        window.dispatchEvent(new CustomEvent('tampil-toast', { detail: { pesan: 'Pengesahan berhasil disetujui! Berkas diteruskan ke Tata Usaha Fakultas.', tipe: 'sukses' } }));
+                    }
+                " 
+                class="space-y-4"
+            >
+                @csrf
+                <div class="p-3.5 rounded-xl bg-[#EAF5ED] border border-[#B6DFCA] text-xs text-[#1E6B37] space-y-1" x-show="tugasTerpilih">
+                    <p class="font-bold" x-text="tugasTerpilih ? tugasTerpilih.layanan : ''"></p>
+                    <p class="text-neutral-700 text-[11px]" x-text="tugasTerpilih ? 'Mahasiswa: ' + tugasTerpilih.mahasiswa + ' (' + tugasTerpilih.nim + ')' : ''"></p>
+                </div>
+
+                <p class="text-xs text-neutral-600 leading-relaxed">
+                    Dengan menyetujui, Anda menyatakan berkas akademik dan persyaratan yang diajukan telah diverifikasi dan memenuhi standar program studi.
+                </p>
+
+                <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
+                    <x-tombol 
+                        type="button" 
+                        varian="sekunder" 
+                        ukuran="sm" 
+                        onclick="window.dispatchEvent(new CustomEvent('tutup-modal-setujui-tugas'))"
+                    >
+                        Batal
+                    </x-tombol>
+                    <x-tombol 
+                        type="submit" 
+                        varian="utama" 
+                        ukuran="sm"
+                    >
+                        Setujui Sekarang
+                    </x-tombol>
+                </div>
+            </form>
+        </x-modal>
     </div>
-
-    <!-- Modal Alasan Tolak Wajib -->
-    <x-modal nama="tolak-tugas" judul="Tolak Permohonan Mahasiswa" ukuran="md">
-        <form 
-            action="#" 
-            method="POST" 
-            @submit.prevent="
-                window.dispatchEvent(new CustomEvent('tutup-modal-tolak-tugas'));
-                window.dispatchEvent(new CustomEvent('tampil-toast', { detail: { pesan: 'Permohonan berhasil ditolak dengan alasan yang diteruskan ke mahasiswa.', tipe: 'bahaya' } }));
-            " 
-            class="space-y-4"
-        >
-            <div class="p-3 rounded-xl bg-[#FDE8E8] border border-[#F8B4B4] text-xs text-[#BB080B] space-y-1" x-show="tugasTerpilih">
-                <p class="font-bold" x-text="tugasTerpilih ? tugasTerpilih.layanan : ''"></p>
-                <p class="text-neutral-700 text-[11px]" x-text="tugasTerpilih ? 'Pemohon: ' + tugasTerpilih.mahasiswa + ' (' + tugasTerpilih.nim + ')' : ''"></p>
-            </div>
-
-            <div class="space-y-1.5">
-                <label for="alasan-penolakan-dosen" class="block text-xs font-semibold text-[#191919]">
-                    Alasan Penolakan / Catatan Perbaikan <span class="text-[#BB080B]">*</span>
-                </label>
-                <textarea 
-                    id="alasan-penolakan-dosen" 
-                    name="alasan" 
-                    x-model="alasanTolak" 
-                    required 
-                    rows="4" 
-                    placeholder="Tuliskan secara jelas alasan penolakan atau butir berkas yang harus diperbaiki mahasiswa..."
-                    class="w-full rounded-xl border border-[#C9C5BE] bg-white p-3 text-xs text-[#191919] placeholder-neutral-400 focus:border-[#BB080B] focus:ring-2 focus:ring-[#BB080B] focus:outline-none"
-                ></textarea>
-                <p class="text-[11px] text-neutral-500">Catatan ini akan langsung tampil pada Banner Merah di dasbor mahasiswa.</p>
-            </div>
-
-            <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
-                <x-tombol 
-                    type="button" 
-                    varian="sekunder" 
-                    ukuran="sm" 
-                    onclick="window.dispatchEvent(new CustomEvent('tutup-modal-tolak-tugas'))"
-                >
-                    Batal
-                </x-tombol>
-                <x-tombol 
-                    type="submit" 
-                    varian="bahaya" 
-                    ukuran="sm"
-                    ::disabled="!alasanTolak.trim()"
-                >
-                    Konfirmasi Penolakan
-                </x-tombol>
-            </div>
-        </form>
-    </x-modal>
-
-    <!-- Modal Konfirmasi Setujui Tugas -->
-    <x-modal nama="setujui-tugas" judul="Konfirmasi Persetujuan Jabatan" ukuran="md">
-        <form 
-            action="#" 
-            method="POST" 
-            @submit.prevent="
-                window.dispatchEvent(new CustomEvent('tutup-modal-setujui-tugas'));
-                window.dispatchEvent(new CustomEvent('tampil-toast', { detail: { pesan: 'Pengesahan berhasil disetujui! Berkas diteruskan ke Tata Usaha Fakultas.', tipe: 'sukses' } }));
-            " 
-            class="space-y-4"
-        >
-            <div class="p-3.5 rounded-xl bg-[#EAF5ED] border border-[#B6DFCA] text-xs text-[#1E6B37] space-y-1" x-show="tugasTerpilih">
-                <p class="font-bold" x-text="tugasTerpilih ? tugasTerpilih.layanan : ''"></p>
-                <p class="text-neutral-700 text-[11px]" x-text="tugasTerpilih ? 'Mahasiswa: ' + tugasTerpilih.mahasiswa + ' (' + tugasTerpilih.nim + ')' : ''"></p>
-            </div>
-
-            <p class="text-xs text-neutral-600 leading-relaxed">
-                Dengan menyetujui, Anda menyatakan berkas akademik dan persyaratan yang diajukan telah diverifikasi dan memenuhi standar program studi.
-            </p>
-
-            <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
-                <x-tombol 
-                    type="button" 
-                    varian="sekunder" 
-                    ukuran="sm" 
-                    onclick="window.dispatchEvent(new CustomEvent('tutup-modal-setujui-tugas'))"
-                >
-                    Batal
-                </x-tombol>
-                <x-tombol 
-                    type="submit" 
-                    varian="utama" 
-                    ukuran="sm"
-                >
-                    Setujui Sekarang
-                </x-tombol>
-            </div>
-        </form>
-    </x-modal>
 </x-layouts.app>

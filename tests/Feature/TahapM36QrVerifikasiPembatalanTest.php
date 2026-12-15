@@ -14,6 +14,7 @@ use App\Models\ProfilMahasiswa;
 use App\Models\ProfilPejabat;
 use App\Models\User;
 use App\Notifications\DokumenDibatalkan;
+use App\Notifications\PerluRevisi;
 use Database\Seeders\LayananKatalogSeeder;
 use Database\Seeders\PeranSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -159,8 +160,8 @@ class TahapM36QrVerifikasiPembatalanTest extends TestCase
         $response->assertStatus(200);
         $response->assertSee('DOKUMEN RESMI &amp; SAH', false);
         $response->assertSee('001/UTS/FRS/SPP/XI/2026');
-        // Verifikasi penyamaran NIM: 220***001
-        $response->assertSee('220***001');
+        // Verifikasi penyamaran NIM: 22***1***1
+        $response->assertSee('22***1***1');
         // Verifikasi nama tersamar: Ah*** Da***
         $response->assertSee('Ah*** Da***');
 
@@ -272,14 +273,18 @@ class TahapM36QrVerifikasiPembatalanTest extends TestCase
 
         $responseDekan->assertStatus(200);
 
-        // Verifikasi notifikasi DokumenDibatalkan dikirim ke pemohon
+        // Verifikasi notifikasi DokumenDibatalkan + PerluRevisi dikirim ke pemohon
         Notification::assertSentTo($this->mahasiswaA, DokumenDibatalkan::class);
+        Notification::assertSentTo($this->mahasiswaA, PerluRevisi::class);
+
+        // Pengajuan dikembalikan sebagai Perlu Revisi (bukan Dibatalkan permanen)
+        $this->assertEquals(StatusPengajuan::PerluRevisi, $this->dokumenA->pengajuan->fresh()->status);
 
         // Verifikasi linimasa dan audit log tercatat
         $this->assertDatabaseHas('linimasa_pengajuan', [
             'pengajuan_id' => $this->dokumenA->pengajuan_id,
-            'status_ke' => StatusPengajuan::Dibatalkan->value,
-            'aksi' => 'Dokumen Dibatalkan',
+            'status_ke' => StatusPengajuan::PerluRevisi->value,
+            'aksi' => 'Dokumen Dibatalkan (Perlu Revisi)',
         ]);
 
         $this->assertDatabaseHas('audit_log', [

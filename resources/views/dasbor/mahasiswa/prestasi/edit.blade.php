@@ -18,13 +18,49 @@
             </p>
         </div>
 
-        @if($prestasi->status === \App\Enums\StatusPrestasi::Ditolak)
+        @php
+            $riwayatPenolakanPrestasi = $prestasi->riwayat
+                ->filter(fn ($r) => in_array($r->aksi, ['ditolak', 'dibatalkan'], true))
+                ->sortByDesc('id')
+                ->values();
+        @endphp
+
+        @if($riwayatPenolakanPrestasi->isNotEmpty() || $prestasi->status === \App\Enums\StatusPrestasi::Ditolak)
             @php
-                $penolakanTerakhir = $prestasi->riwayat->where('aksi', 'ditolak')->last();
+                $penolakanTerbaru = $riwayatPenolakanPrestasi->first();
             @endphp
-            <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-1">
-                <p class="font-bold">Alasan Penolakan dari Admin Fakultas:</p>
-                <p class="text-xs">{{ $penolakanTerakhir?->catatan ?? 'Harap lengkapi dan periksa kembali berkas/isian prestasi Anda.' }}</p>
+            <div class="p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <p class="font-bold">Catatan Penolakan / Evaluasi Verifikator:</p>
+                    @if($riwayatPenolakanPrestasi->count() > 0)
+                        <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">
+                            {{ $riwayatPenolakanPrestasi->count() }} Riwayat
+                        </span>
+                    @endif
+                </div>
+                <p class="text-xs font-medium text-[#191919] bg-white/90 p-3 rounded-lg border border-rose-200">
+                    {{ $penolakanTerbaru?->catatan ?? 'Harap lengkapi dan periksa kembali berkas/isian prestasi Anda.' }}
+                </p>
+
+                @if($riwayatPenolakanPrestasi->count() > 1)
+                    <div class="space-y-1.5 pt-1 border-t border-rose-200/80">
+                        <p class="font-bold text-[11px] uppercase tracking-wider text-rose-900">Riwayat Penolakan Sebelumnya:</p>
+                        @foreach($riwayatPenolakanPrestasi->slice(1) as $idx => $itemTolak)
+                            <div class="p-2.5 rounded-lg bg-white/80 border border-rose-200 space-y-0.5">
+                                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-rose-900">
+                                    <span class="font-semibold">
+                                        {{ ucfirst($itemTolak->aksi) }} #{{ $riwayatPenolakanPrestasi->count() - ($idx) }}
+                                        &middot; {{ $itemTolak->aktor?->nama ?? $itemTolak->aktor?->name ?? 'Verifikator' }}
+                                    </span>
+                                    <span class="font-mono tabular-nums text-neutral-500">
+                                        {{ $itemTolak->waktu?->setTimezone('Asia/Makassar')->format('d/m/Y · H.i') }} WITA
+                                    </span>
+                                </div>
+                                <p class="text-[#191919]">{{ $itemTolak->catatan ?: '-' }}</p>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
             </div>
         @endif
 
@@ -137,10 +173,11 @@
                         Tanggal Kompetisi <span class="text-[#BB080B]">*</span>
                     </label>
                     <input 
-                        type="date" 
+                        type="text" 
                         id="tanggal_kompetisi" 
                         name="tanggal_kompetisi" 
                         value="{{ old('tanggal_kompetisi', $prestasi->tanggal_kompetisi?->format('Y-m-d')) }}" 
+                        x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el)"
                         required 
                         class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                     >
@@ -162,16 +199,20 @@
             <!-- Dosen Pembimbing, URL, No WhatsApp -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                    <label for="nama_pembimbing" class="block text-xs font-bold text-[#191919] uppercase tracking-wider mb-1">
-                        Nama Dosen Pembimbing
-                    </label>
-                    <input 
-                        type="text" 
-                        id="nama_pembimbing" 
-                        name="nama_pembimbing" 
-                        value="{{ old('nama_pembimbing', $prestasi->nama_pembimbing) }}" 
-                        class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                    >
+                    <x-pemilih-dosen
+                        name="dosen_pembimbing_id"
+                        id="dosen_pembimbing_id"
+                        label="Nama Dosen Pembimbing"
+                        :wajib="false"
+                        :selected="old('dosen_pembimbing_id', $prestasi->dosen_pembimbing_id)"
+                        :prodi-id="auth()->user()?->profilMahasiswa?->prodi_id"
+                        placeholder="Pilih dosen pembimbing"
+                    />
+                    @if($prestasi->nama_pembimbing && ! $prestasi->dosen_pembimbing_id)
+                        <p class="mt-1.5 text-[11px] text-neutral-600">
+                            Pembimbing tercatat sebelumnya: {{ $prestasi->nama_pembimbing }}. Pilih ulang dari daftar jika ingin memperbarui.
+                        </p>
+                    @endif
                 </div>
                 <div>
                     <label for="url_kegiatan" class="block text-xs font-bold text-[#191919] uppercase tracking-wider mb-1">

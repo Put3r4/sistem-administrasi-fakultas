@@ -256,6 +256,8 @@
                         x-model="tolakModal.alasan_penolakan"
                         rows="3"
                         required
+                        minlength="5"
+                        maxlength="500"
                         placeholder="Contoh: Kuota bimbingan semester ini sudah penuh, bidang kajian belum sesuai topik riset, dll..."
                         class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
                     ></textarea>
@@ -271,7 +273,8 @@
                     </button>
                     <button
                         type="submit"
-                        class="px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-bold transition-all shadow-xs"
+                        :disabled="(tolakModal.alasan_penolakan || '').trim().length < 5"
+                        class="px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold transition-all shadow-xs"
                     >
                         Tolak Pengajuan
                     </button>

@@ -32,6 +32,10 @@
     .tata-tertib-box li {
         margin-bottom: 2px;
     }
+
+    .blok-ttd {
+        width: 91mm;
+    }
 </style>
 @endsection
 
@@ -74,7 +78,7 @@
         @endif
         @if(!empty($pemohon['kontak']))
         <tr>
-            <td class="label">Kontak / No. HP</td>
+            <td class="label">Nomor Kontak</td>
             <td class="titik-dua">:</td>
             <td class="nilai">{{ $pemohon['kontak'] }}</td>
         </tr>
@@ -131,22 +135,21 @@
 @endsection
 
 @section('blok-ttd')
+@php
+    $waktuTtd = \Carbon\Carbon::parse($diterbitkan_pada ?? now())->setTimezone('Asia/Makassar');
+    $tanggalTtd = $waktuTtd->translatedFormat('d F Y');
+    $tanggalWaktuWita = $waktuTtd->translatedFormat('d F Y, H.i').' WITA';
+@endphp
     <div class="blok-ttd-container">
         <div class="blok-ttd">
-            <div class="titimangsa">Sumbawa, {{ $tanggal_terbit ?? now()->translatedFormat('d F Y') }}</div>
-            <div class="jabatan">
-                @if(!empty($penandatangan['keterangan_an']))
-                    <div>{{ $penandatangan['keterangan_an'] }}</div>
-                @else
-                    <div>{{ $penandatangan['jabatan'] ?? 'Admin Fakultas' }}</div>
-                @endif
-            </div>
+            <div class="titimangsa">Sumbawa, {{ $tanggalTtd }}</div>
+            <div class="jabatan"><div>Dekan Fakultas Rekayasa Sistem</div></div>
 
             <div class="qr-box">
                 @if(!empty($qr_base64))
                     <img src="{{ $qr_base64 }}" alt="QR Code Verifikasi Lembar Disposisi Resmi">
                 @else
-                    <div style="width: 72px; height: 72px; border: 1px dashed #999; text-align: center; font-size: 8pt; line-height: 72px; color: #777;">
+                    <div style="width: 32mm; height: 32mm; border: 1px dashed #999; text-align: center; font-size: 8pt; line-height: 32mm; color: #777;">
                         [ QR CODE ]
                     </div>
                 @endif
@@ -155,7 +158,11 @@
             <div class="nama-pejabat">{{ $penandatangan['nama'] ?? 'Tata Usaha FRS' }}</div>
             <div class="nidn-pejabat">{{ !empty($penandatangan['nip']) ? 'NIP. '.$penandatangan['nip'] : (!empty($penandatangan['nidn']) ? 'NIDN. '.$penandatangan['nidn'] : 'Staf Administrasi Fakultas') }}</div>
             <div class="qr-keterangan">
-                Dokumen ini sah &amp; ditandatangani secara elektronik ({{ !empty($penandatangan['keterangan_an']) ? 'a.n. Dekan' : 'Otoritas Laboratorium' }}).
+                @if(!empty($penandatangan['keterangan_an']))
+                    Dokumen ini sah &amp; ditandatangani secara elektronik {{ $penandatangan['keterangan_an'] }}. Waktu penandatanganan: {{ $tanggalWaktuWita }}.
+                @else
+                    Dokumen ini sah &amp; ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem. Waktu penandatanganan: {{ $tanggalWaktuWita }}.
+                @endif
             </div>
         </div>
         <div class="clear"></div>

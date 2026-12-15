@@ -227,7 +227,10 @@ class BerkasService
      *
      * @throws ValidationException
      */
-    public function simpanSelfie(UploadedFile $file, ?User $pengunggah = null): Berkas
+    /**
+     * @param  array{lat?: float|string|null, lng?: float|string|null, akurasi?: float|string|null, waktu_lokal?: string|null}|null  $metadata
+     */
+    public function simpanSelfie(UploadedFile $file, ?User $pengunggah = null, ?array $metadata = null): Berkas
     {
         $user = $pengunggah ?? (auth()->check() ? auth()->user() : null);
         if (! $user) {
@@ -264,7 +267,9 @@ class BerkasService
             ]);
         }
 
-        return DB::transaction(function () use ($file, $user, $ext) {
+        $metadataBersih = $this->bersihkanMetadataSelfie($metadata);
+
+        return DB::transaction(function () use ($file, $user, $ext, $metadataBersih) {
             $sanitizedName = 'selfie_'.date('YmdHis').'_'.Str::random(8).'.'.$ext;
             $mime = $file->getMimeType();
             $ukuran = $file->getSize();
@@ -289,6 +294,7 @@ class BerkasService
                 'ukuran' => $ukuran,
                 'hash_sha256' => $hashSha256,
                 'sensitif' => true, // UU PDP: foto wajah merupakan data privat sensitif
+                'metadata' => $metadataBersih,
                 'diunggah_oleh' => $user->id,
             ]);
 
@@ -300,12 +306,50 @@ class BerkasService
                     'nama_asli' => $sanitizedName,
                     'ukuran' => $ukuran,
                     'hash_sha256' => $hashSha256,
+                    'metadata' => $metadataBersih,
                 ],
                 pelaku: $user
             );
 
             return $berkas;
         });
+    }
+
+    /**
+     * Normalisasi metadata swafoto dari request. GPS kosong tetap lolos.
+     *
+     * @param  array<string, mixed>|null  $metadata
+     * @return array{lat: float|null, lng: float|null, akurasi: float|null, waktu_lokal: string|null, lokasi_tersedia: bool}
+     */
+    public function bersihkanMetadataSelfie(?array $metadata): array
+    {
+        $lat = isset($metadata['lat']) && $metadata['lat'] !== '' && is_numeric($metadata['lat'])
+            ? (float) $metadata['lat']
+            : null;
+        $lng = isset($metadata['lng']) && $metadata['lng'] !== '' && is_numeric($metadata['lng'])
+            ? (float) $metadata['lng']
+            : null;
+        $akurasi = isset($metadata['akurasi']) && $metadata['akurasi'] !== '' && is_numeric($metadata['akurasi'])
+            ? (float) $metadata['akurasi']
+            : null;
+        $waktuLokal = isset($metadata['waktu_lokal']) && is_string($metadata['waktu_lokal']) && trim($metadata['waktu_lokal']) !== ''
+            ? Str::limit(trim($metadata['waktu_lokal']), 80, '')
+            : null;
+
+        if ($lat !== null && ($lat < -90 || $lat > 90)) {
+            $lat = null;
+        }
+        if ($lng !== null && ($lng < -180 || $lng > 180)) {
+            $lng = null;
+        }
+
+        return [
+            'lat' => $lat,
+            'lng' => $lng,
+            'akurasi' => $akurasi,
+            'waktu_lokal' => $waktuLokal,
+            'lokasi_tersedia' => $lat !== null && $lng !== null,
+        ];
     }
 
     /**

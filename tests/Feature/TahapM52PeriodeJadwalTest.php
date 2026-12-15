@@ -113,9 +113,9 @@ class TahapM52PeriodeJadwalTest extends TestCase
     }
 
     /**
-     * 2. Uji hak akses: Dekan & Super Admin dapat mengubah, sedangkan Wakil Dekan & Admin hanya melihat (403 saat ubah).
+     * 2. Uji hak akses: Dekan, Super Admin, dan Admin Fakultas dapat mengubah. Wakil Dekan hanya melihat.
      */
-    public function test_dekan_dan_super_admin_dapat_mengubah_sedangkan_wakil_dekan_dan_admin_tidak(): void
+    public function test_dekan_super_admin_dan_admin_fakultas_dapat_mengubah_sedangkan_wakil_dekan_hanya_melihat(): void
     {
         $periode = PeriodeAkademik::firstOrCreate(
             ['nama' => '2026/2027 Ganjil Test'],
@@ -146,7 +146,9 @@ class TahapM52PeriodeJadwalTest extends TestCase
 
         // B. Super Admin BERHASIL mengaktifkan periode
         $periodeGenap = PeriodeAkademik::where('nama', '2026/2027 Genap Baru')->firstOrFail();
-        $responseSuper = $this->actingAs($this->superAdmin)->post(route('dasbor.periode-akademik.aktifkan', $periodeGenap->id));
+        $responseSuper = $this->actingAs($this->superAdmin)->post(route('dasbor.periode-akademik.aktifkan', $periodeGenap->id), [
+            'konfirmasi' => 'KONFIRMASI',
+        ]);
         $responseSuper->assertStatus(302);
         $this->assertTrue($periodeGenap->fresh()->is_active);
 
@@ -161,13 +163,19 @@ class TahapM52PeriodeJadwalTest extends TestCase
         ]);
         $responseWadek->assertStatus(403);
 
-        // D. Admin Fakultas DITOLAK (403) saat mengubah jadwal
+        // D. Admin Fakultas BERHASIL mengubah jadwal dan membuka halaman periode
         $responseAdmin = $this->actingAs($this->adminFakultas)->post(route('dasbor.periode-akademik.jadwal', $periode->id), [
             'layanan_id' => $this->layanan10->id,
             'tanggal_buka' => '2026-09-01 08:00',
             'tanggal_tutup' => '2026-09-30 23:59',
         ]);
-        $responseAdmin->assertStatus(403);
+        $responseAdmin->assertStatus(302);
+        $this->actingAs($this->adminFakultas)
+            ->get(route('dasbor.admin-fakultas.periode-akademik', ['tahun' => 2026]))
+            ->assertOk()
+            ->assertSee('Ganjil')
+            ->assertSee('Genap')
+            ->assertDontSee('Mode Pemantauan (Hanya Lihat)');
 
         // E. Mahasiswa DITOLAK (403) melihat antarmuka manajemen
         $responseMhs = $this->actingAs($this->mahasiswa)->get(route('dasbor.dekan.periode-akademik'));
@@ -177,6 +185,39 @@ class TahapM52PeriodeJadwalTest extends TestCase
         $responseLihatWadek = $this->actingAs($this->wakilDekan)->get(route('dasbor.wakil-dekan.periode-akademik'));
         $responseLihatWadek->assertStatus(200);
         $responseLihatWadek->assertSee('Mode Pemantauan (Hanya Lihat)');
+    }
+
+    public function test_aktivasi_periode_wajib_konfirmasi_dan_menjelaskan_lanjut_atau_reset_nomor(): void
+    {
+        $genap = PeriodeAkademik::create([
+            'nama' => 'Genap 2026/2027',
+            'tahun_mulai' => 2026,
+            'tahun_selesai' => 2027,
+            'semester' => 'genap',
+            'tanggal_mulai' => '2027-02-01',
+            'tanggal_selesai' => '2027-06-30',
+            'is_active' => false,
+        ]);
+
+        $this->actingAs($this->dekan)
+            ->post(route('dasbor.periode-akademik.aktifkan', $genap))
+            ->assertSessionHasErrors('konfirmasi');
+        $this->assertFalse($genap->fresh()->is_active);
+
+        $this->actingAs($this->dekan)
+            ->get(route('dasbor.dekan.periode-akademik', ['tahun' => 2026]))
+            ->assertOk()
+            ->assertSee('Nomor surat dilanjutkan');
+
+        $this->actingAs($this->dekan)
+            ->get(route('dasbor.dekan.periode-akademik', ['tahun' => 2027]))
+            ->assertOk()
+            ->assertSee('Nomor surat pada tahun akademik baru dimulai dari 0001');
+
+        $this->actingAs($this->dekan)
+            ->post(route('dasbor.periode-akademik.aktifkan', $genap), ['konfirmasi' => 'KONFIRMASI'])
+            ->assertRedirect();
+        $this->assertTrue($genap->fresh()->is_active);
     }
 
     /**

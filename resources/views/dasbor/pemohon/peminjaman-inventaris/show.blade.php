@@ -10,6 +10,8 @@
     </x-slot:breadcrumbs>
 
     <div class="space-y-6">
+        <x-stepper-peminjaman-inventaris :peminjaman="$peminjaman" />
+
         <!-- Header -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#C9C5BE] pb-5">
             <div>
@@ -59,6 +61,27 @@
 
         @if(session('status'))
             <x-alert tipe="sukses" :pesan="session('status')" />
+        @endif
+
+        @if($peminjaman->status === \App\Enums\StatusPeminjamanInventaris::PerluRevisi)
+            <div class="p-4 rounded-2xl bg-[#FEF7E8] border border-[#F7DCB0] text-[#945B00] space-y-3">
+                <div>
+                    <p class="text-xs font-bold">Permohonan perlu revisi berkas</p>
+                    <p class="text-xs mt-1 whitespace-pre-line">{{ $peminjaman->alasan_penolakan ?: 'Silakan perbaiki berkas sesuai catatan verifikator.' }}</p>
+                </div>
+                <form method="POST" action="{{ route($peran === 'mahasiswa' ? 'dasbor.mahasiswa.peminjaman-inventaris.kirim-ulang' : 'dasbor.dosen.peminjaman-inventaris.kirim-ulang', $peminjaman->id) }}" enctype="multipart/form-data" class="space-y-3">
+                    @csrf
+                    @if($peminjaman->nama_organisasi)
+                        <div>
+                            <label class="block text-xs font-semibold mb-1">Unggah ulang surat pengantar (opsional bila sudah benar)</label>
+                            <input type="file" name="surat_pengantar" accept=".pdf,image/*" class="w-full p-2 rounded-xl border border-[#C9C5BE] bg-white text-xs">
+                        </div>
+                    @endif
+                    <button type="submit" class="min-h-[40px] px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-bold">
+                        Kirim Ulang setelah Perbaikan
+                    </button>
+                </form>
+            </div>
         @endif
 
         <!-- Grid Rincian & Linimasa -->
@@ -134,6 +157,19 @@
                                         <td class="p-3">
                                             <p class="font-bold text-[#191919]">{{ $d->inventaris?->nama ?? '-' }}</p>
                                             <span class="text-[10px] text-neutral-500 font-mono">{{ $d->inventaris?->kode ?? '-' }}</span>
+                                            <div class="mt-1.5">
+                                                @if($d->kelengkapan->isNotEmpty())
+                                                    <button
+                                                        type="button"
+                                                        onclick="window.dispatchEvent(new CustomEvent('buka-modal-kelengkapan-detail-{{ $d->id }}'))"
+                                                        class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[#C9C5BE] bg-[#F0EDE8] hover:bg-[#E8E5DF] text-[11px] font-semibold text-[#191919] transition-all"
+                                                    >
+                                                        Lihat Kelengkapan ({{ $d->kelengkapan->count() }})
+                                                    </button>
+                                                @else
+                                                    <span class="text-[10px] text-neutral-400">Tanpa kelengkapan tambahan</span>
+                                                @endif
+                                            </div>
                                         </td>
                                         <td class="p-3 text-center font-bold">
                                             {{ $d->jumlah_pinjam }} Unit
@@ -149,7 +185,20 @@
                             </tbody>
                         </table>
                     </div>
+
+                    @foreach($peminjaman->details as $d)
+                        @if($d->kelengkapan->isNotEmpty())
+                            <x-modal-kelengkapan
+                                :nama="'kelengkapan-detail-'.$d->id"
+                                :judul="'Kelengkapan: '.($d->inventaris?->nama ?? 'Barang')"
+                                :items="$d->kelengkapan"
+                                :tampil-kondisi="true"
+                            />
+                        @endif
+                    @endforeach
                 </div>
+
+                @include('dasbor.pemohon.peminjaman-inventaris._swafoto')
             </div>
 
             <!-- Kolom Kanan: Linimasa Perubahan Status (5 Kolom) -->

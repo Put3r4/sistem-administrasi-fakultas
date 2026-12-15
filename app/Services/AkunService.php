@@ -68,7 +68,12 @@ class AkunService
         }
 
         // - Pernah memverifikasi permohonan atau tercatat dalam linimasa tindakan
-        if (Pengajuan::where('verifikator_id', $user->id)->exists() || LinimasaPengajuan::where('pelaku_id', $user->id)->exists()) {
+        $pernahMemprosesPengajuan = Pengajuan::where('diproses_oleh', $user->id)
+            ->orWhere('disetujui_oleh', $user->id)
+            ->orWhere('ditolak_oleh', $user->id)
+            ->exists();
+
+        if ($pernahMemprosesPengajuan || LinimasaPengajuan::where('pelaku_id', $user->id)->exists()) {
             return true;
         }
 
@@ -84,8 +89,8 @@ class AkunService
             return true;
         }
 
-        // - Pendaftaran yudisium atau pencatatan prestasi mahasiswa
-        if (Schema::hasTable('pendaftaran_yudisium') && PendaftaranYudisium::where('user_id', $user->id)->exists()) {
+        // - Pendaftaran yudisium (sebagai dosen PA; pengajuan mahasiswa sudah tercakup di Pengajuan) atau pencatatan prestasi mahasiswa
+        if (Schema::hasTable('pendaftaran_yudisium') && PendaftaranYudisium::where('dosen_pa_id', $user->id)->exists()) {
             return true;
         }
         if (Schema::hasTable('prestasi_mahasiswa') && PrestasiMahasiswa::where('user_id', $user->id)->exists()) {

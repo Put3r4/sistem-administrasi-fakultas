@@ -67,6 +67,23 @@ class Layanan extends Model
         return (bool) $this->is_active;
     }
 
+    /**
+     * Batas jumlah anggota kelompok yang berlaku, dipakai bersama oleh formulir dan validasi server.
+     *
+     * @return array{min: int, max: int}
+     */
+    public function batasAnggota(): array
+    {
+        if (! $this->bisa_kelompok) {
+            return ['min' => 2, 'max' => 5];
+        }
+
+        return [
+            'min' => (int) ($this->min_anggota ?: 2),
+            'max' => (int) ($this->max_anggota ?: 5),
+        ];
+    }
+
     public function persyaratan(): HasMany
     {
         return $this->hasMany(PersyaratanLayanan::class, 'layanan_id')->orderBy('urutan');

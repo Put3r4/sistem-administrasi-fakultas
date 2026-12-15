@@ -32,6 +32,7 @@ class PeminjamanInventaris extends Model
         'petugas_pengembalian_id',
         'catatan_pengembalian',
         'alasan_penolakan',
+        'penilaian_berkas',
         'dokumen_id',
         'selfie_mulai_berkas_id',
         'selfie_selesai_berkas_id',
@@ -46,6 +47,7 @@ class PeminjamanInventaris extends Model
             'status' => StatusPeminjamanInventaris::class,
             'disetujui_pada' => 'datetime',
             'diserahkan_pada' => 'datetime',
+            'penilaian_berkas' => 'array',
         ];
     }
 

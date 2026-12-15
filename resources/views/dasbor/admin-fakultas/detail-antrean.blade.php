@@ -19,6 +19,18 @@
             'tahun_akademik' => 'Ganjil 2026/2027',
         ];
         $formData = $snapshot['data_form'] ?? [];
+        $rincianForm = $rincianForm ?? $pengajuan->rincianFormUntukTampilan([
+            'nama',
+            'nim',
+            'prodi',
+            'semester',
+            'tahun_akademik',
+            'anggota_kelompok',
+            'kontak_simpan',
+            'kontak_cetak',
+            'whatsapp_simpan',
+            'whatsapp_cetak',
+        ]);
         
         $semuaSyaratWajibSesuai = true;
         foreach($layanan->persyaratan->where('wajib', true) as $syarat) {
@@ -80,11 +92,24 @@
             <x-alert tipe="sukses" :pesan="session('status')" />
         @endif
 
-        @if($errors->any())
+        @php
+            $kunciErrorPenerima = ['pencantuman_penerima', 'nama_pimpinan_tujuan', 'jabatan_pimpinan_tujuan', 'jenis_tujuan_gedung', 'instansi_tujuan_alamat', 'penerima_gedung'];
+            $kunciErrorIsian = collect($kolomIsianEditable ?? [])
+                ->pluck('nama_kolom')
+                ->merge(['isian_formulir', 'pencantuman_penerima', 'nama_pimpinan_tujuan', 'jabatan_pimpinan_tujuan', 'jenis_tujuan_gedung', 'instansi_tujuan_alamat', 'penerima_gedung'])
+                ->unique()
+                ->values()
+                ->all();
+            $errorUmum = collect($errors->messages())
+                ->except(array_merge($kunciErrorPenerima, $kunciErrorIsian))
+                ->flatten()
+                ->values();
+        @endphp
+        @if($errorUmum->isNotEmpty())
             <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs space-y-1">
                 <div class="font-bold">Perhatian:</div>
                 <ul class="list-disc pl-4 space-y-0.5">
-                    @foreach($errors->all() as $err)
+                    @foreach($errorUmum as $err)
                         <li>{{ $err }}</li>
                     @endforeach
                 </ul>
@@ -128,19 +153,433 @@
             </div>
 
             <!-- Isian Form Spesifik -->
-            @if(!empty($formData))
-                <div class="space-y-3 pt-3 border-t border-[#C9C5BE]/60">
-                    <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-500">Rincian Isian Formulir</h3>
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                        @foreach($formData as $k => $v)
-                            @if(!in_array($k, ['nama', 'nim', 'prodi', 'semester', 'tahun_akademik', 'anggota_kelompok', 'kontak_simpan', 'kontak_cetak', 'whatsapp_simpan', 'whatsapp_cetak']) && !is_array($v))
-                                <div class="p-3 rounded-xl bg-white border border-[#C9C5BE] {{ in_array($k, ['keperluan', 'alasan', 'judul']) ? 'md:col-span-2' : '' }}">
-                                    <span class="text-neutral-500 block capitalize text-[11px]">{{ str_replace('_', ' ', $k) }}:</span>
-                                    <span class="font-semibold text-[#191919] mt-0.5 block leading-relaxed">{{ $v }}</span>
-                                </div>
-                            @endif
+            @if(!empty($rincianForm) || ($bisaEditIsianFormulir ?? false))
+                @php
+                    $formDataIsian = $formData ?? [];
+                    $bukaEditIsian = (bool) session('buka_edit_isian', false) || $errors->hasAny($kunciErrorIsian);
+                    $pencantumanIsianAwal = old(
+                        'pencantuman_penerima',
+                        $formDataIsian['pencantuman_penerima']
+                            ?? ((($formDataIsian['nama_pimpinan_tujuan'] ?? null) || ($formDataIsian['jabatan_pimpinan_tujuan'] ?? null)) ? 'nama_pejabat' : 'instansi')
+                    );
+                    $namaPimpinanIsian = old('nama_pimpinan_tujuan', $formDataIsian['nama_pimpinan_tujuan'] ?? '');
+                    $jabatanPimpinanIsian = old('jabatan_pimpinan_tujuan', $formDataIsian['jabatan_pimpinan_tujuan'] ?? '');
+                    $isLayananGedung = ($layanan->kode ?? null) === '05_peminjaman_gedung';
+                    $kolomTujuanGedung = ['jenis_tujuan_gedung', 'instansi_tujuan_alamat'];
+                    $nilaiEditAwal = [];
+                    $aturanEdit = [];
+                    foreach (($kolomIsianEditable ?? []) as $kolomEdit) {
+                        $nilaiEditAwal[$kolomEdit->nama_kolom] = (string) old(
+                            $kolomEdit->nama_kolom,
+                            $formDataIsian[$kolomEdit->nama_kolom] ?? ''
+                        );
+                        $aturanEdit[$kolomEdit->nama_kolom] = $kolomEdit->konfigurasiKlien();
+                    }
+                    if ($isLayananGedung && ($nilaiEditAwal['mode_layanan_gedung'] ?? '') === '') {
+                        $nilaiEditAwal['mode_layanan_gedung'] = \App\Services\PenerbitanService::MODE_GEDUNG_GABUNGAN;
+                    }
+                    if (
+                        $isLayananGedung
+                        && ($nilaiEditAwal['mode_layanan_gedung'] ?? '') === \App\Services\PenerbitanService::MODE_GEDUNG_GABUNGAN
+                        && ($nilaiEditAwal['jenis_tujuan_gedung'] ?? '') === ''
+                    ) {
+                        $penerimaLamaIsian = (string) ($formDataIsian['penerima_gedung'] ?? '');
+                        $nilaiEditAwal['jenis_tujuan_gedung'] = (
+                            $penerimaLamaIsian !== ''
+                            && $penerimaLamaIsian !== \App\Services\PenerbitanService::PENERIMA_GEDUNG_DEFAULT
+                        )
+                            ? \App\Services\PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA
+                            : \App\Services\PenerbitanService::PENERIMA_GEDUNG_DEFAULT;
+                        if (
+                            $nilaiEditAwal['jenis_tujuan_gedung'] === \App\Services\PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA
+                            && ($nilaiEditAwal['instansi_tujuan_alamat'] ?? '') === ''
+                        ) {
+                            $nilaiEditAwal['instansi_tujuan_alamat'] = $penerimaLamaIsian;
+                        }
+                    }
+
+                    $petaKolomEdit = collect($kolomIsianEditable ?? [])->keyBy('nama_kolom');
+                    $pasanganTanggalJamEdit = [];
+                    if ($petaKolomEdit->has('tanggal_mulai') && $petaKolomEdit->has('waktu_mulai')) {
+                        $pasanganTanggalJamEdit['tanggal_mulai'] = $petaKolomEdit->get('waktu_mulai');
+                    }
+                    if ($petaKolomEdit->has('tanggal_selesai') && $petaKolomEdit->has('waktu_selesai')) {
+                        $pasanganTanggalJamEdit['tanggal_selesai'] = $petaKolomEdit->get('waktu_selesai');
+                    }
+                    $kolomJamDigabungEdit = collect($pasanganTanggalJamEdit)->map->nama_kolom->all();
+
+                    $formatTampilTanggalJamEdit = static function (string $tanggal, string $jam): string {
+                        $tanggal = trim($tanggal);
+                        $jam = trim(str_replace('.', ':', $jam));
+                        if ($tanggal === '') {
+                            return '';
+                        }
+                        try {
+                            $tgl = \Carbon\Carbon::parse($tanggal)->format('d/m/Y');
+                        } catch (\Throwable) {
+                            return '';
+                        }
+                        if ($jam !== '' && preg_match('/^(\d{1,2}):(\d{2})$/', $jam, $cocok) === 1) {
+                            return $tgl.' '.sprintf('%02d:%02d', (int) $cocok[1], (int) $cocok[2]);
+                        }
+
+                        return $tgl.' 00:00';
+                    };
+                @endphp
+                <div
+                    id="seksi-rincian-isian"
+                    class="space-y-3 pt-3 border-t border-[#C9C5BE]/60 scroll-mt-24"
+                    x-data="{
+                        modeEdit: {{ $bukaEditIsian ? 'true' : 'false' }},
+                        tampilPeringatan: {{ $errors->hasAny($kunciErrorIsian) ? 'true' : 'false' }},
+                        pencantuman: @js($pencantumanIsianAwal),
+                        nilai: @js($nilaiEditAwal),
+                        aturan: @js($aturanEdit),
+                        kolomAktif(nama, dikunjungi = []) {
+                            const aturan = this.aturan[nama];
+                            if (!aturan || !aturan.kondisi) {
+                                return true;
+                            }
+                            if (dikunjungi.includes(nama)) {
+                                return true;
+                            }
+                            const kolomInduk = aturan.kondisi.kolom;
+                            if (kolomInduk && !this.kolomAktif(kolomInduk, dikunjungi.concat([nama]))) {
+                                return false;
+                            }
+                            const aktual = String(this.nilai[kolomInduk] ?? '');
+                            const target = String(aturan.kondisi.nilai ?? '');
+                            switch (aturan.kondisi.operator) {
+                                case '!=':
+                                case '<>':
+                                    return aktual !== target;
+                                case 'in':
+                                    return target.split(',').map((item) => item.trim()).includes(aktual);
+                                default:
+                                    return aktual === target;
+                            }
+                        },
+                        aturTanggalJam(namaTanggal, namaJam, val) {
+                            const cocok = /^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})$/.exec(String(val ?? '').trim());
+                            if (!cocok) {
+                                this.nilai[namaTanggal] = '';
+                                this.nilai[namaJam] = '';
+                            } else {
+                                this.nilai[namaTanggal] = `${cocok[3]}-${cocok[2]}-${cocok[1]}`;
+                                this.nilai[namaJam] = `${cocok[4]}.${cocok[5]}`;
+                            }
+                        },
+                        batalkanEdit() {
+                            this.modeEdit = false;
+                            this.tampilPeringatan = false;
+                        }
+                    }"
+                >
+                    <div class="flex items-center justify-between gap-3">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-neutral-500">Rincian Isian Formulir</h3>
+                        @if($bisaEditIsianFormulir ?? false)
+                            <button
+                                type="button"
+                                x-show="!modeEdit"
+                                @click="modeEdit = true"
+                                class="min-h-[32px] px-2.5 py-1 rounded-lg border border-[#C9C5BE] text-[11px] font-semibold text-[#1B4D89] hover:bg-[#F0EDE8] transition-colors"
+                            >
+                                Edit
+                            </button>
+                        @endif
+                    </div>
+
+                    @if(session('status_isian'))
+                        <x-alert tipe="sukses" :pesan="session('status_isian')" bisa-ditutup />
+                    @endif
+
+                    @if($errors->hasAny($kunciErrorIsian))
+                        <div
+                            x-show="tampilPeringatan"
+                            x-cloak
+                            class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs space-y-1"
+                            role="alert"
+                        >
+                            <div class="font-bold">Perhatian:</div>
+                            <ul class="list-disc pl-4 space-y-0.5">
+                                @foreach(collect($errors->messages())->only($kunciErrorIsian)->flatten() as $err)
+                                    <li>{{ $err }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+
+                    <div x-show="!modeEdit" class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                        @foreach($rincianForm as $item)
+                            <div class="p-3 rounded-xl bg-white border border-[#C9C5BE] {{ $item['lebar_penuh'] ? 'md:col-span-2' : '' }}">
+                                <span class="text-neutral-500 block {{ $item['gunakan_capitalize'] ? 'capitalize' : '' }} text-[11px]">{{ $item['label'] }}:</span>
+                                <span class="font-semibold text-[#191919] mt-0.5 block leading-relaxed">{{ $item['nilai'] }}</span>
+                            </div>
                         @endforeach
                     </div>
+
+                    @if($bisaEditIsianFormulir ?? false)
+                        <template x-if="modeEdit">
+                        <form
+                            method="POST"
+                            action="{{ route('dasbor.admin-fakultas.antrean.edit-isian', $pengajuan->id) }}"
+                            class="space-y-4"
+                        >
+                            @csrf
+                            @if($layananBerYth ?? false)
+                                <div class="space-y-3 p-3 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/30">
+                                    <p class="text-[11px] font-bold uppercase tracking-wider text-neutral-500">Penerima Surat (Yth.)</p>
+                                    <div class="flex flex-wrap gap-2">
+                                        <button type="button" @click="pencantuman = 'instansi'" :class="pencantuman === 'instansi' ? 'bg-[#1B4D89] text-white border-[#1B4D89]' : 'bg-white text-neutral-700 border-[#C9C5BE] hover:bg-[#F0EDE8]'" class="min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors">Instansi Tujuan</button>
+                                        <button type="button" @click="pencantuman = 'nama_pejabat'" :class="pencantuman === 'nama_pejabat' ? 'bg-[#1B4D89] text-white border-[#1B4D89]' : 'bg-white text-neutral-700 border-[#C9C5BE] hover:bg-[#F0EDE8]'" class="min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-semibold transition-colors">Nama Pejabat</button>
+                                    </div>
+                                    <input type="hidden" name="pencantuman_penerima" x-bind:value="pencantuman">
+                                    @error('pencantuman_penerima')
+                                        <p class="text-xs text-[#BB080B]">{{ $message }}</p>
+                                    @enderror
+
+                                    <div x-show="pencantuman === 'nama_pejabat'" x-cloak class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                            <label for="isian_nama_pimpinan_tujuan" class="block text-xs font-bold text-[#191919] mb-1">Nama Pimpinan Tujuan</label>
+                                            <input
+                                                id="isian_nama_pimpinan_tujuan"
+                                                type="text"
+                                                name="nama_pimpinan_tujuan"
+                                                value="{{ $namaPimpinanIsian }}"
+                                                placeholder="Contoh: Ir. Bambang"
+                                                class="w-full px-3 py-2 rounded-xl border {{ $errors->has('nama_pimpinan_tujuan') ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]"
+                                            >
+                                            @error('nama_pimpinan_tujuan')
+                                                <p class="text-xs text-[#BB080B] mt-1">{{ $message }}</p>
+                                            @enderror
+                                        </div>
+                                        <div>
+                                            <label for="isian_jabatan_pimpinan_tujuan" class="block text-xs font-bold text-[#191919] mb-1">Jabatan Tujuan</label>
+                                            <input
+                                                id="isian_jabatan_pimpinan_tujuan"
+                                                type="text"
+                                                name="jabatan_pimpinan_tujuan"
+                                                value="{{ $jabatanPimpinanIsian }}"
+                                                list="daftar-jabatan-tujuan-isian"
+                                                placeholder="Contoh: Kepala Direktorat"
+                                                class="w-full px-3 py-2 rounded-xl border {{ $errors->has('jabatan_pimpinan_tujuan') ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]"
+                                            >
+                                            <datalist id="daftar-jabatan-tujuan-isian">
+                                                <option value="Kepala Direktorat"></option>
+                                                <option value="Pimpinan"></option>
+                                                <option value="Kepala Bagian"></option>
+                                                <option value="HRD"></option>
+                                            </datalist>
+                                            @error('jabatan_pimpinan_tujuan')
+                                                <p class="text-xs text-[#BB080B] mt-1">{{ $message }}</p>
+                                            @enderror
+                                        </div>
+                                    </div>
+
+                                    @if($isLayananGedung)
+                                        <div
+                                            class="space-y-3 pt-1"
+                                            x-show="nilai.mode_layanan_gedung === @js(\App\Services\PenerbitanService::MODE_GEDUNG_GABUNGAN)"
+                                            x-cloak
+                                        >
+                                            <div>
+                                                <label for="isian_jenis_tujuan_gedung" class="block text-xs font-bold text-[#191919] mb-1">
+                                                    Tujuan Surat (Yth.) <span class="text-[#BB080B]">*</span>
+                                                </label>
+                                                <select
+                                                    id="isian_jenis_tujuan_gedung"
+                                                    name="jenis_tujuan_gedung"
+                                                    x-model="nilai.jenis_tujuan_gedung"
+                                                    :required="nilai.mode_layanan_gedung === @js(\App\Services\PenerbitanService::MODE_GEDUNG_GABUNGAN)"
+                                                    class="w-full px-3 py-2 rounded-xl border {{ $errors->has('jenis_tujuan_gedung') ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]"
+                                                >
+                                                    <option value="{{ \App\Services\PenerbitanService::PENERIMA_GEDUNG_DEFAULT }}">{{ \App\Services\PenerbitanService::PENERIMA_GEDUNG_DEFAULT }}</option>
+                                                    <option value="{{ \App\Services\PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA }}">{{ \App\Services\PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA }}</option>
+                                                </select>
+                                                @error('jenis_tujuan_gedung')
+                                                    <p class="text-xs text-[#BB080B] mt-1">{{ $message }}</p>
+                                                @enderror
+                                            </div>
+                                            <div x-show="nilai.jenis_tujuan_gedung === '{{ \App\Services\PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA }}'" x-cloak>
+                                                <label for="isian_instansi_tujuan_alamat" class="block text-xs font-bold text-[#191919] mb-1">
+                                                    Alamat / Instansi Tujuan <span class="text-[#BB080B]">*</span>
+                                                </label>
+                                                <textarea
+                                                    id="isian_instansi_tujuan_alamat"
+                                                    name="instansi_tujuan_alamat"
+                                                    rows="3"
+                                                    x-model="nilai.instansi_tujuan_alamat"
+                                                    :required="nilai.mode_layanan_gedung === @js(\App\Services\PenerbitanService::MODE_GEDUNG_GABUNGAN) && nilai.jenis_tujuan_gedung === '{{ \App\Services\PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA }}'"
+                                                    class="w-full px-3 py-2 rounded-xl border {{ $errors->has('instansi_tujuan_alamat') ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]"
+                                                    placeholder="Contoh:&#10;Kepala Bagian Sarana Prasarana&#10;Universitas Teknologi Sumbawa"
+                                                ></textarea>
+                                                @error('instansi_tujuan_alamat')
+                                                    <p class="text-xs text-[#BB080B] mt-1">{{ $message }}</p>
+                                                @enderror
+                                            </div>
+                                        </div>
+                                    @endif
+
+                                </div>
+                            @endif
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                                @foreach($kolomIsianEditable as $kolom)
+                                    @if($isLayananGedung && in_array($kolom->nama_kolom, $kolomTujuanGedung, true))
+                                        @continue
+                                    @endif
+                                    @if(in_array($kolom->nama_kolom, $kolomJamDigabungEdit, true))
+                                        @continue
+                                    @endif
+                                    @php
+                                        $namaKolomEdit = $kolom->nama_kolom;
+                                        $nilaiKolom = $nilaiEditAwal[$namaKolomEdit] ?? '';
+                                        $lebarPenuh = in_array($kolom->tipe_kolom->value, ['area_teks'], true)
+                                            || in_array($namaKolomEdit, ['judul_penelitian', 'alamat_instansi', 'instansi_tujuan_alamat', 'keperluan', 'alasan', 'tempat_kegiatan', 'tanggal_mulai', 'tanggal_selesai'], true);
+                                        $punyaKondisi = ! empty($kolom->kondisi_kolom);
+                                        $atributTampilMode = '';
+                                        if ($isLayananGedung && in_array($namaKolomEdit, ['nama_gedung', 'ruangan_digunakan'], true)) {
+                                            $atributTampilMode = 'x-show="nilai.mode_layanan_gedung === '.\Illuminate\Support\Js::from(\App\Services\PenerbitanService::MODE_GEDUNG_GABUNGAN).'" x-cloak';
+                                        } elseif ($isLayananGedung && $namaKolomEdit === 'tempat_kegiatan') {
+                                            $atributTampilMode = 'x-show="nilai.mode_layanan_gedung === '.\Illuminate\Support\Js::from(\App\Services\PenerbitanService::MODE_GEDUNG_IZIN_SAJA).'" x-cloak';
+                                        } elseif ($punyaKondisi) {
+                                            $atributTampilMode = 'x-show="kolomAktif('.\Illuminate\Support\Js::from($namaKolomEdit).')" x-cloak';
+                                        }
+                                    @endphp
+
+                                    @if(isset($pasanganTanggalJamEdit[$namaKolomEdit]))
+                                        @php
+                                            $kolomJamEdit = $pasanganTanggalJamEdit[$namaKolomEdit];
+                                            $namaJamEdit = $kolomJamEdit->nama_kolom;
+                                            $labelGabunganEdit = str_starts_with($kolom->label, 'Tanggal ')
+                                                ? 'Tanggal & Jam '.substr($kolom->label, strlen('Tanggal '))
+                                                : $kolom->label.' & Jam';
+                                            $tampilTanggalJamEdit = $formatTampilTanggalJamEdit(
+                                                (string) ($nilaiEditAwal[$namaKolomEdit] ?? ''),
+                                                (string) ($nilaiEditAwal[$namaJamEdit] ?? '')
+                                            );
+                                        @endphp
+                                        <div class="{{ $lebarPenuh ? 'md:col-span-2' : '' }}" {!! $atributTampilMode !!}>
+                                            <label for="isian_{{ $namaKolomEdit }}_tampil" class="block text-xs font-bold text-[#191919] mb-1">
+                                                {{ $labelGabunganEdit }} (WITA)
+                                                @if($kolom->wajib || $kolomJamEdit->wajib)<span class="text-[#BB080B]">*</span>@endif
+                                            </label>
+                                            <input type="hidden" name="{{ $namaKolomEdit }}" :value="nilai['{{ $namaKolomEdit }}']">
+                                            <input type="hidden" name="{{ $namaJamEdit }}" :value="nilai['{{ $namaJamEdit }}']">
+                                            <input
+                                                id="isian_{{ $namaKolomEdit }}_tampil"
+                                                type="text"
+                                                value="{{ $tampilTanggalJamEdit }}"
+                                                placeholder="dd/mm/yyyy HH:mm"
+                                                autocomplete="off"
+                                                x-init="window.initDateTimePicker && window.initDateTimePicker($el)"
+                                                @input="aturTanggalJam('{{ $namaKolomEdit }}', '{{ $namaJamEdit }}', $el.value)"
+                                                @change="aturTanggalJam('{{ $namaKolomEdit }}', '{{ $namaJamEdit }}', $el.value)"
+                                                class="w-full px-3 py-2 rounded-xl border {{ ($errors->has($namaKolomEdit) || $errors->has($namaJamEdit)) ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs font-mono text-[#191919]"
+                                            >
+                                            @error($namaKolomEdit)
+                                                <p class="text-xs text-[#BB080B] mt-1">{{ $message }}</p>
+                                            @enderror
+                                            @error($namaJamEdit)
+                                                <p class="text-xs text-[#BB080B] mt-1">{{ $message }}</p>
+                                            @enderror
+                                        </div>
+                                        @continue
+                                    @endif
+
+                                    <div
+                                        class="{{ $lebarPenuh ? 'md:col-span-2' : '' }}"
+                                        {!! $atributTampilMode !!}
+                                    >
+                                        <label for="isian_{{ $namaKolomEdit }}" class="block text-xs font-bold text-[#191919] mb-1">
+                                            {{ $kolom->label }}
+                                            @if($kolom->wajib)<span class="text-[#BB080B]">*</span>@endif
+                                        </label>
+
+                                        @if($kolom->tipe_kolom === \App\Enums\TipeKolom::AreaTeks)
+                                            <textarea
+                                                id="isian_{{ $namaKolomEdit }}"
+                                                name="{{ $namaKolomEdit }}"
+                                                rows="3"
+                                                x-model="nilai.{{ $namaKolomEdit }}"
+                                                @if($kolom->wajib && ! $punyaKondisi) required @endif
+                                                @if($kolom->wajib && $punyaKondisi) :required="kolomAktif(@js($namaKolomEdit))" @endif
+                                                class="w-full px-3 py-2 rounded-xl border {{ $errors->has($namaKolomEdit) ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]"
+                                            ></textarea>
+                                        @elseif($kolom->tipe_kolom === \App\Enums\TipeKolom::Tanggal)
+                                            {{-- Jangan pakai x-model bersama Flatpickr altInput agar nilai awal pemohon tidak terhapus. --}}
+                                            <input
+                                                id="isian_{{ $namaKolomEdit }}"
+                                                type="text"
+                                                name="{{ $namaKolomEdit }}"
+                                                value="{{ $nilaiKolom }}"
+                                                x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el, { onChange: (_dates, str) => { nilai['{{ $namaKolomEdit }}'] = str; } })"
+                                                @if($kolom->wajib && ! $punyaKondisi) required @endif
+                                                @if($kolom->wajib && $punyaKondisi) :required="kolomAktif(@js($namaKolomEdit))" @endif
+                                                class="w-full px-3 py-2 rounded-xl border {{ $errors->has($namaKolomEdit) ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]"
+                                            >
+                                        @elseif($kolom->tipe_kolom === \App\Enums\TipeKolom::Pilihan)
+                                            <select
+                                                id="isian_{{ $namaKolomEdit }}"
+                                                name="{{ $namaKolomEdit }}"
+                                                x-model="nilai.{{ $namaKolomEdit }}"
+                                                @if($kolom->wajib && ! $punyaKondisi) required @endif
+                                                @if($kolom->wajib && $punyaKondisi) :required="kolomAktif(@js($namaKolomEdit))" @endif
+                                                class="w-full px-3 py-2 rounded-xl border {{ $errors->has($namaKolomEdit) ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]"
+                                            >
+                                                <option value="">— Pilih —</option>
+                                                @foreach($kolom->opsiPilihan() as $opsi)
+                                                    <option value="{{ $opsi }}">{{ $opsi }}</option>
+                                                @endforeach
+                                            </select>
+                                        @elseif(in_array($kolom->tipe_kolom, [\App\Enums\TipeKolom::Angka, \App\Enums\TipeKolom::Persen], true))
+                                            <input
+                                                id="isian_{{ $namaKolomEdit }}"
+                                                type="number"
+                                                step="any"
+                                                name="{{ $namaKolomEdit }}"
+                                                x-model="nilai.{{ $namaKolomEdit }}"
+                                                @if($kolom->wajib && ! $punyaKondisi) required @endif
+                                                @if($kolom->wajib && $punyaKondisi) :required="kolomAktif(@js($namaKolomEdit))" @endif
+                                                class="w-full px-3 py-2 rounded-xl border {{ $errors->has($namaKolomEdit) ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]"
+                                            >
+                                        @else
+                                            <input
+                                                id="isian_{{ $namaKolomEdit }}"
+                                                type="text"
+                                                name="{{ $namaKolomEdit }}"
+                                                x-model="nilai.{{ $namaKolomEdit }}"
+                                                @if($kolom->wajib && ! $punyaKondisi) required @endif
+                                                @if($kolom->wajib && $punyaKondisi) :required="kolomAktif(@js($namaKolomEdit))" @endif
+                                                class="w-full px-3 py-2 rounded-xl border {{ $errors->has($namaKolomEdit) ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]"
+                                            >
+                                        @endif
+
+                                        @error($namaKolomEdit)
+                                            <p class="text-xs text-[#BB080B] mt-1">{{ $message }}</p>
+                                        @enderror
+                                    </div>
+                                @endforeach
+                            </div>
+
+                            <div class="flex justify-end gap-2">
+                                <button
+                                    type="button"
+                                    @click="batalkanEdit()"
+                                    class="min-h-[40px] px-4 py-2 rounded-xl border border-[#C9C5BE] text-neutral-700 text-xs font-semibold hover:bg-[#F0EDE8] transition-colors"
+                                >
+                                    Batal
+                                </button>
+                                <button
+                                    type="submit"
+                                    class="min-h-[40px] px-4 py-2 rounded-xl bg-[#1B4D89] text-white text-xs font-semibold hover:bg-[#153D6D] transition-colors"
+                                >
+                                    Simpan Koreksi
+                                </button>
+                            </div>
+                        </form>
+                        </template>
+                    @endif
                 </div>
             @endif
 
@@ -165,13 +604,145 @@
             @endif
         </div>
 
+        <!-- ================= SEKSI PENERIMA SURAT (Yth.) ================= -->
+        @php
+            $kodePenerima = $layanan->kode ?? null;
+            $layananBerYth = $layananBerYth ?? in_array($kodePenerima, ['05_data_penelitian', '05_kunjungan_industri', '06', '07', '08', '05_izin_penelitian_dosen', '05_izin_pengabdian_dosen', '05_peminjaman_gedung'], true);
+            $namaPimpinanSaatIni = old('nama_pimpinan_tujuan', $formData['nama_pimpinan_tujuan'] ?? $formData['pejabat_tujuan_nama'] ?? null);
+            $jabatanPimpinanSaatIni = old('jabatan_pimpinan_tujuan', $formData['jabatan_pimpinan_tujuan'] ?? $formData['jabatan_tujuan'] ?? $formData['pejabat_tujuan_jabatan'] ?? null);
+            $pencantumanSaatIni = old('pencantuman_penerima', $formData['pencantuman_penerima'] ?? (($namaPimpinanSaatIni || $jabatanPimpinanSaatIni) ? 'nama_pejabat' : 'instansi'));
+            $penerimaGedungLama = (string) ($formData['penerima_gedung'] ?? '');
+            $jenisTujuanGedungSaatIni = old('jenis_tujuan_gedung', $formData['jenis_tujuan_gedung'] ?? (
+                ($penerimaGedungLama !== '' && $penerimaGedungLama !== \App\Services\PenerbitanService::PENERIMA_GEDUNG_DEFAULT)
+                    ? \App\Services\PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA
+                    : \App\Services\PenerbitanService::PENERIMA_GEDUNG_DEFAULT
+            ));
+            $alamatTujuanGedungSaatIni = old('instansi_tujuan_alamat', $formData['instansi_tujuan_alamat'] ?? (
+                ($jenisTujuanGedungSaatIni === \App\Services\PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA && $penerimaGedungLama !== '' && $penerimaGedungLama !== \App\Services\PenerbitanService::PENERIMA_GEDUNG_DEFAULT)
+                    ? $penerimaGedungLama
+                    : ''
+            ));
+            $bisaUbahPenerima = !in_array($pengajuan->status->value, ['Diterbitkan', 'Selesai', 'Ditolak'], true) && Auth::user()?->punyaPeran([\App\Enums\PeranKode::AdminFakultas, \App\Enums\PeranKode::Dekan, \App\Enums\PeranKode::SuperAdmin]);
+            $instansiSaatIni = $formData['nama_instansi'] ?? $formData['instansi_tujuan'] ?? $formData['tempat_kunjungan'] ?? '-';
+        @endphp
+        @if($layananBerYth)
+            <div id="seksi-penerima-surat" class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4 scroll-mt-24">
+                <div class="border-b border-[#C9C5BE]/60 pb-3">
+                    <h2 class="text-base font-bold text-[#191919]">Penerima Surat (Yth.)</h2>
+                    <p class="text-xs text-neutral-500">Apakah perlu mencantumkan Nama Pejabat atau Instansi Tujuan?</p>
+                </div>
+
+                @if(session('status_penerima'))
+                    <x-alert tipe="sukses" :pesan="session('status_penerima')" bisa-ditutup />
+                @endif
+
+                @if($errors->hasAny($kunciErrorPenerima) && ! session('buka_edit_isian'))
+                    <div class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs space-y-1" role="alert">
+                        <div class="font-bold">Perhatian:</div>
+                        <ul class="list-disc pl-4 space-y-0.5">
+                            @foreach(collect($errors->messages())->only($kunciErrorPenerima)->flatten() as $err)
+                                <li>{{ $err }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
+                @if($bisaUbahPenerima)
+                    <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.simpan-penerima', $pengajuan->id) }}" x-data="{ pencantuman: '{{ $pencantumanSaatIni }}' }" class="space-y-4">
+                        @csrf
+                        <div class="flex flex-wrap gap-2">
+                            <button type="button" @click="pencantuman = 'instansi'" :class="pencantuman === 'instansi' ? 'bg-[#1B4D89] text-white border-[#1B4D89]' : 'bg-white text-neutral-700 border-[#C9C5BE] hover:bg-[#F0EDE8]'" class="min-h-[40px] px-4 py-2 rounded-xl border text-xs font-semibold transition-colors">Instansi Tujuan</button>
+                            <button type="button" @click="pencantuman = 'nama_pejabat'" :class="pencantuman === 'nama_pejabat' ? 'bg-[#1B4D89] text-white border-[#1B4D89]' : 'bg-white text-neutral-700 border-[#C9C5BE] hover:bg-[#F0EDE8]'" class="min-h-[40px] px-4 py-2 rounded-xl border text-xs font-semibold transition-colors">Nama Pejabat</button>
+                        </div>
+                        <input type="hidden" name="pencantuman_penerima" x-bind:value="pencantuman">
+                        @error('pencantuman_penerima')
+                            <p class="text-xs text-[#BB080B]">{{ $message }}</p>
+                        @enderror
+
+                        <p class="text-xs text-neutral-600">Instansi tujuan: <strong class="text-[#191919]">{{ $instansiSaatIni }}</strong></p>
+
+                        <div x-show="pencantuman === 'nama_pejabat'" x-cloak class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-[#191919] mb-1" for="nama_pimpinan_tujuan">Nama Pimpinan Tujuan</label>
+                                <input id="nama_pimpinan_tujuan" type="text" name="nama_pimpinan_tujuan" value="{{ $namaPimpinanSaatIni }}" placeholder="Contoh: Ir. Bambang" class="w-full px-3 py-2 rounded-xl border {{ $errors->has('nama_pimpinan_tujuan') ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]" @if($errors->has('nama_pimpinan_tujuan')) aria-invalid="true" @endif>
+                                @error('nama_pimpinan_tujuan')
+                                    <p class="text-xs text-[#BB080B] mt-1">{{ $message }}</p>
+                                @enderror
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-[#191919] mb-1" for="jabatan_pimpinan_tujuan">Jabatan Tujuan</label>
+                                <input id="jabatan_pimpinan_tujuan" type="text" name="jabatan_pimpinan_tujuan" value="{{ $jabatanPimpinanSaatIni }}" list="daftar-jabatan-tujuan" placeholder="Contoh: Kepala Direktorat" class="w-full px-3 py-2 rounded-xl border {{ $errors->has('jabatan_pimpinan_tujuan') ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]" @if($errors->has('jabatan_pimpinan_tujuan')) aria-invalid="true" @endif>
+                                <datalist id="daftar-jabatan-tujuan">
+                                    <option value="Kepala Direktorat"></option>
+                                    <option value="Pimpinan"></option>
+                                    <option value="Kepala Bagian"></option>
+                                    <option value="HRD"></option>
+                                </datalist>
+                                @error('jabatan_pimpinan_tujuan')
+                                    <p class="text-xs text-[#BB080B] mt-1">{{ $message }}</p>
+                                @enderror
+                            </div>
+                        </div>
+
+                        @if($kodePenerima === '05_peminjaman_gedung' && ($formData['mode_layanan_gedung'] ?? \App\Services\PenerbitanService::MODE_GEDUNG_GABUNGAN) !== \App\Services\PenerbitanService::MODE_GEDUNG_IZIN_SAJA)
+                            <div class="space-y-3" x-data="{ jenisTujuan: '{{ addslashes($jenisTujuanGedungSaatIni) }}' }">
+                                <div>
+                                    <label class="block text-xs font-bold text-[#191919] mb-1" for="jenis_tujuan_gedung">Tujuan Surat (Yth.)</label>
+                                    <select
+                                        id="jenis_tujuan_gedung"
+                                        name="jenis_tujuan_gedung"
+                                        x-model="jenisTujuan"
+                                        class="w-full px-3 py-2 rounded-xl border {{ $errors->has('jenis_tujuan_gedung') ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]"
+                                    >
+                                        <option value="{{ \App\Services\PenerbitanService::PENERIMA_GEDUNG_DEFAULT }}">{{ \App\Services\PenerbitanService::PENERIMA_GEDUNG_DEFAULT }}</option>
+                                        <option value="{{ \App\Services\PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA }}">{{ \App\Services\PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA }}</option>
+                                    </select>
+                                    @error('jenis_tujuan_gedung')
+                                        <p class="text-xs text-[#BB080B] mt-1">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                                <div x-show="jenisTujuan === '{{ \App\Services\PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA }}'" x-cloak>
+                                    <label class="block text-xs font-bold text-[#191919] mb-1" for="instansi_tujuan_alamat">Alamat / Instansi Tujuan</label>
+                                    <textarea
+                                        id="instansi_tujuan_alamat"
+                                        name="instansi_tujuan_alamat"
+                                        rows="3"
+                                        class="w-full px-3 py-2 rounded-xl border {{ $errors->has('instansi_tujuan_alamat') ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]"
+                                        placeholder="Contoh:&#10;Kepala Bagian Sarana Prasarana&#10;Universitas Teknologi Sumbawa"
+                                    >{{ $alamatTujuanGedungSaatIni }}</textarea>
+                                    @error('instansi_tujuan_alamat')
+                                        <p class="text-xs text-[#BB080B] mt-1">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                            </div>
+                        @endif
+
+                        <div class="flex justify-end">
+                            <button type="submit" class="min-h-[40px] px-4 py-2 rounded-xl bg-[#1B4D89] text-white text-xs font-semibold hover:bg-[#153D6D] transition-colors">Simpan Penerima</button>
+                        </div>
+                    </form>
+                @else
+                    <p class="text-xs text-neutral-600">Penerima saat ini: <strong class="text-[#191919]">{{ $pencantumanSaatIni === 'nama_pejabat' ? ($jabatanPimpinanSaatIni ?: 'Nama Pejabat') : 'Instansi Tujuan' }}</strong> — {{ $instansiSaatIni }}. Penerima terkunci pada status pengajuan ini.</p>
+                @endif
+            </div>
+        @endif
+
         <!-- ================= SEKSI 2: PENILAIAN BERKAS PERSYARATAN ================= -->
         @if($layanan->persyaratan->count() > 0)
-            <div class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4">
+            @php
+                $bisaNilaiBerkas = in_array($pengajuan->status->value, ['Diajukan', 'Dalam Verifikasi'], true);
+            @endphp
+            <div id="seksi-penilaian-berkas" class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4 scroll-mt-24">
                 <div class="border-b border-[#C9C5BE]/60 pb-3">
                     <h2 class="text-base font-bold text-[#191919]">Penilaian Berkas Persyaratan</h2>
-                    <p class="text-xs text-neutral-500">Periksa dokumen fisik dan beri penilaian 'Sesuai' atau 'Tolak' untuk tiap butir.</p>
+                    <p class="text-xs text-neutral-500">
+                        {{ $bisaNilaiBerkas ? 'Periksa dokumen. Tandai Revisi Berkas hanya pada butir bermasalah (catatan wajib). Setujui di akhir menandai semua Sesuai otomatis.' : 'Status penilaian berkas bersifat baca-saja untuk status pengajuan saat ini.' }}
+                    </p>
                 </div>
+
+                @if(session('status_berkas'))
+                    <x-alert tipe="sukses" :pesan="session('status_berkas')" bisa-ditutup />
+                @endif
 
                 <div class="space-y-4">
                     @foreach($layanan->persyaratan as $syarat)
@@ -179,6 +750,7 @@
                             $statusItem = $statusPersyaratan[$syarat->id] ?? null;
                             $berkasItem = $berkasAktif[$syarat->id] ?? null;
                             $currentStatus = $statusItem?->status?->value ?? 'Menunggu';
+                            $badgeStatus = $currentStatus === 'Ditolak' ? 'perlu_revisi' : $currentStatus;
                         @endphp
                         <div class="p-4 rounded-xl border border-[#C9C5BE] bg-white flex flex-col md:flex-row md:items-start justify-between gap-4">
                             <div class="space-y-1.5 flex-1">
@@ -187,7 +759,7 @@
                                     @if($syarat->wajib)
                                         <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-neutral-200 text-neutral-700">Wajib</span>
                                     @endif
-                                    <x-badge :status="$currentStatus" ukuran="sm" />
+                                    <x-badge :status="$badgeStatus" ukuran="sm" />
                                 </div>
 
                                 @if($berkasItem)
@@ -206,69 +778,73 @@
                                 @endif
 
                                 @if($statusItem && $statusItem->catatan_revisi)
-                                    <div class="mt-2 text-xs p-2.5 rounded-lg bg-red-50 text-red-700 border border-red-200">
-                                        <strong>Catatan Penolakan:</strong> {{ $statusItem->catatan_revisi }}
+                                    <div class="mt-2 text-xs p-2.5 rounded-lg bg-[#FEF7E8] text-[#945B00] border border-[#F7DCB0]">
+                                        <strong>Catatan Revisi:</strong> {{ $statusItem->catatan_revisi }}
                                     </div>
                                 @endif
                             </div>
 
-                            <!-- Tombol Penilaian -->
-                            <div class="flex items-center gap-2 shrink-0 pt-2 md:pt-0">
-                                <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.nilai', ['pengajuan' => $pengajuan->id, 'persyaratan' => $syarat->id]) }}">
-                                    @csrf
-                                    <input type="hidden" name="status" value="Sesuai">
-                                    <button 
-                                        type="submit" 
-                                        class="min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold {{ $currentStatus === 'Sesuai' ? 'bg-[#1E6B37] text-white' : 'border border-[#1E6B37] text-[#1E6B37] hover:bg-green-50' }} transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]"
-                                    >
-                                        &check; Sesuai
-                                    </button>
-                                </form>
+                            <!-- Tombol Penilaian: hanya Revisi Berkas (+ batalkan tanda) -->
+                            @if($bisaNilaiBerkas)
+                                <div class="flex items-center gap-2 shrink-0 pt-2 md:pt-0">
+                                    <div x-data="{ bukaModal: false }">
+                                        <button 
+                                            type="button" 
+                                            @click="bukaModal = true"
+                                            class="min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold {{ $currentStatus === 'Ditolak' ? 'bg-[#945B00] text-white' : 'border border-[#945B00] text-[#945B00] hover:bg-amber-50' }} transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#945B00]"
+                                        >
+                                            Revisi Berkas
+                                        </button>
 
-                                <!-- Form Penolakan Berkas -->
-                                <div x-data="{ bukaModal: false }">
-                                    <button 
-                                        type="button" 
-                                        @click="bukaModal = true"
-                                        class="min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-semibold {{ $currentStatus === 'Ditolak' ? 'bg-[#BB080B] text-white' : 'border border-[#BB080B] text-[#BB080B] hover:bg-red-50' }} transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                                    >
-                                        &times; Tolak Butir
-                                    </button>
+                                        <div 
+                                            x-show="bukaModal" 
+                                            x-cloak 
+                                            class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs"
+                                        >
+                                            <div class="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
+                                                <h3 class="text-sm font-bold text-[#191919]">Catatan Revisi Berkas</h3>
+                                                <p class="text-xs text-neutral-500">Jelaskan bagian yang perlu diperbaiki pemohon pada berkas {{ $syarat->nama_persyaratan }}:</p>
+                                                
+                                                <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.nilai', ['pengajuan' => $pengajuan->id, 'persyaratan' => $syarat->id]) }}" class="space-y-4">
+                                                    @csrf
+                                                    <input type="hidden" name="status" value="Ditolak">
+                                                    <textarea 
+                                                        name="catatan_revisi" 
+                                                        rows="3" 
+                                                        required 
+                                                        minlength="5"
+                                                        placeholder="Contoh: Pindaian dokumen buram dan tidak terbaca, silakan unggah ulang scan warna..." 
+                                                        class="w-full p-2.5 rounded-xl border border-[#C9C5BE] text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#945B00]"
+                                                    >{{ $statusItem?->catatan_revisi ?? '' }}</textarea>
 
-                                    <!-- Modal Catatan Penolakan Butir -->
-                                    <div 
-                                        x-show="bukaModal" 
-                                        x-cloak 
-                                        class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs"
-                                    >
-                                        <div class="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
-                                            <h3 class="text-sm font-bold text-[#191919]">Alasan Penolakan Berkas</h3>
-                                            <p class="text-xs text-neutral-500">Jelaskan mengapa berkas {{ $syarat->nama_persyaratan }} tidak memenuhi syarat:</p>
-                                            
-                                            <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.nilai', ['pengajuan' => $pengajuan->id, 'persyaratan' => $syarat->id]) }}" class="space-y-4">
-                                                @csrf
-                                                <input type="hidden" name="status" value="Ditolak">
-                                                <textarea 
-                                                    name="catatan_revisi" 
-                                                    rows="3" 
-                                                    required 
-                                                    placeholder="Contoh: Pindaian dokumen buram dan tidak terbaca, silakan unggah ulang scan warna..." 
-                                                    class="w-full p-2.5 rounded-xl border border-[#C9C5BE] text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                                                >{{ $statusItem?->catatan_revisi ?? '' }}</textarea>
-
-                                                <div class="flex items-center justify-end gap-2">
-                                                    <button type="button" @click="bukaModal = false" class="min-h-[40px] px-3.5 py-1.5 text-xs rounded-xl border border-[#C9C5BE] text-neutral-700 hover:bg-[#F0EDE8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
-                                                        Batal
-                                                    </button>
-                                                    <button type="submit" class="min-h-[40px] px-3.5 py-1.5 text-xs rounded-xl bg-[#BB080B] text-white font-semibold hover:bg-[#990609] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
-                                                        Simpan Penolakan
-                                                    </button>
-                                                </div>
-                                            </form>
+                                                    <div class="flex items-center justify-end gap-2">
+                                                        <button type="button" @click="bukaModal = false" class="min-h-[40px] px-3.5 py-1.5 text-xs rounded-xl border border-[#C9C5BE] text-neutral-700 hover:bg-[#F0EDE8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#945B00]">
+                                                            Batal
+                                                        </button>
+                                                        <button type="submit" class="min-h-[40px] px-3.5 py-1.5 text-xs rounded-xl bg-[#945B00] text-white font-semibold hover:bg-[#7A4B00] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#945B00]">
+                                                            Simpan Catatan Revisi
+                                                        </button>
+                                                    </div>
+                                                </form>
+                                            </div>
                                         </div>
                                     </div>
+
+                                    @if($currentStatus === 'Ditolak')
+                                        <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.nilai', ['pengajuan' => $pengajuan->id, 'persyaratan' => $syarat->id]) }}">
+                                            @csrf
+                                            <input type="hidden" name="status" value="Menunggu">
+                                            <button type="submit" class="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#C9C5BE] text-xs font-semibold text-neutral-700 hover:bg-[#F0EDE8] transition-colors">
+                                                Batalkan Tanda
+                                            </button>
+                                        </form>
+                                    @endif
                                 </div>
-                            </div>
+                            @else
+                                <div class="shrink-0 pt-2 md:pt-0 text-[11px] font-semibold text-neutral-500">
+                                    Penilaian Terkunci
+                                </div>
+                            @endif
                         </div>
                     @endforeach
                 </div>
@@ -279,7 +855,7 @@
             @php
                 $hasilTurnitin = $pengajuan->snapshot_data['hasil_turnitin'] ?? null;
             @endphp
-            <div class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4">
+            <div id="seksi-turnitin" class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4 scroll-mt-24">
                 <div class="border-b border-[#C9C5BE]/60 pb-3 flex items-center justify-between">
                     <div>
                         <h2 class="text-base font-bold text-[#191919]">Hasil Uji Kemiripan (Turnitin)</h2>
@@ -291,6 +867,10 @@
                         </span>
                     @endif
                 </div>
+
+                @if(session('status_turnitin'))
+                    <x-alert tipe="sukses" :pesan="session('status_turnitin')" bisa-ditutup />
+                @endif
 
                 @if($hasilTurnitin)
                     <div class="p-4 rounded-xl bg-[#F0EDE8]/50 border border-[#C9C5BE]/60 grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
@@ -337,8 +917,9 @@
                                 Tanggal Uji Turnitin <span class="text-[#BB080B]">*</span>
                             </label>
                             <input 
-                                type="date" 
+                                type="text" 
                                 name="tanggal_pemeriksaan" 
+                                x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el)"
                                 required
                                 value="{{ old('tanggal_pemeriksaan', now()->format('Y-m-d')) }}"
                                 class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919]"
@@ -394,7 +975,7 @@
         @endif
 
         <!-- ================= SEKSI 3: CATATAN INTERNAL FAKULTAS ================= -->
-        <div class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4">
+        <div id="seksi-catatan-internal" class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4 scroll-mt-24">
             <div class="border-b border-[#C9C5BE]/60 pb-3 flex items-center justify-between">
                 <div>
                     <h2 class="text-base font-bold text-[#191919]">Catatan Internal Fakultas</h2>
@@ -402,6 +983,10 @@
                 </div>
                 <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-neutral-200 text-neutral-600">Privat</span>
             </div>
+
+            @if(session('status_catatan'))
+                <x-alert tipe="sukses" :pesan="session('status_catatan')" bisa-ditutup />
+            @endif
 
             <!-- Riwayat Catatan Internal -->
             <div class="space-y-2.5">
@@ -438,122 +1023,247 @@
         </div>
 
         <!-- ================= SEKSI 4: KEPUTUSAN & TINDAKAN VERIFIKASI ================= -->
-        @if($pengajuan->status->value === 'Diterbitkan')
-            <div class="bg-white p-6 rounded-2xl border-2 border-[#1E6B37] shadow-sm space-y-4">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-green-100 text-[#1E6B37] inline-block mb-1">DOKUMEN TELAH DITERBITKAN</span>
-                        <h2 class="text-base font-bold text-[#191919]">Dokumen Resmi Terbit</h2>
-                        <p class="text-xs text-neutral-500">Dokumen telah sah bertanda tangan digital QR Code dan tersimpan di repositori privat.</p>
-                    </div>
-                    <div class="text-right">
-                        <span class="text-xs text-neutral-400 block">Nomor Surat Dinas:</span>
-                        <span class="text-sm font-bold font-mono text-[#191919]">{{ $pengajuan->dokumenSah?->nomor_dokumen ?? '-' }}</span>
-                    </div>
-                </div>
-
-                <div class="p-4 rounded-xl bg-green-50/60 border border-green-200 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                    <div>
-                        <span class="text-neutral-500 block">Tanggal Diterbitkan:</span>
-                        <strong class="text-[#191919]">{{ $pengajuan->dokumenSah?->tanggal_terbit ? $pengajuan->dokumenSah->tanggal_terbit->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-' }}</strong>
-                    </div>
-                    <div>
-                        <span class="text-neutral-500 block">Token Verifikasi Publik:</span>
-                        <strong class="font-mono text-[#1B4D89]">{{ $pengajuan->dokumenSah?->token_verifikasi ?? '-' }}</strong>
-                    </div>
-                    <div>
-                        <span class="text-neutral-500 block">Integritas Hash (SHA-256):</span>
-                        <span class="font-mono text-[10px] text-neutral-600 truncate block" title="{{ $pengajuan->dokumenSah?->hash_sha256 }}">{{ substr($pengajuan->dokumenSah?->hash_sha256 ?? '', 0, 16) }}...</span>
-                    </div>
-                </div>
-
-                <div class="flex flex-wrap items-center gap-3 pt-2">
-                    @if($pengajuan->dokumenSah?->berkas_id)
-                        <a 
-                            href="{{ route('berkas.lihat', $pengajuan->dokumenSah->berkas_id) }}" 
-                            target="_blank"
-                            class="min-h-[44px] px-4 py-2 rounded-xl bg-[#1B4D89] text-white text-xs font-bold hover:bg-[#153D6D] transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4D89]"
-                        >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                            <span>Buka Dokumen PDF</span>
-                        </a>
-
-                        <a 
-                            href="{{ route('berkas.unduh', $pengajuan->dokumenSah->berkas_id) }}" 
-                            class="min-h-[44px] px-4 py-2 rounded-xl border border-[#C9C5BE] text-neutral-700 text-xs font-semibold hover:bg-neutral-50 transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                        >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                            <span>Unduh PDF</span>
-                        </a>
-                    @endif
-
-                    @if($pengajuan->dokumenSah?->token_verifikasi)
-                        <a 
-                            href="{{ url('/verifikasi/' . $pengajuan->dokumenSah->token_verifikasi) }}" 
-                            target="_blank"
-                            class="min-h-[44px] px-4 py-2 rounded-xl border border-[#1E6B37] text-[#1E6B37] text-xs font-semibold hover:bg-green-50 transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]"
-                        >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                            <span>Laman Verifikasi Publik</span>
-                        </a>
-                    @endif
+        @php
+            $riwayatDokumenDibatalkan = $pengajuan->dokumen->where('status', \App\Enums\StatusDokumen::Dibatalkan);
+        @endphp
+        @if($riwayatDokumenDibatalkan->isNotEmpty())
+            <div class="bg-[#FDE8E8]/40 p-5 rounded-2xl border border-[#F8B4B4] shadow-xs space-y-2.5 text-xs">
+                <div class="font-bold text-[#BB080B]">Riwayat Dokumen Dibatalkan ({{ $riwayatDokumenDibatalkan->count() }})</div>
+                <div class="space-y-2">
+                    @foreach($riwayatDokumenDibatalkan as $dokBatal)
+                        <div class="p-3 rounded-xl bg-white border border-[#F8B4B4] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div class="space-y-0.5">
+                                <div class="font-mono font-bold text-[#191919]">{{ $dokBatal->nomor_surat }}</div>
+                                <p class="text-neutral-700">{{ $dokBatal->alasan_pembatalan }}</p>
+                                <span class="text-[10px] text-neutral-500">
+                                    Dibatalkan oleh {{ $dokBatal->dibatalkanOleh?->name ?? 'Verifikator' }}
+                                    &bull; {{ $dokBatal->dibatalkan_pada ? $dokBatal->dibatalkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-' }}
+                                </span>
+                            </div>
+                            <a href="{{ url('/verifikasi/' . $dokBatal->token_qr) }}" target="_blank" class="text-[11px] font-semibold text-[#BB080B] hover:underline shrink-0">
+                                Cek Status QR Lama
+                            </a>
+                        </div>
+                    @endforeach
                 </div>
             </div>
-        @elseif($pengajuan->status->value === 'Disetujui')
+        @endif
+
+        @if($pengajuan->status->value === 'Diterbitkan')
+            @php
+                $daftarDokumenSah = $pengajuan->relationLoaded('dokumenSahSemua')
+                    ? $pengajuan->dokumenSahSemua
+                    : $pengajuan->dokumenSahSemua()->with('berkas')->get();
+                $dokumenUtama = $daftarDokumenSah->first() ?? $pengajuan->dokumenSah;
+            @endphp
+            <div class="bg-white p-6 rounded-2xl border-2 border-[#1E6B37] shadow-sm space-y-5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-green-100 text-[#1E6B37] inline-block mb-1">DOKUMEN TELAH DITERBITKAN</span>
+                        <h2 class="text-base font-bold text-[#191919]">
+                            {{ $daftarDokumenSah->count() > 1 ? 'Dokumen Resmi Terbit ('.$daftarDokumenSah->count().' Dokumen)' : 'Dokumen Resmi Terbit' }}
+                        </h2>
+                        <p class="text-xs text-neutral-500">Dokumen telah sah bertanda tangan digital QR Code dan tersimpan di repositori privat.</p>
+                    </div>
+                    @if($daftarDokumenSah->count() === 1 && $dokumenUtama)
+                        <div class="text-right">
+                            <span class="text-xs text-neutral-400 block">Nomor Surat Dinas:</span>
+                            <span class="text-sm font-bold font-mono text-[#191919]">{{ $dokumenUtama->nomor_surat }}</span>
+                        </div>
+                    @endif
+                </div>
+
+                @foreach($daftarDokumenSah as $dok)
+                    <div class="{{ !$loop->first ? 'pt-4 border-t border-[#C9C5BE]/60' : '' }} space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <h3 class="text-sm font-bold text-[#191919]">{{ $dok->labelJenisDokumen() }}</h3>
+                            <span class="text-xs font-bold font-mono text-[#1E6B37]">{{ $dok->nomor_surat }}</span>
+                        </div>
+
+                        <div class="p-4 rounded-xl bg-green-50/60 border border-green-200 grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+                            <div>
+                                <span class="text-neutral-500 block">Tanggal Diterbitkan:</span>
+                                <strong class="text-[#191919]">{{ $dok->diterbitkan_pada ? $dok->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-' }}</strong>
+                            </div>
+                            <div>
+                                <span class="text-neutral-500 block">Token Verifikasi Publik:</span>
+                                <strong class="font-mono text-[#1B4D89]">{{ $dok->token_qr ?? '-' }}</strong>
+                            </div>
+                            <div>
+                                <span class="text-neutral-500 block">Integritas Hash (SHA-256):</span>
+                                <span class="font-mono text-[10px] text-neutral-600 truncate block" title="{{ $dok->hash_sha256 }}">{{ substr($dok->hash_sha256 ?? '', 0, 16) }}...</span>
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-3 pt-1">
+                            @if($dok->punyaBerkasFisik())
+                                <a 
+                                    href="{{ route('dokumen.lihat', $dok->id) }}" 
+                                    target="_blank"
+                                    class="min-h-[44px] px-4 py-2 rounded-xl bg-[#1B4D89] text-white text-xs font-bold hover:bg-[#153D6D] transition-all flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4D89]"
+                                >
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                    <span>Buka Dokumen PDF</span>
+                                </a>
+
+                                <a 
+                                    href="{{ route('dokumen.unduh', $dok->id) }}" 
+                                    class="min-h-[44px] px-4 py-2 rounded-xl border border-[#C9C5BE] text-neutral-700 text-xs font-semibold hover:bg-neutral-50 transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                >
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                    <span>Unduh PDF</span>
+                                </a>
+                            @endif
+
+                            @if($dok->token_qr)
+                                <a 
+                                    href="{{ url('/verifikasi/' . $dok->token_qr) }}" 
+                                    target="_blank"
+                                    class="min-h-[44px] px-4 py-2 rounded-xl border border-[#1E6B37] text-[#1E6B37] text-xs font-semibold hover:bg-green-50 transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]"
+                                >
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    <span>Laman Verifikasi Publik</span>
+                                </a>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
+
+                @if($dokumenUtama && Auth::user()?->punyaPeran([\App\Enums\PeranKode::AdminFakultas, \App\Enums\PeranKode::Dekan, \App\Enums\PeranKode::SuperAdmin]))
+                    <div class="pt-3 border-t border-[#C9C5BE]/60" x-data="{ bukaModalBatalDokumen: false }">
+                        <button 
+                            type="button" 
+                            @click="bukaModalBatalDokumen = true"
+                            class="min-h-[44px] px-4 py-2 rounded-xl border border-[#BB080B] text-[#BB080B] text-xs font-semibold hover:bg-red-50 transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                            <span>{{ $daftarDokumenSah->count() > 1 ? 'Batalkan Paket Dokumen' : 'Batalkan Dokumen' }}</span>
+                        </button>
+
+                        <div x-show="bukaModalBatalDokumen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
+                            <div @click.away="bukaModalBatalDokumen = false" class="bg-white rounded-2xl p-6 max-w-lg w-full shadow-xl border-2 border-[#BB080B] space-y-4">
+                                <h3 class="text-sm font-bold text-[#BB080B]">Batalkan Dokumen Resmi ({{ $dokumenUtama->nomor_surat }})</h3>
+                                <p class="text-xs text-neutral-600 leading-relaxed">
+                                    Dokumen dan token QR lama akan dicabut secara permanen sehingga pemindaian QR lama menampilkan status <strong>Dibatalkan</strong>. Tiket akan dikembalikan sebagai Perlu Revisi agar pemohon memperbaiki data/berkas dan mengirim ulang revisi sebelum dokumen baru diterbitkan.
+                                </p>
+
+                                <form method="POST" action="{{ route('dokumen.batalkan', $dokumenUtama->id) }}" class="space-y-4">
+                                    @csrf
+                                    <div>
+                                        <label class="block text-xs font-bold text-[#191919] mb-1">
+                                            Alasan Pembatalan Dokumen <span class="text-[#BB080B]">* (Min. 5 Karakter)</span>
+                                        </label>
+                                        <textarea 
+                                            name="alasan_pembatalan" 
+                                            rows="3" 
+                                            required 
+                                            minlength="5" 
+                                            maxlength="1000" 
+                                            placeholder="Contoh: Terdapat kesalahan redaksi nama instansi/tanggal, perlu diverifikasi ulang..."
+                                            class="w-full p-2.5 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                        ></textarea>
+                                    </div>
+
+                                    <div class="space-y-2 p-3 rounded-xl bg-[#F0EDE8]/60 border border-[#C9C5BE]">
+                                        <span class="block text-xs font-bold text-[#191919]">Tindak Lanjut Setelah Pembatalan</span>
+                                        <p class="text-xs text-[#191919]">
+                                            <strong class="block">Batalkan Dokumen &amp; Kembalikan sebagai Perlu Revisi</strong>
+                                            <span class="text-[11px] text-neutral-600">Dokumen lama dicabut permanen (QR lama tidak sah) dan tiket kembali berstatus Perlu Revisi. Pemohon wajib memperbaiki data/berkas lalu mengirim ulang revisi sebelum dokumen baru dapat diterbitkan.</span>
+                                        </p>
+                                    </div>
+
+                                    <div class="flex items-center justify-end gap-2 pt-2">
+                                        <button type="button" @click="bukaModalBatalDokumen = false" class="min-h-[40px] px-4 py-1.5 text-xs rounded-xl border border-[#C9C5BE] text-neutral-700 font-semibold hover:bg-[#F0EDE8] transition-colors">
+                                            Batal
+                                        </button>
+                                        <button type="submit" class="min-h-[40px] px-4 py-1.5 text-xs rounded-xl bg-[#BB080B] text-white font-bold hover:bg-[#990609] transition-colors">
+                                            Cabut Dokumen
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+            </div>
+        @elseif($pengajuan->status->value === 'Disetujui' && $pengajuan->layanan?->kerangka_pdf === 'tanpa_dokumen')
             <div class="bg-white p-6 rounded-2xl border-2 border-[#1E6B37] shadow-sm space-y-4">
                 <div class="flex items-center justify-between">
                     <div>
                         <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-green-100 text-[#1E6B37] inline-block mb-1">
-                            {{ $pengajuan->layanan?->kerangka_pdf === 'tanpa_dokumen' ? 'PERMOHONAN DISETUJUI' : 'SIAP DITERBITKAN' }}
+                            PERMOHONAN DISETUJUI
                         </span>
                         <h2 class="text-base font-bold text-[#191919]">
-                            {{ $pengajuan->layanan?->kerangka_pdf === 'tanpa_dokumen' ? 'Penyelesaian Berkas Permohonan' : 'Penerbitan Dokumen Resmi' }}
+                            Penyelesaian Berkas Permohonan
                         </h2>
                         <p class="text-xs text-neutral-500">
-                            {{ $pengajuan->layanan?->kerangka_pdf === 'tanpa_dokumen' 
-                                ? 'Permohonan telah disetujui. Layanan ini bertipe input-only (pendataan internal tanpa penerbitan dokumen dinas fisik / nomor surat).'
-                                : 'Permohonan telah disetujui. Admin Fakultas dapat memeriksa pratinjau atau langsung menerbitkan dokumen dinas resmi.' }}
+                            Permohonan telah disetujui. Layanan ini bertipe input-only (pendataan internal tanpa penerbitan dokumen dinas fisik / nomor surat).
                         </p>
                     </div>
                 </div>
 
-                @if($pengajuan->layanan?->kerangka_pdf === 'tanpa_dokumen')
-                    <div class="p-4 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 leading-relaxed flex items-start gap-2.5">
-                        <svg class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                        <div>
-                            <strong>Layanan Input-Only Berhasil Diproses:</strong> Seluruh berkas persyaratan telah diverifikasi sah dan diarsipkan pada sistem tata usaha fakultas. Tidak ada dokumen PDF resmi yang diterbitkan untuk layanan ini.
-                        </div>
+                <div class="p-4 bg-emerald-50 rounded-xl border border-emerald-200 text-xs text-emerald-900 leading-relaxed flex items-start gap-2.5">
+                    <svg class="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <div>
+                        <strong>Layanan Input-Only Berhasil Diproses:</strong> Seluruh berkas persyaratan telah diverifikasi sah dan diarsipkan pada sistem tata usaha fakultas. Tidak ada dokumen PDF resmi yang diterbitkan untuk layanan ini.
                     </div>
-                @else
-                    <div class="flex flex-wrap items-center gap-3 pt-2">
-                        <a 
-                            href="{{ route('dasbor.admin-fakultas.antrean.pratinjau', $pengajuan->id) }}" 
-                            target="_blank"
-                            class="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#1B4D89] text-[#1B4D89] text-xs font-bold hover:bg-blue-50 transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4D89]"
-                        >
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                            <span>Lihat Pratinjau PDF (Watermark)</span>
-                        </a>
+                </div>
+            </div>
+        @elseif($pengajuan->status->value === 'Selesai')
+            <div class="bg-white p-6 rounded-2xl border-2 border-[#1E6B37] shadow-sm space-y-3">
+                <div>
+                    <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-green-100 text-[#1E6B37] inline-block mb-1">PERMOHONAN SELESAI</span>
+                    <h2 class="text-base font-bold text-[#191919]">Layanan Telah Diselesaikan</h2>
+                    <p class="text-xs text-neutral-500">Seluruh proses administrasi untuk pengajuan tiket <span class="font-mono font-semibold text-[#191919]">{{ $pengajuan->nomor_tiket }}</span> telah selesai.</p>
+                </div>
+            </div>
+        @elseif(in_array($pengajuan->status->value, ['Ditolak', 'Perlu Revisi'], true))
+            <div class="bg-white p-6 rounded-2xl border-2 border-[#BB080B] shadow-sm space-y-4">
+                <div class="space-y-1">
+                    <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-[#FDE8E8] text-[#BB080B] border border-[#F8B4B4] inline-block mb-1">DITOLAK &middot; MENUNGGU PERBAIKAN</span>
+                    <h2 class="text-base font-bold text-[#191919]">Pengajuan Ditolak — Menunggu Perbaikan Pemohon</h2>
+                    <p class="text-xs text-neutral-600 leading-relaxed">
+                        Tiket <strong class="font-mono text-[#191919]">{{ $pengajuan->nomor_tiket }}</strong> telah dikeluarkan dari daftar tungguan verifikasi (tidak dihapus). Jika pemohon memperbaiki data/berkas dan mengirim ulang, pengajuan akan otomatis masuk kembali ke daftar verifikasi.
+                    </p>
+                </div>
 
-                        <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.terbitkan', $pengajuan->id) }}" onsubmit="return confirm('Apakah Anda yakin ingin menerbitkan dokumen resmi ini? Nomor surat dinas akan dialokasikan secara permanen.');">
-                            @csrf
-                            <button 
-                                type="submit" 
-                                class="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1E6B37] text-white text-xs font-bold hover:bg-[#16532A] transition-all shadow-xs flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]"
-                            >
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                                <span>Terbitkan Dokumen Resmi Sekarang</span>
-                            </button>
-                        </form>
+                @if($pengajuan->alasan_penolakan)
+                    <div class="p-3.5 rounded-xl bg-[#FDE8E8]/70 border border-[#F8B4B4] text-xs text-[#191919]">
+                        <span class="font-bold text-[#BB080B] block mb-1">Catatan Penolakan / Instruksi Perbaikan:</span>
+                        &ldquo;{{ $pengajuan->alasan_penolakan }}&rdquo;
                     </div>
                 @endif
+
+                <div class="p-3.5 rounded-xl bg-[#F0EDE8]/50 border border-[#C9C5BE]/60 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div>
+                        <span class="text-neutral-500 block">Ditolak Oleh:</span>
+                        <strong class="text-[#191919]">{{ $pengajuan->ditolakOleh?->name ?? 'Verifikator Fakultas' }}</strong>
+                    </div>
+                    <div>
+                        <span class="text-neutral-500 block">Waktu Penolakan:</span>
+                        <strong class="text-[#191919] tabular-nums">{{ $pengajuan->ditolak_pada ? $pengajuan->ditolak_pada->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : ($pengajuan->updated_at ? $pengajuan->updated_at->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-') }}</strong>
+                    </div>
+                </div>
             </div>
         @else
+            @php
+                $daftarButirRevisi = $layanan->persyaratan
+                    ->filter(fn ($syarat) => ($statusPersyaratan[$syarat->id]?->status ?? null) === \App\Enums\StatusPersyaratan::Ditolak)
+                    ->map(fn ($syarat) => [
+                        'nama' => $syarat->nama_persyaratan,
+                        'catatan' => $statusPersyaratan[$syarat->id]?->catatan_revisi ?? '',
+                    ]);
+                $adaSyaratWajibBelumSesuai = $layanan->persyaratan
+                    ->contains(fn ($syarat) => $syarat->wajib && ($statusPersyaratan[$syarat->id]?->status ?? null) !== \App\Enums\StatusPersyaratan::Sesuai);
+                $ringkasanAlasanDefault = $daftarButirRevisi->isNotEmpty()
+                    ? "Mohon perbaiki berkas berikut:\n" . $daftarButirRevisi->values()->map(fn ($item, $idx) => ($idx + 1) . '. ' . $item['nama'] . ': ' . ($item['catatan'] ?: 'Perlu diperbaiki.'))->implode("\n")
+                    : '';
+            @endphp
             <div class="bg-white p-6 rounded-2xl border-2 border-[#BB080B] shadow-sm space-y-4">
                 <div class="flex items-center justify-between">
                     <div>
                         <h2 class="text-base font-bold text-[#191919]">Keputusan Verifikasi Permohonan</h2>
-                        <p class="text-xs text-neutral-500">Tentukan status akhir verifikasi berkas permohonan pemohon.</p>
+                        <p class="text-xs text-neutral-500">Tentukan tindak lanjut verifikasi berkas dan data permohonan pemohon.</p>
                     </div>
 
                     @if($pengajuan->layanan?->kerangka_pdf !== 'tanpa_dokumen')
@@ -568,67 +1278,85 @@
                     @endif
                 </div>
 
-                <div class="flex flex-wrap items-center gap-3 pt-2">
-                    <!-- Aksi Setujui Permohonan -->
-                    <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.setujui', $pengajuan->id) }}">
-                        @csrf
+                @if($daftarButirRevisi->isNotEmpty())
+                    <div class="p-3.5 rounded-xl bg-[#FEF7E8] border border-[#F7DCB0] text-xs text-[#945B00] space-y-1">
+                        <div class="font-bold">Terdapat {{ $daftarButirRevisi->count() }} butir berkas bertanda Perlu Revisi.</div>
+                        <p class="leading-relaxed">Catatan revisi per berkas akan dirangkum otomatis saat Anda menekan <strong>Kembalikan untuk Revisi</strong>.</p>
+                    </div>
+                @else
+                    <p class="text-[11px] text-neutral-500">
+                        <strong>Setujui</strong> menandai semua berkas Sesuai sekaligus.
+                        Untuk mengembalikan ke pemohon, tandai minimal satu <strong>Revisi Berkas</strong> terlebih dahulu.
+                    </p>
+                @endif
+
+                <div class="flex flex-wrap items-center gap-3 pt-1">
+                    <div x-data="{ bukaSetujui: false }">
                         <button 
-                            type="submit" 
+                            type="button" 
+                            @click="bukaSetujui = true"
                             class="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1E6B37] text-white text-xs font-bold hover:bg-[#16532A] transition-all shadow-xs flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]"
                         >
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                             <span>Setujui Permohonan</span>
                         </button>
-                    </form>
 
-                    <!-- Aksi Minta Revisi -->
-                    <div x-data="{ bukaRevisi: false }">
-                        <button 
-                            type="button" 
-                            @click="bukaRevisi = true"
-                            class="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#945B00] text-[#945B00] text-xs font-semibold hover:bg-amber-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#945B00]"
-                        >
-                            Minta Revisi ke Pemohon
-                        </button>
-
-                        <div x-show="bukaRevisi" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
-                            <div class="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
-                                <h3 class="text-sm font-bold text-[#191919]">Permintaan Revisi Pengajuan</h3>
-                                <p class="text-xs text-neutral-500">Tuliskan instruksi perbaikan yang harus dilakukan pemohon:</p>
-
-                                <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.revisi', $pengajuan->id) }}" class="space-y-4">
+                        <div x-show="bukaSetujui" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
+                            <div @click.away="bukaSetujui = false" class="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
+                                <h3 class="text-sm font-bold text-[#191919]">Konfirmasi Persetujuan Permohonan</h3>
+                                <p class="text-xs text-neutral-600 leading-relaxed">
+                                    {{ $pengajuan->layanan?->kerangka_pdf !== 'tanpa_dokumen'
+                                        ? 'Semua berkas akan ditandai Sesuai. Dokumen resmi akan langsung diterbitkan dan dikirimkan ke pemohon. Lanjutkan?'
+                                        : 'Semua berkas akan ditandai Sesuai dan permohonan disetujui. Lanjutkan?' }}
+                                </p>
+                                <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.setujui', $pengajuan->id) }}" class="flex items-center justify-end gap-2 pt-2">
                                     @csrf
-                                    <textarea name="alasan_revisi" rows="3" required placeholder="Jelaskan butir berkas mana saja yang harus diperbaiki..." class="w-full p-2.5 rounded-xl border border-[#C9C5BE] text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"></textarea>
-                                    <div class="flex items-center justify-end gap-2">
-                                        <button type="button" @click="bukaRevisi = false" class="min-h-[40px] px-3.5 py-1.5 text-xs rounded-xl border border-[#C9C5BE] text-neutral-700 hover:bg-[#F0EDE8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">Batal</button>
-                                        <button type="submit" class="min-h-[40px] px-4 py-1.5 text-xs rounded-xl bg-[#945B00] text-white font-semibold hover:bg-[#7a4b00] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#945B00]">Kirim Permintaan Revisi</button>
-                                    </div>
+                                    <button type="button" @click="bukaSetujui = false" class="min-h-[40px] px-4 py-1.5 text-xs rounded-xl border border-[#C9C5BE] text-neutral-700 font-semibold hover:bg-[#F0EDE8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]">
+                                        Tidak
+                                    </button>
+                                    <button type="submit" class="min-h-[40px] px-5 py-1.5 text-xs rounded-xl bg-[#1E6B37] text-white font-bold hover:bg-[#16532A] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]">
+                                        Ya
+                                    </button>
                                 </form>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Aksi Tolak Permohonan Definitif -->
                     <div x-data="{ bukaTolak: false }">
                         <button 
                             type="button" 
                             @click="bukaTolak = true"
                             class="min-h-[44px] px-4 py-2.5 rounded-xl border border-red-300 text-red-600 text-xs font-semibold hover:bg-red-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                         >
-                            Tolak Permohonan
+                            Kembalikan untuk Revisi
                         </button>
 
                         <div x-show="bukaTolak" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
                             <div class="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
-                                <h3 class="text-sm font-bold text-red-600">Tolak Permohonan Secara Permanen</h3>
-                                <p class="text-xs text-neutral-500">Tindakan ini tidak dapat dibatalkan. Tuliskan alasan penolakan definitif:</p>
+                                <h3 class="text-sm font-bold text-red-600">Kembalikan untuk Revisi</h3>
+                                <p class="text-xs text-neutral-500">Status menjadi Perlu Revisi. Pemohon memperbaiki berkas sesuai catatan lalu mengirim ulang ke antrean.</p>
+
+                                @if($daftarButirRevisi->isNotEmpty())
+                                    <div class="p-3 rounded-xl bg-[#FEF7E8] border border-[#F7DCB0] text-xs text-[#945B00] space-y-1.5">
+                                        <div class="font-bold">Rangkuman Berkas Perlu Revisi:</div>
+                                        <ul class="list-disc list-inside space-y-0.5 text-[11px]">
+                                            @foreach($daftarButirRevisi as $butirRevisi)
+                                                <li><strong>{{ $butirRevisi['nama'] }}:</strong> {{ $butirRevisi['catatan'] ?: 'Perlu diperbaiki.' }}</li>
+                                            @endforeach
+                                        </ul>
+                                    </div>
+                                @else
+                                    <p class="text-xs text-[#945B00] bg-[#FEF7E8] border border-[#F7DCB0] p-3 rounded-xl">
+                                        Belum ada berkas bertanda Revisi. Tandai minimal satu <strong>Revisi Berkas</strong> di atas sebelum mengembalikan.
+                                    </p>
+                                @endif
 
                                 <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.tolak', $pengajuan->id) }}" class="space-y-4">
                                     @csrf
-                                    <textarea name="alasan_penolakan" rows="3" required placeholder="Jelaskan alasan penolakan..." class="w-full p-2.5 rounded-xl border border-[#C9C5BE] text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"></textarea>
+                                    <textarea name="alasan_penolakan" rows="4" maxlength="1000" placeholder="Opsional — catatan per berkas digabung otomatis jika dikosongkan." class="w-full p-2.5 rounded-xl border border-[#C9C5BE] text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">{{ old('alasan_penolakan', $ringkasanAlasanDefault) }}</textarea>
                                     <div class="flex items-center justify-end gap-2">
                                         <button type="button" @click="bukaTolak = false" class="min-h-[40px] px-3.5 py-1.5 text-xs rounded-xl border border-[#C9C5BE] text-neutral-700 hover:bg-[#F0EDE8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">Batal</button>
-                                        <button type="submit" class="min-h-[40px] px-4 py-1.5 text-xs rounded-xl bg-red-600 text-white font-semibold hover:bg-red-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600">Tolak Pengajuan</button>
+                                        <button type="submit" class="min-h-[40px] px-4 py-1.5 text-xs rounded-xl bg-red-600 text-white font-semibold hover:bg-red-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600">Kembalikan ke Pemohon</button>
                                     </div>
                                 </form>
                             </div>

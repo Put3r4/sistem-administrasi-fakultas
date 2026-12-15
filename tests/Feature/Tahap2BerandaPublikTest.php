@@ -21,11 +21,16 @@ class Tahap2BerandaPublikTest extends TestCase
         $response->assertSee('Masuk untuk mengajukan');
         $response->assertSee('Lihat katalog layanan');
 
-        // Pita Angka Ringkas
+        // Orbit Fakultas (Layanan + Program Studi)
         $response->assertSee('Layanan Digital');
         $response->assertSee('Program Studi');
-        $response->assertSee('Dokumen Terverifikasi QR');
-        $response->assertSee('Waktu Proses Rata-rata');
+        $response->assertSee('Satu Pintu Digital untuk Seluruh FRS');
+        $response->assertSee('Informatika');
+        $response->assertSee('Elektro');
+        $response->assertSee('Industri');
+        $response->assertSee('Mesin');
+        $response->assertDontSee('Dokumen Terverifikasi QR');
+        $response->assertDontSee('Waktu Proses Rata-rata');
 
         // 4 Langkah Cara Kerja
         $response->assertSee('Daftar &amp; Verifikasi Akun', false);
@@ -36,7 +41,7 @@ class Tahap2BerandaPublikTest extends TestCase
         // Ringkasan Kalender & Struktur Ringkas
         $response->assertSee('Kalender Semester Ganjil 2026/2027');
         $response->assertSee('Muhamad Hidayat, Ph.D');
-        $response->assertSee('Nora Dery Sofya, S.Kom., M.M.Inov');
+        $response->assertSee('Ulfaturrahmi, S.T., M.T.');
 
         // Tidak boleh ada tautan ke SIAKAD
         $response->assertDontSee('siakad.uts.ac.id');
@@ -193,7 +198,7 @@ class Tahap2BerandaPublikTest extends TestCase
         $responseSah->assertSee('Surat Keterangan Aktif Kuliah');
         $responseSah->assertSee('09/02/2026');
         $responseSah->assertSee('Ahmad Syahrul R***');
-        $responseSah->assertSee('2410***49');
+        $responseSah->assertSee('24***1**9');
         $responseSah->assertSee('Mietra Anggara, S.T., M.T.');
         $responseSah->assertSee('Diterbitkan Admin FRS atas nama Dekan Fakultas Rekayasa Sistem');
         $responseSah->assertSee('SHA-256');

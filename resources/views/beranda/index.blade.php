@@ -29,7 +29,7 @@
             'wakil_dekan' => [
                 'jabatan' => 'Wakil Dekan',
                 'gelar_jabatan' => 'Wakil Dekan Bidang Akademik & Kemahasiswaan',
-                'nama' => 'Nora Dery Sofya, S.Kom., M.M.Inov',
+                'nama' => 'Ulfaturrahmi, S.T., M.T.',
                 'nidn' => '0807039002',
                 'foto_png' => asset('images/pimpinan/wakil-dekan.png'),
                 'foto_webp' => asset('images/pimpinan/wakil-dekan.webp'),
@@ -227,7 +227,7 @@
                                                 <span class="w-2 h-2 rounded-full bg-[#BB080B] shrink-0"></span>
                                                 <h4 class="text-xs sm:text-sm font-bold text-[#191919] truncate">{{ $pimpinanFakultas['dekan']['nama'] }}</h4>
                                             </div>
-                                            <p class="text-[10px] sm:text-xs text-[#66625C] truncate">{{ $pimpinanFakultas['dekan']['gelar_jabatan'] }} · <span class="font-mono">NIDN. {{ $pimpinanFakultas['dekan']['nidn'] }}</span></p>
+                                            <p class="text-[10px] sm:text-xs text-[#66625C] font-mono truncate">NIDN. {{ $pimpinanFakultas['dekan']['nidn'] }}</p>
                                         </div>
                                         <div class="flex items-center gap-1 shrink-0">
                                             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#BB080B]/10 text-[#BB080B] border border-[#BB080B]/20">
@@ -269,7 +269,7 @@
                                                 <span class="w-2 h-2 rounded-full bg-[#191919] shrink-0"></span>
                                                 <h4 class="text-xs sm:text-sm font-bold text-[#191919] truncate">{{ $pimpinanFakultas['wakil_dekan']['nama'] }}</h4>
                                             </div>
-                                            <p class="text-[10px] sm:text-xs text-[#66625C] truncate">{{ $pimpinanFakultas['wakil_dekan']['gelar_jabatan'] }} · <span class="font-mono">NIDN. {{ $pimpinanFakultas['wakil_dekan']['nidn'] }}</span></p>
+                                            <p class="text-[10px] sm:text-xs text-[#66625C] font-mono truncate">NIDN. {{ $pimpinanFakultas['wakil_dekan']['nidn'] }}</p>
                                         </div>
                                         <div class="flex items-center gap-1 shrink-0">
                                             <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-[#191919]/10 text-[#191919] border border-[#191919]/20">
@@ -297,52 +297,103 @@
         </div>
     </section>
 
-    <!-- 2. PITA ANGKA RINGKAS DENGAN ANIMASI HITUNG NAIK (COUNT-UP) -->
-    <section class="border-b border-[#C9C5BE] bg-white py-8 lg:py-10 shadow-2xs">
+    <!-- 2. ORBIT FAKULTAS: LAYANAN + PROGRAM STUDI -->
+    <section
+        id="orbit-fakultas"
+        class="border-b border-[#C9C5BE] bg-white py-10 sm:py-12 lg:py-14 shadow-2xs overflow-hidden"
+        aria-labelledby="orbit-fakultas-judul"
+    >
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6 lg:gap-8">
-                @foreach($statistik as $item)
-                    <div 
-                        x-data="{
-                            target: {{ $item['nilai'] }},
-                            satuan: '{{ $item['satuan'] }}',
-                            current: 0,
-                            mulaiHitung() {
-                                const durasi = 1000;
-                                const langkah = 25;
-                                const kenaikan = this.target / (durasi / langkah);
-                                const interval = setInterval(() => {
-                                    this.current += kenaikan;
-                                    if (this.current >= this.target) {
-                                        this.current = this.target;
-                                        clearInterval(interval);
-                                    }
-                                }, langkah);
-                            }
-                        }"
-                        x-init="
-                            const observer = new IntersectionObserver((entries) => {
-                                if (entries[0].isIntersecting) {
-                                    mulaiHitung();
-                                    observer.disconnect();
-                                }
-                            }, { threshold: 0.3 });
-                            observer.observe($el);
-                        "
-                        class="p-4 sm:p-5 rounded-xl bg-[#F0EDE8]/60 border border-[#C9C5BE] text-center"
-                    >
-                        <div class="flex items-center justify-center gap-1">
-                            <span class="text-2xl sm:text-3xl lg:text-4xl font-extrabold text-[#191919] tabular-nums font-mono" x-text="Math.floor(current).toLocaleString('id-ID')">
-                                {{ $item['nilai'] }}
-                            </span>
-                            @if($item['satuan'])
-                                <span class="text-base sm:text-lg lg:text-xl font-bold text-[#BB080B]">{{ $item['satuan'] }}</span>
-                            @endif
-                        </div>
-                        <p class="text-xs sm:text-sm font-semibold text-[#191919] mt-1">{{ $item['label'] }}</p>
-                        <p class="text-[11px] sm:text-xs text-[#66625C] mt-0.5">{{ $item['keterangan'] }}</p>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 items-center">
+                <!-- Panel Angka (mobile di atas) -->
+                <div class="order-1 lg:order-2 space-y-6">
+                    <div>
+                        <span class="text-xs font-bold tracking-wider uppercase text-[#BB080B]">Ekosistem FRS</span>
+                        <h2 id="orbit-fakultas-judul" class="text-2xl sm:text-3xl font-extrabold text-[#191919] tracking-tight mt-1">
+                            Satu Pintu Digital untuk Seluruh FRS
+                        </h2>
+                        <p class="text-xs sm:text-sm text-[#403E3B] mt-2 leading-relaxed max-w-md">
+                            Administrasi digital yang menghubungkan seluruh layanan fakultas dengan empat prodi di bawah FRS UTS.
+                        </p>
                     </div>
-                @endforeach
+
+                    <div class="grid grid-cols-2 gap-3 sm:gap-4">
+                        <div class="orbit-stat rounded-2xl border border-[#C9C5BE] bg-[#F0EDE8]/70 p-4 sm:p-5">
+                            <p class="flex items-baseline gap-1">
+                                <span
+                                    class="orbit-count text-3xl sm:text-4xl font-extrabold text-[#191919] tabular-nums font-mono"
+                                    data-target="{{ $statistik['layanan']['nilai'] }}"
+                                >{{ $statistik['layanan']['nilai'] }}</span>
+                            </p>
+                            <p class="text-xs sm:text-sm font-semibold text-[#191919] mt-1">{{ $statistik['layanan']['label'] }}</p>
+                            <p class="text-[11px] sm:text-xs text-[#66625C] mt-0.5">{{ $statistik['layanan']['keterangan'] }}</p>
+                        </div>
+                        <div class="orbit-stat rounded-2xl border border-[#C9C5BE] bg-[#F0EDE8]/70 p-4 sm:p-5">
+                            <p class="flex items-baseline gap-1">
+                                <span
+                                    class="orbit-count text-3xl sm:text-4xl font-extrabold text-[#191919] tabular-nums font-mono"
+                                    data-target="{{ $statistik['program_studi']['nilai'] }}"
+                                >{{ $statistik['program_studi']['nilai'] }}</span>
+                                <span class="text-sm sm:text-base font-bold text-[#BB080B]">Prodi</span>
+                            </p>
+                            <p class="text-xs sm:text-sm font-semibold text-[#191919] mt-1">{{ $statistik['program_studi']['label'] }}</p>
+                            <p class="text-[11px] sm:text-xs text-[#66625C] mt-0.5">{{ $statistik['program_studi']['keterangan'] }}</p>
+                        </div>
+                    </div>
+
+                    <div>
+                        <a
+                            href="{{ route('layanan') }}"
+                            class="inline-flex items-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#BB080B] text-white text-sm font-bold hover:bg-[#9A0609] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:ring-offset-2"
+                        >
+                            Lihat katalog layanan
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- Visual Orbit -->
+                <div
+                    class="orbit-stage order-2 lg:order-1 relative mx-auto w-full max-w-[380px] sm:max-w-[440px] aspect-square"
+                    role="img"
+                    aria-label="Diagram orbit Fakultas Rekayasa Sistem dengan empat program studi"
+                    data-orbit-stage
+                >
+                    <!-- Halo glow inti -->
+                    <div class="orbit-core-glow absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-0 w-36 h-36 sm:w-40 sm:h-40 rounded-full bg-[#BB080B]/15 blur-2xl pointer-events-none" aria-hidden="true"></div>
+
+                    <!-- Cincin orbit -->
+                    <div class="orbit-ring-outer absolute inset-[8%] rounded-full border border-dashed border-[#C9C5BE]/80 pointer-events-none origin-center"></div>
+                    <div class="orbit-ring-inner absolute inset-[22%] rounded-full border border-[#C9C5BE]/70 pointer-events-none origin-center"></div>
+
+                    <!-- Node prodi (mulai dari pusat; radius dianimasikan via JS) -->
+                    <div class="orbit-prodi-ring absolute inset-0 will-change-transform" data-orbit-ring>
+                        @foreach($statistik['prodi'] as $idx => $prodi)
+                            @php $sudut = ($idx * 90) - 90; @endphp
+                            <div
+                                class="orbit-prodi-node absolute left-1/2 top-1/2 z-20 w-[4.75rem] h-[4.75rem] sm:w-20 sm:h-20"
+                                data-orbit-angle="{{ $sudut }}"
+                                data-orbit-radius="36"
+                            >
+                                <button
+                                    type="button"
+                                    class="orbit-prodi-label group w-full h-full flex flex-col items-center justify-center rounded-full bg-white border-2 border-[#191919] shadow-sm px-1 transition-colors hover:border-[#BB080B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:ring-offset-2 focus-visible:border-[#BB080B]"
+                                    data-prodi-kode="{{ $prodi['kode'] }}"
+                                    aria-label="Program Studi {{ $prodi['nama'] }}"
+                                >
+                                    <span class="text-[10px] sm:text-xs font-extrabold text-[#BB080B] tracking-wide leading-none">{{ $prodi['kode'] }}</span>
+                                    <span class="text-[9px] sm:text-[10px] font-semibold text-[#66625C] leading-[1.1] text-center mt-0.5 px-0.5">{{ $prodi['nama'] }}</span>
+                                </button>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    <!-- Inti FRS -->
+                    <div class="orbit-core absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex flex-col items-center justify-center w-24 h-24 sm:w-28 sm:h-28 rounded-full bg-[#191919] text-white shadow-md border-4 border-[#BB080B]">
+                        <span class="text-lg sm:text-xl font-extrabold tracking-tight">FRS</span>
+                        <span class="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-white/70">UTS</span>
+                    </div>
+                </div>
             </div>
         </div>
     </section>
@@ -596,6 +647,9 @@
     </section>
 
     @push('scripts')
-        @vite(['resources/js/home/pimpinan-motion.js'])
+        @vite([
+            'resources/js/home/pimpinan-motion.js',
+            'resources/js/home/orbit-fakultas.js',
+        ])
     @endpush
 </x-layouts.publik>

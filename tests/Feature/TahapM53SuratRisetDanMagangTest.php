@@ -22,6 +22,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class TahapM53SuratRisetDanMagangTest extends TestCase
@@ -166,19 +168,12 @@ class TahapM53SuratRisetDanMagangTest extends TestCase
             'jenis' => 'pembimbing_1',
         ]);
 
-        // 2. Admin Fakultas menyetujui pengajuan
+        // 2. Admin Fakultas menyetujui pengajuan (langsung 1 langkah menerbitkan dokumen resmi)
         $setujuiResp = $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan->id), [
                 'catatan_persetujuan' => 'Berkas dan parameter penelitian lengkap.',
             ]);
         $setujuiResp->assertSessionHasNoErrors();
-        $pengajuan->refresh();
-        $this->assertEquals(StatusPengajuan::Disetujui, $pengajuan->status);
-
-        // 3. Admin Fakultas menerbitkan dokumen resmi (Mode AtasNama a.n. Dekan)
-        $terbitResp = $this->actingAs($this->adminFakultas)
-            ->post(route('dasbor.admin-fakultas.antrean.terbitkan', $pengajuan->id));
-        $terbitResp->assertSessionHasNoErrors();
 
         $pengajuan->refresh();
         $this->assertEquals(StatusPengajuan::Diterbitkan, $pengajuan->status);
@@ -191,8 +186,9 @@ class TahapM53SuratRisetDanMagangTest extends TestCase
         $this->assertStringContainsString('/UTS/FRS/SPP/', $dokumen->nomor_surat);
         $this->assertTrue(Storage::disk('local')->exists($dokumen->path_berkas));
 
-        // Snapshot TTD memuat klausul a.n.
-        $this->assertStringContainsString('a.n.', $dokumen->penandatangan_snapshot['keterangan_an'] ?? '');
+        // Snapshot TTD: jabatan tanpa a.n. di atas QR; keterangan pelaku diletakkan di bawah
+        $this->assertSame('Dekan Fakultas Rekayasa Sistem', $dokumen->penandatangan_snapshot['jabatan']);
+        $this->assertSame('a.n. Dekan Fakultas Rekayasa Sistem oleh Admin Fakultas', $dokumen->penandatangan_snapshot['keterangan_an']);
     }
 
     /**
@@ -302,13 +298,12 @@ class TahapM53SuratRisetDanMagangTest extends TestCase
         $pengajuanIndividu->refresh();
         $this->assertEquals(StatusPengajuan::Diajukan, $pengajuanIndividu->status);
 
-        // Admin menilai berkas izin prodi Sesuai, lalu setujui dan terbitkan
+        // Admin menilai berkas izin prodi Sesuai, lalu setujui -> langsung terbit 1 langkah
         $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.nilai', [
             'pengajuan' => $pengajuanIndividu->id,
             'persyaratan' => $syaratIzinProdi->id,
         ]), ['status' => 'Sesuai']);
         $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuanIndividu->id));
-        $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.terbitkan', $pengajuanIndividu->id));
         $pengajuanIndividu->refresh();
         $this->assertNotNull($pengajuanIndividu->dokumenSah);
 
@@ -349,13 +344,12 @@ class TahapM53SuratRisetDanMagangTest extends TestCase
         $this->assertEquals(StatusPengajuan::Diajukan, $pengajuanKelompok->status);
         $this->assertEquals(3, $pengajuanKelompok->anggotaKelompok()->count());
 
-        // Admin menilai berkas izin prodi Sesuai, lalu setujui dan terbitkan magang kelompok
+        // Admin menilai berkas izin prodi Sesuai, lalu setujui -> langsung terbit magang kelompok
         $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.nilai', [
             'pengajuan' => $pengajuanKelompok->id,
             'persyaratan' => $syaratIzinProdi->id,
         ]), ['status' => 'Sesuai']);
         $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuanKelompok->id));
-        $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.terbitkan', $pengajuanKelompok->id));
         $pengajuanKelompok->refresh();
         $this->assertNotNull($pengajuanKelompok->dokumenSah);
     }
@@ -435,6 +429,236 @@ class TahapM53SuratRisetDanMagangTest extends TestCase
             'tanggal_selesai' => '2027-01-31',
         ]);
         $respKurang->assertSessionHasErrors('anggota_kelompok');
+    }
+
+    public function test_jumlah_anggota_tim_harus_sama_dengan_daftar_anggota_kelompok(): void
+    {
+        $this->layanan08->update(['is_active' => true]);
+        $syaratIzinProdi = $this->layanan08->persyaratan()->where('kode_slot', 'izin_prodi')->firstOrFail();
+
+        $pengajuan = Pengajuan::create([
+            'user_id' => $this->mahasiswa->id,
+            'layanan_id' => $this->layanan08->id,
+            'status' => StatusPengajuan::Draf,
+        ]);
+        $this->actingAs($this->mahasiswa)->post(route('berkas.unggah', [
+            'persyaratan' => $syaratIzinProdi->id,
+            'pengajuan' => $pengajuan->id,
+        ]), ['berkas' => UploadedFile::fake()->create('izin_prodi.pdf', 300, 'application/pdf')]);
+
+        $response = $this->actingAs($this->mahasiswa)->post(route('dasbor.mahasiswa.ajukan.kirim', [
+            'layanan' => $this->layanan08->slug,
+            'pengajuan' => $pengajuan->id,
+        ]), [
+            'jenis_pengajuan' => 'Kelompok',
+            'jumlah_anggota' => 4,
+            'anggota_kelompok' => [
+                ['nama' => 'Ahmad Dahlan', 'nim' => '2201010001', 'is_ketua' => true],
+                ['nama' => 'Budi Santoso', 'nim' => '2201010002'],
+                ['nama' => 'Citra Lestari', 'nim' => '2201010003'],
+            ],
+            'jabatan_tujuan' => 'Pimpinan',
+            'nama_instansi' => 'PT Semen Sumbawa',
+            'alamat_instansi' => 'Jl. Labuhan',
+            'tanggal_mulai' => '2026-12-01',
+            'tanggal_selesai' => '2027-01-31',
+        ]);
+
+        $response->assertSessionHasErrors('jumlah_anggota');
+        $this->assertEquals(StatusPengajuan::Draf, $pengajuan->refresh()->status);
+    }
+
+    /**
+     * Kirim pengajuan Magang (layanan 08) dengan berkas izin prodi terunggah dan isian dasar yang sah.
+     *
+     * @param  array<string, mixed>  $isian
+     */
+    protected function kirimPengajuanMagang(array $isian): TestResponse
+    {
+        $this->layanan08->update(['is_active' => true]);
+        $syaratIzinProdi = $this->layanan08->persyaratan()->where('kode_slot', 'izin_prodi')->firstOrFail();
+
+        $pengajuan = Pengajuan::create([
+            'user_id' => $this->mahasiswa->id,
+            'layanan_id' => $this->layanan08->id,
+            'status' => StatusPengajuan::Draf,
+        ]);
+        $this->actingAs($this->mahasiswa)->post(route('berkas.unggah', [
+            'persyaratan' => $syaratIzinProdi->id,
+            'pengajuan' => $pengajuan->id,
+        ]), ['berkas' => UploadedFile::fake()->create('izin_prodi.pdf', 300, 'application/pdf')]);
+
+        return $this->actingAs($this->mahasiswa)->post(route('dasbor.mahasiswa.ajukan.kirim', [
+            'layanan' => $this->layanan08->slug,
+            'pengajuan' => $pengajuan->id,
+        ]), $isian + [
+            'jabatan_tujuan' => 'Pimpinan',
+            'nama_instansi' => 'PT Semen Sumbawa',
+            'alamat_instansi' => 'Jl. Labuhan',
+            'tanggal_mulai' => '2026-12-01',
+            'tanggal_selesai' => '2027-01-31',
+        ]);
+    }
+
+    /**
+     * @return list<array{nama: string, nim: string, is_ketua?: bool}>
+     */
+    protected function daftarAnggotaMagang(int $jumlah): array
+    {
+        $daftar = [];
+        for ($i = 1; $i <= $jumlah; $i++) {
+            $daftar[] = ['nama' => 'Mhs '.$i, 'nim' => '22010100'.str_pad((string) $i, 2, '0', STR_PAD_LEFT), 'is_ketua' => $i === 1];
+        }
+
+        return $daftar;
+    }
+
+    /**
+     * @return array<string, array{0: int|string}>
+     */
+    public static function jumlahAnggotaDiLuarBatasProvider(): array
+    {
+        return [
+            'nol' => [0],
+            'negatif' => [-1],
+            'satu' => [1],
+            'di atas maksimal' => [7],
+            'bukan bilangan bulat' => ['2.5'],
+        ];
+    }
+
+    #[DataProvider('jumlahAnggotaDiLuarBatasProvider')]
+    public function test_jumlah_anggota_tim_di_luar_batas_ditolak_server(int|string $jumlah): void
+    {
+        $response = $this->kirimPengajuanMagang([
+            'jenis_pengajuan' => 'Kelompok',
+            'jumlah_anggota' => $jumlah,
+            'anggota_kelompok' => $this->daftarAnggotaMagang(2),
+        ]);
+
+        $response->assertSessionHasErrors('jumlah_anggota');
+        $this->assertSame(0, Pengajuan::where('status', StatusPengajuan::Diajukan)->count());
+    }
+
+    public function test_pesan_galat_jumlah_anggota_menyebut_batas_minimal_dan_maksimal(): void
+    {
+        $this->kirimPengajuanMagang([
+            'jenis_pengajuan' => 'Kelompok',
+            'jumlah_anggota' => 0,
+            'anggota_kelompok' => $this->daftarAnggotaMagang(2),
+        ])->assertSessionHasErrors(['jumlah_anggota' => 'Jumlah anggota tim minimal 2 orang.']);
+
+        $this->kirimPengajuanMagang([
+            'jenis_pengajuan' => 'Kelompok',
+            'jumlah_anggota' => 7,
+            'anggota_kelompok' => $this->daftarAnggotaMagang(2),
+        ])->assertSessionHasErrors(['jumlah_anggota' => 'Jumlah anggota tim maksimal 6 orang.']);
+    }
+
+    public function test_jumlah_anggota_tim_kosong_untuk_kelompok_ditolak(): void
+    {
+        $response = $this->kirimPengajuanMagang([
+            'jenis_pengajuan' => 'Kelompok',
+            'jumlah_anggota' => '',
+            'anggota_kelompok' => $this->daftarAnggotaMagang(2),
+        ]);
+
+        $response->assertSessionHasErrors('jumlah_anggota');
+    }
+
+    public function test_jumlah_anggota_tim_dua_dengan_dua_anggota_diterima(): void
+    {
+        $response = $this->kirimPengajuanMagang([
+            'jenis_pengajuan' => 'Kelompok',
+            'jumlah_anggota' => 2,
+            'anggota_kelompok' => $this->daftarAnggotaMagang(2),
+        ]);
+
+        $response->assertSessionHasNoErrors();
+        $pengajuan = Pengajuan::where('layanan_id', $this->layanan08->id)->firstOrFail();
+        $this->assertEquals(StatusPengajuan::Diajukan, $pengajuan->status);
+        $this->assertSame(2, $pengajuan->anggotaKelompok()->count());
+    }
+
+    public function test_batas_jumlah_anggota_mengikuti_layanan_bukan_aturan_tersimpan(): void
+    {
+        $this->layanan08->update(['max_anggota' => 4]);
+
+        $this->kirimPengajuanMagang([
+            'jenis_pengajuan' => 'Kelompok',
+            'jumlah_anggota' => 5,
+            'anggota_kelompok' => $this->daftarAnggotaMagang(5),
+        ])->assertSessionHasErrors(['jumlah_anggota' => 'Jumlah anggota tim maksimal 4 orang.']);
+    }
+
+    public function test_pengajuan_personal_dengan_jumlah_anggota_nol_tidak_menimbulkan_galat(): void
+    {
+        $response = $this->kirimPengajuanMagang([
+            'jenis_pengajuan' => 'Personal',
+            'jumlah_anggota' => 0,
+        ]);
+
+        $response->assertSessionHasNoErrors();
+        $pengajuan = Pengajuan::where('layanan_id', $this->layanan08->id)->firstOrFail();
+        $this->assertEquals(StatusPengajuan::Diajukan, $pengajuan->status);
+        $this->assertArrayNotHasKey('jumlah_anggota', $pengajuan->snapshot_data['data_form']);
+    }
+
+    public function test_halaman_formulir_magang_membatasi_input_jumlah_anggota_dengan_min_dan_max(): void
+    {
+        $this->layanan08->update(['is_active' => true]);
+
+        $halaman = $this->actingAs($this->mahasiswa)
+            ->get(route('dasbor.mahasiswa.ajukan.buat', ['layanan' => $this->layanan08->slug]));
+
+        $halaman->assertOk();
+        $halaman->assertSee('name="jumlah_anggota"', false);
+        $halaman->assertSee('min="2"', false);
+        $halaman->assertSee('max="6"', false);
+        $halaman->assertSee('step="1"', false);
+    }
+
+    public function test_pengajuan_personal_membuang_sisa_isian_anggota_kelompok_yang_tidak_aktif(): void
+    {
+        $this->layanan08->update(['is_active' => true]);
+        $syaratIzinProdi = $this->layanan08->persyaratan()->where('kode_slot', 'izin_prodi')->firstOrFail();
+
+        $pengajuan = Pengajuan::create([
+            'user_id' => $this->mahasiswa->id,
+            'layanan_id' => $this->layanan08->id,
+            'status' => StatusPengajuan::Draf,
+        ]);
+        $this->actingAs($this->mahasiswa)->post(route('berkas.unggah', [
+            'persyaratan' => $syaratIzinProdi->id,
+            'pengajuan' => $pengajuan->id,
+        ]), ['berkas' => UploadedFile::fake()->create('izin_prodi.pdf', 300, 'application/pdf')]);
+
+        $response = $this->actingAs($this->mahasiswa)->post(route('dasbor.mahasiswa.ajukan.kirim', [
+            'layanan' => $this->layanan08->slug,
+            'pengajuan' => $pengajuan->id,
+        ]), [
+            'jenis_pengajuan' => 'Personal',
+            'jumlah_anggota' => 3,
+            'anggota_kelompok' => [
+                ['nama' => 'Ahmad Dahlan', 'nim' => '2201010001', 'is_ketua' => true],
+                ['nama' => 'Budi Santoso', 'nim' => '2201010002'],
+                ['nama' => 'Citra Lestari', 'nim' => '2201010003'],
+            ],
+            'jabatan_tujuan' => 'Pimpinan',
+            'nama_instansi' => 'PT Semen Sumbawa',
+            'alamat_instansi' => 'Jl. Labuhan',
+            'tanggal_mulai' => '2026-12-01',
+            'tanggal_selesai' => '2027-01-31',
+        ]);
+
+        $response->assertSessionHasNoErrors();
+
+        $pengajuan->refresh();
+        $this->assertEquals(StatusPengajuan::Diajukan, $pengajuan->status);
+        $this->assertSame(0, $pengajuan->anggotaKelompok()->count());
+        $this->assertArrayNotHasKey('jumlah_anggota', $pengajuan->snapshot_data['data_form']);
+        $this->assertArrayNotHasKey('anggota_kelompok', $pengajuan->snapshot_data['data_form']);
+        $this->assertSame([], $pengajuan->snapshot_data['anggota_kelompok']);
     }
 
     /**
@@ -596,7 +820,7 @@ class TahapM53SuratRisetDanMagangTest extends TestCase
 
         // Data disamarkan & instansi tampil
         $resp06->assertSee('Ah*** Da***');
-        $resp06->assertSee('220***001');
+        $resp06->assertSee('22***1***1');
         $resp06->assertSee('Lembaga Sandi Negara');
 
         // JUDUL PENELITIAN TIDAK BOLEH TAMPIL DI HALAMAN PUBLIK
@@ -711,5 +935,47 @@ class TahapM53SuratRisetDanMagangTest extends TestCase
 
         // Ditolak oleh server (Policy create memeriksa butuh_periode dan apakahTerbuka -> 403 Forbidden)
         $resp->assertStatus(403);
+    }
+
+    public function test_simpan_draf_magang_mempertahankan_tanggal_mulai_dan_selesai(): void
+    {
+        $this->layanan08->update(['is_active' => true]);
+
+        $payload = [
+            'jenis_pengajuan' => 'Personal',
+            'nama_instansi' => 'PT Telkom Indonesia',
+            'alamat_instansi' => 'Jl. Merdeka No. 1',
+            'tanggal_mulai' => '2026-12-01',
+            'tanggal_selesai' => '2027-02-28',
+        ];
+
+        $response = $this->actingAs($this->mahasiswa)->post(
+            route('dasbor.mahasiswa.ajukan.draf', ['layanan' => $this->layanan08->slug]),
+            $payload
+        );
+
+        $response->assertRedirect();
+        $response->assertSessionHas('status');
+
+        $draf = Pengajuan::query()
+            ->where('user_id', $this->mahasiswa->id)
+            ->where('layanan_id', $this->layanan08->id)
+            ->where('status', StatusPengajuan::Draf)
+            ->first();
+
+        $this->assertNotNull($draf);
+        $this->assertSame('2026-12-01', $draf->snapshot_data['data_form']['tanggal_mulai'] ?? null);
+        $this->assertSame('2027-02-28', $draf->snapshot_data['data_form']['tanggal_selesai'] ?? null);
+
+        $lanjut = $this->actingAs($this->mahasiswa)->get(
+            route('dasbor.mahasiswa.ajukan.edit', [
+                'layanan' => $this->layanan08->slug,
+                'pengajuan' => $draf->id,
+            ])
+        );
+
+        $lanjut->assertOk();
+        $lanjut->assertSee('value="2026-12-01"', false);
+        $lanjut->assertSee('value="2027-02-28"', false);
     }
 }

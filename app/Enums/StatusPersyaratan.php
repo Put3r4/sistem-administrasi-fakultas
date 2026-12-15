@@ -16,7 +16,7 @@ enum StatusPersyaratan: string
         return match ($this) {
             self::Menunggu => 'Menunggu Penilaian',
             self::Sesuai => 'Memenuhi Syarat',
-            self::Ditolak => 'Berkas Ditolak',
+            self::Ditolak => 'Perlu Revisi',
         };
     }
 
@@ -28,7 +28,7 @@ enum StatusPersyaratan: string
         return match ($this) {
             self::Menunggu => 'kuning',
             self::Sesuai => 'sukses',
-            self::Ditolak => 'merah',
+            self::Ditolak => 'peringatan',
         };
     }
 }

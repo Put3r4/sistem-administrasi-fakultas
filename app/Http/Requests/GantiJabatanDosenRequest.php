@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\JenisJabatan;
 use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
+use App\Models\JabatanDosen;
 use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -60,8 +62,41 @@ class GantiJabatanDosenRequest extends FormRequest
         $validator->after(function ($validator) {
             if ($this->dosen_baru_id) {
                 $dosen = User::find($this->dosen_baru_id);
-                if ($dosen && ! $dosen->punyaPeranDiDb(PeranKode::Dosen)) {
+                if ($dosen && (! $dosen->punyaPeranDiDb(PeranKode::Dosen) || ! $dosen->apakahAktif())) {
                     $validator->errors()->add('dosen_baru_id', 'Dosen pengganti harus memiliki peran Dosen.');
+                }
+
+                $jabatanLama = $this->jabatan_lama_id ? JabatanDosen::with('prodi')->find($this->jabatan_lama_id) : null;
+                if ($dosen && $jabatanLama) {
+                    if ((int) $dosen->id === (int) $jabatanLama->dosen_id) {
+                        $validator->errors()->add('dosen_baru_id', 'Dosen pengganti harus berbeda dari pejabat saat ini.');
+                    }
+
+                    $jenisTarget = $jabatanLama->jenis instanceof JenisJabatan
+                        ? $jabatanLama->jenis->value
+                        : (string) $jabatanLama->jenis;
+
+                    if (in_array($jenisTarget, [JenisJabatan::Kaprodi->value, JenisJabatan::Sekprodi->value], true)) {
+                        $jabatanAktifPimpinan = JabatanDosen::with('prodi')
+                            ->where('dosen_id', $dosen->id)
+                            ->whereIn('jenis', [JenisJabatan::Kaprodi->value, JenisJabatan::Sekprodi->value])
+                            ->where('id', '!=', $jabatanLama->id)
+                            ->aktif()
+                            ->first();
+
+                        if ($jabatanAktifPimpinan) {
+                            $jenisBaru = JenisJabatan::from($jenisTarget)->label();
+                            $jenisAktif = $jabatanAktifPimpinan->jenis instanceof JenisJabatan
+                                ? $jabatanAktifPimpinan->jenis->label()
+                                : JenisJabatan::from((string) $jabatanAktifPimpinan->jenis)->label();
+                            $prodiAktif = $jabatanAktifPimpinan->prodi?->nama ?? 'Program Studi';
+
+                            $validator->errors()->add(
+                                'dosen_baru_id',
+                                "{$dosen->nama} sudah menjabat sebagai {$jenisAktif} ({$prodiAktif}) dan tidak dapat merangkap sebagai {$jenisBaru}. Jabatan Kaprodi dan Sekretaris Program Studi tidak dapat dipegang oleh 1 orang yang sama."
+                            );
+                        }
+                    }
                 }
             }
         });

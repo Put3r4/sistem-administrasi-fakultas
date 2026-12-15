@@ -1,10 +1,17 @@
+@php
+    $isDosen = $isDosen ?? false;
+    $rutePrefix = $rutePrefix ?? ($isDosen ? 'dasbor.dosen' : 'dasbor.mahasiswa');
+    $ruteDaftar = $ruteDaftar ?? ($isDosen ? 'dasbor.dosen.pengajuan' : 'dasbor.mahasiswa.layanan-saya');
+    $ruteKatalog = $ruteKatalog ?? ($isDosen ? 'dasbor.dosen.ajukan' : 'layanan');
+    $judulHalaman = $isDosen ? 'Pengajuan Saya' : 'Layanan Saya';
+@endphp
 <x-layouts.app>
-    <x-slot:title>Layanan Saya - FRS UTS</x-slot:title>
+    <x-slot:title>{{ $judulHalaman }} - FRS UTS</x-slot:title>
 
     <x-slot:breadcrumbs>
         [
             ['label' => 'Dasbor', 'url' => route('dasbor')],
-            ['label' => 'Layanan Saya']
+            ['label' => $judulHalaman]
         ]
     </x-slot:breadcrumbs>
 
@@ -12,15 +19,21 @@
         <!-- Header Halaman & Aksi Cepat -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#C9C5BE] pb-5">
             <div>
-                <span class="text-xs font-bold tracking-wider uppercase text-[#BB080B]">Portal Pelayanan Mahasiswa</span>
-                <h1 class="text-2xl font-extrabold text-[#191919] tracking-tight mt-1">Layanan Saya</h1>
+                <span class="text-xs font-bold tracking-wider uppercase text-[#BB080B]">
+                    {{ $isDosen ? 'Portal Pelayanan Dosen' : 'Portal Pelayanan Mahasiswa' }}
+                </span>
+                <h1 class="text-2xl font-extrabold text-[#191919] tracking-tight mt-1">{{ $judulHalaman }}</h1>
                 <p class="text-xs sm:text-sm text-neutral-600 mt-1">
-                    Pantau status verifikasi berkas permohonan surat keterangan aktif kuliah, izin riset, dan administrasi akademik Anda.
+                    @if($isDosen)
+                        Pantau status permohonan Surat Tugas Dosen (STD) dan pengajuan administrasi kelembagaan Anda.
+                    @else
+                        Pantau status verifikasi berkas permohonan surat keterangan aktif kuliah, izin riset, dan administrasi akademik Anda.
+                    @endif
                 </p>
             </div>
             <div class="flex items-center gap-3 shrink-0">
                 <a 
-                    href="{{ route('layanan') }}" 
+                    href="{{ route($ruteKatalog) }}" 
                     class="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#BB080B] text-white text-xs font-semibold hover:bg-[#990609] transition-all shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                 >
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
@@ -51,7 +64,8 @@
 
         <!-- Filter & Pencarian -->
         <div class="bg-white p-4 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4">
-            <form method="GET" action="{{ route('dasbor.mahasiswa.layanan-saya') }}" class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+            <form method="GET" action="{{ route($ruteDaftar) }}" class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+                <input type="hidden" name="status" value="{{ $statusAktif }}">
                 <div class="relative flex-1 max-w-md">
                     <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-neutral-400">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
@@ -82,6 +96,7 @@
                             type="submit" 
                             name="status" 
                             value="{{ $key }}"
+                            onclick="const h = this.form.querySelector('input[name=status]'); if (h) h.disabled = true;"
                             class="min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] {{ ($statusAktif === $key) ? 'bg-[#BB080B] text-white font-semibold' : 'bg-[#F0EDE8] text-neutral-700 hover:bg-[#E8E5DF]' }}"
                         >
                             {{ $label }}
@@ -128,7 +143,7 @@
                                 <td class="py-3.5 px-4 text-right whitespace-nowrap space-x-2">
                                     @if($p->status->value === 'Draf')
                                         <a 
-                                            href="{{ route('dasbor.mahasiswa.ajukan.edit', ['layanan' => $p->layanan->slug, 'pengajuan' => $p->id]) }}" 
+                                            href="{{ route($rutePrefix . '.ajukan.edit', ['layanan' => $p->layanan->slug, 'pengajuan' => $p->id]) }}" 
                                             class="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#1B4D89] text-white hover:bg-[#153D6D] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4D89]"
                                         >
                                             <span>Lanjutkan</span>
@@ -136,7 +151,7 @@
                                         </a>
                                     @else
                                         <a 
-                                            href="{{ route('dasbor.mahasiswa.pengajuan.show', $p->id) }}" 
+                                            href="{{ route($rutePrefix . '.pengajuan.show', $p->id) }}" 
                                             class="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-medium border border-[#C9C5BE] bg-white text-[#191919] hover:bg-[#E8E5DF] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                                         >
                                             <span>Buka Detail</span>
@@ -157,7 +172,7 @@
                                             Anda belum pernah mengajukan permohonan surat atau berkas pada periode ini.
                                         </p>
                                         <a 
-                                            href="{{ route('layanan') }}" 
+                                            href="{{ route($ruteKatalog) }}" 
                                             class="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#BB080B] text-white text-xs font-semibold hover:bg-[#990609] transition-all shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                                         >
                                             Pilih Layanan di Katalog

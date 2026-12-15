@@ -121,4 +121,25 @@ return [
         'masa_retensi_tahun' => (int) env('FRS_ARSIP_RETENSI_TAHUN', 3),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Kebijakan Keamanan Sesi & Auto-Logout Idle
+    |--------------------------------------------------------------------------
+    |
+    | Mengatur batas tidak aktif (idle timeout) berbeda per kelompok peran:
+    | - Mahasiswa (& akun belum aktif): 5 menit (4 mnt hening + 60 dtk peringatan)
+    | - Dosen, Admin Fakultas, Dekan, Wakil Dekan, Super Admin: 10 menit
+    | - Ingat Saya (Remember Me): dikecualikan dari modal idle selama 7 hari
+    |
+    */
+
+    'sesi_keamanan' => [
+        'idle_mahasiswa_menit' => (int) env('FRS_IDLE_MAHASISWA_MENIT', 5),
+        'idle_staf_menit' => (int) env('FRS_IDLE_STAF_MENIT', 10),
+        'peringatan_detik' => (int) env('FRS_PERINGATAN_SESI_DETIK', 60),
+        'heartbeat_aktif_detik' => (int) env('FRS_HEARTBEAT_AKTIF_DETIK', 60),
+        'heartbeat_ingat_saya_detik' => (int) env('FRS_HEARTBEAT_INGAT_SAYA_DETIK', 120),
+        'ingat_saya_hari' => (int) env('FRS_INGAT_SAYA_HARI', 7),
+    ],
+
 ];

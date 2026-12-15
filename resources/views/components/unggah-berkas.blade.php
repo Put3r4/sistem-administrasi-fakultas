@@ -12,6 +12,8 @@
     'lihatUrl' => null,
     'unduhUrl' => null,
     'hapusUrl' => null,
+    'unggahUrl' => null,
+    'templateUrl' => null,
     'dapatDiedit' => true,
 ])
 
@@ -19,9 +21,12 @@
     $uploadId = $id ?? ('upload-' . md5(uniqid((string) mt_rand(), true)));
 
     // Bila instansi PersyaratanLayanan disertakan, ambil nilai dinamis dari basis data
+    $deskripsiPersyaratan = null;
     if ($persyaratan) {
         $label = $label === 'Unggah Berkas' ? $persyaratan->nama_persyaratan : $label;
         $wajib = $wajib ?: $persyaratan->wajib;
+        $deskripsiPersyaratan = trim((string) ($persyaratan->deskripsi ?? ''));
+        $deskripsiPersyaratan = $deskripsiPersyaratan !== '' ? $deskripsiPersyaratan : null;
         $bantuan = $bantuan ?? "Format {$persyaratan->format_diizinkan}. Maksimal {$persyaratan->ukuran_maks_mb} MB.";
         if (! $accept) {
             $formatList = array_map(fn($f) => '.' . strtolower(trim($f)), explode(',', $persyaratan->format_diizinkan));
@@ -51,32 +56,167 @@
 
 <div 
     class="w-full"
+    @if($persyaratan)
+        data-slot="{{ $persyaratan->kode_slot }}"
+    @endif
+    @pengajuan-tersimpan.window="sematkanPengajuan($event.detail)"
     x-data="{
         dragOver: false,
         file: {{ $fileAwal ? json_encode($fileAwal) : 'null' }},
         progress: {{ $fileAwal ? '100' : '0' }},
         uploading: false,
-        lihatUrl: '{{ $lihatUrl }}',
-        hapusUrl: '{{ $hapusUrl }}',
+        lihatUrl: @js($lihatUrl),
+        hapusUrl: @js($hapusUrl),
+        unggahUrl: @js($unggahUrl),
+        csrf: @js(csrf_token()),
+        slot: @js($persyaratan?->kode_slot),
+        galatUnggah: '',
         dapatDiedit: {{ $dapatDiedit ? 'true' : 'false' }},
+        init() {
+            this.$watch('file', (nilai) => {
+                if (!this.slot) {
+                    return;
+                }
+                this.$dispatch('berkas-berubah', {
+                    slot: this.slot,
+                    terisi: this.unggahUrl ? !!(nilai && nilai.id) : !!nilai,
+                });
+            });
+        },
+        sematkanPengajuan(detail) {
+            if (!detail || !detail.pengajuan_id || !this.unggahUrl) {
+                return;
+            }
+            const id = String(detail.pengajuan_id);
+            if (this.unggahUrl.endsWith('/' + id)) {
+                return;
+            }
+            this.unggahUrl = this.unggahUrl.replace(/\/$/, '') + '/' + id;
+        },
+        previewLokalUrl: null,
+        pratinjauTampil: false,
         handleDrop(e) {
             if (!this.dapatDiedit) return;
             this.dragOver = false;
             const droppedFiles = e.dataTransfer.files;
             if (droppedFiles.length > 0) {
-                this.simulateUpload(droppedFiles[0]);
+                this.$refs.fileInput.files = droppedFiles;
+                this.terimaBerkas(droppedFiles[0]);
             }
+        },
+        bersihkanPreviewLokal() {
+            if (this.previewLokalUrl) {
+                URL.revokeObjectURL(this.previewLokalUrl);
+                this.previewLokalUrl = null;
+            }
+        },
+        urlPratinjau() {
+            if (this.file && this.file.lihat_url) return this.file.lihat_url;
+            if (this.lihatUrl) return this.lihatUrl;
+            return this.previewLokalUrl;
+        },
+        adalahGambar() {
+            const jenis = this.file && this.file.jenis ? String(this.file.jenis).toUpperCase() : '';
+            return ['JPG', 'JPEG', 'PNG', 'GIF', 'WEBP'].includes(jenis);
+        },
+        adalahPdf() {
+            const jenis = this.file && this.file.jenis ? String(this.file.jenis).toUpperCase() : '';
+            return jenis === 'PDF';
         },
         handleSelect(e) {
             if (!this.dapatDiedit) return;
             const selectedFiles = e.target.files;
             if (selectedFiles.length > 0) {
-                this.simulateUpload(selectedFiles[0]);
+                this.terimaBerkas(selectedFiles[0]);
             }
+        },
+        terimaBerkas(f) {
+            if (this.uploading) {
+                return;
+            }
+            if (this.unggahUrl) {
+                this.unggahKeServer(f);
+                return;
+            }
+            this.simulateUpload(f);
+        },
+        unggahKeServer(f) {
+            const sizeInMb = (f.size / (1024 * 1024)).toFixed(1);
+            const ext = f.name.split('.').pop().toUpperCase();
+            this.bersihkanPreviewLokal();
+            this.previewLokalUrl = URL.createObjectURL(f);
+            this.uploading = true;
+            this.progress = 0;
+            this.galatUnggah = '';
+            this.file = {
+                nama: f.name,
+                ukuran: sizeInMb + ' MB',
+                jenis: ext,
+                lihat_url: null
+            };
+            const data = new FormData();
+            data.append('berkas', f);
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', this.unggahUrl);
+            xhr.setRequestHeader('X-CSRF-TOKEN', this.csrf);
+            xhr.setRequestHeader('Accept', 'application/json');
+            xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+            xhr.upload.onprogress = (event) => {
+                if (event.lengthComputable) {
+                    this.progress = Math.round((event.loaded / event.total) * 90);
+                }
+            };
+            xhr.onload = () => {
+                let hasil = {};
+                try {
+                    hasil = JSON.parse(xhr.responseText || '{}');
+                } catch (error) {
+                    hasil = {};
+                }
+                if (xhr.status < 200 || xhr.status >= 300 || !hasil.sukses) {
+                    const pesanBerkas = hasil.errors && hasil.errors.berkas ? hasil.errors.berkas[0] : '';
+                    this.galatUnggah = pesanBerkas || hasil.pesan || hasil.message || 'Berkas gagal diunggah. Silakan coba lagi.';
+                    this.file = null;
+                    this.progress = 0;
+                    this.uploading = false;
+                    this.pratinjauTampil = false;
+                    this.bersihkanPreviewLokal();
+                    if (this.$refs.fileInput) {
+                        this.$refs.fileInput.value = '';
+                    }
+                    return;
+                }
+                this.file = {
+                    id: hasil.berkas.id,
+                    nama: hasil.berkas.nama_asli,
+                    ukuran: hasil.berkas.ukuran,
+                    jenis: ext,
+                    lihat_url: hasil.berkas.lihat_url
+                };
+                this.hapusUrl = hasil.berkas.hapus_url || this.hapusUrl;
+                this.progress = 100;
+                this.uploading = false;
+                this.$dispatch('pengajuan-tersimpan', {
+                    pengajuan_id: hasil.pengajuan_id,
+                    kirim_url: hasil.kirim_url,
+                    draf_url: hasil.draf_url,
+                    edit_url: hasil.edit_url
+                });
+            };
+            xhr.onerror = () => {
+                this.galatUnggah = 'Berkas gagal diunggah. Periksa koneksi lalu coba lagi.';
+                this.file = null;
+                this.progress = 0;
+                this.uploading = false;
+                this.bersihkanPreviewLokal();
+            };
+            xhr.send(data);
         },
         simulateUpload(f) {
             const sizeInMb = (f.size / (1024 * 1024)).toFixed(1);
             const ext = f.name.split('.').pop().toUpperCase();
+            this.bersihkanPreviewLokal();
+            this.previewLokalUrl = URL.createObjectURL(f);
             this.uploading = true;
             this.progress = 20;
             this.file = {
@@ -95,12 +235,12 @@
             }, 100);
         },
         bukaPratinjau() {
-            if (this.file && this.file.lihat_url) {
-                window.open(this.file.lihat_url, '_blank');
-            } else if (this.lihatUrl) {
-                window.open(this.lihatUrl, '_blank');
-            } else if (this.file) {
-                alert('Pratinjau berkas: ' + this.file.nama);
+            this.pratinjauTampil = !this.pratinjauTampil;
+        },
+        bukaTabBaru() {
+            const url = this.urlPratinjau();
+            if (url) {
+                window.open(url, '_blank', 'noopener');
             }
         },
         removeFile() {
@@ -116,6 +256,8 @@
                 }).then(res => res.json()).then(data => {
                     this.file = null;
                     this.progress = 0;
+                    this.pratinjauTampil = false;
+                    this.bersihkanPreviewLokal();
                     if ($refs.fileInput) $refs.fileInput.value = '';
                 }).catch(() => {
                     alert('Gagal menghapus berkas.');
@@ -125,25 +267,46 @@
             this.file = null;
             this.progress = 0;
             this.uploading = false;
+            this.pratinjauTampil = false;
+            this.bersihkanPreviewLokal();
             if ($refs.fileInput) {
                 $refs.fileInput.value = '';
             }
         }
     }"
 >
-    @if($label)
-        <label class="block text-sm font-medium text-[#191919] mb-1.5">
-            {{ $label }}
-            @if($wajib)
-                <span class="text-[#BB080B] font-semibold" aria-hidden="true">*</span>
+    <div class="flex flex-wrap items-start justify-between gap-2 mb-1.5">
+        <div class="min-w-0 space-y-0.5">
+            @if($label)
+                <label class="block text-sm font-medium text-[#191919]">
+                    {{ $label }}
+                    @if($wajib)
+                        <span class="text-[#BB080B] font-semibold" aria-hidden="true">*</span>
+                    @endif
+                </label>
             @endif
-        </label>
-    @endif
+            @if($deskripsiPersyaratan)
+                <p class="text-xs text-neutral-500 leading-relaxed">{{ $deskripsiPersyaratan }}</p>
+            @endif
+        </div>
+        @if($templateUrl)
+            <a
+                href="{{ $templateUrl }}"
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-[#C9C5BE] bg-[#F0EDE8] text-[#191919] hover:bg-white hover:border-[#BB080B] transition-all shrink-0"
+                title="Unduh formulir kosong, isi dan tandatangani pihak terkait, lalu pindai dan unggah di sini."
+            >
+                <svg class="w-4 h-4 text-[#BB080B]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                </svg>
+                <span>Unduh Template</span>
+            </a>
+        @endif
+    </div>
 
     <input 
         x-ref="fileInput"
         id="{{ $uploadId }}"
-        name="{{ $name }}"
+        @unless($unggahUrl) name="{{ $name }}" @endunless
         type="file"
         class="hidden"
         accept="{{ $accept }}"
@@ -179,7 +342,7 @@
         x-cloak
         class="rounded-2xl border border-[#C9C5BE] bg-white p-4 shadow-xs"
     >
-        <div class="flex items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
                 <div class="w-10 h-10 rounded-xl bg-[#E8E5DF] flex items-center justify-center text-[#191919] font-bold text-xs uppercase shrink-0">
                     <span x-text="file ? file.jenis : 'FILE'"></span>
@@ -190,7 +353,7 @@
                         <span x-text="file ? file.ukuran : ''"></span>
                         <span>•</span>
                         <span x-show="uploading" class="text-amber-700 font-medium">Mengunggah (<span x-text="progress"></span>%)...</span>
-                        <span x-show="!uploading && progress === 100" class="text-emerald-700 font-medium flex items-center gap-1">
+                        <span x-show="!uploading && progress === 100 && (!unggahUrl || (file && file.id))" class="text-emerald-700 font-medium flex items-center gap-1">
                             <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
                             Siap diverifikasi
                         </span>
@@ -203,9 +366,22 @@
                 <button
                     type="button"
                     @click="bukaPratinjau()"
-                    class="px-2.5 py-1.5 text-xs font-medium text-[#191919] bg-[#E8E5DF] hover:bg-[#C9C5BE] rounded-lg transition-colors cursor-pointer"
+                    :aria-expanded="pratinjauTampil.toString()"
+                    class="min-h-[32px] px-2.5 py-1.5 text-xs font-medium text-[#191919] bg-[#E8E5DF] hover:bg-[#C9C5BE] rounded-lg transition-colors cursor-pointer"
                 >
-                    Lihat
+                    <span x-text="pratinjauTampil ? 'Tutup' : 'Lihat'"></span>
+                </button>
+                <button
+                    type="button"
+                    @click="bukaTabBaru()"
+                    x-show="urlPratinjau()"
+                    class="min-h-[32px] inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-[#191919] bg-white border border-[#C9C5BE] hover:bg-[#E8E5DF] rounded-lg transition-colors cursor-pointer"
+                    title="Buka berkas di tab baru"
+                >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path>
+                    </svg>
+                    <span>Tab Baru</span>
                 </button>
                 <template x-if="dapatDiedit">
                     <div class="flex items-center gap-1.5">
@@ -231,12 +407,44 @@
             </div>
         </div>
 
+        <!-- Pratinjau Berkas Langsung di Dalam Card -->
+        <div
+            x-show="pratinjauTampil"
+            x-cloak
+            x-transition.opacity
+            class="mt-3 pt-3 border-t border-[#C9C5BE]"
+        >
+            <template x-if="pratinjauTampil && urlPratinjau() && adalahGambar()">
+                <div class="rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/60 p-2 flex items-center justify-center">
+                    <img
+                        :src="urlPratinjau()"
+                        :alt="'Pratinjau ' + (file ? file.nama : 'berkas')"
+                        class="max-h-96 w-auto max-w-full rounded-lg object-contain"
+                    >
+                </div>
+            </template>
+            <template x-if="pratinjauTampil && urlPratinjau() && adalahPdf()">
+                <iframe
+                    :src="urlPratinjau()"
+                    :title="'Pratinjau ' + (file ? file.nama : 'berkas')"
+                    class="w-full h-96 rounded-xl border border-[#C9C5BE] bg-white"
+                ></iframe>
+            </template>
+            <p
+                x-show="!urlPratinjau() || (!adalahGambar() && !adalahPdf())"
+                class="rounded-xl border border-dashed border-[#C9C5BE] bg-[#F0EDE8]/40 px-4 py-6 text-center text-xs text-neutral-500"
+            >
+                Pratinjau tidak tersedia untuk berkas ini.
+            </p>
+        </div>
+
         <!-- Progress Bar -->
         <div x-show="uploading" class="w-full bg-[#E8E5DF] rounded-full h-1.5 mt-3 overflow-hidden">
             <div class="bg-[#BB080B] h-1.5 rounded-full transition-all duration-200" :style="'width: ' + progress + '%'"></div>
         </div>
     </div>
 
+    <p x-show="galatUnggah" x-cloak class="mt-1.5 text-xs text-[#BB080B] font-medium" x-text="galatUnggah"></p>
     @if($galat)
         <p class="mt-1.5 text-xs text-[#BB080B] flex items-center gap-1 font-medium">
             <svg class="w-3.5 h-3.5 shrink-0" fill="currentColor" viewBox="0 0 20 20" aria-hidden="true">

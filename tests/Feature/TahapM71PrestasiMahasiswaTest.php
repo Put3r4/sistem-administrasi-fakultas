@@ -132,7 +132,7 @@ class TahapM71PrestasiMahasiswaTest extends TestCase
                 'nama_kegiatan' => 'Seminar Nasional SINERGI Riset Multidisiplin',
                 'tanggal_kompetisi' => '2026-01-17',
                 'tempat' => 'Sumbawa Besar',
-                'nama_pembimbing' => 'Shinta Esabella, S.T., M.TI',
+                'dosen_pembimbing_id' => $this->dosen->id,
                 'url_kegiatan' => 'https://simadanews.com/sinergi-2026',
                 'nomor_wa' => '083115666180',
                 'sertifikat' => $fileSertifikat,
@@ -151,6 +151,8 @@ class TahapM71PrestasiMahasiswaTest extends TestCase
 
         $prestasi = PrestasiMahasiswa::where('user_id', $this->mahasiswaA->id)->first();
         $this->assertNotNull($prestasi);
+        $this->assertSame($this->dosen->id, $prestasi->dosen_pembimbing_id);
+        $this->assertSame('Shinta Esabella, M.TI', $prestasi->nama_pembimbing);
         $this->assertNotNull($prestasi->berkas_sertifikat_id);
         $this->assertNotNull($prestasi->berkas_dokumentasi_id);
 
@@ -507,13 +509,49 @@ class TahapM71PrestasiMahasiswaTest extends TestCase
      */
     public function test_perintah_prestasi_impor_dry_run_tidak_mengubah_basis_data(): void
     {
+        $berkasJawaban = $this->buatBerkasJawabanXlsx([
+            ['Cap Waktu', 'Email', 'Nama', 'NIM', 'Prodi', 'No WA', 'Nama Kompetisi', 'Tanggal', 'Tingkat', 'Jenis', 'Nama Kegiatan', 'Capaian'],
+            ['2026-06-21 10:00:00', 'tiajannatul@uts.ac.id', 'Tia Jannatul Marwanda', '221001024', 'Teknik Informatika', '083115666180', 'PIMNAS 37', '2026-06-20', 'Nasional', 'Akademik', 'Pekan Ilmiah Mahasiswa Nasional 37', 'Medali Emas'],
+        ]);
         $jumlahSebelum = PrestasiMahasiswa::count();
 
-        $this->artisan('prestasi:impor')
+        $this->artisan('prestasi:impor', ['--berkas' => $berkasJawaban])
+            ->expectsOutputToContain('Cocok: 1')
             ->expectsOutputToContain('DRY-RUN')
             ->assertExitCode(0);
 
         $jumlahSesudah = PrestasiMahasiswa::count();
         $this->assertEquals($jumlahSebelum, $jumlahSesudah);
+
+        unlink($berkasJawaban);
+    }
+
+    /**
+     * Buat berkas XLSX minimal (sheet pertama + shared strings) seperti ekspor jawaban Google Form.
+     *
+     * @param  array<int, array<int, string>>  $baris
+     */
+    protected function buatBerkasJawabanXlsx(array $baris): string
+    {
+        $daftarTeks = [];
+        $xmlBaris = '';
+        foreach ($baris as $indeksBaris => $sel) {
+            $xmlSel = '';
+            foreach ($sel as $indeksKolom => $nilai) {
+                $daftarTeks[] = htmlspecialchars($nilai, ENT_XML1);
+                $referensi = chr(ord('A') + $indeksKolom).($indeksBaris + 1);
+                $xmlSel .= '<c r="'.$referensi.'" t="s"><v>'.(count($daftarTeks) - 1).'</v></c>';
+            }
+            $xmlBaris .= '<row r="'.($indeksBaris + 1).'">'.$xmlSel.'</row>';
+        }
+
+        $jalur = tempnam(sys_get_temp_dir(), 'jawaban_prestasi_');
+        $zip = new ZipArchive;
+        $zip->open($jalur, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString('xl/sharedStrings.xml', '<?xml version="1.0" encoding="UTF-8"?><sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>'.implode('</t></si><si><t>', $daftarTeks).'</t></si></sst>');
+        $zip->addFromString('xl/worksheets/sheet1.xml', '<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'.$xmlBaris.'</sheetData></worksheet>');
+        $zip->close();
+
+        return $jalur;
     }
 }

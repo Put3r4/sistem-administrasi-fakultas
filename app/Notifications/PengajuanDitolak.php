@@ -39,7 +39,7 @@ class PengajuanDitolak extends Notification
             'nomor_tiket' => $tiket,
             'layanan' => $layanan,
             'alasan' => $alasanText,
-            'tautan' => route('dasbor.mahasiswa.pengajuan.show', $this->pengajuan->id),
+            'tautan' => $this->pengajuan->tautanDetailUntuk($notifiable),
             'waktu' => now()->toIso8601String(),
         ];
     }

@@ -67,6 +67,12 @@ class TahapM31SkemaModelSeederTest extends TestCase
         $this->assertNotNull($buktiCuti);
         $this->assertSame(KelasBerkas::Bukti, $buktiCuti->kelas_berkas);
         $this->assertSame(2, $buktiCuti->ukuran_maks_mb);
+
+        $buktiRekomendasi = PersyaratanLayanan::where('kode_slot', 'rekomendasi_berkas_pendukung')->first();
+        $this->assertNotNull($buktiRekomendasi);
+        $this->assertFalse($buktiRekomendasi->wajib);
+        $this->assertSame('Berkas Pendukung Rekomendasi (Opsional)', $buktiRekomendasi->nama_persyaratan);
+        $this->assertStringContainsString('pamflet', strtolower($buktiRekomendasi->deskripsi));
     }
 
     public function test_definisi_kolom_dan_langkah_layanan_09_terseeder_dengan_benar(): void
@@ -100,13 +106,10 @@ class TahapM31SkemaModelSeederTest extends TestCase
         $this->assertNotNull($tiketCounter);
         $this->assertSame(0, $tiketCounter->nomor_terakhir);
 
-        $kodeList = ['SPP', 'STD', 'STM', 'PIK', 'PP', 'DISP', 'SKT', 'SE'];
-        foreach ($kodeList as $kode) {
-            $suratCounter = PenghitungNomorSurat::where('kode_surat', $kode)->where('tahun', 2026)->first();
-            $this->assertNotNull($suratCounter, "Counter untuk kode {$kode} tahun 2026 harus ada.");
-            $this->assertGreaterThanOrEqual(0, $suratCounter->nomor_terakhir);
-            $this->assertSame(1, $suratCounter->nomor_awal);
-        }
+        $suratCounter = PenghitungNomorSurat::where('tahun', 2026)->get();
+        $this->assertCount(1, $suratCounter, 'Tahun akademik 2026 hanya memiliki satu penghitung nomor surat.');
+        $this->assertGreaterThanOrEqual(0, $suratCounter->first()->nomor_terakhir);
+        $this->assertSame(1, $suratCounter->first()->nomor_awal);
     }
 
     public function test_enum_m3_memiliki_nilai_dan_label_indonesia_baku(): void

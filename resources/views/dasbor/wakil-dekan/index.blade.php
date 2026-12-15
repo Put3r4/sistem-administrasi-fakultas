@@ -8,62 +8,29 @@
     </x-slot:breadcrumbs>
 
     @php
-        $data = \App\Support\DataDummyUi::dasborWakilDekan();
         $user = auth()->user();
-        $namaPengguna = $user ? $user->nama : 'Nora Dery Sofya, S.Kom., M.M.Inov';
+        $namaPengguna = $user ? $user->nama : 'Wakil Dekan';
         $isPratinjau = $isPratinjau ?? (request()->routeIs('pratinjau*') || session('mode_pratinjau', false));
-
-        // Metrik Pemantauan Sarpras Fakultas (Milestone 4)
-        $sarprasRingkasan = [
-            'reservasi_aktif' => 0,
-            'inventaris_dipinjam' => 0,
-            'terlambat' => 0,
-        ];
-
+        $data = \App\Support\DataDasborNyata::pimpinan();
         $statistikProdi = $data['statistik_prodi'];
-        $statistikLayanan = [];
-
-        if (! $isPratinjau) {
-            if (\Illuminate\Support\Facades\Schema::hasTable('prodi') && \Illuminate\Support\Facades\Schema::hasTable('profil_mahasiswa')) {
-                try {
-                    $prodis = \App\Models\Prodi::withCount(['mahasiswa as total_mhs' => function ($q) {
-                        $q->whereHas('user', fn ($u) => $u->where('status_akun', \App\Enums\StatusAkun::Aktif->value));
-                    }])->get();
-                    if ($prodis->isNotEmpty()) {
-                        $statistikProdi = $prodis->map(function ($p) {
-                            return [
-                                'nama' => $p->nama,
-                                'jenjang' => 'S1',
-                                'mahasiswa_aktif' => $p->total_mhs,
-                                'pengajuan' => \App\Models\Pengajuan::whereHas('user.profilMahasiswa', fn ($pm) => $pm->where('prodi_id', $p->id))->count(),
-                                'dokumen_terbit' => \App\Models\Dokumen::whereHas('pengajuan.user.profilMahasiswa', fn ($pm) => $pm->where('prodi_id', $p->id))->where('status', 'Sah')->count(),
-                            ];
-                        })->toArray();
-                    }
-                } catch (\Throwable) {
-                    $statistikProdi = $data['statistik_prodi'];
-                }
-            }
-
-            $sarprasRingkasan['reservasi_aktif'] = \App\Models\PeminjamanRuangan::where('status', \App\Enums\StatusPeminjamanRuangan::Disetujui)->count();
-            $sarprasRingkasan['inventaris_dipinjam'] = (int) \App\Models\DetailPeminjamanInventaris::whereHas('peminjaman', fn ($q) => $q->whereIn('status', [
+        $sarprasRingkasan = [
+            'reservasi_aktif' => \App\Models\PeminjamanRuangan::where('status', \App\Enums\StatusPeminjamanRuangan::Disetujui)->count(),
+            'inventaris_dipinjam' => (int) \App\Models\DetailPeminjamanInventaris::whereHas('peminjaman', fn ($q) => $q->whereIn('status', [
                 \App\Enums\StatusPeminjamanInventaris::Disetujui,
                 \App\Enums\StatusPeminjamanInventaris::Dipinjam,
                 \App\Enums\StatusPeminjamanInventaris::Terlambat,
-            ]))->sum('jumlah');
-            $sarprasRingkasan['terlambat'] = \App\Models\PeminjamanInventaris::where('status', \App\Enums\StatusPeminjamanInventaris::Terlambat)->count();
-
-            // Statistik Pengajuan & Dokumen Per Layanan (Data Nyata M5)
-            $statistikLayanan = \App\Models\Layanan::where('is_active', true)->orderBy('urutan')->get()->map(function ($l) {
-                return [
-                    'kode' => $l->kode,
-                    'nama' => $l->nama,
-                    'kelompok' => ucfirst($l->kelompok ?? 'Persuratan'),
-                    'total_pengajuan' => \App\Models\Pengajuan::where('layanan_id', $l->id)->count(),
-                    'dokumen_terbit' => \App\Models\Dokumen::whereHas('pengajuan', fn ($q) => $q->where('layanan_id', $l->id))->where('status', 'Sah')->count(),
-                ];
-            })->toArray();
-        }
+            ]))->sum('jumlah_pinjam'),
+            'terlambat' => \App\Models\PeminjamanInventaris::where('status', \App\Enums\StatusPeminjamanInventaris::Terlambat)->count(),
+        ];
+        $statistikLayanan = \App\Models\Layanan::where('is_active', true)->orderBy('urutan')->get()->map(function ($l) {
+            return [
+                'kode' => $l->kode,
+                'nama' => $l->nama,
+                'kelompok' => ucfirst($l->kelompok ?? 'Persuratan'),
+                'total_pengajuan' => \App\Models\Pengajuan::bukanDrafAtauDibatalkan()->where('layanan_id', $l->id)->count(),
+                'dokumen_terbit' => \App\Models\Dokumen::whereHas('pengajuan', fn ($q) => $q->where('layanan_id', $l->id))->where('status', 'Sah')->count(),
+            ];
+        })->toArray();
     @endphp
 
     <div class="space-y-6">
@@ -73,8 +40,8 @@
                 <div class="flex items-center gap-2.5">
                     <span class="w-2.5 h-2.5 rounded-full bg-[#945B00] shrink-0 animate-pulse" aria-hidden="true"></span>
                     <div class="text-xs">
-                        <span class="font-bold">Mode pratinjau: data contoh</span>
-                        <span class="text-neutral-700 ml-1">· Anda sedang memeriksa antarmuka Dasbor Wakil Dekan dengan data simulasi FRS UTS.</span>
+                        <span class="font-bold">Mode pratinjau antarmuka</span>
+                        <span class="text-neutral-700 ml-1">· Angka dan daftar pada dasbor ini berasal dari data sistem.</span>
                     </div>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
@@ -215,7 +182,7 @@
             </div>
 
             <div class="divide-y divide-[#C9C5BE]/60">
-                @foreach($data['periode_layanan'] as $item)
+                @forelse($data['periode_layanan'] as $item)
                     <div class="py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div class="space-y-1">
                             <div class="flex items-center gap-2">
@@ -257,7 +224,9 @@
                             <span class="text-[10px] text-neutral-500 italic hidden sm:inline">Memerlukan otorisasi Dekan</span>
                         </div>
                     </div>
-                @endforeach
+                @empty
+                    <p class="py-4 text-xs text-neutral-500">Belum ada jadwal layanan pada periode akademik aktif.</p>
+                @endforelse
             </div>
         </div>
 
@@ -276,7 +245,7 @@
                 </div>
 
                 <div class="divide-y divide-[#C9C5BE]/60">
-                    @foreach($data['dokumen_atas_nama_dekan'] as $dok)
+                    @forelse($data['dokumen_atas_nama_dekan'] as $dok)
                         <div class="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div class="space-y-1">
                                 <p class="text-xs font-bold text-[#191919] leading-snug">{{ $dok['judul'] }}</p>
@@ -307,7 +276,9 @@
                                 </button>
                             </div>
                         </div>
-                    @endforeach
+                    @empty
+                        <p class="py-4 text-xs text-neutral-500">Belum ada dokumen yang diterbitkan.</p>
+                    @endforelse
                 </div>
             </div>
 
@@ -316,13 +287,13 @@
                 <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
                     <div>
                         <h2 class="text-base font-bold text-[#191919]">Statistik Per Program Studi</h2>
-                        <p class="text-xs text-neutral-500 mt-0.5">Sebaran berkas pengajuan dan dokumen di 4 program studi FRS UTS.</p>
+                        <p class="text-xs text-neutral-500 mt-0.5">Sebaran berkas pengajuan dan dokumen pada program studi fakultas.</p>
                     </div>
-                    <span class="text-xs text-neutral-500 font-mono">4 Prodi Aktif</span>
+                    <span class="text-xs text-neutral-500 font-mono">{{ count($statistikProdi) }} Prodi</span>
                 </div>
 
                 <div class="space-y-3">
-                    @foreach($statistikProdi as $prodi)
+                    @forelse($statistikProdi as $prodi)
                         <div class="p-3.5 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE]/60 flex items-center justify-between gap-3">
                             <div class="space-y-0.5">
                                 <div class="flex items-center gap-2">
@@ -345,7 +316,9 @@
                                 </div>
                             </div>
                         </div>
-                    @endforeach
+                    @empty
+                        <p class="text-xs text-neutral-500">Belum ada program studi.</p>
+                    @endforelse
                 </div>
             </div>
 

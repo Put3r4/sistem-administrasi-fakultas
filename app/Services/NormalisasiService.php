@@ -222,15 +222,65 @@ class NormalisasiService
     /**
      * Format tanggal panjang resmi Indonesia: "13 November 2026".
      * Dilarang menggunakan format garis miring pada badan surat resmi.
+     * Nilai kosong/invalid tidak melempar — dipakai aman di pratinjau isian parsial.
      */
-    public function formatTanggalPanjang(CarbonInterface|string $date): string
+    public function formatTanggalPanjang(CarbonInterface|string|null $date): string
     {
-        $dt = is_string($date) ? Carbon::parse($date) : $date;
+        $dt = $this->parseTanggalAman($date);
+        if ($dt === null) {
+            return $this->teksTanggalCadangan($date);
+        }
+
         $hari = $dt->day;
         $bulan = $this->namaBulanIndonesia[$dt->month] ?? $dt->format('F');
         $tahun = $dt->year;
 
         return "{$hari} {$bulan} {$tahun}";
+    }
+
+    /** Tanggal + jam WITA, mis. "4 Desember 2026, 15.45 WITA". */
+    public function formatTanggalWaktu(CarbonInterface|string|null $date): string
+    {
+        $dt = $this->parseTanggalAman($date);
+        if ($dt === null) {
+            return '';
+        }
+
+        return $dt->copy()->setTimezone('Asia/Makassar')->translatedFormat('d F Y, H.i').' WITA';
+    }
+
+    /**
+     * Gabungkan tanggal isian dan jam (HH.MM / HH:MM) menjadi teks tampilan lengkap.
+     * Contoh: "5 Desember 2026, 08.00 WITA".
+     */
+    public function formatTanggalDanJam(CarbonInterface|string|null $tanggal, mixed $jam = null): string
+    {
+        $tanggalFmt = trim($this->formatTanggalPanjang($tanggal));
+        if ($tanggalFmt === '' || $tanggalFmt === '-') {
+            $tanggalFmt = '';
+        }
+
+        $jamFmt = trim((string) ($jam ?? ''));
+        if ($jamFmt !== '') {
+            $jamFmt = str_replace(':', '.', $jamFmt);
+            if (! str_ends_with(mb_strtoupper($jamFmt), 'WITA')) {
+                $jamFmt .= ' WITA';
+            }
+        }
+
+        if ($tanggalFmt !== '' && $jamFmt !== '') {
+            return "{$tanggalFmt}, {$jamFmt}";
+        }
+
+        if ($tanggalFmt !== '') {
+            return $tanggalFmt;
+        }
+
+        if ($jamFmt !== '') {
+            return $jamFmt;
+        }
+
+        return '-';
     }
 
     /**
@@ -243,7 +293,8 @@ class NormalisasiService
         } elseif (is_numeric($bulan)) {
             $angkaBulan = (int) $bulan;
         } else {
-            $angkaBulan = Carbon::parse((string) $bulan)->month;
+            $dt = $this->parseTanggalAman((string) $bulan);
+            $angkaBulan = $dt?->month ?? 1;
         }
 
         return $this->petaRomawiBulan[$angkaBulan] ?? 'I';
@@ -252,10 +303,20 @@ class NormalisasiService
     /**
      * Format rentang tanggal resmi sesuai aturan R-32 s.d. R-35 pada 20-Aturan-Penyesuaian.md.
      */
-    public function formatRentangTanggal(CarbonInterface|string $mulai, CarbonInterface|string $selesai): string
+    public function formatRentangTanggal(CarbonInterface|string|null $mulai, CarbonInterface|string|null $selesai): string
     {
-        $dtMulai = is_string($mulai) ? Carbon::parse($mulai) : $mulai;
-        $dtSelesai = is_string($selesai) ? Carbon::parse($selesai) : $selesai;
+        $dtMulai = $this->parseTanggalAman($mulai);
+        $dtSelesai = $this->parseTanggalAman($selesai);
+
+        if ($dtMulai === null && $dtSelesai === null) {
+            return '-';
+        }
+        if ($dtMulai === null) {
+            return $this->formatTanggalPanjang($dtSelesai);
+        }
+        if ($dtSelesai === null) {
+            return $this->formatTanggalPanjang($dtMulai);
+        }
 
         // R-32: Durasi 1 hari (tanggal sama)
         if ($dtMulai->isSameDay($dtSelesai)) {
@@ -279,5 +340,71 @@ class NormalisasiService
 
         // R-35: Beda tahun (lintas tahun): "15 Desember 2025 s.d. 15 Februari 2026"
         return $this->formatTanggalPanjang($dtMulai).' s.d. '.$this->formatTanggalPanjang($dtSelesai);
+    }
+
+    /**
+     * Parse tanggal tanpa melempar; mendukung Y-m-d dan d/m/Y dari Flatpickr.
+     */
+    protected function parseTanggalAman(CarbonInterface|string|null $date): ?CarbonInterface
+    {
+        if ($date instanceof CarbonInterface) {
+            return $date;
+        }
+
+        if ($date === null) {
+            return null;
+        }
+
+        $nilai = trim((string) $date);
+        if ($nilai === '') {
+            return null;
+        }
+
+        // Utamakan format lokal (d/m/Y) agar "10/12/2026" tidak terbaca m/d/Y (12 Oktober).
+        if (preg_match('/^\d{1,2}[\/\-]\d{1,2}[\/\-]\d{4}$/', $nilai) === 1) {
+            foreach (['d/m/Y', 'd-m-Y'] as $format) {
+                try {
+                    $dt = Carbon::createFromFormat($format, $nilai);
+                    if ($dt instanceof CarbonInterface) {
+                        return $dt;
+                    }
+                } catch (\Throwable) {
+                    // coba format berikutnya
+                }
+            }
+        }
+
+        try {
+            return Carbon::parse($nilai);
+        } catch (\Throwable) {
+            // lanjut ke format eksplisit lain
+        }
+
+        foreach (['Y/m/d', 'Y-m-d'] as $format) {
+            try {
+                $dt = Carbon::createFromFormat($format, $nilai);
+                if ($dt instanceof CarbonInterface) {
+                    return $dt;
+                }
+            } catch (\Throwable) {
+                // coba format berikutnya
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Cadangan tampilan bila parse gagal: teks mentah yang disanitasi, atau '-'.
+     */
+    protected function teksTanggalCadangan(CarbonInterface|string|null $date): string
+    {
+        if (! is_string($date)) {
+            return '-';
+        }
+
+        $aman = preg_replace('/[^\p{L}\p{N}\s\.\,\-\/]/u', '', trim($date)) ?? '';
+
+        return $aman !== '' ? $aman : '-';
     }
 }

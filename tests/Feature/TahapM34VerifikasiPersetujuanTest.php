@@ -22,6 +22,7 @@ use Database\Seeders\PeranSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -144,7 +145,7 @@ class TahapM34VerifikasiPersetujuanTest extends TestCase
         $this->assertSame($this->admin2->id, $hasil->diproses_oleh);
     }
 
-    public function test_penilaian_per_butir_persyaratan_sesuai_atau_ditolak(): void
+    public function test_penilaian_per_butir_hanya_revisi_atau_batal(): void
     {
         $syarat = PersyaratanLayanan::create([
             'layanan_id' => $this->layanan09->id,
@@ -164,19 +165,13 @@ class TahapM34VerifikasiPersetujuanTest extends TestCase
             'nomor_tiket' => 'FRS-2026-000103',
         ]);
 
-        // 1. Menandai Sesuai
+        // Sesuai per butir ditolak — hanya lewat Setujui akhir
         $this->actingAs($this->admin1)->post(
             route('dasbor.admin-fakultas.antrean.nilai', ['pengajuan' => $pengajuan->id, 'persyaratan' => $syarat->id]),
             ['status' => 'Sesuai']
-        )->assertRedirect();
+        )->assertSessionHasErrors('status');
 
-        $this->assertDatabaseHas('status_persyaratan_pengajuan', [
-            'pengajuan_id' => $pengajuan->id,
-            'persyaratan_id' => $syarat->id,
-            'status' => StatusPersyaratan::Sesuai->value,
-        ]);
-
-        // 2. Menandai Ditolak dengan catatan revisi
+        // Revisi Berkas dengan catatan
         $this->actingAs($this->admin1)->post(
             route('dasbor.admin-fakultas.antrean.nilai', ['pengajuan' => $pengajuan->id, 'persyaratan' => $syarat->id]),
             [
@@ -190,6 +185,18 @@ class TahapM34VerifikasiPersetujuanTest extends TestCase
             'persyaratan_id' => $syarat->id,
             'status' => StatusPersyaratan::Ditolak->value,
             'catatan_revisi' => 'Foto KTM buram tidak terbaca',
+        ]);
+
+        // Batalkan tanda revisi
+        $this->actingAs($this->admin1)->post(
+            route('dasbor.admin-fakultas.antrean.nilai', ['pengajuan' => $pengajuan->id, 'persyaratan' => $syarat->id]),
+            ['status' => 'Menunggu']
+        )->assertRedirect();
+
+        $this->assertDatabaseHas('status_persyaratan_pengajuan', [
+            'pengajuan_id' => $pengajuan->id,
+            'persyaratan_id' => $syarat->id,
+            'status' => StatusPersyaratan::Menunggu->value,
         ]);
     }
 
@@ -253,8 +260,11 @@ class TahapM34VerifikasiPersetujuanTest extends TestCase
         Notification::assertSentTo($this->admin1, BerkasDiunggahUlang::class);
     }
 
-    public function test_persetujuan_gagal_bila_ada_persyaratan_wajib_belum_sesuai(): void
+    public function test_setujui_otomatis_menandai_semua_berkas_sesuai(): void
     {
+        Storage::fake('local');
+        Notification::fake();
+
         $syarat = PersyaratanLayanan::create([
             'layanan_id' => $this->layanan09->id,
             'kode_slot' => 'syarat_cek_setuju',
@@ -276,33 +286,39 @@ class TahapM34VerifikasiPersetujuanTest extends TestCase
         StatusPersyaratanPengajuan::create([
             'pengajuan_id' => $pengajuan->id,
             'persyaratan_id' => $syarat->id,
-            'status' => StatusPersyaratan::Menunggu, // Masih Menunggu
+            'status' => StatusPersyaratan::Menunggu,
         ]);
 
-        // Mencoba menyetujui -> gagal
-        $response = $this->actingAs($this->admin1)->post(
-            route('dasbor.admin-fakultas.antrean.setujui', $pengajuan->id)
-        );
-        $response->assertSessionHasErrors('persyaratan');
-        $this->assertNotSame(StatusPengajuan::Disetujui, $pengajuan->fresh()->status);
-
-        // Ubah status syarat menjadi Sesuai
-        StatusPersyaratanPengajuan::where('pengajuan_id', $pengajuan->id)
-            ->where('persyaratan_id', $syarat->id)
-            ->update(['status' => StatusPersyaratan::Sesuai]);
-
-        // Menyetujui ulang -> Berhasil!
+        // Setujui tanpa penilaian Sesuai manual → auto-Sesuai + terbit
         $responseSukses = $this->actingAs($this->admin1)->post(
             route('dasbor.admin-fakultas.antrean.setujui', $pengajuan->id),
             ['catatan_persetujuan' => 'Semua berkas sah.']
         );
         $responseSukses->assertRedirect();
-        $this->assertSame(StatusPengajuan::Disetujui, $pengajuan->fresh()->status);
+        $pengajuan->refresh();
+        $this->assertSame(StatusPengajuan::Diterbitkan, $pengajuan->status);
+        $this->assertNotNull($pengajuan->dokumenSah);
+        $this->assertDatabaseHas('status_persyaratan_pengajuan', [
+            'pengajuan_id' => $pengajuan->id,
+            'persyaratan_id' => $syarat->id,
+            'status' => StatusPersyaratan::Sesuai->value,
+        ]);
     }
 
-    public function test_penolakan_pengajuan_wajib_alasan_substantif(): void
+    public function test_tolak_ui_utama_mengembalikan_untuk_revisi(): void
     {
         Notification::fake();
+
+        $syarat = PersyaratanLayanan::create([
+            'layanan_id' => $this->layanan09->id,
+            'kode_slot' => 'ktm_tolak_revisi',
+            'nama_persyaratan' => 'Scan KTM',
+            'wajib' => true,
+            'format_diizinkan' => 'PDF',
+            'kelas_berkas' => 'bukti',
+            'ukuran_maks_mb' => 2,
+            'urutan' => 1,
+        ]);
 
         $pengajuan = Pengajuan::factory()->create([
             'user_id' => $this->mahasiswa->id,
@@ -311,25 +327,32 @@ class TahapM34VerifikasiPersetujuanTest extends TestCase
             'nomor_tiket' => 'FRS-2026-000106',
         ]);
 
-        // Tolak tanpa alasan -> gagal
+        // Tanpa tanda revisi → gagal
         $resGagal = $this->actingAs($this->admin1)->post(
             route('dasbor.admin-fakultas.antrean.tolak', $pengajuan->id),
             ['alasan_penolakan' => '']
         );
         $resGagal->assertSessionHasErrors('alasan_penolakan');
 
-        // Tolak dengan alasan
+        StatusPersyaratanPengajuan::create([
+            'pengajuan_id' => $pengajuan->id,
+            'persyaratan_id' => $syarat->id,
+            'status' => StatusPersyaratan::Ditolak,
+            'catatan_revisi' => 'Scan buram, unggah ulang.',
+        ]);
+
         $resSukses = $this->actingAs($this->admin1)->post(
             route('dasbor.admin-fakultas.antrean.tolak', $pengajuan->id),
-            ['alasan_penolakan' => 'Mahasiswa tercatat telah mengambil cuti akademik pada semester ini.']
+            ['alasan_penolakan' => '']
         );
         $resSukses->assertRedirect();
 
-        $pengajuanTolak = $pengajuan->fresh();
-        $this->assertSame(StatusPengajuan::Ditolak, $pengajuanTolak->status);
-        $this->assertSame($this->admin1->id, $pengajuanTolak->ditolak_oleh);
+        $pengajuanRevisi = $pengajuan->fresh();
+        $this->assertSame(StatusPengajuan::PerluRevisi, $pengajuanRevisi->status);
+        $this->assertStringContainsString('Scan buram', (string) $pengajuanRevisi->alasan_penolakan);
 
-        Notification::assertSentTo($this->mahasiswa, PengajuanDitolak::class);
+        Notification::assertSentTo($this->mahasiswa, PerluRevisi::class);
+        Notification::assertNotSentTo($this->mahasiswa, PengajuanDitolak::class);
     }
 
     public function test_catatan_internal_fakultas_tidak_bocor_ke_pemohon(): void

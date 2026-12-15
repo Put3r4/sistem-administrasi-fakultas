@@ -19,6 +19,7 @@
         $kaprodiAktifUser = $jabatanAktifMap->get('kaprodi');
         $sekprodiAktifUser = $jabatanAktifMap->get('sekprodi');
         $kepalaLabAktifUser = $jabatanAktifMap->get('kepala_lab');
+        $namaLabTerpilih = old('nama_lab', $kepalaLabAktifUser?->nama_lab);
         $slotFakultasMap = $jabatanAktifFakultas->groupBy(fn ($j) => $j->jenis instanceof \App\Enums\JenisJabatan ? $j->jenis->value : (string) $j->jenis);
 
         $identitas = '-';
@@ -119,7 +120,7 @@
                         >
                             Nonaktifkan Akun
                         </button>
-                    @else
+                    @elseif(! $targetUser->dianonimkan_pada)
                         <button 
                             type="button" 
                             onclick="window.dispatchEvent(new CustomEvent('buka-modal-aktifkan-akun'))"
@@ -129,7 +130,7 @@
                         </button>
                     @endif
 
-                    @if(! $isSuperAdmin)
+                    @if(! $isSuperAdmin && ! $targetUser->dianonimkan_pada)
                         <button 
                             type="button" 
                             onclick="window.dispatchEvent(new CustomEvent('buka-modal-perpanjang-akun'))"
@@ -172,6 +173,8 @@
                     class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4"
                     x-data="{
                         peranDipilih: @js(old('peran_kodes', $peranSekarangKodes)),
+                        kaprodiProdiId: @js((string) old('kaprodi_prodi_id', $kaprodiAktifUser?->prodi_id ?? '')),
+                        sekprodiProdiId: @js((string) old('sekprodi_prodi_id', $sekprodiAktifUser?->prodi_id ?? '')),
                         punyaPeran(kode) {
                             return this.peranDipilih.includes(kode);
                         }
@@ -234,7 +237,7 @@
                             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#C9C5BE]/60 pb-2.5">
                                 <div>
                                     <h4 class="font-bold text-[#191919]">Penugasan Multi-Peran Dosen &amp; Jabatan Prodi</h4>
-                                    <p class="text-[11px] text-neutral-500">Dosen dapat merangkap Pembimbing Akademik, Kaprodi (maks. 1/prodi), Sekprodi, dan Kepala Lab.</p>
+                                    <p class="text-[11px] text-neutral-500">Kuota Kaprodi dan Sekretaris Program Studi masing-masing 1 per Prodi serta tidak dapat dirangkap oleh 1 dosen yang sama. Keduanya tetap dapat merangkap Dosen PA maupun Kepala Lab.</p>
                                 </div>
                             </div>
 
@@ -277,8 +280,14 @@
 
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                                 <div>
-                                    <label class="block font-semibold text-[#191919] mb-1">Kaprodi (Maks. 1 per Prodi · 4 Prodi)</label>
-                                    <select name="kaprodi_prodi_id" class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:ring-2 focus:ring-[#BB080B]">
+                                    <label class="block font-semibold text-[#191919] mb-1">Kaprodi (Maks. 1 per Prodi)</label>
+                                    <select
+                                        name="kaprodi_prodi_id"
+                                        x-model="kaprodiProdiId"
+                                        @change="if (kaprodiProdiId) sekprodiProdiId = ''"
+                                        :disabled="sekprodiProdiId !== ''"
+                                        class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:ring-2 focus:ring-[#BB080B] disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed"
+                                    >
                                         <option value="">-- Tidak Menjabat Kaprodi --</option>
                                         @foreach($daftarProdi as $prodi)
                                             @php
@@ -287,17 +296,27 @@
                                             @endphp
                                             <option
                                                 value="{{ $prodi->id }}"
+                                                @disabled($diisiLain)
                                                 @selected((int) old('kaprodi_prodi_id', $kaprodiAktifUser?->prodi_id) === (int) $prodi->id)
                                             >
                                                 {{ $prodi->nama }} ({{ $prodi->kode }}){{ $diisiLain ? ' — Terisi: ' . ($pemegangKaprodi->dosen?->nama ?? 'Dosen Lain') : '' }}
                                             </option>
                                         @endforeach
                                     </select>
+                                    <p x-show="sekprodiProdiId !== ''" x-cloak class="mt-1 text-[10px] text-amber-700 font-medium">
+                                        Terkunci karena dosen ini ditetapkan sebagai Sekretaris Program Studi.
+                                    </p>
                                 </div>
 
                                 <div>
-                                    <label class="block font-semibold text-[#191919] mb-1">Sekprodi Program Studi</label>
-                                    <select name="sekprodi_prodi_id" class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:ring-2 focus:ring-[#BB080B]">
+                                    <label class="block font-semibold text-[#191919] mb-1">Sekretaris Program Studi (Maks. 1 per Prodi)</label>
+                                    <select
+                                        name="sekprodi_prodi_id"
+                                        x-model="sekprodiProdiId"
+                                        @change="if (sekprodiProdiId) kaprodiProdiId = ''"
+                                        :disabled="kaprodiProdiId !== ''"
+                                        class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:ring-2 focus:ring-[#BB080B] disabled:bg-neutral-100 disabled:text-neutral-500 disabled:cursor-not-allowed"
+                                    >
                                         <option value="">-- Tidak Menjabat Sekprodi --</option>
                                         @foreach($daftarProdi as $prodi)
                                             @php
@@ -306,12 +325,16 @@
                                             @endphp
                                             <option
                                                 value="{{ $prodi->id }}"
+                                                @disabled($diisiLain)
                                                 @selected((int) old('sekprodi_prodi_id', $sekprodiAktifUser?->prodi_id) === (int) $prodi->id)
                                             >
                                                 {{ $prodi->nama }} ({{ $prodi->kode }}){{ $diisiLain ? ' — Terisi: ' . ($pemegangSekprodi->dosen?->nama ?? 'Dosen Lain') : '' }}
                                             </option>
                                         @endforeach
                                     </select>
+                                    <p x-show="kaprodiProdiId !== ''" x-cloak class="mt-1 text-[10px] text-amber-700 font-medium">
+                                        Terkunci karena dosen ini ditetapkan sebagai Kaprodi.
+                                    </p>
                                 </div>
 
                                 <div>
@@ -335,13 +358,19 @@
 
                                 <div>
                                     <label class="block font-semibold text-[#191919] mb-1">Nama Laboratorium (Jika Kepala Lab)</label>
-                                    <input
-                                        type="text"
-                                        name="nama_lab"
-                                        value="{{ old('nama_lab', $kepalaLabAktifUser?->nama_lab) }}"
-                                        placeholder="Contoh: Laboratorium Informatika"
-                                        class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:ring-2 focus:ring-[#BB080B]"
-                                    >
+                                    <select name="nama_lab" class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:ring-2 focus:ring-[#BB080B]">
+                                        <option value="">-- Pilih Laboratorium Terdaftar --</option>
+                                        @foreach($daftarLaboratorium as $lab)
+                                            <option value="{{ $lab->nama }}" @selected($namaLabTerpilih === $lab->nama)>
+                                                {{ $lab->nama }}
+                                            </option>
+                                        @endforeach
+                                        @if($namaLabTerpilih && ! $daftarLaboratorium->contains('nama', $namaLabTerpilih))
+                                            <option value="{{ $namaLabTerpilih }}" selected>
+                                                {{ $namaLabTerpilih }} (Tersimpan sebelumnya)
+                                            </option>
+                                        @endif
+                                    </select>
                                 </div>
                             </div>
                         </div>
@@ -415,6 +444,54 @@
                     </dl>
                 </div>
 
+                <!-- Ubah Identitas Langsung (Khusus Super Admin; tercatat pada log khusus Super Admin) -->
+                <section id="ubah-identitas" class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-5">
+                    <div class="border-b border-[#C9C5BE] pb-4">
+                        <h3 class="text-base font-bold text-[#191919]">Ubah Identitas Langsung</h3>
+                        <p class="text-xs text-neutral-500 mt-0.5">
+                            Koreksi identitas apa pun milik akun ini tanpa permohonan. Alasan dan kata sandi Anda wajib diisi. Perubahan hanya tercatat pada log khusus Super Admin dan tidak ditampilkan kepada pengguna.
+                        </p>
+                    </div>
+
+                    <x-form-perubahan-identitas
+                        :target="$targetUser"
+                        :kolom="$kolomIdentitas"
+                        :action="route('dasbor.super-admin.kelola-akun.ubah-identitas', $targetUser)"
+                        mode="langsung"
+                        :daftar-prodi="$daftarProdi"
+                        :daftar-angkatan="$daftarAngkatan"
+                        label-kata-sandi="Kata Sandi Super Admin"
+                    />
+
+                    @if($riwayatUbahLangsung->isNotEmpty())
+                        <div class="pt-5 border-t border-[#C9C5BE] space-y-3">
+                            <h4 class="font-bold text-xs uppercase tracking-wider text-neutral-600">Log Perubahan Langsung (Khusus Super Admin)</h4>
+                            <div class="space-y-2.5">
+                                @foreach($riwayatUbahLangsung as $log)
+                                    <div class="p-3.5 rounded-2xl bg-[#F0EDE8]/45 border border-[#C9C5BE]/80 space-y-1.5 text-xs">
+                                        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500">
+                                            <span class="font-semibold text-[#191919]">{{ $log->nama_pelaku }}</span>
+                                            <span class="font-mono tabular-nums">{{ $log->created_at?->format('d/m/Y H:i') }} WITA</span>
+                                        </div>
+                                        <ul class="space-y-1">
+                                            @foreach(($log->data['perubahan'] ?? []) as $kunciKolom => $nilai)
+                                                @php $kolomLog = \App\Enums\KolomIdentitas::tryFrom((string) $kunciKolom); @endphp
+                                                <li class="break-words">
+                                                    <span class="font-semibold text-[#191919]">{{ $kolomLog?->label() ?? $kunciKolom }}:</span>
+                                                    <span class="text-neutral-500 line-through">{{ $kolomLog?->tampilkan($nilai['lama'] ?? null) ?? ($nilai['lama'] ?? '-') }}</span>
+                                                    <span class="text-neutral-400">&rarr;</span>
+                                                    <span class="font-bold text-[#191919]">{{ $kolomLog?->tampilkan($nilai['baru'] ?? null) ?? ($nilai['baru'] ?? '-') }}</span>
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                        <p class="text-[11px] text-neutral-600"><span class="font-semibold">Alasan:</span> {{ $log->data['alasan'] ?? '-' }}</p>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+                </section>
+
                 <!-- Riwayat Jabatan Struktural (Khusus Dosen / Pejabat) -->
                 @if($targetUser->jabatanDosen && $targetUser->jabatanDosen->isNotEmpty())
                     <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
@@ -428,7 +505,7 @@
                                 <div class="p-3.5 rounded-2xl border border-[#C9C5BE] bg-[#F0EDE8]/40 flex items-center justify-between text-xs">
                                     <div>
                                         <p class="font-bold text-[#191919]">
-                                            {{ strtoupper($jab->jenis) }} · {{ $jab->prodi?->nama ?? 'Fakultas' }}
+                                            {{ $jab->jenis instanceof \App\Enums\JenisJabatan ? $jab->jenis->label() : strtoupper((string) $jab->jenis) }} · {{ $jab->prodi?->nama ?? 'Fakultas' }}@if($jab->nama_lab) · {{ $jab->nama_lab }}@endif
                                         </p>
                                         <p class="text-[11px] text-neutral-500 font-mono">
                                             Mulai: {{ $jab->mulai ? $jab->mulai->format('d/m/Y') : '-' }} 
@@ -462,18 +539,18 @@
                                 <div class="p-3.5 rounded-2xl border border-[#C9C5BE] bg-[#F0EDE8]/40 flex items-center justify-between text-xs">
                                     <div>
                                         <p class="font-bold text-[#191919]">
-                                            {{ strtoupper($rel->jenis) }} · {{ $targetUser->punyaPeranDiDb(\App\Enums\PeranKode::Mahasiswa) ? 'Dosen: ' . ($rel->dosen?->nama ?? '-') : 'Mahasiswa: ' . ($rel->mahasiswa?->nama ?? '-') }}
+                                            {{ strtoupper($rel->jenis instanceof \App\Enums\JenisRelasi ? $rel->jenis->value : (string) $rel->jenis) }} · {{ $targetUser->punyaPeranDiDb(\App\Enums\PeranKode::Mahasiswa) ? 'Dosen: ' . ($rel->dosen?->nama ?? '-') : 'Mahasiswa: ' . ($rel->mahasiswa?->nama ?? '-') }}
                                         </p>
                                         <p class="text-[11px] text-neutral-500 font-mono">
-                                            Status: {{ ucfirst(str_replace('_', ' ', $rel->status)) }}
+                                            Status: {{ $rel->status instanceof \App\Enums\StatusRelasi ? $rel->status->label() : ucfirst(str_replace('_', ' ', (string) $rel->status)) }}
                                             · {{ $rel->created_at ? $rel->created_at->format('d/m/Y') : '-' }}
                                         </p>
                                     </div>
-                                    @if($rel->status === 'dikonfirmasi')
+                                    @if($rel->status === \App\Enums\StatusRelasi::Dikonfirmasi)
                                         <x-badge varian="sukses" teks="Dikonfirmasi" />
-                                    @elseif($rel->status === 'menunggu_konfirmasi')
+                                    @elseif($rel->status === \App\Enums\StatusRelasi::MenungguKonfirmasi)
                                         <x-badge varian="peringatan" teks="Menunggu" />
-                                    @elseif($rel->status === 'ditolak')
+                                    @elseif($rel->status === \App\Enums\StatusRelasi::Ditolak)
                                         <x-badge varian="bahaya" teks="Ditolak" />
                                     @else
                                         <x-badge varian="netral" teks="Berakhir" />
@@ -498,11 +575,8 @@
                             </p>
                         </div>
                     @else
-                        <div class="p-3.5 rounded-2xl bg-[#EAF5ED] border border-[#B6DFCA] text-xs text-[#1E6B37] space-y-1">
-                            <span class="font-bold block">Tanpa Riwayat Bisnis</span>
-                            <p class="text-[11px] leading-relaxed">
-                                Akun ini belum pernah terlibat dalam data relasi atau jabatan struktural. Jika dihapus permanen, data akan <strong>dihapus total</strong> secara bersih dari pangkalan data.
-                            </p>
+                        <div class="p-3.5 rounded-2xl bg-[#EAF5ED] border border-[#B6DFCA] text-xs text-[#1E6B37]">
+                            <span class="font-bold block">Belum Memiliki Relasi</span>
                         </div>
                     @endif
                 </div>
@@ -552,6 +626,8 @@
                     <textarea 
                         name="alasan" 
                         required 
+                        minlength="5"
+                        maxlength="500"
                         rows="3" 
                         placeholder="Wajib menyebutkan alasan penonaktifan akun (misal: cuti studi, pelanggaran etik, mutasi)..." 
                         class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
@@ -569,8 +645,9 @@
             </form>
         </x-modal>
 
-        <!-- MODAL 2: Aktifkan Kembali Akun -->
-        <x-modal nama="aktifkan-akun" judul="Aktivasi Kembali Akun" ukuran="md">
+        @if(! $targetUser->dianonimkan_pada)
+            <!-- MODAL 2: Aktifkan Kembali Akun -->
+            <x-modal nama="aktifkan-akun" judul="Aktivasi Kembali Akun" ukuran="md">
             <form action="{{ route('dasbor.super-admin.kelola-akun.aktifkan', $targetUser->id) }}" method="POST" class="space-y-4 text-xs">
                 @csrf
                 <div class="p-3.5 rounded-2xl bg-[#EAF5ED] border border-[#B6DFCA] text-[#1E6B37] space-y-1">
@@ -585,6 +662,8 @@
                     <textarea 
                         name="alasan" 
                         required 
+                        minlength="5"
+                        maxlength="500"
                         rows="3" 
                         placeholder="Wajib menyebutkan alasan pengaktifan kembali akun..." 
                         class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
@@ -601,9 +680,11 @@
                 </div>
             </form>
         </x-modal>
+        @endif
 
-        <!-- MODAL 3: Perpanjang Masa Berlaku (+4 Tahun) -->
-        <x-modal nama="perpanjang-akun" judul="Perpanjang Masa Berlaku Akun" ukuran="md">
+        @if(! $targetUser->dianonimkan_pada)
+            <!-- MODAL 3: Perpanjang Masa Berlaku (+4 Tahun) -->
+            <x-modal nama="perpanjang-akun" judul="Perpanjang Masa Berlaku Akun" ukuran="md">
             <form action="{{ route('dasbor.super-admin.kelola-akun.perpanjang', $targetUser->id) }}" method="POST" class="space-y-4 text-xs">
                 @csrf
                 <p class="text-neutral-600 leading-relaxed">
@@ -615,6 +696,8 @@
                     <textarea 
                         name="alasan" 
                         required 
+                        minlength="5"
+                        maxlength="500"
                         rows="3" 
                         placeholder="Alasan perpanjangan masa aktif (misal: perpanjangan masa studi, penugasan berlanjut)..." 
                         class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
@@ -631,6 +714,7 @@
                 </div>
             </form>
         </x-modal>
+        @endif
 
         <!-- MODAL 4: Reset Dua Langkah (TOTP) -->
         <x-modal nama="reset-2fa" judul="Reset Autentikasi Dua Langkah" ukuran="md">
@@ -659,6 +743,8 @@
                     <textarea 
                         name="alasan" 
                         required 
+                        minlength="5"
+                        maxlength="500"
                         rows="3" 
                         placeholder="Sebutkan alasan permohonan reset 2FA..." 
                         class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
@@ -717,6 +803,8 @@
                         name="alasan" 
                         x-model="alasanHapus" 
                         required 
+                        minlength="5"
+                        maxlength="500"
                         rows="3" 
                         placeholder="Wajib menyebutkan alasan penghapusan akun secara spesifik (min. 5 karakter)..." 
                         class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"

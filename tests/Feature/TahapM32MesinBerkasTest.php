@@ -238,7 +238,18 @@ class TahapM32MesinBerkasTest extends TestCase
         $file = UploadedFile::fake()->create('ktm_mhs.pdf', 300, 'application/pdf');
         $berkas = $service->simpanBerkasPengajuan($file, $this->slotBukti, $this->pengajuan, $this->mahasiswa);
 
-        // Admin Fakultas dapat melihat dan mengunduh
+        // Selama masih Draf, berkas bersifat privat milik pemohon saja
+        $this->actingAs($this->adminFakultas)
+            ->get(route('berkas.lihat', $berkas))
+            ->assertForbidden();
+
+        $this->actingAs($this->superAdmin)
+            ->get(route('berkas.lihat', $berkas))
+            ->assertForbidden();
+
+        // Setelah resmi diajukan, Admin Fakultas dan Super Admin dapat melihat dan mengunduh
+        $this->pengajuan->update(['status' => StatusPengajuan::Diajukan]);
+
         $this->actingAs($this->adminFakultas)
             ->get(route('berkas.lihat', $berkas))
             ->assertOk();
@@ -247,7 +258,6 @@ class TahapM32MesinBerkasTest extends TestCase
             ->get(route('berkas.unduh', $berkas))
             ->assertOk();
 
-        // Super Admin dapat melihat dan mengunduh
         $this->actingAs($this->superAdmin)
             ->get(route('berkas.lihat', $berkas))
             ->assertOk();
@@ -266,6 +276,8 @@ class TahapM32MesinBerkasTest extends TestCase
         $service = app(BerkasService::class);
         $file = UploadedFile::fake()->create('berkas_pa.pdf', 300, 'application/pdf');
         $berkas = $service->simpanBerkasPengajuan($file, $this->slotBukti, $this->pengajuan, $this->mahasiswa);
+
+        $this->pengajuan->update(['status' => StatusPengajuan::Diajukan]);
 
         // Relasi PA belum dikonfirmasi (status: menunggu_konfirmasi)
         $relasi = RelasiAkademik::create([

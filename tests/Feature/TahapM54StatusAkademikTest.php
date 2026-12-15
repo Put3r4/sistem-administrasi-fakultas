@@ -248,9 +248,8 @@ class TahapM54StatusAkademikTest extends TestCase
             ]), ['status' => 'Sesuai']);
         }
 
-        // Dekan menyetujui dan menerbitkan (PejabatLangsung)
+        // Dekan menyetujui langsung menerbitkan dokumen (1 langkah)
         $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan10->id));
-        $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.terbitkan', $pengajuan10->id));
         $pengajuan10->refresh();
         $this->assertEquals(StatusPengajuan::Diterbitkan, $pengajuan10->status);
         $this->assertNotNull($pengajuan10->dokumenSah);
@@ -292,7 +291,6 @@ class TahapM54StatusAkademikTest extends TestCase
         }
 
         $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan11->id));
-        $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.terbitkan', $pengajuan11->id));
         $pengajuan11->refresh();
         $this->assertEquals(StatusPengajuan::Diterbitkan, $pengajuan11->status);
         $this->assertNotNull($pengajuan11->dokumenSah);
@@ -335,7 +333,6 @@ class TahapM54StatusAkademikTest extends TestCase
         }
 
         $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan12->id));
-        $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.terbitkan', $pengajuan12->id));
         $pengajuan12->refresh();
         $this->assertEquals(StatusPengajuan::Diterbitkan, $pengajuan12->status);
         $this->assertNotNull($pengajuan12->dokumenSah);
@@ -412,11 +409,11 @@ class TahapM54StatusAkademikTest extends TestCase
             ]), ['status' => 'Sesuai']);
         }
 
-        // Sekarang Dekan berhasil menyetujui
+        // Sekarang Dekan berhasil menyetujui -> langsung menerbitkan dokumen resmi
         $respSetujuiSukses = $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan->id));
         $respSetujuiSukses->assertSessionHasNoErrors();
         $pengajuan->refresh();
-        $this->assertEquals(StatusPengajuan::Disetujui, $pengajuan->status);
+        $this->assertEquals(StatusPengajuan::Diterbitkan, $pengajuan->status);
     }
 
     /**
@@ -578,7 +575,7 @@ class TahapM54StatusAkademikTest extends TestCase
         $resp10 = $this->get(route('verifikasi', ['token' => $dokumen10->token_qr]));
         $resp10->assertStatus(200);
         $resp10->assertSee('Ah*** Da***');
-        $resp10->assertSee('220***001');
+        $resp10->assertSee('22***1***1');
         $resp10->assertSee('2 Semester');
         $resp10->assertSee('2026/2027');
 
@@ -752,15 +749,10 @@ class TahapM54StatusAkademikTest extends TestCase
             ],
         ]);
 
-        // Karena Layanan 10 bertipe PejabatLangsung, Admin Fakultas biasa DITOLAK (403)
+        // Admin Fakultas kini diizinkan langsung menerbitkan semua layanan termasuk PejabatLangsung
         $respAdmin = $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.antrean.terbitkan', $pengajuan->id));
-        $respAdmin->assertStatus(403);
-
-        // Dekan diizinkan menerbitkan
-        $respDekan = $this->actingAs($this->dekan)
-            ->post(route('dasbor.admin-fakultas.antrean.terbitkan', $pengajuan->id));
-        $respDekan->assertSessionHasNoErrors();
+        $respAdmin->assertSessionHasNoErrors();
 
         $dokumen = $pengajuan->fresh()->dokumenSah;
         $this->assertNotNull($dokumen);

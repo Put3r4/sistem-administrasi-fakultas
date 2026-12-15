@@ -8,7 +8,7 @@
         ]
     </x-slot:breadcrumbs>
 
-    <div class="space-y-6" x-data="{
+    <div class="space-y-4" x-data="{
         bukaModalBatal: false,
         dokumenDipilih: null,
         nomorDipilih: '',
@@ -20,33 +20,35 @@
             this.bukaModalBatal = true;
         }
     }">
-        <!-- Header -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        @if(session('status'))
+            <div class="p-4 rounded-2xl bg-[#EAF5ED] border border-[#B6DFCA] text-xs text-[#1E6B37] font-semibold flex items-center gap-2">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                <span>{{ session('status') }}</span>
+            </div>
+        @endif
+
+        @if($errors->any())
+            <div class="p-4 rounded-2xl bg-[#FDE8E8] border border-[#F8B4B4] text-xs text-[#BB080B] space-y-1">
+                <span class="font-bold block">Gagal memproses permintaan:</span>
+                <ul class="list-disc pl-4">
+                    @foreach($errors->all() as $error)
+                        <li>{{ $error }}</li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
             <div>
                 <h1 class="text-xl sm:text-2xl font-extrabold text-[#191919] tracking-tight">Arsip Dokumen Resmi Dekan</h1>
                 <p class="text-xs sm:text-sm text-neutral-500 mt-0.5">Pengawasan dokumen dinas resmi, tandatangan elektronik, dan hak pencabutan dokumen.</p>
             </div>
-
-            <!-- Form Pencarian & Filter Status -->
-            <form method="GET" action="{{ route('dasbor.dekan.dokumen-terbit') }}" class="flex flex-wrap items-center gap-2">
-                <select name="status" class="min-h-[44px] px-3 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
-                    <option value="">Semua Status</option>
-                    <option value="Sah" {{ request('status') === 'Sah' ? 'selected' : '' }}>Sah</option>
-                    <option value="Dibatalkan" {{ request('status') === 'Dibatalkan' ? 'selected' : '' }}>Dibatalkan</option>
-                </select>
-
-                <input 
-                    type="text" 
-                    name="cari" 
-                    value="{{ request('cari') }}" 
-                    placeholder="Nomor dokumen, nama pemohon..." 
-                    class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] w-64 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                >
-                <button type="submit" class="min-h-[44px] px-4 py-2 rounded-xl bg-[#BB080B] text-white text-xs font-semibold hover:bg-[#990609] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
-                    Filter
-                </button>
-            </form>
+            <p class="text-sm font-semibold text-[#191919] tabular-nums sm:text-right shrink-0">
+                {{ $dokumenList->total() }} dokumen{{ request()->anyFilled(['cari', 'status', 'layanan', 'dari', 'sampai']) ? ' cocok dengan saringan ini' : ' dalam arsip' }}
+            </p>
         </div>
+
+        <x-filter-arsip-dokumen :daftar-layanan="$daftarLayanan" />
 
         <!-- Tabel Dokumen -->
         <div class="bg-white rounded-2xl border border-[#C9C5BE] overflow-hidden shadow-xs">
@@ -64,6 +66,10 @@
                     </thead>
                     <tbody class="divide-y divide-[#C9C5BE]/40 text-[#191919]">
                         @forelse($dokumenList as $dok)
+                            @php
+                                $pemohonDok = $dok->pemohonUtama();
+                                $identitasDok = $pemohonDok?->profilMahasiswa?->nim ?? $pemohonDok?->profilDosen?->nidn ?? '-';
+                            @endphp
                             <tr class="hover:bg-[#F0EDE8]/30 transition-colors">
                                 <td class="py-3 px-4 font-mono font-bold text-[#1B4D89]">
                                     <a href="{{ route('dokumen.show', $dok->id) }}" class="hover:underline">
@@ -72,11 +78,11 @@
                                     <span class="block font-sans text-[10px] text-neutral-400 font-normal">Token: {{ substr($dok->token_qr, 0, 10) }}...</span>
                                 </td>
                                 <td class="py-3 px-4">
-                                    <strong class="text-[#191919] block">{{ $dok->pengajuan?->user?->name ?? '-' }}</strong>
-                                    <span class="text-[11px] text-neutral-500 font-mono">{{ $dok->pengajuan?->user?->profilMahasiswa?->nim ?? '-' }}</span>
+                                    <strong class="text-[#191919] block">{{ $pemohonDok?->name ?? '-' }}</strong>
+                                    <span class="text-[11px] text-neutral-500 font-mono">{{ $identitasDok }}</span>
                                 </td>
                                 <td class="py-3 px-4 font-medium">
-                                    {{ $dok->pengajuan?->layanan?->nama ?? 'Surat Resmi' }}
+                                    {{ $dok->labelJenisDokumen() }}
                                 </td>
                                 <td class="py-3 px-4 tabular-nums text-neutral-600">
                                     {{ $dok->diterbitkan_pada ? $dok->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-' }}
@@ -85,14 +91,21 @@
                                     <x-badge :status="$dok->status->value" ukuran="sm" />
                                 </td>
                                 <td class="py-3 px-4 text-right space-x-1.5 whitespace-nowrap">
-                                    @if($dok->berkas)
+                                    @if($dok->punyaBerkasFisik())
                                         <a 
-                                            href="{{ route('berkas.lihat', $dok->berkas->id) }}" 
+                                            href="{{ route('dokumen.lihat', $dok->id) }}" 
                                             target="_blank" 
                                             class="min-h-[38px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] text-xs font-semibold text-neutral-700 hover:bg-[#F0EDE8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                                             title="Buka Dokumen PDF"
                                         >
                                             Buka
+                                        </a>
+                                        <a 
+                                            href="{{ route('dokumen.unduh', $dok->id) }}" 
+                                            class="min-h-[38px] inline-flex items-center px-3 py-1.5 rounded-xl bg-[#191919] text-white text-xs font-semibold hover:bg-neutral-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-600"
+                                            title="Unduh Berkas PDF"
+                                        >
+                                            Unduh
                                         </a>
                                     @endif
 
@@ -105,10 +118,10 @@
                                         QR
                                     </a>
 
-                                    @if($dok->isSah())
+                                    @if($dok->isSah() && Auth::user()?->can('batalkan', $dok))
                                         <button 
                                             type="button" 
-                                            @click="persiapkanBatal({{ $dok->id }}, '{{ $dok->nomor_surat }}')"
+                                            @click="persiapkanBatal({{ $dok->id }}, @js($dok->nomor_surat))"
                                             class="min-h-[38px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#BB080B] text-xs font-semibold text-[#BB080B] hover:bg-[#FDE8E8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                                             title="Batalkan / Cabut Dokumen"
                                         >
@@ -120,7 +133,11 @@
                         @empty
                             <tr>
                                 <td colspan="6" class="py-8 px-4 text-center text-neutral-400 italic">
-                                    Tidak ada dokumen terbit yang ditemukan.
+                                    @if(request()->anyFilled(['cari', 'status', 'layanan', 'dari', 'sampai']))
+                                        Tidak ada dokumen yang cocok dengan saringan ini.
+                                    @else
+                                        Tidak ada dokumen terbit yang ditemukan.
+                                    @endif
                                 </td>
                             </tr>
                         @endforelse
@@ -154,7 +171,7 @@
 
                 <div class="p-3.5 rounded-xl bg-red-50 border border-red-200 text-xs text-red-800 leading-relaxed">
                     Anda akan membatalkan dokumen nomor: <strong class="font-mono text-red-900 block pt-0.5" x-text="nomorDipilih"></strong>
-                    Tindakan ini permanen. Dokumen akan langsung dinyatakan TIDAK BERLAKU pada laman verifikasi publik, berkas digital dikunci, dan pemohon akan menerima notifikasi resmi.
+                    Tindakan ini permanen. Dokumen akan langsung dinyatakan TIDAK BERLAKU pada laman verifikasi publik, berkas digital dikunci, dan permohonan dikembalikan sebagai Perlu Revisi. Pemohon akan menerima notifikasi resmi dan wajib memperbaiki data/berkas lalu mengirim ulang revisi.
                 </div>
 
                 <form :action="urlBatal" method="POST" class="space-y-4">
@@ -167,6 +184,8 @@
                             name="alasan_pembatalan" 
                             rows="3" 
                             required 
+                            minlength="5"
+                            maxlength="1000"
                             placeholder="Contoh: Terdapat kekeliruan data status akademik mahasiswa, surat keterangan dibatalkan dan wajib diajukan ulang..."
                             class="w-full p-3 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
                         ></textarea>

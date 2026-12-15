@@ -13,7 +13,7 @@ enum ModePenandatanganan: string
     public function label(): string
     {
         return match ($this) {
-            self::AtasNama => 'Atas Nama Dekan (a.n. Dekan oleh Admin / Pimpinan Tata Usaha)',
+            self::AtasNama => 'Atas Nama Dekan oleh Admin / Penandatangan Fakultas',
             self::PejabatLangsung => 'Pejabat Langsung (Ditandatangani oleh Dekan / Pimpinan Terkait)',
         };
     }

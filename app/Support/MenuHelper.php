@@ -10,6 +10,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Request;
+use Illuminate\Support\Str;
 
 /**
  * Pembantu Navigasi Menu & Pengalih Peran FRS UTS
@@ -122,11 +123,17 @@ class MenuHelper
 
         $hasil = [];
         $tampilanAktif = session('tampilan_peran', 'Semua Jabatan');
+        $labelJabatanDinamis = static::petaLabelJabatanDosen($user);
 
         foreach ($groups as $group) {
             $filteredItems = [];
 
             foreach ($group['item'] ?? [] as $item) {
+                // Sembunyikan tombol Pengalih Peran di sidebar jika pengguna hanya memiliki 1 peran/entri
+                if (($item['kunci'] ?? '') === 'pengalih-peran' && ! static::punyaMultiPeran($user)) {
+                    continue;
+                }
+
                 // Periksa Gate pada item utama jika didefinisikan
                 if (! empty($item['gate']) && ! Gate::forUser($user)->allows($item['gate'])) {
                     continue;
@@ -141,6 +148,10 @@ class MenuHelper
                             continue;
                         }
 
+                        if (! empty($sub['kunci']) && isset($labelJabatanDinamis[$sub['kunci']])) {
+                            $sub['label'] = $labelJabatanDinamis[$sub['kunci']];
+                        }
+
                         // Menyaring sub-menu berdasarkan tampilan_peran jika memilih sub-jabatan dosen tertentu
                         $tampilanUtamaDasar = ['Semua Jabatan', 'Dosen', 'Super Admin', 'Admin Fakultas', 'Dekan', 'Wakil Dekan', 'Mahasiswa'];
                         if (! in_array($tampilanAktif, $tampilanUtamaDasar, true)) {
@@ -149,8 +160,8 @@ class MenuHelper
 
                             $cocok = str_contains($subLabel, $tampilanKecil)
                                 || str_contains($tampilanKecil, $subLabel)
-                                || (str_contains($tampilanKecil, 'dosen pa') && str_contains($subLabel, '(pa)'))
-                                || (str_contains($tampilanKecil, 'kepala lab') && str_contains($subLabel, 'laboratorium'))
+                                || (str_contains($tampilanKecil, 'dosen pa') && (str_contains($subLabel, '(pa)') || str_contains($subLabel, 'dosen pa')))
+                                || (str_contains($tampilanKecil, 'kepala lab') && (str_contains($subLabel, 'laboratorium') || str_contains($subLabel, 'kepala lab')))
                                 || (str_contains($tampilanKecil, 'kaprodi') && str_contains($subLabel, 'kaprodi'))
                                 || (str_contains($tampilanKecil, 'sekprodi') && str_contains($subLabel, 'sekprodi'))
                                 || (str_contains($tampilanKecil, 'pembimbing') && str_contains($subLabel, 'pembimbing'));
@@ -164,8 +175,8 @@ class MenuHelper
                         $filteredSubItems[] = $sub;
                     }
 
-                    // Jika item bertipe container sub_items dan semua sub-item disaring keluar, lewati item ini
-                    if (empty($filteredSubItems) && ($item['rute'] === '#' || str_starts_with($item['rute'], '#'))) {
+                    // Jika item memiliki sub_items dan seluruh sub-item disaring keluar, lewati item induk
+                    if (empty($filteredSubItems)) {
                         continue;
                     }
 
@@ -185,23 +196,118 @@ class MenuHelper
     }
 
     /**
+     * Petakan label sub-menu jabatan dosen berdasarkan jabatan aktif pada basis data.
+     *
+     * @return array<string, string>
+     */
+    protected static function petaLabelJabatanDosen(User $user): array
+    {
+        if (! $user->punyaPeranDiDb(PeranKode::Dosen)) {
+            return [];
+        }
+
+        $peta = [];
+        $jabatanAktif = $user->jabatanAktif()->with('prodi')->get();
+
+        foreach ($jabatanAktif as $jab) {
+            $jenisEnum = $jab->jenis instanceof JenisJabatan ? $jab->jenis : JenisJabatan::tryFrom((string) $jab->jenis);
+            $namaProdi = $jab->prodi?->nama ?? '';
+
+            if ($jenisEnum === JenisJabatan::Kaprodi && ! isset($peta['kaprodi'])) {
+                $peta['kaprodi'] = $namaProdi ? "Kaprodi {$namaProdi}" : 'Kaprodi';
+            } elseif ($jenisEnum === JenisJabatan::Sekprodi && ! isset($peta['sekprodi'])) {
+                $peta['sekprodi'] = $namaProdi ? "Sekprodi {$namaProdi}" : 'Sekprodi';
+            } elseif ($jenisEnum === JenisJabatan::KepalaLab && ! isset($peta['kepala-lab'])) {
+                $peta['kepala-lab'] = $jab->nama_lab
+                    ? "Kepala Lab {$jab->nama_lab}"
+                    : ($namaProdi ? "Kepala Lab {$namaProdi}" : 'Kepala Lab');
+            }
+        }
+
+        return $peta;
+    }
+
+    /**
+     * Dapatkan penanda sesi autentikasi yang tersimpan pada sesi pengguna untuk
+     * menyinkronkan dan mereset posisi gulir menu navigasi saat awal login atau logout.
+     */
+    public static function tokenSesiNavigasi(): string
+    {
+        $token = session('frs_nav_session_token');
+
+        if (! is_string($token) || $token === '') {
+            return static::buatTokenSesiNavigasiBaru();
+        }
+
+        return $token;
+    }
+
+    /**
+     * Buat dan simpan penanda sesi navigasi baru saat autentikasi masuk.
+     */
+    public static function buatTokenSesiNavigasiBaru(): string
+    {
+        $token = substr(
+            hash_hmac('sha256', Str::uuid()->toString().'|'.(Auth::id() ?? 'guest'), (string) config('app.key')),
+            0,
+            24
+        );
+        session()->put('frs_nav_session_token', $token);
+
+        return $token;
+    }
+
+    /**
      * Periksa apakah suatu item menu sedang aktif pada URL saat ini.
      */
     public static function isItemAktif(array $item): bool
     {
         $rute = $item['rute'] ?? '';
-        if (empty($rute) || $rute === '#' || str_starts_with($rute, '#')) {
+        if ($rute === 'dasbor') {
+            return Request::routeIs([
+                'dasbor',
+                'dasbor.dosen',
+                'dasbor.mahasiswa',
+                'dasbor.admin-fakultas',
+                'dasbor.dekan',
+                'dasbor.wakil-dekan',
+                'dasbor.super-admin',
+            ]);
+        }
+
+        if ($rute === 'dasbor.pengumuman.index') {
+            return Request::routeIs('dasbor.pengumuman.*');
+        }
+
+        if (
+            $rute === 'dasbor.super-admin.master-data'
+            && in_array(static::peranAktif(), ['admin_fakultas', 'super_admin'], true)
+            && Request::routeIs([
+                'dasbor.super-admin.master-data.inventaris',
+                'dasbor.super-admin.master-data.inventaris.*',
+                'dasbor.super-admin.master-data.ruangan',
+                'dasbor.super-admin.master-data.ruangan.*',
+            ])
+        ) {
             return false;
         }
 
-        if (Request::routeIs($rute)) {
+        if (! empty($rute) && $rute !== '#' && ! str_starts_with($rute, '#') && (Request::routeIs($rute) || Request::routeIs($rute.'.*'))) {
             return true;
         }
 
-        // Cek sub-item jika ada
+        if (($item['kunci'] ?? '') === 'pengajuan-saya' && Request::routeIs('dasbor.dosen.ajukan*')) {
+            return true;
+        }
+
+        if (($item['kunci'] ?? '') === 'tugas-jabatan' && Request::routeIs('dasbor.dosen.tugas*')) {
+            return true;
+        }
+
+        // Cek sub-item jika ada (termasuk bila rute induk berupa anchor #...)
         if (! empty($item['sub_items']) && is_array($item['sub_items'])) {
             foreach ($item['sub_items'] as $sub) {
-                if (! empty($sub['rute']) && Request::routeIs($sub['rute'])) {
+                if (! empty($sub['rute']) && (Request::routeIs($sub['rute']) || Request::routeIs($sub['rute'].'.*'))) {
                     return true;
                 }
             }

@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Enums\JenisJabatan;
+use App\Enums\JenisRelasi;
 use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
+use App\Enums\StatusRelasi;
 use App\Services\RelasiAkademikService;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -177,6 +179,29 @@ class User extends Authenticatable
     }
 
     /**
+     * Persetujuan massal hanya untuk akun yang seluruh perannya Mahasiswa atau Dosen.
+     */
+    public function bolehDisetujuiMassal(): bool
+    {
+        $this->loadMissing('perans');
+
+        if ($this->perans->isEmpty()) {
+            return false;
+        }
+
+        $diizinkan = [
+            PeranKode::Mahasiswa->value,
+            PeranKode::Dosen->value,
+        ];
+
+        return $this->perans->every(function (Peran $peran) use ($diizinkan): bool {
+            $kode = str_replace('-', '_', strtolower((string) $peran->kode));
+
+            return in_array($kode, $diizinkan, true);
+        });
+    }
+
+    /**
      * Tetapkan peran pada pengguna.
      */
     public function tetapkanPeran(string|PeranKode $kode): void
@@ -223,19 +248,102 @@ class User extends Authenticatable
     }
 
     /**
+     * Periksa apakah pengguna memiliki jabatan struktural dosen aktif.
+     */
+    public function dosenBerjabatan(): bool
+    {
+        return $this->jabatanAktif()->exists();
+    }
+
+    /**
+     * Dapatkan daftar ID program studi tempat pengguna menjabat jenis jabatan tertentu.
+     *
+     * @return array<int, int>
+     */
+    public function cakupanProdiJabatanIds(string|JenisJabatan $jenis): array
+    {
+        $jenisStr = $jenis instanceof JenisJabatan ? $jenis->value : (string) $jenis;
+
+        return $this->jabatanAktif()
+            ->where('jenis', $jenisStr)
+            ->pluck('prodi_id')
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->toArray();
+    }
+
+    /**
      * Dapatkan daftar ID prodi di mana pengguna memiliki jabatan Kepala Lab aktif.
      *
      * @return array<int, int>
      */
     public function cakupanProdiKepalaLabIds(): array
     {
-        return $this->jabatanAktif()
-            ->where('jenis', JenisJabatan::KepalaLab->value)
-            ->pluck('prodi_id')
-            ->filter()
-            ->map(fn ($id) => (int) $id)
-            ->values()
-            ->toArray();
+        return $this->cakupanProdiJabatanIds(JenisJabatan::KepalaLab);
+    }
+
+    /**
+     * Periksa apakah pengguna adalah Sekprodi aktif dari program studi mahasiswa tertentu.
+     */
+    public function apakahSekprodiDari(User $mahasiswa): bool
+    {
+        $prodiId = $mahasiswa->profilMahasiswa?->prodi_id;
+        if (! $prodiId) {
+            return false;
+        }
+
+        return $this->punyaJabatan(JenisJabatan::Sekprodi, $prodiId);
+    }
+
+    /**
+     * Periksa apakah dosen berperan aktif sebagai Pembimbing Akademik (PA) atau ditunjuk pada yudisium aktif.
+     */
+    public function apakahDosenPaAktif(): bool
+    {
+        if ((bool) ($this->profilDosen?->is_pembimbing_akademik)) {
+            return true;
+        }
+
+        $punyaRelasiPa = $this->relasiSebagaiDosen()
+            ->where('jenis', JenisRelasi::Pa->value)
+            ->where('status', StatusRelasi::Dikonfirmasi->value)
+            ->where(function (Builder $query) {
+                $query->whereNull('berakhir')->orWhere('berakhir', '>=', now()->toDateString());
+            })
+            ->exists();
+
+        if ($punyaRelasiPa) {
+            return true;
+        }
+
+        return PendaftaranYudisium::where('dosen_pa_id', $this->id)
+            ->whereHas('pengajuan', fn (Builder $q) => $q->bukanDrafAtauDibatalkan())
+            ->exists();
+    }
+
+    /**
+     * Periksa apakah dosen memiliki bimbingan tugas akhir (Pembimbing 1 atau 2) yang aktif.
+     */
+    public function apakahPembimbingAktif(): bool
+    {
+        return $this->relasiSebagaiDosen()
+            ->whereIn('jenis', [JenisRelasi::Pembimbing1->value, JenisRelasi::Pembimbing2->value])
+            ->where('status', StatusRelasi::Dikonfirmasi->value)
+            ->where(function (Builder $query) {
+                $query->whereNull('berakhir')->orWhere('berakhir', '>=', now()->toDateString());
+            })
+            ->exists();
+    }
+
+    /**
+     * Periksa apakah dosen memiliki setidaknya satu tugas jabatan atau penugasan bimbingan aktif.
+     */
+    public function apakahPunyaTugasJabatan(): bool
+    {
+        return $this->dosenBerjabatan()
+            || $this->apakahDosenPaAktif()
+            || $this->apakahPembimbingAktif();
     }
 
     /**
@@ -437,11 +545,24 @@ class User extends Authenticatable
     }
 
     /**
+     * Riwayat berkas profil (identitas resmi) milik pengguna ini.
+     */
+    public function berkasProfil(): HasMany
+    {
+        return $this->hasMany(BerkasProfil::class, 'user_id');
+    }
+
+    /**
      * Seluruh pengajuan layanan yang diajukan oleh pengguna ini.
      */
     public function pengajuans(): HasMany
     {
         return $this->hasMany(Pengajuan::class, 'user_id');
+    }
+
+    public function pengajuan(): HasMany
+    {
+        return $this->pengajuans();
     }
 
     /**

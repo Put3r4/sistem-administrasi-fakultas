@@ -305,20 +305,13 @@ class TahapM74LayananObservasiTest extends TestCase
             ],
         ]);
 
-        // Verifikasi dan setujui oleh admin
-        $this->actingAs($this->adminFakultas)
+        // Verifikasi dan setujui oleh admin (langsung menerbitkan dokumen resmi 1 langkah)
+        $respSetujui = $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan->id), [
                 'catatan' => 'Berkas dan rincian observasi lengkap dan valid.',
             ]);
 
-        $pengajuan->refresh();
-        $this->assertEquals(StatusPengajuan::Disetujui, $pengajuan->status);
-
-        // Terbitkan dokumen
-        $respTerbit = $this->actingAs($this->adminFakultas)
-            ->post(route('dasbor.admin-fakultas.antrean.terbitkan', $pengajuan->id));
-
-        $respTerbit->assertRedirect();
+        $respSetujui->assertRedirect();
 
         $pengajuan->refresh();
         $this->assertEquals(StatusPengajuan::Diterbitkan, $pengajuan->status);

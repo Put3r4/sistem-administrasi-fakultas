@@ -197,6 +197,27 @@ class PeminjamanRuanganPemohonController extends Controller
     }
 
     /**
+     * Kirim ulang permohonan ruangan setelah memperbaiki berkas (status Perlu Revisi).
+     */
+    public function kirimUlang(Request $request, PeminjamanRuangan $peminjaman): RedirectResponse
+    {
+        $user = $request->user();
+        if ($peminjaman->user_id !== $user->id && ! $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas])) {
+            abort(403);
+        }
+
+        $suratId = null;
+        if ($request->hasFile('surat_pengantar')) {
+            $berkas = $this->berkasService->simpanSuratPengantar($request->file('surat_pengantar'), $user);
+            $suratId = $berkas->id;
+        }
+
+        $this->ruanganService->kirimUlangSetelahRevisi($peminjaman, $user, $suratId);
+
+        return back()->with('status', "Permohonan {$peminjaman->nomor_peminjaman} berhasil dikirim ulang dan kembali menunggu verifikasi.");
+    }
+
+    /**
      * Unggah foto selfie mulai penggunaan ruangan (Disetujui -> Digunakan).
      */
     public function selfieMulai(Request $request, PeminjamanRuangan $peminjaman): RedirectResponse
@@ -208,9 +229,22 @@ class PeminjamanRuanganPemohonController extends Controller
 
         $request->validate([
             'foto_selfie' => ['required', 'file', 'image', 'max:5120'],
+            'selfie_lat' => ['nullable', 'numeric', 'between:-90,90'],
+            'selfie_lng' => ['nullable', 'numeric', 'between:-180,180'],
+            'selfie_akurasi' => ['nullable', 'numeric', 'min:0'],
+            'selfie_waktu_lokal' => ['nullable', 'string', 'max:80'],
         ]);
 
-        $berkas = $this->berkasService->simpanSelfie($request->file('foto_selfie'), $user);
+        $berkas = $this->berkasService->simpanSelfie(
+            $request->file('foto_selfie'),
+            $user,
+            [
+                'lat' => $request->input('selfie_lat'),
+                'lng' => $request->input('selfie_lng'),
+                'akurasi' => $request->input('selfie_akurasi'),
+                'waktu_lokal' => $request->input('selfie_waktu_lokal'),
+            ]
+        );
         $this->ruanganService->mulaiGunakanRuangan($peminjaman, $user, $berkas);
 
         return back()->with('status', 'Foto selfie mulai penggunaan berhasil diunggah. Status kini Sedang Digunakan.');
@@ -228,9 +262,22 @@ class PeminjamanRuanganPemohonController extends Controller
 
         $request->validate([
             'foto_selfie' => ['required', 'file', 'image', 'max:5120'],
+            'selfie_lat' => ['nullable', 'numeric', 'between:-90,90'],
+            'selfie_lng' => ['nullable', 'numeric', 'between:-180,180'],
+            'selfie_akurasi' => ['nullable', 'numeric', 'min:0'],
+            'selfie_waktu_lokal' => ['nullable', 'string', 'max:80'],
         ]);
 
-        $berkas = $this->berkasService->simpanSelfie($request->file('foto_selfie'), $user);
+        $berkas = $this->berkasService->simpanSelfie(
+            $request->file('foto_selfie'),
+            $user,
+            [
+                'lat' => $request->input('selfie_lat'),
+                'lng' => $request->input('selfie_lng'),
+                'akurasi' => $request->input('selfie_akurasi'),
+                'waktu_lokal' => $request->input('selfie_waktu_lokal'),
+            ]
+        );
         $this->ruanganService->selesaiGunakanRuangan($peminjaman, $user, $berkas);
 
         return back()->with('status', 'Foto selfie selesai penggunaan berhasil diunggah. Menunggu verifikasi fisik oleh petugas.');

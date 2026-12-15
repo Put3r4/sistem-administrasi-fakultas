@@ -28,6 +28,7 @@ class PrestasiMahasiswa extends Model
         'tanggal_kompetisi',
         'tempat',
         'nama_pembimbing',
+        'dosen_pembimbing_id',
         'url_kegiatan',
         'nomor_wa',
         'status',
@@ -65,6 +66,14 @@ class PrestasiMahasiswa extends Model
     public function prodi(): BelongsTo
     {
         return $this->belongsTo(Prodi::class, 'prodi_id');
+    }
+
+    /**
+     * Dosen pembimbing yang dipilih dari akun aktif.
+     */
+    public function dosenPembimbing(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'dosen_pembimbing_id');
     }
 
     /**

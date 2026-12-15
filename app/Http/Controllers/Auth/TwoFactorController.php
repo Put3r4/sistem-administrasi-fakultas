@@ -6,6 +6,9 @@ use App\Enums\StatusAkun;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\User;
+use App\Support\MenuHelper;
+use App\Support\SesiKeamananHelper;
+use Illuminate\Auth\SessionGuard;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -110,8 +113,19 @@ class TwoFactorController extends Controller
         RateLimiter::clear($throttleKey);
         $request->session()->forget(['login.id', 'login.remember']);
 
-        Auth::login($user, $remember);
+        $guard = Auth::guard('web');
+        if ($guard instanceof SessionGuard) {
+            $guard->setRememberDuration(SesiKeamananHelper::durasiIngatSayaMenit());
+        }
+
+        Auth::login($user, (bool) $remember);
         $request->session()->regenerate();
+        SesiKeamananHelper::tandaiSesiBaruLogin($request, (bool) $remember);
+        $request->session()->forget(['peran_aktif', 'tampilan_peran', 'mode_pratinjau', 'frs_nav_session_token']);
+        MenuHelper::buatTokenSesiNavigasiBaru();
+        if ($peranBawaan = $user->peranBawaan()) {
+            $request->session()->put('peran_aktif', $peranBawaan);
+        }
 
         AuditLog::catat(
             aksi: 'login_sukses_2fa',

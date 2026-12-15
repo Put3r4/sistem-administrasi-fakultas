@@ -3,6 +3,7 @@
 namespace App\Notifications;
 
 use App\Models\PeminjamanInventaris;
+use App\Notifications\Concerns\TautanPeminjaman;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Notifications\Notification;
@@ -10,6 +11,7 @@ use Illuminate\Notifications\Notification;
 class PeminjamanDiserahkan extends Notification
 {
     use Queueable;
+    use TautanPeminjaman;
 
     public function __construct(
         public PeminjamanInventaris $peminjaman
@@ -40,6 +42,8 @@ class PeminjamanDiserahkan extends Notification
             'nomor_peminjaman' => $nomor,
             'jenis' => 'inventaris',
             'batas_kembali' => $batasKembali,
+            'tipe' => 'sukses',
+            'tautan' => $this->tautanPeminjaman($this->peminjaman, $notifiable, 'pemohon'),
             'waktu' => now()->toIso8601String(),
         ];
     }

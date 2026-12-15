@@ -22,10 +22,12 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\MenyiapkanSwafotoInventaris;
 use Tests\TestCase;
 
 class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
 {
+    use MenyiapkanSwafotoInventaris;
     use RefreshDatabase;
 
     protected User $mahasiswaA;
@@ -102,6 +104,25 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
             'tersedia' => 3,
             'aktif' => true,
         ]);
+    }
+
+    public function test_formulir_ruangan_menampilkan_jam_format_24_jam_tanpa_input_time(): void
+    {
+        $response = $this->actingAs($this->mahasiswaA)
+            ->withSession(['peran_aktif' => 'mahasiswa'])
+            ->get(route('dasbor.mahasiswa.peminjaman-ruangan'));
+
+        $response->assertOk();
+        $response->assertDontSee('type="time"', false);
+        $response->assertDontSee('type="date"', false);
+        $response->assertSee('window.initTanggalIndonesia($el', false);
+        $response->assertSee('name="jam_mulai"', false);
+        $response->assertSee('name="jam_selesai"', false);
+        $response->assertSee('placeholder="HH:MM"', false);
+        $response->assertSee('pattern="([01]\d|2[0-3]):[0-5]\d"', false);
+        $response->assertSee('window.initTimePicker($el)', false);
+        $response->assertDontSee('daftar-jam-mulai', false);
+        $response->assertDontSee('daftar-jam-selesai', false);
     }
 
     public function test_wizard_pengajuan_ruangan_berhasil_pada_slot_kosong(): void
@@ -229,12 +250,13 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
 
     public function test_pemesanan_inventaris_multi_barang_berhasil_dan_jumlah_melebihi_stok_ditolak(): void
     {
-        // 1. Pengajuan multi-barang yang sah (2 unit proyektor, 1 unit mikrofon)
+        // 1. Pengajuan multi-barang yang sah (2 unit proyektor, 1 unit mikrofon) + selfie wajib
         $response = $this->actingAs($this->mahasiswaA)->post('/dasbor/mahasiswa/peminjaman-inventaris', [
             'tanggal_pinjam' => $this->tanggalUji,
             'rencana_kembali' => now('Asia/Makassar')->addDays(5)->toDateString(),
             'keperluan' => 'Workshop Hardware Jaringan',
             'kategori' => 'pribadi',
+            'foto_selfie' => UploadedFile::fake()->image('swafoto.jpg', 640, 480),
             'items' => [
                 ['inventaris_id' => $this->proyektor->id, 'jumlah' => 2],
                 ['inventaris_id' => $this->mikrofon->id, 'jumlah' => 1],
@@ -246,6 +268,7 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
         $response->assertRedirect("/dasbor/mahasiswa/peminjaman-inventaris/{$peminjaman->id}");
 
         $this->assertEquals(StatusPeminjamanInventaris::Diajukan, $peminjaman->status);
+        $this->assertNotNull($peminjaman->selfie_mulai_berkas_id);
         $this->assertCount(2, $peminjaman->details);
         $this->assertStringStartsWith('PINJAM-B-', $peminjaman->nomor_peminjaman);
 
@@ -255,12 +278,24 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
         $this->assertEquals(5, $this->proyektor->tersedia);
         $this->assertEquals(3, $this->mikrofon->tersedia);
 
-        // 2. Pengajuan melebihi stok tersedia (diminta 10, padahal stok 5) -> Ditolak
+        // 2. Pengajuan tanpa selfie -> ditolak
+        $this->actingAs($this->mahasiswaB)->post('/dasbor/mahasiswa/peminjaman-inventaris', [
+            'tanggal_pinjam' => $this->tanggalUji,
+            'rencana_kembali' => now('Asia/Makassar')->addDays(5)->toDateString(),
+            'keperluan' => 'Tanpa selfie',
+            'kategori' => 'pribadi',
+            'items' => [
+                ['inventaris_id' => $this->proyektor->id, 'jumlah' => 1],
+            ],
+        ])->assertSessionHasErrors(['foto_selfie']);
+
+        // 3. Pengajuan melebihi stok tersedia (diminta 10, padahal stok 5) -> Ditolak
         $responseGagal = $this->actingAs($this->mahasiswaB)->post('/dasbor/mahasiswa/peminjaman-inventaris', [
             'tanggal_pinjam' => $this->tanggalUji,
             'rencana_kembali' => now('Asia/Makassar')->addDays(5)->toDateString(),
             'keperluan' => 'Peminjaman Melebihi Stok',
             'kategori' => 'pribadi',
+            'foto_selfie' => UploadedFile::fake()->image('swafoto2.jpg', 640, 480),
             'items' => [
                 ['inventaris_id' => $this->proyektor->id, 'jumlah' => 10],
             ],
@@ -314,7 +349,7 @@ class TahapM43PengajuanPeminjamanMahasiswaTest extends TestCase
             'keperluan' => 'Peminjaman Pribadi Mahasiswa A',
         ]);
 
-        $pInventaris = app(PeminjamanInventarisService::class)->ajukan($this->mahasiswaA, [
+        $pInventaris = $this->ajukanInventarisDenganSelfie($this->mahasiswaA, [
             'tanggal_pinjam' => $this->tanggalUji,
             'rencana_kembali' => now('Asia/Makassar')->addDays(4)->toDateString(),
             'keperluan' => 'Peminjaman Inventaris Mahasiswa A',

@@ -88,12 +88,11 @@ class TahapM35PenomoranPenerbitanPdfTest extends TestCase
         $nomor1 = $penomoranService->alokasiNomor(KodeSurat::SPP, $tanggal);
         $nomor2 = $penomoranService->alokasiNomor(KodeSurat::SPP, $tanggal);
 
-        $this->assertEquals('001/UTS/FRS/SPP/XI/2026', $nomor1);
-        $this->assertEquals('002/UTS/FRS/SPP/XI/2026', $nomor2);
+        $this->assertEquals('0001/UTS/FRS/SPP/XI/2026', $nomor1);
+        $this->assertEquals('0002/UTS/FRS/SPP/XI/2026', $nomor2);
 
-        // Kode surat berbeda memiliki penghitung terpisah
         $nomorSTD = $penomoranService->alokasiNomor(KodeSurat::STD, $tanggal);
-        $this->assertEquals('001/UTS/FRS/STD/XI/2026', $nomorSTD);
+        $this->assertEquals('0003/UTS/FRS/STD/XI/2026', $nomorSTD);
     }
 
     public function test_20_alokasi_nomor_menghasilkan_nomor_unik_dan_berurutan_tanpa_gap(): void
@@ -106,7 +105,7 @@ class TahapM35PenomoranPenerbitanPdfTest extends TestCase
         for ($i = 1; $i <= 20; $i++) {
             $nomor = $penomoranService->alokasiNomor(KodeSurat::STM, $tanggal);
             $daftarNomor[] = $nomor;
-            $nomorUrutExpected = sprintf('%03d', $i);
+            $nomorUrutExpected = sprintf('%04d', $i);
             $this->assertEquals("{$nomorUrutExpected}/UTS/FRS/STM/V/2026", $nomor);
         }
 
@@ -123,7 +122,7 @@ class TahapM35PenomoranPenerbitanPdfTest extends TestCase
         $tanggal = Carbon::create(2026, 8, 17);
         $nomorBaru = $penomoranService->alokasiNomor(KodeSurat::SPP, $tanggal);
 
-        $this->assertEquals('101/UTS/FRS/SPP/VIII/2026', $nomorBaru);
+        $this->assertEquals('0101/UTS/FRS/SPP/VIII/2026', $nomorBaru);
 
         $this->assertDatabaseHas('audit_log', [
             'aksi' => 'set_nomor_awal_surat',
@@ -150,7 +149,7 @@ class TahapM35PenomoranPenerbitanPdfTest extends TestCase
             ],
         ]);
 
-        $counterAwal = PenghitungNomorSurat::where('kode_surat', 'SPP')->where('tahun', 2026)->value('nomor_terakhir') ?? 0;
+        $counterAwal = PenghitungNomorSurat::where('tahun', 2026)->value('nomor_terakhir') ?? 0;
 
         $response = $this->actingAs($this->adminFakultas)
             ->get(route('dasbor.admin-fakultas.antrean.pratinjau', $pengajuan->id));
@@ -158,7 +157,7 @@ class TahapM35PenomoranPenerbitanPdfTest extends TestCase
         $response->assertStatus(200);
         $this->assertStringContainsString('application/pdf', $response->headers->get('Content-Type'));
 
-        $counterAkhir = PenghitungNomorSurat::where('kode_surat', 'SPP')->where('tahun', 2026)->value('nomor_terakhir') ?? 0;
+        $counterAkhir = PenghitungNomorSurat::where('tahun', 2026)->value('nomor_terakhir') ?? 0;
         $this->assertEquals($counterAwal, $counterAkhir);
     }
 

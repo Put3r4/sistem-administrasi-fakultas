@@ -1,0 +1,97 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\KodeSurat;
+use App\Enums\PeranKode;
+use App\Enums\StatusDokumen;
+use App\Enums\StatusPengajuan;
+use App\Models\Dokumen;
+use App\Models\Layanan;
+use App\Models\Pengajuan;
+use App\Models\Prodi;
+use App\Models\ProfilMahasiswa;
+use App\Models\User;
+use Database\Seeders\LayananKatalogSeeder;
+use Database\Seeders\PeranSeeder;
+use Database\Seeders\ProdiSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class NamaFileUnduhanDokumenTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_nama_file_unduhan_mengikuti_pola_nomor_kategori_pemohon(): void
+    {
+        Storage::fake('local');
+        $this->seed([PeranSeeder::class, ProdiSeeder::class, LayananKatalogSeeder::class]);
+
+        $prodi = Prodi::firstOrFail();
+        $mahasiswa = User::factory()->create(['name' => 'Saputra Budiman']);
+        $mahasiswa->tetapkanPeran(PeranKode::Mahasiswa);
+        ProfilMahasiswa::factory()->create([
+            'user_id' => $mahasiswa->id,
+            'prodi_id' => $prodi->id,
+            'nim' => '241001049',
+        ]);
+
+        $admin = User::factory()->create(['name' => 'Admin Fakultas']);
+        $admin->tetapkanPeran(PeranKode::AdminFakultas);
+
+        $layanan = Layanan::where('kode', '05_data_penelitian')->firstOrFail();
+        $pengajuan = Pengajuan::create([
+            'user_id' => $mahasiswa->id,
+            'layanan_id' => $layanan->id,
+            'status' => StatusPengajuan::Diterbitkan,
+            'snapshot_data' => [
+                'pemohon' => [
+                    'nama' => 'Saputra Budiman',
+                    'nim' => '241001049',
+                    'prodi' => $prodi->nama,
+                ],
+                'data_form' => [
+                    'judul_penelitian' => 'Sistem Informasi',
+                    'nama_instansi' => 'Dinas Kominfo',
+                ],
+            ],
+        ]);
+
+        $path = 'dokumen/uji-nama-file.pdf';
+        Storage::disk('local')->put($path, '%PDF-1.7 uji nama file');
+
+        $dokumen = Dokumen::create([
+            'pengajuan_id' => $pengajuan->id,
+            'jenis_dokumen' => $layanan->nama,
+            'nomor_surat' => '0002/UTS/FRS/SPP/XII/2026',
+            'kode_surat' => KodeSurat::SPP,
+            'nomor_urut' => 2,
+            'tahun' => 2026,
+            'token_qr' => str_repeat('a', 32),
+            'hash_sha256' => hash('sha256', 'uji'),
+            'path_berkas' => $path,
+            'ukuran_bita' => 24,
+            'mime_type' => 'application/pdf',
+            'penandatangan_snapshot' => ['nama' => 'Muhamad Hidayat, Ph.D', 'jabatan' => 'Dekan'],
+            'status' => StatusDokumen::Sah,
+            'diterbitkan_oleh' => $admin->id,
+            'diterbitkan_pada' => now(),
+        ]);
+
+        $nama = $dokumen->fresh([
+            'pengajuan.layanan',
+            'pengajuan.user',
+        ])->namaFileUnduhan();
+
+        $this->assertSame(
+            '0002-UTS-FRS-SPP-XII-2026_Surat Permohonan Data Penelitian_Saputra Budiman.pdf',
+            $nama
+        );
+
+        $response = $this->actingAs($mahasiswa)->get(route('dokumen.unduh', $dokumen->id));
+
+        $response->assertOk();
+        $response->assertDownload($nama);
+    }
+}

@@ -62,20 +62,20 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-4 text-xs">
                 <div class="p-3.5 rounded-xl bg-[#F0EDE8]/50 border border-[#C9C5BE] space-y-1">
                     <span class="text-[10px] uppercase font-bold text-[#BB080B]">Dekan Fakultas</span>
-                    <p class="font-bold text-[#191919] text-sm">{{ $dekan->nama ?? 'Muhamad Hidayat, Ph.D' }}</p>
-                    <p class="text-[#66625C] font-mono">NIDN: {{ $dekan->profilPejabat->nidn ?? '0803097102' }}</p>
+                    <p class="font-bold text-[#191919] text-sm">{{ $dekan->nama ?? 'Belum ditetapkan' }}</p>
+                    <p class="text-[#66625C] font-mono">NIDN: {{ $dekan->profilPejabat->nidn ?? '—' }}</p>
                 </div>
 
                 <div class="p-3.5 rounded-xl bg-[#F0EDE8]/50 border border-[#C9C5BE] space-y-1">
                     <span class="text-[10px] uppercase font-bold text-[#BB080B]">Wakil Dekan</span>
-                    <p class="font-bold text-[#191919] text-sm">{{ $wakilDekan->nama ?? 'Nora Dery Sofya, S.Kom., M.M.Inov' }}</p>
+                    <p class="font-bold text-[#191919] text-sm">{{ $wakilDekan->nama ?? 'Belum ditetapkan' }}</p>
                     <p class="text-[#66625C]">Bidang Akademik & Kemahasiswaan</p>
                 </div>
 
                 <div class="p-3.5 rounded-xl bg-[#F0EDE8]/50 border border-[#C9C5BE] space-y-1 sm:col-span-2 lg:col-span-1">
                     <span class="text-[10px] uppercase font-bold text-[#BB080B]">Ketua Program Studi Aktif</span>
                     <p class="font-bold text-[#191919] text-sm">{{ $kaprodis->count() }} Kaprodi Ditetapkan</p>
-                    <p class="text-[#66625C]">{{ \App\Models\Prodi::orderBy('id')->pluck('nama')->implode(', ') ?: 'Informatika, Teknik Elektro, Teknik Mesin, Teknik Industri' }}</p>
+                    <p class="text-[#66625C]">{{ \App\Models\Prodi::orderBy('id')->pluck('nama')->implode(', ') ?: 'Belum ada program studi' }}</p>
                 </div>
             </div>
         </div>

@@ -202,9 +202,9 @@ class TahapM45RenderPdfDisposisiDanQrTest extends TestCase
         $response->assertSee($dokumen->nomor_surat);
         $response->assertSee('Lembar Disposisi Peminjaman Ruangan');
 
-        // Verifikasi nama dan NIM disamarkan (UU PDP: "Rahmat Hidayatullah" -> "Ra*** Hi***", "2201010045" -> "220***045")
+        // Verifikasi nama dan NIM disamarkan (UU PDP: "Rahmat Hidayatullah" -> "Ra*** Hi***", "2201010045" -> "22***1***5")
         $response->assertSee('Ra***');
-        $response->assertSee('220***045');
+        $response->assertSee('22***1***5');
         $response->assertDontSee('2201010045'); // Jangan sampai NIM lengkap bocor ke publik
         $response->assertDontSee('Rahmat Hidayatullah'); // Jangan sampai nama lengkap pemohon bocor di halaman publik
     }
@@ -294,7 +294,7 @@ class TahapM45RenderPdfDisposisiDanQrTest extends TestCase
         $peminjamanInv->refresh();
 
         $this->assertEquals(StatusDokumen::Dibatalkan, $dokumen->status);
-        $this->assertEquals(StatusPeminjamanInventaris::Dibatalkan, $peminjamanInv->status);
+        $this->assertEquals(StatusPeminjamanInventaris::Diajukan, $peminjamanInv->status);
 
         // Stok inventaris otomatis pulih kembali ke stok awal!
         $this->assertEquals($stokAwal, $this->proyektor->fresh()->tersedia);

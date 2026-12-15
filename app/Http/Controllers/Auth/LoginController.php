@@ -7,6 +7,10 @@ use App\Enums\StatusAkun;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\User;
+use App\Support\MenuHelper;
+use App\Support\SesiKeamananHelper;
+use Illuminate\Auth\SessionGuard;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -48,6 +52,15 @@ class LoginController extends Controller
         ]);
 
         $identitas = trim((string) $request->input('email'));
+
+        if (! preg_match('/^[0-9]+$/', $identitas) && ! filter_var($identitas, FILTER_VALIDATE_EMAIL)) {
+            return back()
+                ->withInput($request->only('email', 'remember'))
+                ->withErrors([
+                    'email' => 'Masukkan NIM (angka saja) atau alamat email yang valid, misalnya nama@email.com.',
+                ]);
+        }
+
         $throttleKey = Str::transliterate(Str::lower($identitas).'|'.$request->ip());
 
         // Pemeriksaan pembatasan laju bawaan Laravel (5 percobaan per menit)
@@ -64,12 +77,14 @@ class LoginController extends Controller
         $password = $request->input('password');
         $remember = $request->boolean('remember');
 
-        // Cari data pengguna berdasarkan NIM (khusus mahasiswa) atau alamat email
+        // Cari data pengguna berdasarkan NIM (khusus mahasiswa) atau alamat email (tanpa membedakan huruf besar/kecil)
+        $emailKecil = Str::lower($identitas);
+
         if (preg_match('/^[0-9]+$/', $identitas)) {
             $user = User::whereHas('profilMahasiswa', fn ($q) => $q->where('nim', $identitas))->first()
-                ?? User::where('email', $identitas)->first();
+                ?? User::whereRaw('LOWER(email) = ?', [$emailKecil])->first();
         } else {
-            $user = User::where('email', $identitas)->first();
+            $user = User::whereRaw('LOWER(email) = ?', [$emailKecil])->first();
         }
 
         // Pemeriksaan kecocokan kredensial
@@ -133,9 +148,16 @@ class LoginController extends Controller
         }
 
         // Autentikasi masuk langsung (tanpa 2FA) dan perbarui sesi
+        $guard = Auth::guard('web');
+        if ($guard instanceof SessionGuard) {
+            $guard->setRememberDuration(SesiKeamananHelper::durasiIngatSayaMenit());
+        }
+
         Auth::login($user, $remember);
         $request->session()->regenerate();
-        $request->session()->forget(['peran_aktif', 'tampilan_peran', 'mode_pratinjau']);
+        SesiKeamananHelper::tandaiSesiBaruLogin($request, $remember);
+        $request->session()->forget(['peran_aktif', 'tampilan_peran', 'mode_pratinjau', 'frs_nav_session_token']);
+        MenuHelper::buatTokenSesiNavigasiBaru();
         if ($peranBawaan = $user->peranBawaan()) {
             $request->session()->put('peran_aktif', $peranBawaan);
         }
@@ -158,25 +180,113 @@ class LoginController extends Controller
     }
 
     /**
-     * Proses keluar (logout).
+     * Endpoint heartbeat untuk menjaga sesi server tetap segar selama pengguna aktif berinteraksi.
      */
-    public function logout(Request $request): RedirectResponse
+    public function tetapAktif(Request $request): JsonResponse
     {
-        if ($user = Auth::user()) {
-            AuditLog::catat(
-                'logout',
-                'User',
-                (string) $user->id,
-                [],
-                $user
-            );
+        $user = $request->user();
+        $batasMenit = SesiKeamananHelper::durasiIdleMenit($user instanceof User ? $user : null);
+
+        if ($request->hasSession()) {
+            $request->session()->put(SesiKeamananHelper::SESSION_KEY_AKTIVITAS_SERVER, now()->getTimestamp());
+        }
+
+        return response()->json([
+            'status' => 'alive',
+            'batas_idle_menit' => $batasMenit,
+            'ingat_saya' => SesiKeamananHelper::apakahIngatSayaAktif($request),
+        ]);
+    }
+
+    /**
+     * Berikan token CSRF segar bagi halaman autentikasi tamu agar formulir yang dibiarkan
+     * terbuka melampaui batas waktu sesi tetap berhasil dikirim pada percobaan pertama.
+     */
+    public function tokenCsrf(Request $request): JsonResponse
+    {
+        return response()
+            ->json([
+                'token' => $request->session()->token(),
+            ])
+            ->withHeaders([
+                'Cache-Control' => 'no-store, no-cache, must-revalidate, max-age=0',
+                'Pragma' => 'no-cache',
+                'Expires' => 'Sat, 01 Jan 2000 00:00:00 GMT',
+            ]);
+    }
+
+    /**
+     * Proses keluar (logout) manual maupun otomatis karena tidak aktif (reason=timeout).
+     */
+    public function logout(Request $request): RedirectResponse|JsonResponse
+    {
+        $adalahTimeout = $request->query('reason') === 'timeout' || $request->input('reason') === 'timeout';
+        $user = Auth::user();
+
+        if ($user instanceof User) {
+            $batasMenit = SesiKeamananHelper::durasiIdleMenit($user);
+
+            if ($adalahTimeout) {
+                AuditLog::catat(
+                    'logout_timeout',
+                    'User',
+                    (string) $user->id,
+                    [
+                        'sumber' => 'client_idle',
+                        'batas_menit' => $batasMenit,
+                    ],
+                    $user
+                );
+            } else {
+                AuditLog::catat(
+                    'logout',
+                    'User',
+                    (string) $user->id,
+                    [],
+                    $user
+                );
+            }
+        } else {
+            $batasInput = $request->integer('batas_menit');
+            $batasMenit = in_array($batasInput, [5, 10], true)
+                ? $batasInput
+                : SesiKeamananHelper::durasiIdleMenit(null);
         }
 
         Auth::logout();
 
-        $request->session()->forget(['peran_aktif', 'tampilan_peran', 'mode_pratinjau']);
+        $request->session()->forget([
+            'peran_aktif',
+            'tampilan_peran',
+            'mode_pratinjau',
+            'frs_nav_session_token',
+            SesiKeamananHelper::SESSION_KEY_INGAT_SAYA,
+            SesiKeamananHelper::SESSION_KEY_AKTIVITAS_SERVER,
+        ]);
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+
+        if ($adalahTimeout) {
+            $pesan = SesiKeamananHelper::pesanTimeout($batasMenit);
+            $request->session()->flash('peringatan_sesi', $pesan);
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'status' => 'logged_out',
+                    'message' => $pesan,
+                    'redirect' => route('login'),
+                ]);
+            }
+
+            return redirect()->route('login');
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'status' => 'logged_out',
+                'redirect' => route('beranda'),
+            ]);
+        }
 
         return redirect()->route('beranda')->with('status', 'Anda telah berhasil keluar dari sistem.');
     }

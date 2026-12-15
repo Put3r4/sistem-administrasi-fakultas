@@ -94,6 +94,11 @@ class TahapM61KatalogDanRemedialTest extends TestCase
             $response = $this->get("/dasbor/mahasiswa/ajukan/{$slug}");
             $response->assertStatus(200);
             $response->assertSee($layanan->nama);
+
+            if ($slug === 'surat-rekomendasi-prodi') {
+                $response->assertSee('Berkas Pendukung Rekomendasi (Opsional)');
+                $response->assertSee('Pamflet, brosur, undangan, atau bukti sejenis yang menjelaskan keperluan surat');
+            }
         }
 
         // Ajukan surat permohonan data penelitian secara independen

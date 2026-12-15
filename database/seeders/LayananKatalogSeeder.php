@@ -15,6 +15,7 @@ use App\Models\PenghitungNomorSurat;
 use App\Models\PenghitungNomorTiket;
 use App\Models\PeriodeAkademik;
 use App\Models\PersyaratanLayanan;
+use App\Services\PenerbitanService;
 use Illuminate\Database\Seeder;
 
 class LayananKatalogSeeder extends Seeder
@@ -71,6 +72,7 @@ class LayananKatalogSeeder extends Seeder
                 'bisa_kelompok' => false,
                 'min_anggota' => 1,
                 'max_anggota' => 1,
+                'template_pdf' => 'pdf.layanan-05-data-penelitian',
                 'urutan' => 101,
             ],
             [
@@ -88,6 +90,7 @@ class LayananKatalogSeeder extends Seeder
                 'bisa_kelompok' => false,
                 'min_anggota' => 1,
                 'max_anggota' => 1,
+                'template_pdf' => 'pdf.layanan-05-kunjungan-industri',
                 'urutan' => 102,
             ],
             [
@@ -105,6 +108,7 @@ class LayananKatalogSeeder extends Seeder
                 'bisa_kelompok' => false,
                 'min_anggota' => 1,
                 'max_anggota' => 1,
+                'template_pdf' => 'pdf.layanan-05-rekomendasi-prodi',
                 'urutan' => 103,
             ],
             [
@@ -334,6 +338,42 @@ class LayananKatalogSeeder extends Seeder
                 'urutan' => 105,
             ],
             [
+                'kode' => '05_izin_penelitian_dosen',
+                'slug' => 'surat-izin-penelitian-dosen',
+                'nama' => 'Surat Pengantar Izin Penelitian Dosen',
+                'kelompok' => 'dosen',
+                'sub_kategori' => 'surat_dosen',
+                'deskripsi' => 'Surat pengantar resmi Dekanat untuk permohonan izin pelaksanaan penelitian dosen pada instansi, laboratorium, atau mitra terkait.',
+                'is_active' => true,
+                'kode_surat_bawaan' => KodeSurat::AK,
+                'kerangka_pdf' => 'kerangka_1',
+                'mode_penandatanganan' => ModePenandatanganan::AtasNama,
+                'butuh_periode' => false,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'template_pdf' => 'pdf.layanan-izin-penelitian-dosen',
+                'urutan' => 106,
+            ],
+            [
+                'kode' => '05_izin_pengabdian_dosen',
+                'slug' => 'surat-izin-pengabdian-dosen',
+                'nama' => 'Surat Pengantar Izin Pengabdian Dosen',
+                'kelompok' => 'dosen',
+                'sub_kategori' => 'surat_dosen',
+                'deskripsi' => 'Surat pengantar resmi Dekanat untuk permohonan izin dan kerja sama pelaksanaan Pengabdian Kepada Masyarakat (PkM) dosen pada instansi/mitra.',
+                'is_active' => true,
+                'kode_surat_bawaan' => KodeSurat::SPP,
+                'kerangka_pdf' => 'kerangka_1',
+                'mode_penandatanganan' => ModePenandatanganan::AtasNama,
+                'butuh_periode' => false,
+                'bisa_kelompok' => false,
+                'min_anggota' => 1,
+                'max_anggota' => 1,
+                'template_pdf' => 'pdf.layanan-izin-pengabdian-dosen',
+                'urutan' => 107,
+            ],
+            [
                 'kode' => '05_peminjaman_gedung',
                 'slug' => 'peminjaman-gedung',
                 'nama' => 'Permohonan Peminjaman Gedung & Izin Kegiatan',
@@ -349,7 +389,7 @@ class LayananKatalogSeeder extends Seeder
                 'min_anggota' => 1,
                 'max_anggota' => 1,
                 'template_pdf' => 'pdf.gedung-permohonan-peminjaman',
-                'urutan' => 106,
+                'urutan' => 108,
             ],
         ];
 
@@ -567,6 +607,8 @@ class LayananKatalogSeeder extends Seeder
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
                 'ukuran_maks_mb' => 2,
+                'template_path' => 'surat-terbit/docx/10-formulir-cuti-akademik.docx',
+                'template_varian' => json_encode(['pdf' => 'surat-terbit/pdf/10-formulir-cuti-akademik.pdf']),
                 'urutan' => 6,
             ],
             [
@@ -619,6 +661,8 @@ class LayananKatalogSeeder extends Seeder
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
                 'ukuran_maks_mb' => 2,
+                'template_path' => 'surat-terbit/docx/11-formulir-aktif-kembali.docx',
+                'template_varian' => json_encode(['pdf' => 'surat-terbit/pdf/11-formulir-aktif-kembali.pdf']),
                 'urutan' => 3,
             ],
             [
@@ -665,6 +709,8 @@ class LayananKatalogSeeder extends Seeder
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
                 'ukuran_maks_mb' => 2,
+                'template_path' => 'surat-terbit/docx/12-formulir-pindah-universitas.docx',
+                'template_varian' => json_encode(['pdf' => 'surat-terbit/pdf/12-formulir-pindah-universitas.pdf']),
                 'urutan' => 3,
             ],
 
@@ -678,6 +724,8 @@ class LayananKatalogSeeder extends Seeder
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
                 'ukuran_maks_mb' => 2,
+                'template_path' => 'formulir-unduh/turnitin/surat-persetujuan-pembimbing-ta.docx',
+                'template_varian' => json_encode(['pdf' => 'formulir-unduh/turnitin/surat-persetujuan-pembimbing-ta.pdf']),
                 'urutan' => 1,
             ],
             [
@@ -748,6 +796,8 @@ class LayananKatalogSeeder extends Seeder
                 'format_diizinkan' => 'PDF, DOC, DOCX',
                 'kelas_berkas' => KelasBerkas::Naskah,
                 'ukuran_maks_mb' => 2,
+                'template_path' => 'formulir-unduh/remedial/form-pendaftaran-remedial.docx',
+                'template_varian' => json_encode(['pdf' => 'formulir-unduh/remedial/form-pendaftaran-remedial.pdf']),
                 'urutan' => 1,
             ],
             [
@@ -776,7 +826,7 @@ class LayananKatalogSeeder extends Seeder
                 'layanan_kode' => '05_rekomendasi_prodi',
                 'kode_slot' => 'rekomendasi_berkas_pendukung',
                 'nama_persyaratan' => 'Berkas Pendukung Rekomendasi (Opsional)',
-                'deskripsi' => 'Brosur lomba, berkas beasiswa, atau informasi kegiatan yang memerlukan rekomendasi',
+                'deskripsi' => 'Pamflet, brosur, undangan, atau bukti sejenis yang menjelaskan keperluan surat (mis. pamflet magang, beasiswa, atau lomba)',
                 'wajib' => false,
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
@@ -878,6 +928,54 @@ class LayananKatalogSeeder extends Seeder
                 'urutan' => 2,
             ],
 
+            // Layanan 05_izin_penelitian_dosen (Surat Pengantar Izin Penelitian Dosen - AK)
+            [
+                'layanan_kode' => '05_izin_penelitian_dosen',
+                'kode_slot' => 'pengantar_prodi_penelitian',
+                'nama_persyaratan' => 'Surat Pengantar Program Studi atau Bukti Kegiatan',
+                'deskripsi' => 'Surat pengantar program studi, undangan, atau bukti pendukung rencana penelitian dosen',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 10,
+                'urutan' => 1,
+            ],
+            [
+                'layanan_kode' => '05_izin_penelitian_dosen',
+                'kode_slot' => 'proposal_penelitian_dosen',
+                'nama_persyaratan' => 'Proposal Penelitian / Surat Keterangan Mitra (Opsional)',
+                'deskripsi' => 'Ringkasan proposal penelitian atau surat keterangan mitra lokasi penelitian jika tersedia',
+                'wajib' => false,
+                'format_diizinkan' => 'PDF, DOC, DOCX, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Naskah,
+                'ukuran_maks_mb' => 10,
+                'urutan' => 2,
+            ],
+
+            // Layanan 05_izin_pengabdian_dosen (Surat Pengantar Izin Pengabdian Dosen - SPP)
+            [
+                'layanan_kode' => '05_izin_pengabdian_dosen',
+                'kode_slot' => 'pengantar_prodi_pengabdian',
+                'nama_persyaratan' => 'Surat Pengantar Program Studi atau Bukti Kegiatan',
+                'deskripsi' => 'Surat pengantar program studi, undangan, atau bukti pendukung kegiatan PkM dosen',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 10,
+                'urutan' => 1,
+            ],
+            [
+                'layanan_kode' => '05_izin_pengabdian_dosen',
+                'kode_slot' => 'proposal_pengabdian_dosen',
+                'nama_persyaratan' => 'Proposal PkM / Surat Kesediaan Mitra (Opsional)',
+                'deskripsi' => 'Proposal kegiatan pengabdian atau surat kesediaan instansi/mitra jika tersedia',
+                'wajib' => false,
+                'format_diizinkan' => 'PDF, DOC, DOCX, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Naskah,
+                'ukuran_maks_mb' => 10,
+                'urutan' => 2,
+            ],
+
             // Layanan 15_16 (Pendaftaran & Syarat Yudisium - 11 Berkas Wajib)
             [
                 'layanan_kode' => '15_16',
@@ -888,6 +986,8 @@ class LayananKatalogSeeder extends Seeder
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
                 'ukuran_maks_mb' => 5,
+                'template_path' => 'formulir-unduh/yudisium/01-bebas-perpustakaan-prodi/if.pdf',
+                'template_varian' => json_encode(['if' => 'formulir-unduh/yudisium/01-bebas-perpustakaan-prodi/if.pdf', 'te' => 'formulir-unduh/yudisium/01-bebas-perpustakaan-prodi/te.pdf', 'tm' => 'formulir-unduh/yudisium/01-bebas-perpustakaan-prodi/tm.pdf', 'ti' => 'formulir-unduh/yudisium/01-bebas-perpustakaan-prodi/ti.pdf', 'tse' => 'formulir-unduh/yudisium/01-bebas-perpustakaan-prodi/tse.pdf']),
                 'urutan' => 1,
             ],
             [
@@ -899,6 +999,8 @@ class LayananKatalogSeeder extends Seeder
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
                 'ukuran_maks_mb' => 5,
+                'template_path' => 'formulir-unduh/yudisium/02-tanda-terima-buku-prodi/if.docx',
+                'template_varian' => json_encode(['if' => 'formulir-unduh/yudisium/02-tanda-terima-buku-prodi/if.docx', 'te' => 'formulir-unduh/yudisium/02-tanda-terima-buku-prodi/te.docx', 'tm' => 'formulir-unduh/yudisium/02-tanda-terima-buku-prodi/tm.docx', 'ti' => 'formulir-unduh/yudisium/02-tanda-terima-buku-prodi/ti.docx', 'tse' => 'formulir-unduh/yudisium/02-tanda-terima-buku-prodi/tse.docx']),
                 'urutan' => 2,
             ],
             [
@@ -910,17 +1012,20 @@ class LayananKatalogSeeder extends Seeder
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
                 'ukuran_maks_mb' => 5,
+                'template_path' => 'formulir-unduh/yudisium/03-bebas-laboratorium-prodi/if.docx',
+                'template_varian' => json_encode(['if' => 'formulir-unduh/yudisium/03-bebas-laboratorium-prodi/if.docx', 'te' => 'formulir-unduh/yudisium/03-bebas-laboratorium-prodi/te.docx', 'tm' => 'formulir-unduh/yudisium/03-bebas-laboratorium-prodi/tm.docx', 'ti' => 'formulir-unduh/yudisium/03-bebas-laboratorium-prodi/ti.docx', 'tse' => 'formulir-unduh/yudisium/03-bebas-laboratorium-prodi/tse.docx']),
                 'urutan' => 3,
             ],
             [
                 'layanan_kode' => '15_16',
                 'kode_slot' => 'form_05_serah_terima_skripsi',
-                'nama_persyaratan' => 'Form 05 - Serah Terima Naskah Skripsi/TA Final',
-                'deskripsi' => 'Pindaian Form 05 bukti serah terima berkas naskah skripsi final',
+                'nama_persyaratan' => 'Form 04 - Serah Terima Berkas Skripsi',
+                'deskripsi' => 'Pindaian Form 04 bukti serah terima berkas naskah skripsi final',
                 'wajib' => true,
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
                 'ukuran_maks_mb' => 5,
+                'template_path' => 'formulir-unduh/yudisium/04-serah-terima-berkas-skripsi.pdf',
                 'urutan' => 4,
             ],
             [
@@ -949,18 +1054,19 @@ class LayananKatalogSeeder extends Seeder
                 'layanan_kode' => '15_16',
                 'kode_slot' => 'bukti_upload_repositori',
                 'nama_persyaratan' => 'Bukti Unggah Mandiri Repositori Perpustakaan UTS',
-                'deskripsi' => 'Tanda bukti pengunggahan mandiri karya ilmiah pada repositori resmi UTS',
+                'deskripsi' => 'Nonaktif: tidak tercantum pada Daftar Persyaratan Yudisium resmi.',
                 'wajib' => true,
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
                 'ukuran_maks_mb' => 5,
+                'is_active' => false,
                 'urutan' => 7,
             ],
             [
                 'layanan_kode' => '15_16',
                 'kode_slot' => 'bukti_turnitin',
-                'nama_persyaratan' => 'Bukti Upload Turnitin (Lolos Uji Kemiripan)',
-                'deskripsi' => 'Surat keterangan atau bukti hasil uji similaritas Turnitin maksimal 25%',
+                'nama_persyaratan' => 'Bukti Turnitin (Pilih Pengajuan Layanan 13)',
+                'deskripsi' => 'Pilih salah satu pengajuan Turnitin (Layanan 13) yang telah terbit dengan hasil lolos uji kemiripan. Tidak perlu mengunggah berkas.',
                 'wajib' => true,
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
@@ -1000,6 +1106,61 @@ class LayananKatalogSeeder extends Seeder
                 'ukuran_maks_mb' => 5,
                 'urutan' => 11,
             ],
+            [
+                'layanan_kode' => '15_16',
+                'kode_slot' => 'bukti_bayar_yudisium',
+                'nama_persyaratan' => 'Bukti Struk Bayar Yudisium Rp 500.000',
+                'deskripsi' => 'Bukti struk pembayaran yudisium Rp 500.000 yang telah ditukarkan dengan kwitansi di Fakultas',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 5,
+                'urutan' => 12,
+            ],
+            [
+                'layanan_kode' => '15_16',
+                'kode_slot' => 'bukti_loa_publikasi',
+                'nama_persyaratan' => 'Bukti Publikasi LoA',
+                'deskripsi' => 'Letter of Acceptance (LoA) publikasi yang telah disubmit',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 5,
+                'urutan' => 13,
+            ],
+            [
+                'layanan_kode' => '15_16',
+                'kode_slot' => 'surat_lunas_spp_bebas_beasiswa',
+                'nama_persyaratan' => 'Surat Lunas SPP dan Bebas UPT Beasiswa',
+                'deskripsi' => 'Surat keterangan lunas SPP dari Bagian Keuangan UTS dan surat bebas administrasi UPT Beasiswa (khusus mahasiswa berbeasiswa)',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 5,
+                'urutan' => 14,
+            ],
+            [
+                'layanan_kode' => '15_16',
+                'kode_slot' => 'bukti_input_siakad',
+                'nama_persyaratan' => 'Bukti Penginputan Tugas Akhir di SIAKAD',
+                'deskripsi' => 'Tangkapan layar atau bukti penginputan data tugas akhir/skripsi di SIAKAD',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 5,
+                'urutan' => 15,
+            ],
+            [
+                'layanan_kode' => '15_16',
+                'kode_slot' => 'sertifikat_toefl_kompetensi',
+                'nama_persyaratan' => 'Sertifikat TOEFL / Public Speaking / Kompetensi',
+                'deskripsi' => 'Sertifikat TOEFL, Public Speaking, atau sertifikat kompetensi program studi',
+                'wajib' => true,
+                'format_diizinkan' => 'PDF, JPG, PNG',
+                'kelas_berkas' => KelasBerkas::Bukti,
+                'ukuran_maks_mb' => 5,
+                'urutan' => 16,
+            ],
         ];
 
         foreach ($persyaratanLampiranA as $row) {
@@ -1017,6 +1178,9 @@ class LayananKatalogSeeder extends Seeder
                         'format_diizinkan' => $row['format_diizinkan'],
                         'kelas_berkas' => $row['kelas_berkas'],
                         'ukuran_maks_mb' => $row['ukuran_maks_mb'],
+                        'template_path' => $row['template_path'] ?? null,
+                        'template_varian' => $row['template_varian'] ?? null,
+                        'is_active' => $row['is_active'] ?? true,
                         'urutan' => $row['urutan'],
                         'kondisi_kolom' => $row['kondisi_kolom'] ?? null,
                         'kondisi_nilai' => $row['kondisi_nilai'] ?? null,
@@ -1219,21 +1383,12 @@ class LayananKatalogSeeder extends Seeder
                 'wajib' => false,
             ],
             [
-                'nama_kolom' => 'jabatan_tujuan',
-                'label' => 'Jabatan Penerima Surat',
-                'tipe_kolom' => TipeKolom::Teks,
-                'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
-                'nilai_pilihan' => null,
-                'urutan' => 8,
-                'wajib' => true,
-            ],
-            [
                 'nama_kolom' => 'nama_instansi',
                 'label' => 'Nama Instansi / Perusahaan Tujuan',
                 'tipe_kolom' => TipeKolom::Teks,
                 'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
                 'nilai_pilihan' => null,
-                'urutan' => 9,
+                'urutan' => 8,
                 'wajib' => true,
             ],
             [
@@ -1242,7 +1397,7 @@ class LayananKatalogSeeder extends Seeder
                 'tipe_kolom' => TipeKolom::AreaTeks,
                 'aturan_validasi' => json_encode(['required', 'string', 'max:255']),
                 'nilai_pilihan' => null,
-                'urutan' => 10,
+                'urutan' => 9,
                 'wajib' => true,
             ],
             [
@@ -1251,7 +1406,7 @@ class LayananKatalogSeeder extends Seeder
                 'tipe_kolom' => TipeKolom::Tanggal,
                 'aturan_validasi' => json_encode(['required', 'date']),
                 'nilai_pilihan' => null,
-                'urutan' => 11,
+                'urutan' => 10,
                 'wajib' => true,
             ],
             [
@@ -1260,10 +1415,13 @@ class LayananKatalogSeeder extends Seeder
                 'tipe_kolom' => TipeKolom::Tanggal,
                 'aturan_validasi' => json_encode(['required', 'date']),
                 'nilai_pilihan' => null,
-                'urutan' => 12,
+                'urutan' => 11,
                 'wajib' => true,
             ],
         ];
+
+        // Penerima surat cukup instansi saja; jabatan diisi admin saat verifikasi bila perlu.
+        KolomLayanan::where('layanan_id', $layanan06->id)->where('nama_kolom', 'jabatan_tujuan')->delete();
 
         foreach ($kolom06 as $k) {
             KolomLayanan::updateOrCreate(
@@ -1394,21 +1552,12 @@ class LayananKatalogSeeder extends Seeder
                 'kondisi_operator' => '=',
             ],
             [
-                'nama_kolom' => 'jabatan_tujuan',
-                'label' => 'Jabatan Penerima Surat',
-                'tipe_kolom' => TipeKolom::Teks,
-                'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
-                'nilai_pilihan' => null,
-                'urutan' => 8,
-                'wajib' => true,
-            ],
-            [
                 'nama_kolom' => 'nama_instansi',
                 'label' => 'Nama Perusahaan / Instansi Tujuan',
                 'tipe_kolom' => TipeKolom::Teks,
                 'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
                 'nilai_pilihan' => null,
-                'urutan' => 9,
+                'urutan' => 8,
                 'wajib' => true,
             ],
             [
@@ -1417,7 +1566,7 @@ class LayananKatalogSeeder extends Seeder
                 'tipe_kolom' => TipeKolom::AreaTeks,
                 'aturan_validasi' => json_encode(['required', 'string', 'max:255']),
                 'nilai_pilihan' => null,
-                'urutan' => 10,
+                'urutan' => 9,
                 'wajib' => true,
             ],
             [
@@ -1426,7 +1575,7 @@ class LayananKatalogSeeder extends Seeder
                 'tipe_kolom' => TipeKolom::Tanggal,
                 'aturan_validasi' => json_encode(['required', 'date']),
                 'nilai_pilihan' => null,
-                'urutan' => 11,
+                'urutan' => 10,
                 'wajib' => true,
             ],
             [
@@ -1435,10 +1584,13 @@ class LayananKatalogSeeder extends Seeder
                 'tipe_kolom' => TipeKolom::Tanggal,
                 'aturan_validasi' => json_encode(['required', 'date']),
                 'nilai_pilihan' => null,
-                'urutan' => 12,
+                'urutan' => 11,
                 'wajib' => true,
             ],
         ];
+
+        // Penerima surat cukup instansi saja; jabatan diisi admin saat verifikasi bila perlu.
+        KolomLayanan::where('layanan_id', $layanan08->id)->where('nama_kolom', 'jabatan_tujuan')->delete();
 
         foreach ($kolom08 as $k) {
             KolomLayanan::updateOrCreate(
@@ -2133,12 +2285,21 @@ class LayananKatalogSeeder extends Seeder
         if ($layananDataPenelitian) {
             $kolomDataPenelitian = [
                 [
+                    'nama_kolom' => 'atas_nama',
+                    'label' => 'Atas Nama Pengajuan',
+                    'tipe_kolom' => TipeKolom::Pilihan,
+                    'aturan_validasi' => json_encode(['required', 'string', 'in:Perorangan,Program Studi']),
+                    'nilai_pilihan' => ['Perorangan', 'Program Studi'],
+                    'urutan' => 1,
+                    'wajib' => true,
+                ],
+                [
                     'nama_kolom' => 'judul_penelitian',
                     'label' => 'Judul Penelitian / Skripsi',
                     'tipe_kolom' => TipeKolom::Teks,
                     'aturan_validasi' => json_encode(['required', 'string', 'max:255']),
                     'nilai_pilihan' => null,
-                    'urutan' => 1,
+                    'urutan' => 2,
                     'wajib' => true,
                 ],
                 [
@@ -2147,7 +2308,7 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::Teks,
                     'aturan_validasi' => json_encode(['required', 'string', 'max:255']),
                     'nilai_pilihan' => null,
-                    'urutan' => 2,
+                    'urutan' => 3,
                     'wajib' => true,
                 ],
                 [
@@ -2156,7 +2317,7 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::AreaTeks,
                     'aturan_validasi' => json_encode(['required', 'string']),
                     'nilai_pilihan' => null,
-                    'urutan' => 3,
+                    'urutan' => 4,
                     'wajib' => true,
                 ],
                 [
@@ -2165,7 +2326,7 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::AreaTeks,
                     'aturan_validasi' => json_encode(['required', 'string']),
                     'nilai_pilihan' => null,
-                    'urutan' => 4,
+                    'urutan' => 5,
                     'wajib' => true,
                 ],
             ];
@@ -2212,12 +2373,21 @@ class LayananKatalogSeeder extends Seeder
         if ($layananKunjungan) {
             $kolomKunjungan = [
                 [
+                    'nama_kolom' => 'atas_nama',
+                    'label' => 'Atas Nama Pengajuan',
+                    'tipe_kolom' => TipeKolom::Pilihan,
+                    'aturan_validasi' => json_encode(['required', 'string', 'in:Perorangan,Program Studi']),
+                    'nilai_pilihan' => ['Perorangan', 'Program Studi'],
+                    'urutan' => 1,
+                    'wajib' => true,
+                ],
+                [
                     'nama_kolom' => 'tempat_kunjungan',
                     'label' => 'Perusahaan / Tempat Kunjungan',
                     'tipe_kolom' => TipeKolom::Teks,
                     'aturan_validasi' => json_encode(['required', 'string', 'max:255']),
                     'nilai_pilihan' => null,
-                    'urutan' => 1,
+                    'urutan' => 2,
                     'wajib' => true,
                 ],
                 [
@@ -2226,7 +2396,7 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::AreaTeks,
                     'aturan_validasi' => json_encode(['required', 'string']),
                     'nilai_pilihan' => null,
-                    'urutan' => 2,
+                    'urutan' => 3,
                     'wajib' => true,
                 ],
                 [
@@ -2235,7 +2405,7 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::AreaTeks,
                     'aturan_validasi' => json_encode(['required', 'string']),
                     'nilai_pilihan' => null,
-                    'urutan' => 3,
+                    'urutan' => 4,
                     'wajib' => true,
                 ],
                 [
@@ -2244,7 +2414,7 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::Tanggal,
                     'aturan_validasi' => json_encode(['required', 'date']),
                     'nilai_pilihan' => null,
-                    'urutan' => 4,
+                    'urutan' => 5,
                     'wajib' => true,
                 ],
             ];
@@ -2291,12 +2461,21 @@ class LayananKatalogSeeder extends Seeder
         if ($layananRekomendasi) {
             $kolomRekomendasi = [
                 [
+                    'nama_kolom' => 'atas_nama',
+                    'label' => 'Atas Nama Pengajuan',
+                    'tipe_kolom' => TipeKolom::Pilihan,
+                    'aturan_validasi' => json_encode(['required', 'string', 'in:Perorangan,Program Studi']),
+                    'nilai_pilihan' => ['Perorangan', 'Program Studi'],
+                    'urutan' => 1,
+                    'wajib' => true,
+                ],
+                [
                     'nama_kolom' => 'instansi_tujuan',
                     'label' => 'Instansi / Lembaga yang Dituju',
                     'tipe_kolom' => TipeKolom::Teks,
                     'aturan_validasi' => json_encode(['required', 'string', 'max:255']),
                     'nilai_pilihan' => null,
-                    'urutan' => 1,
+                    'urutan' => 2,
                     'wajib' => true,
                 ],
                 [
@@ -2305,7 +2484,7 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::AreaTeks,
                     'aturan_validasi' => json_encode(['required', 'string']),
                     'nilai_pilihan' => null,
-                    'urutan' => 2,
+                    'urutan' => 3,
                     'wajib' => true,
                 ],
             ];
@@ -2488,7 +2667,7 @@ class LayananKatalogSeeder extends Seeder
                     'nama_kolom' => 'no_hp',
                     'label' => 'Nomor WhatsApp Aktif',
                     'tipe_kolom' => TipeKolom::Teks,
-                    'aturan_validasi' => json_encode(['required', 'string', 'max:25']),
+                    'aturan_validasi' => json_encode(['required', 'string', 'digits_between:1,13']),
                     'nilai_pilihan' => null,
                     'urutan' => 4,
                     'wajib' => true,
@@ -2603,27 +2782,122 @@ class LayananKatalogSeeder extends Seeder
             }
         }
 
+        // 11e-2. Konfigurasi Kolom dan Langkah Layanan Surat Pengantar Izin Penelitian & Izin Pengabdian Dosen
+        $kolomIdentitasDosen = [
+            ['nama_kolom' => 'nama', 'label' => 'Nama Lengkap & Gelar', 'tipe_kolom' => TipeKolom::OtomatisDariAkun, 'aturan' => ['required', 'string', 'max:150'], 'wajib' => true],
+            ['nama_kolom' => 'nidn', 'label' => 'NIDN Dosen', 'tipe_kolom' => TipeKolom::OtomatisDariAkun, 'aturan' => ['required', 'string', 'max:20'], 'wajib' => true],
+            ['nama_kolom' => 'prodi', 'label' => 'Program Studi', 'tipe_kolom' => TipeKolom::OtomatisDariAkun, 'aturan' => ['required', 'string', 'max:100'], 'wajib' => true],
+            ['nama_kolom' => 'no_hp', 'label' => 'Nomor WhatsApp Aktif', 'tipe_kolom' => TipeKolom::Teks, 'aturan' => ['required', 'string', 'digits_between:1,13'], 'wajib' => true],
+        ];
+
+        $konfigurasiSuratDosen = [
+            '05_izin_penelitian_dosen' => [
+                'kolom' => array_merge($kolomIdentitasDosen, [
+                    ['nama_kolom' => 'nama_instansi', 'label' => 'Nama Instansi / Lembaga Tujuan', 'tipe_kolom' => TipeKolom::Teks, 'aturan' => ['required', 'string', 'max:200'], 'wajib' => true],
+                    ['nama_kolom' => 'alamat_instansi', 'label' => 'Alamat / Kota Tujuan', 'tipe_kolom' => TipeKolom::AreaTeks, 'aturan' => ['required', 'string', 'max:300'], 'wajib' => true],
+                    ['nama_kolom' => 'judul_penelitian', 'label' => 'Judul Penelitian', 'tipe_kolom' => TipeKolom::AreaTeks, 'aturan' => ['required', 'string', 'max:300'], 'wajib' => true],
+                    ['nama_kolom' => 'kegiatan_penelitian', 'label' => 'Kegiatan / Bentuk Penelitian', 'tipe_kolom' => TipeKolom::AreaTeks, 'aturan' => ['required', 'string', 'max:300'], 'wajib' => true],
+                    ['nama_kolom' => 'tanggal_mulai', 'label' => 'Tanggal Mulai Penelitian', 'tipe_kolom' => TipeKolom::Tanggal, 'aturan' => ['required', 'date'], 'wajib' => true],
+                    ['nama_kolom' => 'tanggal_selesai', 'label' => 'Tanggal Selesai Penelitian', 'tipe_kolom' => TipeKolom::Tanggal, 'aturan' => ['required', 'date'], 'wajib' => true],
+                ]),
+                'langkah' => [
+                    ['nama_langkah' => 'Pengisian Formulir Surat Pengantar Izin Penelitian Dosen', 'tipe_langkah' => TipeLangkah::IsiFormulir, 'peran_pelaku' => 'dosen'],
+                    ['nama_langkah' => 'Unggah Surat Pengantar Prodi / Bukti Pendukung', 'tipe_langkah' => TipeLangkah::UnggahBerkas, 'peran_pelaku' => 'dosen'],
+                    ['nama_langkah' => 'Verifikasi dan Penerbitan Surat Pengantar Izin Penelitian (AK)', 'tipe_langkah' => TipeLangkah::PenerbitanDokumen, 'peran_pelaku' => 'admin_fakultas'],
+                ],
+            ],
+            '05_izin_pengabdian_dosen' => [
+                'kolom' => array_merge($kolomIdentitasDosen, [
+                    ['nama_kolom' => 'nama_instansi', 'label' => 'Nama Instansi / Mitra Pengabdian', 'tipe_kolom' => TipeKolom::Teks, 'aturan' => ['required', 'string', 'max:200'], 'wajib' => true],
+                    ['nama_kolom' => 'alamat_instansi', 'label' => 'Alamat / Lokasi Mitra', 'tipe_kolom' => TipeKolom::AreaTeks, 'aturan' => ['required', 'string', 'max:300'], 'wajib' => true],
+                    ['nama_kolom' => 'tema_pengabdian', 'label' => 'Tema / Judul Pengabdian (PkM)', 'tipe_kolom' => TipeKolom::AreaTeks, 'aturan' => ['required', 'string', 'max:300'], 'wajib' => true],
+                    ['nama_kolom' => 'bentuk_kegiatan', 'label' => 'Bentuk Kegiatan & Sasaran Peserta', 'tipe_kolom' => TipeKolom::AreaTeks, 'aturan' => ['required', 'string', 'max:300'], 'wajib' => true],
+                    ['nama_kolom' => 'tanggal_mulai', 'label' => 'Tanggal Mulai Pelaksanaan', 'tipe_kolom' => TipeKolom::Tanggal, 'aturan' => ['required', 'date'], 'wajib' => true],
+                    ['nama_kolom' => 'tanggal_selesai', 'label' => 'Tanggal Selesai Pelaksanaan', 'tipe_kolom' => TipeKolom::Tanggal, 'aturan' => ['required', 'date'], 'wajib' => true],
+                    ['nama_kolom' => 'sumber_dana', 'label' => 'Sumber Dana / Hibah (Opsional)', 'tipe_kolom' => TipeKolom::Teks, 'aturan' => ['nullable', 'string', 'max:255'], 'wajib' => false],
+                ]),
+                'langkah' => [
+                    ['nama_langkah' => 'Pengisian Formulir Surat Pengantar Izin Pengabdian Dosen', 'tipe_langkah' => TipeLangkah::IsiFormulir, 'peran_pelaku' => 'dosen'],
+                    ['nama_langkah' => 'Unggah Surat Pengantar Prodi / Bukti Pendukung', 'tipe_langkah' => TipeLangkah::UnggahBerkas, 'peran_pelaku' => 'dosen'],
+                    ['nama_langkah' => 'Verifikasi dan Penerbitan Surat Pengantar Izin Pengabdian (SPP)', 'tipe_langkah' => TipeLangkah::PenerbitanDokumen, 'peran_pelaku' => 'admin_fakultas'],
+                ],
+            ],
+        ];
+
+        foreach ($konfigurasiSuratDosen as $kodeLayananDosen => $konfigurasi) {
+            $layananDosen = $layananModelMap[$kodeLayananDosen] ?? null;
+            if (! $layananDosen) {
+                continue;
+            }
+
+            // Penerima surat cukup instansi saja; jabatan diisi admin saat verifikasi bila perlu.
+            KolomLayanan::where('layanan_id', $layananDosen->id)->where('nama_kolom', 'jabatan_tujuan')->delete();
+
+            foreach ($konfigurasi['kolom'] as $indeks => $kolom) {
+                KolomLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layananDosen->id,
+                        'nama_kolom' => $kolom['nama_kolom'],
+                    ],
+                    [
+                        'nama_kolom' => $kolom['nama_kolom'],
+                        'label' => $kolom['label'],
+                        'tipe_kolom' => $kolom['tipe_kolom'],
+                        'aturan_validasi' => json_encode($kolom['aturan']),
+                        'nilai_pilihan' => null,
+                        'urutan' => $indeks + 1,
+                        'wajib' => $kolom['wajib'],
+                    ]
+                );
+            }
+
+            foreach ($konfigurasi['langkah'] as $indeks => $langkah) {
+                LangkahLayanan::updateOrCreate(
+                    [
+                        'layanan_id' => $layananDosen->id,
+                        'urutan' => $indeks + 1,
+                    ],
+                    $langkah + ['urutan' => $indeks + 1, 'is_active' => true]
+                );
+            }
+        }
+
         // 11f. Konfigurasi Kolom dan Langkah Layanan Peminjaman Gedung (05_peminjaman_gedung)
         $layananGedung = $layananModelMap['05_peminjaman_gedung'] ?? null;
         if ($layananGedung) {
             $kolomGedung = [
                 [
+                    'nama_kolom' => 'mode_layanan_gedung',
+                    'label' => 'Jenis Permohonan',
+                    'tipe_kolom' => TipeKolom::Pilihan,
+                    'aturan_validasi' => json_encode(['required', 'string']),
+                    'nilai_pilihan' => [
+                        PenerbitanService::MODE_GEDUNG_GABUNGAN,
+                        PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
+                    ],
+                    'urutan' => 1,
+                    'wajib' => true,
+                ],
+                [
                     'nama_kolom' => 'jenis_pemohon',
                     'label' => 'Kategori Pemohon',
                     'tipe_kolom' => TipeKolom::Pilihan,
                     'aturan_validasi' => json_encode(['required', 'string']),
-                    'nilai_pilihan' => ['perorangan', 'ormawa'],
-                    'urutan' => 1,
+                    'nilai_pilihan' => ['Perorangan', 'Ormawa'],
+                    'urutan' => 2,
                     'wajib' => true,
                 ],
                 [
                     'nama_kolom' => 'nama_ormawa',
                     'label' => 'Nama Organisasi Mahasiswa',
                     'tipe_kolom' => TipeKolom::Teks,
-                    'aturan_validasi' => json_encode(['nullable', 'string', 'max:150']),
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
                     'nilai_pilihan' => null,
-                    'urutan' => 2,
-                    'wajib' => false,
+                    'urutan' => 3,
+                    'wajib' => true,
+                    'kondisi_kolom' => 'jenis_pemohon',
+                    'kondisi_nilai' => 'Ormawa',
+                    'kondisi_operator' => '=',
                 ],
                 [
                     'nama_kolom' => 'nama',
@@ -2631,7 +2905,7 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::OtomatisDariAkun,
                     'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
                     'nilai_pilihan' => null,
-                    'urutan' => 3,
+                    'urutan' => 4,
                     'wajib' => true,
                 ],
                 [
@@ -2640,7 +2914,7 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::OtomatisDariAkun,
                     'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
                     'nilai_pilihan' => null,
-                    'urutan' => 4,
+                    'urutan' => 5,
                     'wajib' => true,
                 ],
                 [
@@ -2649,16 +2923,16 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::OtomatisDariAkun,
                     'aturan_validasi' => json_encode(['required', 'string', 'max:100']),
                     'nilai_pilihan' => null,
-                    'urutan' => 5,
+                    'urutan' => 6,
                     'wajib' => true,
                 ],
                 [
                     'nama_kolom' => 'no_hp',
                     'label' => 'Nomor WhatsApp Aktif',
                     'tipe_kolom' => TipeKolom::Teks,
-                    'aturan_validasi' => json_encode(['required', 'string', 'max:25']),
+                    'aturan_validasi' => json_encode(['required', 'string', 'digits_between:1,13']),
                     'nilai_pilihan' => null,
-                    'urutan' => 6,
+                    'urutan' => 7,
                     'wajib' => true,
                 ],
                 [
@@ -2667,8 +2941,11 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::Teks,
                     'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
                     'nilai_pilihan' => null,
-                    'urutan' => 7,
+                    'urutan' => 8,
                     'wajib' => true,
+                    'kondisi_kolom' => 'mode_layanan_gedung',
+                    'kondisi_nilai' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
+                    'kondisi_operator' => '=',
                 ],
                 [
                     'nama_kolom' => 'ruangan_digunakan',
@@ -2676,8 +2953,23 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::AreaTeks,
                     'aturan_validasi' => json_encode(['required', 'string']),
                     'nilai_pilihan' => null,
-                    'urutan' => 8,
+                    'urutan' => 9,
                     'wajib' => true,
+                    'kondisi_kolom' => 'mode_layanan_gedung',
+                    'kondisi_nilai' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
+                    'kondisi_operator' => '=',
+                ],
+                [
+                    'nama_kolom' => 'tempat_kegiatan',
+                    'label' => 'Tempat Kegiatan',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:255']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 10,
+                    'wajib' => true,
+                    'kondisi_kolom' => 'mode_layanan_gedung',
+                    'kondisi_nilai' => PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
+                    'kondisi_operator' => '=',
                 ],
                 [
                     'nama_kolom' => 'agenda_kegiatan',
@@ -2685,7 +2977,7 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::AreaTeks,
                     'aturan_validasi' => json_encode(['required', 'string']),
                     'nilai_pilihan' => null,
-                    'urutan' => 9,
+                    'urutan' => 11,
                     'wajib' => true,
                 ],
                 [
@@ -2694,7 +2986,7 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::Tanggal,
                     'aturan_validasi' => json_encode(['required', 'date']),
                     'nilai_pilihan' => null,
-                    'urutan' => 10,
+                    'urutan' => 12,
                     'wajib' => true,
                 ],
                 [
@@ -2703,7 +2995,7 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::Teks,
                     'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
                     'nilai_pilihan' => null,
-                    'urutan' => 11,
+                    'urutan' => 13,
                     'wajib' => true,
                 ],
                 [
@@ -2712,7 +3004,7 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::Tanggal,
                     'aturan_validasi' => json_encode(['required', 'date']),
                     'nilai_pilihan' => null,
-                    'urutan' => 12,
+                    'urutan' => 14,
                     'wajib' => true,
                 ],
                 [
@@ -2721,37 +3013,54 @@ class LayananKatalogSeeder extends Seeder
                     'tipe_kolom' => TipeKolom::Teks,
                     'aturan_validasi' => json_encode(['required', 'string', 'max:20']),
                     'nilai_pilihan' => null,
-                    'urutan' => 13,
-                    'wajib' => true,
-                ],
-                [
-                    'nama_kolom' => 'pejabat_tujuan_nama',
-                    'label' => 'Nama Pejabat / Pihak Pengelola Gedung',
-                    'tipe_kolom' => TipeKolom::Teks,
-                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
-                    'nilai_pilihan' => null,
-                    'urutan' => 14,
-                    'wajib' => true,
-                ],
-                [
-                    'nama_kolom' => 'pejabat_tujuan_jabatan',
-                    'label' => 'Jabatan Pimpinan Pengelola Gedung',
-                    'tipe_kolom' => TipeKolom::Teks,
-                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
-                    'nilai_pilihan' => null,
                     'urutan' => 15,
                     'wajib' => true,
                 ],
                 [
-                    'nama_kolom' => 'instansi_tujuan_alamat',
-                    'label' => 'Alamat Lengkap Instansi Pengelola',
-                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'nama_kolom' => 'jenis_tujuan_gedung',
+                    'label' => 'Tujuan Surat (Yth.)',
+                    'tipe_kolom' => TipeKolom::Pilihan,
                     'aturan_validasi' => json_encode(['required', 'string']),
-                    'nilai_pilihan' => null,
+                    'nilai_pilihan' => [
+                        PenerbitanService::PENERIMA_GEDUNG_DEFAULT,
+                        PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA,
+                    ],
                     'urutan' => 16,
                     'wajib' => true,
+                    'kondisi_kolom' => 'mode_layanan_gedung',
+                    'kondisi_nilai' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
+                    'kondisi_operator' => '=',
+                ],
+                [
+                    'nama_kolom' => 'instansi_tujuan_alamat',
+                    'label' => 'Alamat / Instansi Tujuan',
+                    'tipe_kolom' => TipeKolom::AreaTeks,
+                    'aturan_validasi' => json_encode(['nullable', 'string', 'max:500']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 17,
+                    'wajib' => true,
+                    'kondisi_kolom' => 'jenis_tujuan_gedung',
+                    'kondisi_nilai' => PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA,
+                    'kondisi_operator' => '=',
+                ],
+                [
+                    'nama_kolom' => 'nomor_surat_ormawa',
+                    'label' => 'Nomor Surat Pengajuan dari Ormawa / Pemohon',
+                    'tipe_kolom' => TipeKolom::Teks,
+                    'aturan_validasi' => json_encode(['required', 'string', 'max:100']),
+                    'nilai_pilihan' => null,
+                    'urutan' => 18,
+                    'wajib' => true,
+                    'kondisi_kolom' => 'jenis_pemohon',
+                    'kondisi_nilai' => 'Ormawa',
+                    'kondisi_operator' => '=',
                 ],
             ];
+
+            // Penerima Gedung default DPPF; nama/jabatan pengelola diisi admin saat verifikasi bila perlu.
+            KolomLayanan::where('layanan_id', $layananGedung->id)
+                ->whereIn('nama_kolom', ['pejabat_tujuan_nama', 'pejabat_tujuan_jabatan'])
+                ->delete();
 
             foreach ($kolomGedung as $k) {
                 KolomLayanan::updateOrCreate(
@@ -2832,8 +3141,8 @@ class LayananKatalogSeeder extends Seeder
                 [
                     'nama_kolom' => 'pembimbing_nama',
                     'label' => 'Nama Dosen Pembimbing Skripsi',
-                    'tipe_kolom' => TipeKolom::Teks,
-                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                    'tipe_kolom' => TipeKolom::PilihDosen,
+                    'aturan_validasi' => json_encode(['required', 'exists:users,id']),
                     'nilai_pilihan' => null,
                     'urutan' => 4,
                     'wajib' => true,
@@ -2841,8 +3150,8 @@ class LayananKatalogSeeder extends Seeder
                 [
                     'nama_kolom' => 'penguji_1_nama',
                     'label' => 'Nama Dosen Penguji 1',
-                    'tipe_kolom' => TipeKolom::Teks,
-                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                    'tipe_kolom' => TipeKolom::PilihDosen,
+                    'aturan_validasi' => json_encode(['required', 'exists:users,id']),
                     'nilai_pilihan' => null,
                     'urutan' => 5,
                     'wajib' => true,
@@ -2850,8 +3159,8 @@ class LayananKatalogSeeder extends Seeder
                 [
                     'nama_kolom' => 'penguji_2_nama',
                     'label' => 'Nama Dosen Penguji 2',
-                    'tipe_kolom' => TipeKolom::Teks,
-                    'aturan_validasi' => json_encode(['required', 'string', 'max:150']),
+                    'tipe_kolom' => TipeKolom::PilihDosen,
+                    'aturan_validasi' => json_encode(['required', 'exists:users,id']),
                     'nilai_pilihan' => null,
                     'urutan' => 6,
                     'wajib' => true,
@@ -2878,7 +3187,7 @@ class LayananKatalogSeeder extends Seeder
                     'nama_kolom' => 'no_hp',
                     'label' => 'Nomor WhatsApp Aktif Mahasiswa',
                     'tipe_kolom' => TipeKolom::Teks,
-                    'aturan_validasi' => json_encode(['required', 'string', 'max:25']),
+                    'aturan_validasi' => json_encode(['required', 'string', 'digits_between:1,13']),
                     'nilai_pilihan' => null,
                     'urutan' => 9,
                     'wajib' => true,
@@ -2906,31 +3215,38 @@ class LayananKatalogSeeder extends Seeder
 
             $langkahYudisium = [
                 [
-                    'nama_langkah' => 'Pengisian Formulir Yudisium & Unggah 11 Berkas Persyaratan',
+                    'nama_langkah' => 'Pengisian Formulir Yudisium & Unggah Berkas Persyaratan',
                     'tipe_langkah' => TipeLangkah::IsiFormulir,
                     'peran_pelaku' => 'mahasiswa',
                     'urutan' => 1,
                     'is_active' => true,
                 ],
                 [
-                    'nama_langkah' => 'Verifikasi Form 06 Akademik oleh Dosen PA',
+                    'nama_langkah' => 'Verifikasi Berkas & Surat Persetujuan Yudisium oleh Dosen PA',
                     'tipe_langkah' => TipeLangkah::PersetujuanPejabat,
                     'peran_pelaku' => 'dosen',
                     'urutan' => 2,
                     'is_active' => true,
                 ],
                 [
+                    'nama_langkah' => 'Persetujuan Surat Persetujuan Yudisium oleh Kaprodi',
+                    'tipe_langkah' => TipeLangkah::PersetujuanPejabat,
+                    'peran_pelaku' => 'dosen',
+                    'urutan' => 3,
+                    'is_active' => true,
+                ],
+                [
                     'nama_langkah' => 'Verifikasi Berkas & Input Nilai Kelulusan oleh Admin FRS',
                     'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
                     'peran_pelaku' => 'admin_fakultas',
-                    'urutan' => 3,
+                    'urutan' => 4,
                     'is_active' => true,
                 ],
                 [
                     'nama_langkah' => 'Penerbitan Surat Keterangan Lulus (SKL) Resmi Ber-QR',
                     'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
                     'peran_pelaku' => 'admin_fakultas',
-                    'urutan' => 4,
+                    'urutan' => 5,
                     'is_active' => true,
                 ],
             ];
@@ -2961,37 +3277,18 @@ class LayananKatalogSeeder extends Seeder
             );
         }
 
-        // 12. Konfigurasi Counter Penomoran Surat dan Tiket Tahun 2026
+        // 12. Satu penghitung nomor surat untuk seluruh kode pada tahun akademik 2026/2027
         $tahunSekarang = 2026;
-        $kodeSuratList = [
-            KodeSurat::SPP,
-            KodeSurat::STD,
-            KodeSurat::STM,
-            KodeSurat::PIK,
-            KodeSurat::PP,
-            KodeSurat::DISP,
-            KodeSurat::SKT,
-            KodeSurat::SE,
-            KodeSurat::FCA,
-            KodeSurat::FAK,
-            KodeSurat::SKL,
-            KodeSurat::OB,
-        ];
+        PenghitungNomorSurat::firstOrCreate(
+            ['tahun' => $tahunSekarang],
+            [
+                'kode_surat' => '',
+                'nomor_terakhir' => 0,
+                'nomor_awal' => 1,
+            ]
+        );
 
-        foreach ($kodeSuratList as $kode) {
-            PenghitungNomorSurat::updateOrCreate(
-                [
-                    'kode_surat' => $kode,
-                    'tahun' => $tahunSekarang,
-                ],
-                [
-                    'nomor_terakhir' => 0,
-                    'nomor_awal' => 1,
-                ]
-            );
-        }
-
-        PenghitungNomorTiket::updateOrCreate(
+        PenghitungNomorTiket::firstOrCreate(
             ['tahun' => $tahunSekarang],
             ['nomor_terakhir' => 0]
         );

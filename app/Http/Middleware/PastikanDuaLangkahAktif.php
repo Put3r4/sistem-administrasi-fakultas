@@ -49,10 +49,11 @@ class PastikanDuaLangkahAktif
             return $next($request);
         }
 
-        // Rute yang dikecualikan (profil, autentikasi 2FA, logout, status akun)
+        // Rute yang dikecualikan (profil, autentikasi 2FA, logout, status akun, keep-alive sesi)
         if (
             $request->routeIs('profil*') ||
             $request->routeIs('logout') ||
+            $request->routeIs('sesi.tetap-aktif') ||
             $request->routeIs('two-factor*') ||
             $request->routeIs('status-akun*') ||
             $request->is('user/two-factor*') ||

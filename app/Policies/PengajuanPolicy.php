@@ -2,9 +2,9 @@
 
 namespace App\Policies;
 
-use App\Enums\ModePenandatanganan;
 use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
+use App\Enums\TahapYudisium;
 use App\Models\Layanan;
 use App\Models\Pengajuan;
 use App\Models\User;
@@ -24,12 +24,29 @@ class PengajuanPolicy
      */
     public function view(User $user, Pengajuan $pengajuan): bool
     {
-        // 1. Pemohon pemilik pengajuan
-        if ($pengajuan->user_id === $user->id) {
+        // 1. Pemohon pemilik pengajuan selalu berhak melihat pengajuannya sendiri (termasuk Draf & Dibatalkan)
+        if ((int) $pengajuan->user_id === (int) $user->id) {
             return true;
         }
 
-        // 2. Admin Fakultas dan Super Admin dapat melihat semua pengajuan
+        // Pengajuan Draf yudisium boleh dilihat PA/Kaprodi setelah mahasiswa mengirim ke PA
+        if ($pengajuan->adalahDrafAtauDibatalkan()) {
+            $pengajuan->loadMissing(['yudisium', 'layanan']);
+            $tahap = $pengajuan->yudisium?->tahap;
+            $drafYudisium = ($pengajuan->layanan?->kode === '15_16' || $pengajuan->layanan?->slug === 'yudisium')
+                && $tahap !== null
+                && $tahap !== TahapYudisium::Persiapan->value;
+
+            $dosenTerkait = ($pengajuan->yudisium && (int) $pengajuan->yudisium->dosen_pa_id === (int) $user->id)
+                || ($pengajuan->yudisium && (int) $pengajuan->yudisium->kaprodi_id === (int) $user->id)
+                || ($user->punyaPeran(PeranKode::Dosen) && $user->apakahKaprodiDari($pengajuan->user));
+
+            if (! ($drafYudisium && $dosenTerkait && $user->punyaPeran([PeranKode::Dosen, PeranKode::SuperAdmin]))) {
+                return false;
+            }
+        }
+
+        // 2. Admin Fakultas dan Super Admin dapat melihat semua pengajuan yang telah diajukan
         if ($user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas])) {
             return true;
         }
@@ -39,19 +56,20 @@ class PengajuanPolicy
             return true;
         }
 
-        // 4. Dosen berjabatan (misal Kaprodi prodi pemohon)
-        if ($user->punyaPeran(PeranKode::Dosen) && $user->dosenBerjabatan()) {
-            return true;
-        }
-
-        // 5. Dosen Pembimbing Akademik / Skripsi yang terkonfirmasi
+        // 4. Dosen berjabatan struktural prodi atau pembimbing akademik/skripsi terkait
         if ($user->punyaPeran(PeranKode::Dosen)) {
-            $isRelasiAktif = $user->bimbinganSebagaiDosen()
-                ->where('mahasiswa_id', $pengajuan->user_id)
-                ->where('status', 'dikonfirmasi')
-                ->exists();
+            $pemohon = $pengajuan->user;
 
-            if ($isRelasiAktif) {
+            if ($pemohon && (
+                $user->apakahKaprodiDari($pemohon)
+                || $user->apakahSekprodiDari($pemohon)
+                || $user->apakahDosenPaDari($pemohon)
+                || $user->apakahPembimbingDari($pemohon)
+            )) {
+                return true;
+            }
+
+            if ($pengajuan->yudisium && (int) $pengajuan->yudisium->dosen_pa_id === (int) $user->id) {
                 return true;
             }
         }
@@ -88,7 +106,7 @@ class PengajuanPolicy
     }
 
     /**
-     * Tentukan apakah pengguna dapat mengubah atau memperbarui isian pengajuan (Draf / Perlu Revisi).
+     * Tentukan apakah pengguna dapat mengubah atau memperbarui isian pengajuan (Draf / Perlu Revisi / Ditolak).
      */
     public function update(User $user, Pengajuan $pengajuan): bool
     {
@@ -96,7 +114,7 @@ class PengajuanPolicy
             return false;
         }
 
-        return in_array($pengajuan->status, [StatusPengajuan::Draf, StatusPengajuan::PerluRevisi], true);
+        return in_array($pengajuan->status, [StatusPengajuan::Draf, StatusPengajuan::PerluRevisi, StatusPengajuan::Ditolak], true);
     }
 
     /**
@@ -108,8 +126,8 @@ class PengajuanPolicy
             return false;
         }
 
-        // Pemohon hanya dapat membatalkan langsung saat Draf atau Diajukan
-        return in_array($pengajuan->status, [StatusPengajuan::Draf, StatusPengajuan::Diajukan], true);
+        // Pemohon dapat membatalkan langsung saat Draf, Diajukan, Perlu Revisi, atau Ditolak
+        return in_array($pengajuan->status, [StatusPengajuan::Draf, StatusPengajuan::Diajukan, StatusPengajuan::PerluRevisi, StatusPengajuan::Ditolak], true);
     }
 
     /**
@@ -118,7 +136,7 @@ class PengajuanPolicy
      */
     public function verifikasi(User $user, Pengajuan $pengajuan): bool
     {
-        if (! $user->aksesAktif()) {
+        if (! $user->aksesAktif() || $pengajuan->adalahDrafAtauDibatalkan()) {
             return false;
         }
 
@@ -145,17 +163,8 @@ class PengajuanPolicy
      */
     public function terbitkan(User $user, Pengajuan $pengajuan): bool
     {
-        if (! $user->aksesAktif()) {
+        if (! $user->aksesAktif() || $pengajuan->adalahDrafAtauDibatalkan()) {
             return false;
-        }
-
-        $mode = $pengajuan->layanan?->mode_penandatanganan ?? ModePenandatanganan::AtasNama;
-        if (is_string($mode)) {
-            $mode = ModePenandatanganan::tryFrom($mode) ?? ModePenandatanganan::AtasNama;
-        }
-
-        if ($mode === ModePenandatanganan::PejabatLangsung) {
-            return $user->punyaPeran([PeranKode::Dekan, PeranKode::SuperAdmin]);
         }
 
         return $user->punyaPeran([PeranKode::AdminFakultas, PeranKode::Dekan, PeranKode::SuperAdmin]);

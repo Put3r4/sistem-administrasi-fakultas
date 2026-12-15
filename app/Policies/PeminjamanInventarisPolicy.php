@@ -158,6 +158,27 @@ class PeminjamanInventarisPolicy
     }
 
     /**
+     * Swafoto pengajuan kini wajib di form ajukan; endpoint legacy dinonaktifkan.
+     */
+    public function unggahSelfieMulai(User $user, PeminjamanInventaris $peminjaman): bool
+    {
+        return false;
+    }
+
+    /**
+     * Swafoto pengembalian: hanya pemohon, saat barang Sedang Dipinjam atau Terlambat.
+     */
+    public function unggahSelfieKembali(User $user, PeminjamanInventaris $peminjaman): bool
+    {
+        return $user->aksesAktif()
+            && (int) $peminjaman->user_id === (int) $user->id
+            && in_array($peminjaman->status, [
+                StatusPeminjamanInventaris::Dipinjam,
+                StatusPeminjamanInventaris::Terlambat,
+            ], true);
+    }
+
+    /**
      * Tentukan apakah pengguna dapat mengunduh dokumen lembar disposisi.
      */
     public function unduhDisposisi(User $user, PeminjamanInventaris $peminjaman): bool
@@ -165,6 +186,9 @@ class PeminjamanInventarisPolicy
         if (! in_array($peminjaman->status, [
             StatusPeminjamanInventaris::Disetujui,
             StatusPeminjamanInventaris::Dipinjam,
+            StatusPeminjamanInventaris::Dikembalikan,
+            StatusPeminjamanInventaris::MenungguKonfirmasi,
+            StatusPeminjamanInventaris::Terlambat,
             StatusPeminjamanInventaris::Selesai,
             StatusPeminjamanInventaris::SelesaiCatatan,
         ], true)) {

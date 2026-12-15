@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\PeranKode;
 use App\Models\AuditLog;
+use App\Services\PerubahanDataService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -16,6 +18,12 @@ class AuditLogController extends Controller
     public function index(Request $request): View
     {
         $query = AuditLog::with('user');
+
+        // Log perubahan identitas langsung hanya terlihat oleh Super Admin
+        $bolehLihatLogKhusus = (bool) $request->user()?->punyaPeran(PeranKode::SuperAdmin);
+        if (! $bolehLihatLogKhusus) {
+            $query->where('aksi', '!=', PerubahanDataService::AKSI_UBAH_LANGSUNG);
+        }
 
         // Filter Aksi
         if ($request->filled('aksi')) {
@@ -75,7 +83,11 @@ class AuditLogController extends Controller
         $logs = $query->latest('created_at')->paginate($perPage)->withQueryString();
 
         // Daftar aksi unik untuk dropdown filter
-        $daftarAksi = AuditLog::select('aksi')->distinct()->orderBy('aksi')->pluck('aksi');
+        $daftarAksi = AuditLog::select('aksi')
+            ->when(! $bolehLihatLogKhusus, fn ($q) => $q->where('aksi', '!=', PerubahanDataService::AKSI_UBAH_LANGSUNG))
+            ->distinct()
+            ->orderBy('aksi')
+            ->pluck('aksi');
 
         return view('dasbor.audit-log.index', [
             'logs' => $logs,

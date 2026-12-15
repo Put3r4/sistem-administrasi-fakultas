@@ -30,6 +30,7 @@ class PeminjamanRuangan extends Model
         'disetujui_oleh',
         'disetujui_pada',
         'alasan_penolakan',
+        'penilaian_berkas',
         'catatan_admin',
         'aset_terlampir',
         'dokumen_id',
@@ -46,6 +47,7 @@ class PeminjamanRuangan extends Model
             'status' => StatusPeminjamanRuangan::class,
             'disetujui_pada' => 'datetime',
             'aset_terlampir' => 'array',
+            'penilaian_berkas' => 'array',
         ];
     }
 

@@ -80,6 +80,24 @@ class NormalisasiServiceTest extends TestCase
         $this->assertSame('XI', $this->service->formatBulanRomawi($tanggal));
     }
 
+    public function test_format_tanggal_dan_jam_menggabungkan_isian_pemohon(): void
+    {
+        $this->assertSame(
+            '5 Desember 2026, 08.00 WITA',
+            $this->service->formatTanggalDanJam('2026-12-05', '08.00')
+        );
+        $this->assertSame(
+            '18 Desember 2026, 09.30 WITA',
+            $this->service->formatTanggalDanJam('2026-12-18', '09:30')
+        );
+        $this->assertSame(
+            '5 Desember 2026',
+            $this->service->formatTanggalDanJam('2026-12-05', '')
+        );
+        $this->assertSame('08.00 WITA', $this->service->formatTanggalDanJam(null, '08.00'));
+        $this->assertSame('-', $this->service->formatTanggalDanJam(null, null));
+    }
+
     public function test_format_rentang_tanggal_sesuai_aturan_r32_sd_r35(): void
     {
         // R-32: Tanggal sama (1 hari)
@@ -97,5 +115,23 @@ class NormalisasiServiceTest extends TestCase
         // R-35: Lintas tahun
         $tglLintasTahun = $this->service->formatRentangTanggal('2025-12-15', '2026-02-15');
         $this->assertSame('15 Desember 2025 s.d. 15 Februari 2026', $tglLintasTahun);
+    }
+
+    public function test_format_tanggal_panjang_aman_untuk_nilai_kosong_dan_invalid(): void
+    {
+        $this->assertSame('-', $this->service->formatTanggalPanjang(null));
+        $this->assertSame('-', $this->service->formatTanggalPanjang(''));
+        $this->assertSame('-', $this->service->formatTanggalPanjang('   '));
+        $this->assertSame('bukan-tanggal', $this->service->formatTanggalPanjang('bukan-tanggal'));
+        $this->assertSame('10 Desember 2026', $this->service->formatTanggalPanjang('10/12/2026'));
+        $this->assertSame('10 Desember 2026', $this->service->formatTanggalPanjang('2026-12-10'));
+    }
+
+    public function test_format_rentang_tanggal_aman_untuk_nilai_invalid(): void
+    {
+        $this->assertSame('-', $this->service->formatRentangTanggal(null, null));
+        $this->assertSame('1 Desember 2026', $this->service->formatRentangTanggal('2026-12-01', 'bukan-tanggal'));
+        $this->assertSame('20 Desember 2026', $this->service->formatRentangTanggal('rusak', '2026-12-20'));
+        $this->assertSame('-', $this->service->formatRentangTanggal('rusak', 'juga-rusak'));
     }
 }

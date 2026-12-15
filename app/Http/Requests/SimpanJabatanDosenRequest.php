@@ -2,8 +2,10 @@
 
 namespace App\Http\Requests;
 
+use App\Enums\JenisJabatan;
 use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
+use App\Models\JabatanDosen;
 use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -66,8 +68,29 @@ class SimpanJabatanDosenRequest extends FormRequest
         $validator->after(function ($validator) {
             if ($this->dosen_id) {
                 $dosen = User::find($this->dosen_id);
-                if ($dosen && ! $dosen->punyaPeranDiDb(PeranKode::Dosen)) {
+                if ($dosen && (! $dosen->punyaPeranDiDb(PeranKode::Dosen) || ! $dosen->apakahAktif())) {
                     $validator->errors()->add('dosen_id', 'Pengguna yang dipilih harus memiliki peran Dosen.');
+                }
+
+                if ($dosen && in_array($this->jenis, [JenisJabatan::Kaprodi->value, JenisJabatan::Sekprodi->value], true)) {
+                    $jabatanAktifPimpinan = JabatanDosen::with('prodi')
+                        ->where('dosen_id', $dosen->id)
+                        ->whereIn('jenis', [JenisJabatan::Kaprodi->value, JenisJabatan::Sekprodi->value])
+                        ->aktif()
+                        ->first();
+
+                    if ($jabatanAktifPimpinan) {
+                        $jenisBaru = JenisJabatan::from((string) $this->jenis)->label();
+                        $jenisAktif = $jabatanAktifPimpinan->jenis instanceof JenisJabatan
+                            ? $jabatanAktifPimpinan->jenis->label()
+                            : JenisJabatan::from((string) $jabatanAktifPimpinan->jenis)->label();
+                        $prodiAktif = $jabatanAktifPimpinan->prodi?->nama ?? 'Program Studi';
+
+                        $validator->errors()->add(
+                            'dosen_id',
+                            "{$dosen->nama} sudah menjabat sebagai {$jenisAktif} ({$prodiAktif}) dan tidak dapat merangkap sebagai {$jenisBaru}. Jabatan Kaprodi dan Sekretaris Program Studi tidak dapat dipegang oleh 1 orang yang sama."
+                        );
+                    }
                 }
             }
         });

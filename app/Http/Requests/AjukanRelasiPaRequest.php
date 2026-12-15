@@ -58,7 +58,7 @@ class AjukanRelasiPaRequest extends FormRequest
 
             if ($this->dosen_id) {
                 $dosen = User::find($this->dosen_id);
-                if ($dosen && ! $dosen->punyaPeran(PeranKode::Dosen)) {
+                if ($dosen && (! $dosen->punyaPeran(PeranKode::Dosen) || ! $dosen->apakahAktif())) {
                     $validator->errors()->add('dosen_id', 'Pengguna yang dipilih harus memiliki peran Dosen.');
                 }
             }

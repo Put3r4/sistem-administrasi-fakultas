@@ -40,6 +40,7 @@
 
     <div 
         x-data="{
+            modalSetujui: false,
             modalTolak: false,
             alasanPenolakan: ''
         }"
@@ -139,6 +140,34 @@
                         @endif
                     </dl>
 
+                    @if(($riwayatPenolakan ?? collect())->isNotEmpty())
+                        <div class="p-4 rounded-2xl bg-[#FDE8E8]/70 border border-[#F8B4B4] space-y-2.5">
+                            <div class="flex items-center justify-between gap-2">
+                                <h3 class="text-xs font-bold text-[#BB080B]">Riwayat Penolakan Sebelumnya</h3>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#BB080B]/10 text-[#BB080B]">
+                                    {{ $riwayatPenolakan->count() }} Kali Ditolak
+                                </span>
+                            </div>
+                            <div class="space-y-2">
+                                @foreach($riwayatPenolakan as $logTolak)
+                                    <div class="p-3 rounded-xl bg-white border border-[#F8B4B4] text-xs space-y-1">
+                                        <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500">
+                                            <span class="font-semibold text-[#191919]">
+                                                {{ $logTolak->nama_pelaku ?: ($logTolak->user?->nama ?? 'Super Admin') }}
+                                            </span>
+                                            <span class="font-mono tabular-nums">
+                                                {{ $logTolak->created_at?->setTimezone('Asia/Makassar')->format('d/m/Y · H.i') }} WITA
+                                            </span>
+                                        </div>
+                                        <p class="text-[#191919] leading-relaxed font-medium">
+                                            {{ $logTolak->data['alasan'] ?? '-' }}
+                                        </p>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endif
+
                     <!-- Tombol Aksi Verifikasi -->
                     <div class="pt-4 border-t border-[#C9C5BE] flex items-center justify-between gap-3">
                         <a 
@@ -157,16 +186,13 @@
                                 Tolak Pendaftaran
                             </button>
 
-                            <form action="{{ route('dasbor.super-admin.verifikasi-setujui', $pendaftar->id) }}" method="POST" class="inline">
-                                @csrf
-                                <button 
-                                    type="submit" 
-                                    onclick="return confirm('Apakah Anda yakin ingin menyetujui pendaftaran akun ini? Akun akan langsung aktif.');"
-                                    class="px-6 py-2.5 rounded-xl bg-[#1E6B37] hover:bg-[#16522A] text-white text-xs font-semibold transition-all shadow-xs"
-                                >
-                                    Setujui & Aktifkan Akun
-                                </button>
-                            </form>
+                            <button 
+                                type="button" 
+                                @click="modalSetujui = true" 
+                                class="px-6 py-2.5 rounded-xl bg-[#1E6B37] hover:bg-[#16522A] text-white text-xs font-semibold transition-all shadow-xs"
+                            >
+                                Setujui & Aktifkan Akun
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -243,16 +269,25 @@
                     @csrf
                     <div>
                         <label class="block font-bold text-[#191919] mb-1">
-                            Alasan Penolakan <span class="text-[#BB080B]">* Wajib</span>
+                            Alasan Penolakan <span class="text-[#BB080B]">* Wajib (Min. 5 Karakter)</span>
                         </label>
                         <textarea 
                             name="alasan_penolakan" 
                             x-model="alasanPenolakan" 
                             required 
+                            minlength="5"
+                            maxlength="500"
                             rows="3" 
                             placeholder="Tuliskan alasan penolakan secara jelas..."
                             class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
                         ></textarea>
+                        <div class="mt-1 flex items-center justify-between text-[11px]">
+                            <span
+                                :class="alasanPenolakan.trim().length > 0 && alasanPenolakan.trim().length < 5 ? 'text-[#BB080B] font-semibold' : (alasanPenolakan.trim().length >= 5 ? 'text-[#1E6B37] font-semibold' : 'text-neutral-500')"
+                                x-text="alasanPenolakan.trim().length < 5 ? 'Minimal 5 karakter (tidak termasuk spasi).' : 'Alasan penolakan memenuhi panjang minimal.'"
+                            ></span>
+                            <span class="font-mono tabular-nums text-neutral-500" x-text="alasanPenolakan.trim().length + '/500 karakter'"></span>
+                        </div>
                     </div>
 
                     <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
@@ -265,12 +300,31 @@
                         </button>
                         <button 
                             type="submit" 
-                            :disabled="!alasanPenolakan || alasanPenolakan.length < 5"
-                            class="px-5 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] disabled:opacity-50 text-white font-bold transition-all shadow-xs"
+                            :disabled="alasanPenolakan.trim().length < 5"
+                            class="px-5 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold transition-all shadow-xs"
                         >
                             Konfirmasi Tolak
                         </button>
                     </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Modal Konfirmasi Persetujuan Akun (Ya / Tidak) -->
+        <div x-show="modalSetujui" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
+            <div @click.away="modalSetujui = false" class="w-full max-w-md bg-white rounded-3xl border border-[#C9C5BE] shadow-xl p-6 space-y-4 text-xs">
+                <h3 class="font-extrabold text-sm text-[#191919]">Konfirmasi Persetujuan Akun</h3>
+                <p class="text-neutral-600 leading-relaxed">
+                    Apakah Anda yakin ingin menyetujui pendaftaran akun <span class="font-bold text-[#191919]">{{ $pendaftar->nama }}</span>? Akun akan langsung aktif.
+                </p>
+                <form action="{{ route('dasbor.super-admin.verifikasi-setujui', $pendaftar->id) }}" method="POST" class="flex items-center justify-end gap-2 pt-2">
+                    @csrf
+                    <button type="button" @click="modalSetujui = false" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-[#C9C5BE] text-neutral-700 font-semibold hover:bg-[#F0EDE8] transition-colors">
+                        Tidak
+                    </button>
+                    <button type="submit" class="min-h-[40px] px-5 py-1.5 rounded-xl bg-[#1E6B37] hover:bg-[#16522A] text-white font-bold transition-colors">
+                        Ya
+                    </button>
                 </form>
             </div>
         </div>

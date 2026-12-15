@@ -174,7 +174,7 @@ class PemantauanPeminjamanController extends Controller
     {
         Gate::authorize('view', $peminjaman);
 
-        $peminjaman->load(['user', 'ruangan.prodis', 'suratPengantar', 'disetujuiOleh', 'dokumen']);
+        $peminjaman->load(['user', 'ruangan.prodis', 'suratPengantar', 'disetujuiOleh', 'dokumen', 'selfieMulai', 'selfieSelesai']);
         $riwayat = $peminjaman->riwayat()->with('pelaku')->get();
 
         return view('dasbor.sarpras.pemantauan.show-ruangan', [
@@ -190,7 +190,7 @@ class PemantauanPeminjamanController extends Controller
     {
         Gate::authorize('view', $peminjaman);
 
-        $peminjaman->load(['user', 'details.inventaris.ruangan', 'suratPengantar', 'disetujuiOleh', 'petugasSerahTerima', 'petugasPengembalian', 'dokumen']);
+        $peminjaman->load(['user', 'details.inventaris.ruangan', 'details.kelengkapan', 'suratPengantar', 'disetujuiOleh', 'petugasSerahTerima', 'petugasPengembalian', 'dokumen', 'selfieMulai', 'selfieSelesai']);
         $riwayat = $peminjaman->riwayat()->with('pelaku')->get();
 
         return view('dasbor.sarpras.pemantauan.show-inventaris', [

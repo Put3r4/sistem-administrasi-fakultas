@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\JenisRuangan;
 use Database\Factories\RuanganFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -56,5 +57,19 @@ class Ruangan extends Model
     public function prodis(): BelongsToMany
     {
         return $this->belongsToMany(Prodi::class, 'ruangan_prodi')->withTimestamps();
+    }
+
+    /**
+     * Saring ruangan aktif yang merupakan laboratorium berdasarkan jenis ruangan
+     * atau kata kunci "laboratorium" pada nama ruangan (case-insensitive).
+     */
+    public function scopeLaboratoriumTerdaftar(Builder $query): Builder
+    {
+        return $query->where('aktif', true)
+            ->where(function (Builder $q): void {
+                $q->where('jenis', JenisRuangan::Laboratorium->value)
+                    ->orWhereRaw('LOWER(nama) LIKE ?', ['%laboratorium%']);
+            })
+            ->orderBy('nama');
     }
 }

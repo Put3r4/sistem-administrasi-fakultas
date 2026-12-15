@@ -31,6 +31,8 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     @stack('styles')
+
+    @include('layouts.partials.page-scroll-script')
 </head>
 <body 
     x-data="{
@@ -45,8 +47,9 @@
     :class="{ 'overflow-hidden xl:overflow-auto': menuBuka }"
     class="min-h-screen bg-[#F0EDE8] text-[#191919] font-sans antialiased selection:bg-[#BB080B] selection:text-white flex flex-col overflow-x-clip"
 >
-    <!-- Komponen Global Toast -->
+    <!-- Komponen Global Toast & Pemantau Keamanan Sesi (Aktif saat Login) -->
     <x-toast />
+    <x-modal-batas-sesi />
 
     @php
         $navPublik = config('menu.publik', [
