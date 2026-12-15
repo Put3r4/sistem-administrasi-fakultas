@@ -17,10 +17,12 @@ use Database\Seeders\PeranSeeder;
 use Database\Seeders\RuanganSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
+use Tests\Concerns\MenyiapkanSwafotoInventaris;
 use Tests\TestCase;
 
 class TahapM41SkemaModelPeminjamanTest extends TestCase
 {
+    use MenyiapkanSwafotoInventaris;
     use RefreshDatabase;
 
     protected User $mahasiswa;
@@ -209,7 +211,7 @@ class TahapM41SkemaModelPeminjamanTest extends TestCase
         ]);
 
         $ditolak = $this->ruanganService->tolak($p2, $this->adminFakultas, 'Ruangan digunakan untuk rapat dekanat');
-        $this->assertEquals(StatusPeminjamanRuangan::Ditolak, $ditolak->status);
+        $this->assertEquals(StatusPeminjamanRuangan::PerluRevisi, $ditolak->status);
         $this->assertEquals('Ruangan digunakan untuk rapat dekanat', $ditolak->alasan_penolakan);
     }
 
@@ -219,8 +221,8 @@ class TahapM41SkemaModelPeminjamanTest extends TestCase
         $lusa = now('Asia/Makassar')->addDays(2)->toDateString();
         $this->assertEquals(5, $this->proyektor->tersedia);
 
-        // 1. Pengajuan peminjaman 2 unit proyektor
-        $peminjaman = $this->inventarisService->ajukan($this->mahasiswa, [
+        // 1. Pengajuan peminjaman 2 unit proyektor (+ selfie wajib)
+        $peminjaman = $this->ajukanInventarisDenganSelfie($this->mahasiswa, [
             'tanggal_pinjam' => $besok,
             'rencana_kembali' => $lusa,
             'keperluan' => 'Praktikum Lapangan',
@@ -230,18 +232,18 @@ class TahapM41SkemaModelPeminjamanTest extends TestCase
 
         $this->assertEquals(StatusPeminjamanInventaris::Diajukan, $peminjaman->status);
 
-        // 2. Persetujuan oleh Admin -> Stok tersedia berkurang menjadi 3
-        $this->inventarisService->setujui($peminjaman, $this->adminFakultas);
+        // 2. Verifikasi 1: Setujui → langsung Dipinjam, stok berkurang menjadi 3
+        $this->tandaiBerkasInventarisSiapDisetujui($peminjaman, $this->adminFakultas);
+        $this->inventarisService->setujui($peminjaman->fresh(), $this->adminFakultas);
         $this->proyektor->refresh();
-        $this->assertEquals(3, $this->proyektor->tersedia);
-
-        // 3. Serah terima barang fisik kepada peminjam
-        $this->inventarisService->serahTerima($peminjaman, $this->adminFakultas, 'Barang diserahkan lengkap');
         $peminjaman->refresh();
+        $this->assertEquals(3, $this->proyektor->tersedia);
         $this->assertEquals(StatusPeminjamanInventaris::Dipinjam, $peminjaman->status);
 
-        // 4. Pengembalian: 1 unit layak, 1 unit rusak
+        // 3. Pengembalian: peminjam swafoto dulu → Dikembalikan, lalu petugas mengesahkan
         $detail = $peminjaman->details()->first();
+        $this->unggahSwafotoPengembalian($peminjaman);
+        $this->assertEquals(StatusPeminjamanInventaris::Dikembalikan, $peminjaman->fresh()->status);
         $this->inventarisService->prosesPengembalian($peminjaman, $this->adminFakultas, [
             [
                 'detail_id' => $detail->id,

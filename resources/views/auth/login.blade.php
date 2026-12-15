@@ -7,7 +7,7 @@
             <span class="text-xs font-bold uppercase tracking-wider text-[#BB080B]">Autentikasi Akun</span>
             <h1 class="text-2xl font-extrabold text-[#191919] tracking-tight">Masuk ke Akun Anda</h1>
             <p class="text-xs text-[#403E3B]">
-                Mahasiswa dapat masuk menggunakan NIM dan kata sandi; Dosen/Staf menggunakan alamat surel terdaftar.
+                Mahasiswa dapat masuk menggunakan NIM atau alamat email yang didaftarkan; Dosen/Staf menggunakan alamat surel terdaftar.
             </p>
         </div>
 
@@ -48,6 +48,22 @@
             </div>
         @endif
 
+        @php
+            $pesanPeringatanSesi = session('peringatan_sesi');
+            if (! $pesanPeringatanSesi && request()->query('alasan') === 'sesi-berakhir') {
+                $menitQuery = (int) request()->query('menit', 0);
+                $pesanPeringatanSesi = in_array($menitQuery, [5, 10], true)
+                    ? \App\Support\SesiKeamananHelper::pesanTimeout($menitQuery)
+                    : 'Sesi keamanan Anda telah berakhir karena tidak ada aktivitas. Silakan masuk kembali untuk melanjutkan.';
+            }
+        @endphp
+
+        @if ($pesanPeringatanSesi)
+            <x-alert tipe="peringatan" judul="Sesi Telah Berakhir">
+                {{ $pesanPeringatanSesi }}
+            </x-alert>
+        @endif
+
         @if (session('status'))
             <div class="p-4 rounded-2xl bg-[#EAF5ED] border border-[#B6DFCA] text-xs text-[#1E6B37] font-medium flex items-center gap-2">
                 <svg class="w-4 h-4 text-[#1E6B37]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
@@ -56,7 +72,7 @@
         @endif
 
         <!-- Formulir Masuk -->
-        <form method="POST" action="{{ route('login') }}" class="space-y-4">
+        <form method="POST" action="{{ route('login') }}" data-segar-csrf="true" data-csrf-url="{{ route('sesi.token-csrf') }}" class="space-y-4">
             @csrf
 
             <!-- Kolom Email atau NIM -->
@@ -71,7 +87,8 @@
                     value="{{ old('email') }}" 
                     required 
                     autofocus 
-                    placeholder="NIM (Mahasiswa) atau alamat email terdaftar" 
+                    autocomplete="username"
+                    placeholder="Masukkan email terdaftar" 
                     class="w-full min-h-[44px] px-4 py-2.5 rounded-xl border {{ $errors->has('email') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40' }} text-xs sm:text-sm text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:border-[#BB080B] transition-all"
                 >
             </div>
@@ -110,20 +127,27 @@
             </div>
 
             <!-- Ingat Saya & Teks Bantuan Statis -->
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between text-xs pt-1 gap-2">
-                <label class="min-h-[44px] flex items-center gap-2 cursor-pointer select-none">
-                    <input 
-                        type="checkbox" 
-                        name="remember" 
-                        class="w-4 h-4 rounded border-[#C9C5BE] text-[#BB080B] focus:ring-[#BB080B]"
-                    >
-                    <span class="text-[#403E3B] font-medium">Ingat saya</span>
-                </label>
+            <div class="space-y-1.5 pt-1">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-2">
+                    <label class="min-h-[44px] flex items-center gap-2 cursor-pointer select-none">
+                        <input 
+                            type="checkbox" 
+                            name="remember" 
+                            value="1"
+                            @checked(old('remember'))
+                            class="w-4 h-4 rounded border-[#C9C5BE] text-[#BB080B] focus:ring-[#BB080B]"
+                        >
+                        <span class="text-[#403E3B] font-medium">Ingat saya (7 hari)</span>
+                    </label>
 
-                <!-- Teks Bantuan Statis Wajib -->
-                <span class="text-[#66625C] font-medium">
-                    Lupa kata sandi? <span class="text-[#191919] font-semibold">Hubungi Super Admin.</span>
-                </span>
+                    <!-- Teks Bantuan Statis Wajib -->
+                    <span class="text-[#66625C] font-medium">
+                        Lupa kata sandi? <span class="text-[#191919] font-semibold">Hubungi Super Admin.</span>
+                    </span>
+                </div>
+                <p class="text-[11px] text-[#66625C] leading-snug">
+                    Jangan aktifkan <span class="font-semibold text-[#403E3B]">Ingat saya</span> jika menggunakan komputer umum atau laboratorium kampus.
+                </p>
             </div>
 
             <!-- Tombol Masuk Utama -->

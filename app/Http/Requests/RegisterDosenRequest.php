@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Models\Prodi;
+use App\Support\IdentitasAkunUnik;
 use Closure;
 use Illuminate\Foundation\Http\FormRequest;
 
@@ -26,7 +27,10 @@ class RegisterDosenRequest extends FormRequest
             $prodiId = $prodi?->id;
         }
 
+        $rawEmail = $this->input('email');
+
         $this->merge([
+            'email' => is_string($rawEmail) ? mb_strtolower(trim($rawEmail)) : $rawEmail,
             'nama' => $this->input('nama') ?? $this->input('dosen_nama'),
             'nidn' => $this->input('nidn') ?? $this->input('dosen_nidn'),
             'prodi_id' => $prodiId,
@@ -64,10 +68,11 @@ class RegisterDosenRequest extends FormRequest
                 'regex:/^[0-9]+$/',
                 'max:20',
                 'unique:profil_dosen,nidn',
+                IdentitasAkunUnik::aturanNomorInduk(),
             ],
             'prodi_id' => ['required', 'exists:prodi,id'],
             'gelar' => ['nullable', 'string', 'max:50'],
-            'no_wa' => ['required', 'string', 'regex:/^08[0-9]{10,11}$/'],
+            'no_wa' => ['required', 'string', 'regex:/^08[0-9]{10,11}$/', IdentitasAkunUnik::aturanNoWa()],
             'dosen_identitas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
             'identitas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
             'berkas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
@@ -92,7 +97,7 @@ class RegisterDosenRequest extends FormRequest
             'nidn.regex' => 'Hanya boleh angka, maksimal 20 karakter',
             'nidn.max' => 'Hanya boleh angka, maksimal 20 karakter',
             'nidn.unique' => 'Nomor Induk Dosen Nasional (NIDN) sudah terdaftar.',
-            'prodi_id.required' => 'Program studi homebase wajib dipilih.',
+            'prodi_id.required' => 'Program studi wajib dipilih.',
             'prodi_id.exists' => 'Program studi yang dipilih tidak valid.',
             'no_wa.required' => 'Nomor WhatsApp wajib diisi.',
             'no_wa.regex' => 'Nomor WhatsApp wajib diawali 08 dan berjumlah tepat 12–13 digit angka.',

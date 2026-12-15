@@ -8,77 +8,38 @@
     </x-slot:breadcrumbs>
 
     @php
-        $data = \App\Support\DataDummyUi::dasborDekan();
         $user = auth()->user();
-        $namaPengguna = $user ? $user->nama : 'Mietra Anggara, S.T., M.T.';
+        $namaPengguna = $user ? $user->nama : 'Dekan';
         $isPratinjau = $isPratinjau ?? (request()->routeIs('pratinjau*') || session('mode_pratinjau', false));
-
-        // Data riil statistik program studi jika bukan mode pratinjau
+        $data = \App\Support\DataDasborNyata::pimpinan();
         $statistikProdi = $data['statistik_prodi'];
         $sarprasRingkasan = [
-            'reservasi_aktif' => 0,
-            'inventaris_dipinjam' => 0,
-            'terlambat' => 0,
-        ];
-
-        if (! $isPratinjau) {
-            if (\Illuminate\Support\Facades\Schema::hasTable('prodi') && \Illuminate\Support\Facades\Schema::hasTable('profil_mahasiswa')) {
-                try {
-                    $prodis = \App\Models\Prodi::withCount(['mahasiswa as total_mhs' => function ($q) {
-                        $q->whereHas('user', fn ($u) => $u->where('status_akun', \App\Enums\StatusAkun::Aktif->value));
-                    }])->get();
-                    if ($prodis->isNotEmpty()) {
-                        $statistikProdi = $prodis->map(function ($p) {
-                            return [
-                                'nama' => $p->nama,
-                                'jenjang' => 'S1',
-                                'mahasiswa_aktif' => $p->total_mhs,
-                                'pengajuan' => \App\Models\Pengajuan::whereHas('user.profilMahasiswa', fn ($pm) => $pm->where('prodi_id', $p->id))->count(),
-                                'dokumen_terbit' => \App\Models\Dokumen::whereHas('pengajuan.user.profilMahasiswa', fn ($pm) => $pm->where('prodi_id', $p->id))->where('status', 'Sah')->count(),
-                            ];
-                        })->toArray();
-                    }
-                } catch (\Throwable) {
-                    $statistikProdi = $data['statistik_prodi'];
-                }
-            }
-
-            // Metrik Pemantauan Sarpras Fakultas (Milestone 4)
-            $sarprasRingkasan['reservasi_aktif'] = \App\Models\PeminjamanRuangan::where('status', \App\Enums\StatusPeminjamanRuangan::Disetujui)->count();
-            $sarprasRingkasan['inventaris_dipinjam'] = (int) \App\Models\DetailPeminjamanInventaris::whereHas('peminjaman', fn ($q) => $q->whereIn('status', [
+            'reservasi_aktif' => \App\Models\PeminjamanRuangan::where('status', \App\Enums\StatusPeminjamanRuangan::Disetujui)->count(),
+            'inventaris_dipinjam' => (int) \App\Models\DetailPeminjamanInventaris::whereHas('peminjaman', fn ($q) => $q->whereIn('status', [
                 \App\Enums\StatusPeminjamanInventaris::Disetujui,
                 \App\Enums\StatusPeminjamanInventaris::Dipinjam,
                 \App\Enums\StatusPeminjamanInventaris::Terlambat,
-            ]))->sum('jumlah');
-            $sarprasRingkasan['terlambat'] = \App\Models\PeminjamanInventaris::where('status', \App\Enums\StatusPeminjamanInventaris::Terlambat)->count();
-
-            // Statistik Pengajuan & Dokumen Per Layanan (Data Nyata M5)
-            $statistikLayanan = \App\Models\Layanan::where('is_active', true)->orderBy('urutan')->get()->map(function ($l) {
-                return [
-                    'kode' => $l->kode,
-                    'nama' => $l->nama,
-                    'kelompok' => ucfirst($l->kelompok ?? 'Persuratan'),
-                    'total_pengajuan' => \App\Models\Pengajuan::where('layanan_id', $l->id)->count(),
-                    'dokumen_terbit' => \App\Models\Dokumen::whereHas('pengajuan', fn ($q) => $q->where('layanan_id', $l->id))->where('status', 'Sah')->count(),
-                ];
-            })->toArray();
-        } else {
-            $statistikLayanan = [];
-        }
+            ]))->sum('jumlah_pinjam'),
+            'terlambat' => \App\Models\PeminjamanInventaris::where('status', \App\Enums\StatusPeminjamanInventaris::Terlambat)->count(),
+        ];
+        $statistikLayanan = \App\Models\Layanan::where('is_active', true)->orderBy('urutan')->get()->map(function ($l) {
+            return [
+                'kode' => $l->kode,
+                'nama' => $l->nama,
+                'kelompok' => ucfirst($l->kelompok ?? 'Persuratan'),
+                'total_pengajuan' => \App\Models\Pengajuan::bukanDrafAtauDibatalkan()->where('layanan_id', $l->id)->count(),
+                'dokumen_terbit' => \App\Models\Dokumen::whereHas('pengajuan', fn ($q) => $q->where('layanan_id', $l->id))->where('status', 'Sah')->count(),
+            ];
+        })->toArray();
     @endphp
 
     <div class="space-y-6" x-data="{
         dokumenBatal: null,
         alasanBatal: '',
-        periodeEdit: null,
         bukaModalBatal(dok) {
             this.dokumenBatal = dok;
             this.alasanBatal = '';
             window.dispatchEvent(new CustomEvent('buka-modal-batalkan-dokumen'));
-        },
-        bukaModalUbahPeriode(item) {
-            this.periodeEdit = item;
-            window.dispatchEvent(new CustomEvent('buka-modal-ubah-periode'));
         }
     }">
         @if($isPratinjau)
@@ -87,14 +48,32 @@
                 <div class="flex items-center gap-2.5">
                     <span class="w-2.5 h-2.5 rounded-full bg-[#945B00] shrink-0 animate-pulse" aria-hidden="true"></span>
                     <div class="text-xs">
-                        <span class="font-bold">Mode pratinjau: data contoh</span>
-                        <span class="text-neutral-700 ml-1">· Anda sedang memeriksa antarmuka Dasbor Dekan dengan data simulasi FRS UTS.</span>
+                        <span class="font-bold">Mode pratinjau antarmuka</span>
+                        <span class="text-neutral-700 ml-1">· Angka dan daftar pada dasbor ini berasal dari data sistem.</span>
                     </div>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
                     <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#945B00]/10 text-[#945B00]">Super Admin Demo</span>
                     <a href="{{ route('dasbor') }}" class="min-h-[44px] inline-flex items-center text-xs font-semibold text-[#BB080B] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">Keluar Pratinjau</a>
                 </div>
+            </div>
+        @endif
+
+        @if(session('status'))
+            <div class="p-4 rounded-2xl bg-[#EAF5EA] border border-[#A3D9A5] text-xs text-[#1E6B37] font-semibold flex items-center gap-2">
+                <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                <span>{{ session('status') }}</span>
+            </div>
+        @endif
+
+        @if($errors->any())
+            <div class="p-4 rounded-2xl bg-[#FDE8E8] border border-[#F8B4B4] text-xs text-[#BB080B] space-y-1">
+                <div class="font-bold">Peringatan Validasi:</div>
+                <ul class="list-disc list-inside">
+                    @foreach($errors->all() as $err)
+                        <li>{{ $err }}</li>
+                    @endforeach
+                </ul>
             </div>
         @endif
 
@@ -216,7 +195,7 @@
             </div>
 
             <div class="divide-y divide-[#C9C5BE]/60">
-                @foreach($data['periode_layanan'] as $item)
+                @forelse($data['periode_layanan'] as $item)
                     <div class="py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div class="space-y-1">
                             <div class="flex items-center gap-2">
@@ -246,17 +225,18 @@
 
                         <!-- Tombol Ubah Jadwal Periode (Otorisasi Dekan) -->
                         <div class="shrink-0">
-                            <button
-                                type="button"
-                                @click="bukaModalUbahPeriode({{ json_encode($item) }})"
-                                class="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-xs font-semibold text-[#191919] transition-colors flex items-center gap-1.5 shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                            <a
+                                href="{{ route('dasbor.dekan.periode-akademik') }}"
+                                class="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-xs font-semibold text-[#191919] transition-colors inline-flex items-center gap-1.5 shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                             >
                                 <svg class="w-3.5 h-3.5 text-neutral-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
                                 <span>Ubah Periode</span>
-                            </button>
+                            </a>
                         </div>
                     </div>
-                @endforeach
+                @empty
+                    <p class="py-4 text-xs text-neutral-500">Belum ada jadwal layanan pada periode akademik aktif.</p>
+                @endforelse
             </div>
         </div>
 
@@ -275,7 +255,7 @@
                 </div>
 
                 <div class="divide-y divide-[#C9C5BE]/60">
-                    @foreach($data['dokumen_atas_nama_dekan'] as $dok)
+                    @forelse($data['dokumen_atas_nama_dekan'] as $dok)
                         <div class="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div class="space-y-1">
                                 <p class="text-xs font-bold text-[#191919] leading-snug">{{ $dok['judul'] }}</p>
@@ -304,7 +284,9 @@
                                 </button>
                             </div>
                         </div>
-                    @endforeach
+                    @empty
+                        <p class="py-4 text-xs text-neutral-500">Belum ada dokumen yang diterbitkan.</p>
+                    @endforelse
                 </div>
             </div>
 
@@ -313,13 +295,13 @@
                 <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
                     <div>
                         <h2 class="text-base font-bold text-[#191919]">Statistik Per Program Studi</h2>
-                        <p class="text-xs text-neutral-500 mt-0.5">Sebaran berkas pengajuan dan dokumen di 4 program studi FRS UTS.</p>
+                        <p class="text-xs text-neutral-500 mt-0.5">Sebaran berkas pengajuan dan dokumen pada program studi fakultas.</p>
                     </div>
-                    <span class="text-xs text-neutral-500 font-mono">4 Prodi Aktif</span>
+                    <span class="text-xs text-neutral-500 font-mono">{{ count($statistikProdi) }} Prodi</span>
                 </div>
 
                 <div class="space-y-3">
-                    @foreach($statistikProdi as $prodi)
+                    @forelse($statistikProdi as $prodi)
                         <div class="p-3.5 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE]/60 flex items-center justify-between gap-3">
                             <div class="space-y-0.5">
                                 <div class="flex items-center gap-2">
@@ -342,7 +324,9 @@
                                 </div>
                             </div>
                         </div>
-                    @endforeach
+                    @empty
+                        <p class="text-xs text-neutral-500">Belum ada program studi.</p>
+                    @endforelse
                 </div>
             </div>
 
@@ -381,117 +365,82 @@
                 </div>
             @endif
         </div>
+
+        <!-- Modal Alasan Pembatalan Dokumen Wajib -->
+        <x-modal nama="batalkan-dokumen" judul="Pembatalan Dokumen Resmi Ber-QR" ukuran="md">
+            <form 
+                :action="dokumenBatal && dokumenBatal.id ? '{{ url('/dokumen') }}/' + dokumenBatal.id + '/batalkan' : '#'" 
+                method="POST" 
+                @submit="
+                    if (!dokumenBatal || !dokumenBatal.id) {
+                        $event.preventDefault();
+                        window.dispatchEvent(new CustomEvent('tutup-modal-batalkan-dokumen'));
+                        window.dispatchEvent(new CustomEvent('tampil-toast', { detail: { pesan: 'Dokumen berhasil dibatalkan. Status verifikasi QR Code kini menjadi Dibatalkan.', tipe: 'bahaya' } }));
+                    }
+                " 
+                class="space-y-4"
+            >
+                @csrf
+                <div class="p-3.5 rounded-xl bg-[#FDE8E8] border border-[#F8B4B4] text-xs text-[#BB080B] space-y-1" x-show="dokumenBatal">
+                    <p class="font-bold" x-text="dokumenBatal ? dokumenBatal.judul : ''"></p>
+                    <p class="text-neutral-700 text-[11px]" x-text="dokumenBatal ? 'Nomor: ' + dokumenBatal.nomor_surat : ''"></p>
+                </div>
+
+                <p class="text-xs text-neutral-600 leading-relaxed">
+                    <strong class="text-[#BB080B]">Peringatan Kritis:</strong> Pembatalan dokumen resmi akan langsung mencabut keabsahan tanda tangan digital QR Code secara publik. Tindakan ini memerlukan otorisasi Dekanat.
+                </p>
+
+                <div class="space-y-1.5">
+                    <label for="alasan-batal-dekan" class="block text-xs font-semibold text-[#191919]">
+                        Alasan Pembatalan Dokumen <span class="text-[#BB080B]">* Wajib (Min. 5 Karakter)</span>
+                    </label>
+                    <textarea 
+                        id="alasan-batal-dekan" 
+                        name="alasan_pembatalan" 
+                        x-model="alasanBatal" 
+                        required 
+                        minlength="5"
+                        maxlength="1000"
+                        rows="4" 
+                        placeholder="Wajib menyertakan alasan pembatalan (misal: terdapat kesalahan data transkrip nilai atau pelanggaran administratif)..."
+                        class="w-full rounded-xl border border-[#C9C5BE] bg-white p-3 text-xs text-[#191919] placeholder-neutral-400 focus:border-[#BB080B] focus:ring-2 focus:ring-[#BB080B] focus:outline-none"
+                    ></textarea>
+                    <div class="flex items-center justify-between text-[11px]">
+                        <span
+                            :class="alasanBatal.trim().length > 0 && alasanBatal.trim().length < 5 ? 'text-[#BB080B] font-semibold' : (alasanBatal.trim().length >= 5 ? 'text-[#1E6B37] font-semibold' : 'text-neutral-500')"
+                            x-text="alasanBatal.trim().length < 5 ? 'Minimal 5 karakter (tidak termasuk spasi).' : 'Alasan pembatalan memenuhi panjang minimal.'"
+                        ></span>
+                        <span class="font-mono tabular-nums text-neutral-500" x-text="alasanBatal.trim().length + '/1000 karakter'"></span>
+                    </div>
+                </div>
+
+                <div class="space-y-2 p-3.5 rounded-xl bg-[#F0EDE8]/60 border border-[#C9C5BE]">
+                    <span class="block text-xs font-bold text-[#191919]">Tindak Lanjut Permohonan</span>
+                    <p class="text-xs text-[#191919]">
+                        <strong class="block">Batalkan Dokumen &amp; Kembalikan sebagai Perlu Revisi</strong>
+                        <span class="text-[11px] text-neutral-600">Dokumen lama dicabut permanen (QR lama tidak sah) dan permohonan kembali berstatus Perlu Revisi. Pemohon wajib memperbaiki data/berkas lalu mengirim ulang revisi sebelum dokumen baru dapat diterbitkan.</span>
+                    </p>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
+                    <x-tombol 
+                        type="button" 
+                        varian="sekunder" 
+                        ukuran="sm" 
+                        onclick="window.dispatchEvent(new CustomEvent('tutup-modal-batalkan-dokumen'))"
+                    >
+                        Batal
+                    </x-tombol>
+                    <x-tombol 
+                        type="submit" 
+                        varian="bahaya" 
+                        ukuran="sm"
+                        ::disabled="alasanBatal.trim().length < 5"
+                    >
+                        Konfirmasi Batalkan Dokumen
+                    </x-tombol>
+                </div>
+            </form>
+        </x-modal>
     </div>
-
-    <!-- Modal Ubah Jadwal Periode Akademik -->
-    <x-modal nama="ubah-periode" judul="Ubah Jadwal Periode Layanan" ukuran="md">
-        <form 
-            action="#" 
-            method="POST" 
-            @submit.prevent="
-                window.dispatchEvent(new CustomEvent('tutup-modal-ubah-periode'));
-                window.dispatchEvent(new CustomEvent('tampil-toast', { detail: { pesan: 'Jadwal periode layanan akademik berhasil diperbarui!', tipe: 'sukses' } }));
-            " 
-            class="space-y-4"
-        >
-            <div class="p-3 rounded-xl bg-[#E8E5DF] text-xs font-bold text-[#191919]" x-text="periodeEdit ? periodeEdit.nama : ''"></div>
-
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <x-input-tanggal 
-                    label="Tanggal Buka" 
-                    id="tgl-buka-dekan"
-                    name="tanggal_buka" 
-                    :wajib="true"
-                    nilai="01/11/2026"
-                />
-                <x-input-tanggal 
-                    label="Tanggal Tutup" 
-                    id="tgl-tutup-dekan"
-                    name="tanggal_tutup" 
-                    :wajib="true"
-                    nilai="30/11/2026"
-                />
-            </div>
-
-            <x-area-teks 
-                label="Catatan Pengumuman Tambahan (Opsional)"
-                placeholder="Contoh: Batas akhir penyerahan berkas fisik bebas pustaka ke ruang TU FRS..."
-                baris="3"
-            />
-
-            <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
-                <x-tombol 
-                    type="button" 
-                    varian="sekunder" 
-                    ukuran="sm" 
-                    onclick="window.dispatchEvent(new CustomEvent('tutup-modal-ubah-periode'))"
-                >
-                    Batal
-                </x-tombol>
-                <x-tombol 
-                    type="submit" 
-                    varian="utama" 
-                    ukuran="sm"
-                >
-                    Simpan Perubahan
-                </x-tombol>
-            </div>
-        </form>
-    </x-modal>
-
-    <!-- Modal Alasan Pembatalan Dokumen Wajib -->
-    <x-modal nama="batalkan-dokumen" judul="Pembatalan Dokumen Resmi Ber-QR" ukuran="md">
-        <form 
-            action="#" 
-            method="POST" 
-            @submit.prevent="
-                window.dispatchEvent(new CustomEvent('tutup-modal-batalkan-dokumen'));
-                window.dispatchEvent(new CustomEvent('tampil-toast', { detail: { pesan: 'Dokumen berhasil dibatalkan. Status verifikasi QR Code kini menjadi Dibatalkan.', tipe: 'bahaya' } }));
-            " 
-            class="space-y-4"
-        >
-            <div class="p-3.5 rounded-xl bg-[#FDE8E8] border border-[#F8B4B4] text-xs text-[#BB080B] space-y-1" x-show="dokumenBatal">
-                <p class="font-bold" x-text="dokumenBatal ? dokumenBatal.judul : ''"></p>
-                <p class="text-neutral-700 text-[11px]" x-text="dokumenBatal ? 'Nomor: ' + dokumenBatal.nomor_surat : ''"></p>
-            </div>
-
-            <p class="text-xs text-neutral-600 leading-relaxed">
-                <strong class="text-[#BB080B]">Peringatan Kritis:</strong> Pembatalan dokumen resmi akan langsung mencabut keabsahan tanda tangan digital QR Code secara publik. Tindakan ini memerlukan otorisasi Dekanat.
-            </p>
-
-            <div class="space-y-1.5">
-                <label for="alasan-batal-dekan" class="block text-xs font-semibold text-[#191919]">
-                    Alasan Pembatalan Dokumen <span class="text-[#BB080B]">*</span>
-                </label>
-                <textarea 
-                    id="alasan-batal-dekan" 
-                    name="alasan" 
-                    x-model="alasanBatal" 
-                    required 
-                    rows="4" 
-                    placeholder="Wajib menyertakan alasan pembatalan (misal: terdapat kesalahan data transkrip nilai atau pelanggaran administratif)..."
-                    class="w-full rounded-xl border border-[#C9C5BE] bg-white p-3 text-xs text-[#191919] placeholder-neutral-400 focus:border-[#BB080B] focus:ring-2 focus:ring-[#BB080B] focus:outline-none"
-                ></textarea>
-            </div>
-
-            <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
-                <x-tombol 
-                    type="button" 
-                    varian="sekunder" 
-                    ukuran="sm" 
-                    onclick="window.dispatchEvent(new CustomEvent('tutup-modal-batalkan-dokumen'))"
-                >
-                    Batal
-                </x-tombol>
-                <x-tombol 
-                    type="submit" 
-                    varian="bahaya" 
-                    ukuran="sm"
-                    ::disabled="!alasanBatal.trim()"
-                >
-                    Konfirmasi Batalkan Dokumen
-                </x-tombol>
-            </div>
-        </form>
-    </x-modal>
 </x-layouts.app>

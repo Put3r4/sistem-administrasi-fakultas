@@ -128,7 +128,7 @@ class TahapM66YudisiumTerpaduTest extends TestCase
     }
 
     /**
-     * Uji 1: Verifikasi 11 berkas persyaratan wajib yudisium terdaftar di katalog.
+     * Uji 1: Verifikasi 16 slot persyaratan (15 aktif + repositori dinonaktifkan).
      */
     public function test_validasi_kelengkapan_11_berkas_persyaratan_yudisium(): void
     {
@@ -149,12 +149,20 @@ class TahapM66YudisiumTerpaduTest extends TestCase
             'ijazah_terakhir_legalisir',
             'transkrip_nilai_sementara',
             'pas_foto_wisuda',
+            'bukti_bayar_yudisium',
+            'bukti_loa_publikasi',
+            'surat_lunas_spp_bebas_beasiswa',
+            'bukti_input_siakad',
+            'sertifikat_toefl_kompetensi',
         ];
 
-        $this->assertCount(11, $expectedSlots);
+        $this->assertCount(16, $expectedSlots);
         foreach ($expectedSlots as $slot) {
             $this->assertContains($slot, $slots, "Slot persyaratan {$slot} tidak ditemukan pada katalog yudisium.");
         }
+
+        $repositori = $this->layananYudisium->persyaratan()->where('kode_slot', 'bukti_upload_repositori')->firstOrFail();
+        $this->assertFalse((bool) $repositori->is_active);
     }
 
     /**
@@ -193,12 +201,22 @@ class TahapM66YudisiumTerpaduTest extends TestCase
             'dosen_pa_id' => $this->dosenPa->id,
             'judul_skripsi' => 'Rancang Bangun Sistem Monitoring IoT Berbasis LoRaWAN',
             'judul_skripsi_en' => 'Design and Implementation of IoT Monitoring System Based on LoRaWAN',
-            'pembimbing_nama' => 'Dr. Pembimbing Akademik, M.T.',
-            'penguji_1_nama' => 'Penguji Satu, M.Kom.',
-            'penguji_2_nama' => 'Penguji Dua, M.Sc.',
+            'pembimbing_nama' => $this->dosenPa->id,
+            'penguji_1_nama' => $this->dosenLain->id,
+            'penguji_2_nama' => $this->dosenLain->id,
             'nilai_ta' => 'A',
             'ukuran_toga' => 'L',
         ], $this->mahasiswa);
+
+        // Legacy M66: pendaftaran ke pengajuan Diajukan tetap dalam tahap Persiapan
+        $pengajuan->yudisium->update(['tahap' => 'Persiapan']);
+
+        $this->assertDatabaseHas('pendaftaran_yudisium', [
+            'pengajuan_id' => $pengajuan->id,
+            'pembimbing_nama' => 'Dr. Pembimbing Akademik, M.T.',
+            'penguji_1_nama' => 'Dr. Dosen Lain, M.Kom.',
+            'penguji_2_nama' => 'Dr. Dosen Lain, M.Kom.',
+        ]);
 
         // A. Coba verifikasi oleh Dosen Lain yang BUKAN Dosen PA -> Harap ditolak AuthorizationException
         $this->expectException(AuthorizationException::class);

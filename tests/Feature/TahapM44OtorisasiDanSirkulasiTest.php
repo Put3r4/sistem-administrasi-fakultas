@@ -27,10 +27,12 @@ use Database\Seeders\RuanganSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\MenyiapkanSwafotoInventaris;
 use Tests\TestCase;
 
 class TahapM44OtorisasiDanSirkulasiTest extends TestCase
 {
+    use MenyiapkanSwafotoInventaris;
     use RefreshDatabase;
 
     protected User $mahasiswa;
@@ -167,7 +169,7 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
             'status' => StatusPeminjamanRuangan::Diajukan,
         ]);
 
-        // Permohonan inventaris
+        // Permohonan inventaris (+ selfie pengajuan)
         $pinjamInventaris = PeminjamanInventaris::create([
             'nomor_peminjaman' => 'PINJAM-B-202611-0001',
             'user_id' => $this->mahasiswa->id,
@@ -175,6 +177,7 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
             'rencana_kembali' => $tanggal,
             'keperluan' => 'Peralatan Seminar',
             'status' => StatusPeminjamanInventaris::Diajukan,
+            'selfie_mulai_berkas_id' => $this->buatBerkasSwafoto($this->mahasiswa)->id,
         ]);
         DetailPeminjamanInventaris::create([
             'peminjaman_id' => $pinjamInventaris->id,
@@ -193,16 +196,18 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
         $this->assertEquals(StatusPeminjamanRuangan::Disetujui, $pinjamRuangan->fresh()->status);
         $this->assertEquals($this->adminFakultas->id, $pinjamRuangan->fresh()->disetujui_oleh);
 
-        // Admin setujui inventaris
+        // Admin setujui inventaris → langsung Dipinjam
         $stokAwal = $this->proyektorLab->fresh()->tersedia;
+        $this->tandaiBerkasInventarisSiapDisetujui($pinjamInventaris, $this->adminFakultas);
         $responseInventaris = $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.sarpras.inventaris.setujui', $pinjamInventaris));
 
         $responseInventaris->assertSessionHasNoErrors();
-        $this->assertEquals(StatusPeminjamanInventaris::Disetujui, $pinjamInventaris->fresh()->status);
+        $this->assertEquals(StatusPeminjamanInventaris::Dipinjam, $pinjamInventaris->fresh()->status);
         $this->assertEquals($stokAwal - 2, $this->proyektorLab->fresh()->tersedia);
 
         Notification::assertSentTo($this->mahasiswa, PeminjamanDisetujui::class);
+        Notification::assertSentTo($this->mahasiswa, PeminjamanDiserahkan::class);
     }
 
     /**
@@ -265,6 +270,7 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
             'rencana_kembali' => $tanggal,
             'keperluan' => 'Kegiatan FRS Campuran',
             'status' => StatusPeminjamanInventaris::Diajukan,
+            'selfie_mulai_berkas_id' => $this->buatBerkasSwafoto($this->mahasiswa)->id,
         ]);
 
         // Item 1: Dari Lab Dasar (dalam cakupan Kalab IF)
@@ -291,22 +297,23 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
         $this->assertEquals(StatusPeminjamanInventaris::Diajukan, $pinjamCampuran->fresh()->status);
 
         // Namun Admin Fakultas berwenang menyetujui permohonan campuran ini
+        $this->tandaiBerkasInventarisSiapDisetujui($pinjamCampuran, $this->adminFakultas);
         $responseAdmin = $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.sarpras.inventaris.setujui', $pinjamCampuran));
 
         $responseAdmin->assertSessionHasNoErrors();
-        $this->assertEquals(StatusPeminjamanInventaris::Disetujui, $pinjamCampuran->fresh()->status);
+        $this->assertEquals(StatusPeminjamanInventaris::Dipinjam, $pinjamCampuran->fresh()->status);
     }
 
     /**
-     * Uji 4: Penolakan wajib beralasan.
+     * Uji 4: Tolak mengembalikan ke pemohon untuk perbaikan (bukan penolakan permanen).
      */
     public function test_penolakan_wajib_beralasan_pada_ruangan_dan_inventaris(): void
     {
         $tanggal = now('Asia/Makassar')->addDays(6)->toDateString();
 
-        $pinjamRuangan = PeminjamanRuangan::create([
-            'nomor_peminjaman' => 'PINJAM-R-202611-0004',
+        $pinjamTanpaCatatan = PeminjamanRuangan::create([
+            'nomor_peminjaman' => 'PINJAM-R-202611-0004A',
             'user_id' => $this->mahasiswa->id,
             'ruangan_id' => $this->ruangSeminar->id,
             'tanggal_pinjam' => $tanggal,
@@ -317,21 +324,34 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
             'status' => StatusPeminjamanRuangan::Diajukan,
         ]);
 
-        // Penolakan tanpa alasan -> gagal validasi
-        $responseGagal = $this->actingAs($this->adminFakultas)
-            ->post(route('dasbor.admin-fakultas.sarpras.ruangan.tolak', $pinjamRuangan), [
+        // Tanpa catatan eksplisit: tetap dikembalikan, catatan default digabung otomatis
+        $responseTanpaCatatan = $this->actingAs($this->adminFakultas)
+            ->post(route('dasbor.admin-fakultas.sarpras.ruangan.tolak', $pinjamTanpaCatatan), [
                 'alasan_penolakan' => '',
             ]);
-        $responseGagal->assertSessionHasErrors('alasan_penolakan');
-        $this->assertEquals(StatusPeminjamanRuangan::Diajukan, $pinjamRuangan->fresh()->status);
+        $responseTanpaCatatan->assertSessionHasNoErrors();
+        $this->assertEquals(StatusPeminjamanRuangan::PerluRevisi, $pinjamTanpaCatatan->fresh()->status);
+        $this->assertNotEmpty($pinjamTanpaCatatan->fresh()->alasan_penolakan);
 
-        // Penolakan dengan alasan sah -> berhasil
+        $pinjamRuangan = PeminjamanRuangan::create([
+            'nomor_peminjaman' => 'PINJAM-R-202611-0004',
+            'user_id' => $this->mahasiswa->id,
+            'ruangan_id' => $this->ruangSeminar->id,
+            'tanggal_pinjam' => $tanggal,
+            'jam_mulai' => '10:00:00',
+            'jam_selesai' => '12:00:00',
+            'durasi_menit' => 120,
+            'keperluan' => 'Kegiatan Y',
+            'status' => StatusPeminjamanRuangan::Diajukan,
+        ]);
+
+        // Dengan catatan eksplisit: disimpan dan status Perlu Revisi
         $responseBerhasil = $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.sarpras.ruangan.tolak', $pinjamRuangan), [
                 'alasan_penolakan' => 'Ruangan telah dipesan untuk agenda pimpinan dekanat.',
             ]);
         $responseBerhasil->assertSessionHasNoErrors();
-        $this->assertEquals(StatusPeminjamanRuangan::Ditolak, $pinjamRuangan->fresh()->status);
+        $this->assertEquals(StatusPeminjamanRuangan::PerluRevisi, $pinjamRuangan->fresh()->status);
         $this->assertEquals('Ruangan telah dipesan untuk agenda pimpinan dekanat.', $pinjamRuangan->fresh()->alasan_penolakan);
 
         Notification::assertSentTo($this->mahasiswa, PeminjamanDitolak::class);
@@ -355,6 +375,7 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
             'rencana_kembali' => $tanggal,
             'keperluan' => 'Kuliah Tamu',
             'status' => StatusPeminjamanInventaris::Diajukan,
+            'selfie_mulai_berkas_id' => $this->buatBerkasSwafoto($this->mahasiswa)->id,
         ]);
         DetailPeminjamanInventaris::create([
             'peminjaman_id' => $pinjam1->id,
@@ -371,6 +392,7 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
             'rencana_kembali' => $tanggal,
             'keperluan' => 'Workshop Organisasi',
             'status' => StatusPeminjamanInventaris::Diajukan,
+            'selfie_mulai_berkas_id' => $this->buatBerkasSwafoto($this->mahasiswa)->id,
         ]);
         DetailPeminjamanInventaris::create([
             'peminjaman_id' => $pinjam2->id,
@@ -379,14 +401,16 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
             'kondisi_awal' => 'Baik',
         ]);
 
-        // 1. Setujui Permohonan 1 -> stok berkurang menjadi 0
+        // 1. Setujui Permohonan 1 -> stok berkurang menjadi 0, status Dipinjam
+        $this->tandaiBerkasInventarisSiapDisetujui($pinjam1, $this->adminFakultas);
         $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.sarpras.inventaris.setujui', $pinjam1));
 
-        $this->assertEquals(StatusPeminjamanInventaris::Disetujui, $pinjam1->fresh()->status);
+        $this->assertEquals(StatusPeminjamanInventaris::Dipinjam, $pinjam1->fresh()->status);
         $this->assertEquals(0, $this->proyektorLab->fresh()->tersedia);
 
         // 2. Coba setujui Permohonan 2 saat stok sudah 0 -> gagal bersih!
+        $this->tandaiBerkasInventarisSiapDisetujui($pinjam2, $this->adminFakultas);
         $responseGagal = $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.sarpras.inventaris.setujui', $pinjam2));
 
@@ -396,9 +420,9 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
     }
 
     /**
-     * Uji 6: Serah terima mengubah status menjadi Dipinjam.
+     * Uji 6: Setujui digabung serah terima — status langsung Dipinjam.
      */
-    public function test_serah_terima_mengubah_status_menjadi_dipinjam(): void
+    public function test_setujui_langsung_mengubah_status_menjadi_dipinjam(): void
     {
         $tanggal = now('Asia/Makassar')->addDays(8)->toDateString();
 
@@ -408,9 +432,8 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
             'tanggal_pinjam' => $tanggal,
             'rencana_kembali' => $tanggal,
             'keperluan' => 'Praktikum Jaringan',
-            'status' => StatusPeminjamanInventaris::Disetujui,
-            'disetujui_oleh' => $this->adminFakultas->id,
-            'disetujui_pada' => now(),
+            'status' => StatusPeminjamanInventaris::Diajukan,
+            'selfie_mulai_berkas_id' => $this->buatBerkasSwafoto($this->mahasiswa)->id,
         ]);
         DetailPeminjamanInventaris::create([
             'peminjaman_id' => $pinjam->id,
@@ -419,10 +442,9 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
             'kondisi_awal' => 'Baik',
         ]);
 
+        $this->tandaiBerkasInventarisSiapDisetujui($pinjam, $this->adminFakultas);
         $response = $this->actingAs($this->adminFakultas)
-            ->post(route('dasbor.admin-fakultas.sarpras.inventaris.serah-terima', $pinjam), [
-                'catatan_serah_terima' => 'Diserahkan kabel power dan remote kontrol lengkap.',
-            ]);
+            ->post(route('dasbor.admin-fakultas.sarpras.inventaris.setujui', $pinjam));
 
         $response->assertSessionHasNoErrors();
         $this->assertEquals(StatusPeminjamanInventaris::Dipinjam, $pinjam->fresh()->status);
@@ -456,6 +478,8 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
             'jumlah_pinjam' => 2,
             'kondisi_awal' => 'Baik',
         ]);
+
+        $this->unggahSwafotoPengembalian($pinjamA);
 
         $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.sarpras.inventaris.pengembalian', $pinjamA), [
@@ -491,6 +515,8 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
             'jumlah_pinjam' => 2,
             'kondisi_awal' => 'Baik',
         ]);
+
+        $this->unggahSwafotoPengembalian($pinjamB);
 
         $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.sarpras.inventaris.pengembalian', $pinjamB), [
@@ -536,6 +562,8 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
             'kondisi_awal' => 'Baik',
         ]);
 
+        $this->unggahSwafotoPengembalian($pinjam);
+
         // Laporan hanya berjumlah 1 + 1 + 0 = 2 unit (tidak sama dengan 3)
         $response = $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.sarpras.inventaris.pengembalian', $pinjam), [
@@ -551,7 +579,7 @@ class TahapM44OtorisasiDanSirkulasiTest extends TestCase
             ]);
 
         $response->assertSessionHasErrors('items');
-        $this->assertEquals(StatusPeminjamanInventaris::Dipinjam, $pinjam->fresh()->status);
+        $this->assertEquals(StatusPeminjamanInventaris::Dikembalikan, $pinjam->fresh()->status);
     }
 
     /**

@@ -470,10 +470,6 @@ class TahapM56IntegrasiLayananTest extends TestCase
 
         $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan->id));
         $pengajuan->refresh();
-        $this->assertEquals(StatusPengajuan::Disetujui, $pengajuan->status);
-
-        $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.terbitkan', $pengajuan->id));
-        $pengajuan->refresh();
         $this->assertEquals(StatusPengajuan::Diterbitkan, $pengajuan->status);
 
         $dokumen = $pengajuan->dokumenSah;

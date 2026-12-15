@@ -12,6 +12,8 @@
             }
         }
 
+        $riwayatPenolakan = $riwayatPenolakan ?? collect();
+
         $peranNama = $currentUser?->perans->first()?->nama ?? 'Pengguna Sivitas';
         if ($currentUser?->profilMahasiswa?->prodi) {
             $peranNama .= ' (' . $currentUser->profilMahasiswa->prodi->nama . ')';
@@ -22,7 +24,7 @@
 
     <div 
         x-data="{ 
-            bukaFormPerbaikan: false 
+            bukaFormPerbaikan: @js($errors->any()) 
         }"
         class="bg-white rounded-3xl border border-[#C9C5BE] p-6 sm:p-8 lg:p-10 shadow-xs space-y-6"
     >
@@ -84,19 +86,48 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                     </div>
                     <div>
-                        <span class="text-[11px] font-bold uppercase tracking-wider text-[#945B00] block">Status Peninjauan</span>
-                        <h2 class="text-base font-extrabold text-[#945B00]">Menunggu Verifikasi Super Admin</h2>
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-[#945B00] block">Status Pendaftaran</span>
+                        <h2 class="text-base font-extrabold text-[#945B00]">Menunggu Konfirmasi</h2>
                     </div>
                 </div>
 
                 <div class="space-y-3 text-xs text-[#403E3B] leading-relaxed">
                     <p>
-                        Pendaftaran akun Anda telah tercatat pada pangkalan data sistem. <span class="font-bold text-[#191919]">Super Admin Fakultas Rekayasa Sistem</span> akan memeriksa kelengkapan data diri dan keabsahan berkas identitas resmi Anda.
+                        Pendaftaran akun Anda telah berhasil dicatat. Silakan tunggu konfirmasi pengaktifan akun Anda.
                     </p>
                     <p>
-                        Setelah akun disetujui, hak akses dashboard akademik Anda akan langsung aktif.
+                        Setelah akun dikonfirmasi, hak akses dashboard akademik Anda akan langsung aktif.
                     </p>
                 </div>
+
+                @if($riwayatPenolakan->isNotEmpty())
+                    <div class="p-4 rounded-2xl bg-[#FDE8E8]/70 border border-[#F8B4B4] space-y-2.5 text-xs">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-bold text-[#BB080B] uppercase tracking-wider">Riwayat Catatan Penolakan Sebelumnya</span>
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#BB080B]/10 text-[#BB080B]">
+                                {{ $riwayatPenolakan->count() }} Catatan
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-[#403E3B]">
+                            Catatan penolakan terdahulu tetap disimpan sebagai referensi selama pengajuan ulang Anda ditinjau.
+                        </p>
+                        <div class="space-y-2">
+                            @foreach($riwayatPenolakan as $idx => $logTolak)
+                                <div class="p-3 rounded-xl bg-white border border-[#F8B4B4] space-y-1">
+                                    <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#66625C]">
+                                        <span class="font-bold text-[#BB080B]">Penolakan #{{ $riwayatPenolakan->count() - $idx }}</span>
+                                        <span class="font-mono tabular-nums">
+                                            {{ $logTolak->created_at?->setTimezone('Asia/Makassar')->format('d/m/Y · H.i') }} WITA
+                                        </span>
+                                    </div>
+                                    <p class="text-[#191919] leading-relaxed font-medium">
+                                        &ldquo;{{ $logTolak->data['alasan'] ?? '-' }}&rdquo;
+                                    </p>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
 
                 <!-- Kartu Ringkasan Data Pengajuan -->
                 <div class="bg-[#F0EDE8]/60 rounded-2xl border border-[#C9C5BE] p-4 text-xs space-y-2">
@@ -183,12 +214,43 @@
                     @endif
                 </div>
 
+                @if($riwayatPenolakan->count() > 1)
+                    <div class="p-4 rounded-2xl bg-[#FDE8E8]/50 border border-[#F8B4B4] space-y-2 text-xs">
+                        <span class="font-bold text-[#BB080B] uppercase tracking-wider block">Riwayat Penolakan Sebelumnya</span>
+                        <div class="space-y-2">
+                            @foreach($riwayatPenolakan as $idx => $logTolak)
+                                <div class="p-3 rounded-xl bg-white border border-[#F8B4B4] space-y-1">
+                                    <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#66625C]">
+                                        <span class="font-bold text-[#BB080B]">Penolakan ke-{{ $riwayatPenolakan->count() - $idx }}</span>
+                                        <span class="font-mono tabular-nums">
+                                            {{ $logTolak->created_at?->setTimezone('Asia/Makassar')->format('d/m/Y · H.i') }} WITA
+                                        </span>
+                                    </div>
+                                    <p class="text-[#191919] leading-relaxed font-medium">
+                                        &ldquo;{{ $logTolak->data['alasan'] ?? '-' }}&rdquo;
+                                    </p>
+                                </div>
+                            @endforeach
+                        </div>
+                    </div>
+                @endif
+
                 <!-- Bagian Form Perbaikan Data -->
                 <div x-show="bukaFormPerbaikan" x-transition class="p-5 rounded-2xl bg-[#F0EDE8]/70 border border-[#C9C5BE] space-y-4 text-xs">
                     <div class="border-b border-[#C9C5BE] pb-2">
                         <h3 class="font-bold text-sm text-[#191919]">Formulir Perbaikan Data & Unggah Ulang Berkas</h3>
                         <p class="text-[#66625C] text-[11px]">Silakan perbaiki data yang diminta dan lampirkan kembali dokumen pendukung yang valid.</p>
                     </div>
+
+                    @php
+                        $catatanPerbaikanAktif = $currentUser?->alasan_penolakan ?: ($riwayatPenolakan->first()?->data['alasan'] ?? null);
+                    @endphp
+                    @if($catatanPerbaikanAktif)
+                        <div class="p-3.5 rounded-xl bg-[#FDE8E8] border border-[#F8B4B4] space-y-1">
+                            <span class="font-bold text-[#BB080B] uppercase tracking-wider text-[10px] block">Catatan yang Harus Diperbaiki:</span>
+                            <p class="text-[#191919] font-medium leading-relaxed">&ldquo;{{ $catatanPerbaikanAktif }}&rdquo;</p>
+                        </div>
+                    @endif
 
                     <form action="{{ route('status-akun.perbaiki') }}" method="POST" enctype="multipart/form-data" class="space-y-4">
                         @csrf

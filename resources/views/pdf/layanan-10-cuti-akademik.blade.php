@@ -6,7 +6,7 @@
     <style>
         @page {
             size: 210mm 297mm; /* A4 Portrait */
-            margin: 12mm 20mm 15mm 20mm;
+            margin: 15mm 20mm 15mm 20mm;
         }
 
         body {
@@ -91,7 +91,7 @@
         }
 
         table.tabel-rincian td.label {
-            width: 160px;
+            width: 163px;
         }
 
         table.tabel-rincian td.titik-dua {
@@ -147,18 +147,19 @@
         }
 
         .qr-box {
-            height: 65px;
+            height: 34mm;
             margin: 4px auto;
         }
 
         .qr-box img {
-            width: 60px;
-            height: 60px;
+            width: 34mm;
+            height: 34mm;
             display: inline-block;
         }
 
         .ruang-ttd-basah {
-            height: 60px;
+            height: 34mm;
+            margin: 4px auto;
         }
 
         .nama-pejabat {
@@ -183,7 +184,13 @@
 
     <!-- KOP SURAT FRS UTS -->
     <div class="kop-surat">
-        <img src="{{ public_path('images/kop-surat-header.png') }}" alt="Kop Surat Fakultas Rekayasa Sistem UTS">
+        @php
+            $kopPath = public_path('images/kop-surat-header.png');
+            $kopBase64 = file_exists($kopPath) ? 'data:image/png;base64,' . base64_encode(file_get_contents($kopPath)) : '';
+        @endphp
+        @if($kopBase64)
+            <img src="{{ $kopBase64 }}" alt="Kop Surat Fakultas Rekayasa Sistem UTS">
+        @endif
     </div>
 
     <!-- JUDUL DOKUMEN -->
@@ -194,7 +201,8 @@
 
     <!-- TUJUAN FORMULIR -->
     <div class="tujuan-surat">
-        Kepada Yth : <strong>Direktur Akademik</strong><br>
+        Yth.<br>
+        <strong>Direktur Akademik</strong><br>
         Universitas Teknologi Sumbawa<br>
         di - Tempat
     </div>
@@ -218,7 +226,7 @@
             <td class="nilai">Fakultas Rekayasa Sistem / {{ $prodi ?? $pemohon['prodi'] ?? '-' }}</td>
         </tr>
         <tr>
-            <td class="label">Alamat / No. HP</td>
+            <td class="label">Alamat / Nomor Telepon</td>
             <td class="titik-dua">:</td>
             <td class="nilai">{{ $pemohon['alamat'] ?? ($data_form['alamat'] ?? 'Sumbawa') }} / {{ $kontak_cetak ?? ($pemohon['kontak_cetak'] ?? '-') }}</td>
         </tr>
@@ -259,10 +267,16 @@
         *) Catatan: Membayar Biaya Registrasi Cuti sebesar 25% dari tarif SPP yang berlaku.
     </div>
 
+@php
+    $waktuTtd = \Carbon\Carbon::parse($diterbitkan_pada ?? now())->setTimezone('Asia/Makassar');
+    $tanggalTtd = $waktuTtd->translatedFormat('d F Y');
+    $tanggalWaktuWita = $waktuTtd->translatedFormat('d F Y, H.i').' WITA';
+@endphp
     <div class="titimangsa">
-        Sumbawa, {{ $tanggal_terbit ?? date('d F Y') }}
+        Sumbawa, {{ $tanggalTtd }}
     </div>
 
+    @if(empty($sembunyikan_ttd))
     <!-- PENGESAHAN 3 PIHAK -->
     <table class="tabel-ttd">
         <tr>
@@ -273,11 +287,12 @@
                     @if(!empty($qr_base64))
                         <img src="{{ $qr_base64 }}" alt="QR Verifikasi Digital">
                     @else
-                        <div style="height: 60px;"></div>
+                        <div style="height: 34mm;"></div>
                     @endif
                 </div>
                 <div class="nama-pejabat">{{ $nama_pejabat ?? 'Muhamad Hidayat, Ph.D' }}</div>
                 <div>NIDN. {{ $nidn_pejabat ?? '0803097102' }}</div>
+                <div style="font-size: 8pt; color: #555555; font-family: Arial, Helvetica, sans-serif; margin-top: 4px;">@if(!empty($keterangan_an)) Ditandatangani secara elektronik {{ $keterangan_an }}. @else Ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem. @endif Waktu penandatanganan: {{ $tanggalWaktuWita }}</div>
             </td>
             <td>
                 Mengetahui :<br>
@@ -295,6 +310,7 @@
             </td>
         </tr>
     </table>
+    @endif
 
     <!-- TEMBUSAN -->
     <div class="tembusan">

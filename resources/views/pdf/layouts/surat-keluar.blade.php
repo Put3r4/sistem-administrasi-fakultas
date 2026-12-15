@@ -6,7 +6,7 @@
     <style>
         @page {
             size: 210mm 297mm; /* A4 Portrait */
-            margin: 12mm 22mm 15mm 22mm;
+            margin: 15mm 22mm 15mm 22mm;
         }
 
         body {
@@ -115,7 +115,7 @@
 
         .blok-ttd {
             float: right;
-            width: 250px;
+            width: 85mm;
             text-align: left;
         }
 
@@ -130,14 +130,13 @@
 
         .blok-ttd .qr-box {
             margin: 6px 0;
-            height: 75px;
+            height: auto;
         }
 
         .blok-ttd .qr-box img {
-            width: 72px;
-            height: 72px;
-            display: inline-block;
-            vertical-align: middle;
+            width: 32mm;
+            height: 32mm;
+            display: block;
         }
 
         .blok-ttd .qr-keterangan {
@@ -166,7 +165,7 @@
         /* Catatan Kaki Legalitas */
         .catatan-kaki {
             position: fixed;
-            bottom: 0;
+            bottom: -7mm;
             left: 0;
             right: 0;
             border-top: 0.5pt solid #C9C5BE;
@@ -202,19 +201,25 @@
     </div>
 
     <!-- Blok Tanda Tangan Dekan / Pejabat -->
+    @if(empty($sembunyikan_ttd))
     @hasSection('blok-ttd')
         @yield('blok-ttd')
     @else
+    @php
+        $waktuCetak = \Carbon\Carbon::parse($diterbitkan_pada ?? now())->setTimezone('Asia/Makassar');
+        $tanggalTtd = $waktuCetak->translatedFormat('d F Y');
+        $tanggalWaktuWita = $waktuCetak->translatedFormat('d F Y, H.i').' WITA';
+    @endphp
     <div class="blok-ttd-container">
         <div class="blok-ttd">
-            <div class="titimangsa">Sumbawa, {{ $tanggal_terbit ?? now()->translatedFormat('d F Y') }}</div>
-            <div class="jabatan">{{ $jabatan_pejabat ?? 'Dekan,' }}</div>
+            <div class="titimangsa">Sumbawa, {{ $tanggalTtd }}</div>
+            <div class="jabatan">{{ $jabatan_pejabat ?? 'Dekan Fakultas Rekayasa Sistem,' }}</div>
             
             <div class="qr-box">
                 @if(!empty($qr_base64))
                     <img src="{{ $qr_base64 }}" alt="QR Code Verifikasi Dokumen Resmi">
                 @else
-                    <div style="width: 72px; height: 72px; border: 1px dashed #999; text-align: center; font-size: 8pt; line-height: 72px; color: #777;">
+                    <div style="width: 32mm; height: 32mm; border: 1px dashed #999; text-align: center; font-size: 8pt; line-height: 32mm; color: #777;">
                         [ QR CODE ]
                     </div>
                 @endif
@@ -223,11 +228,21 @@
             <div class="nama-pejabat">{{ $nama_pejabat ?? 'Muhamad Hidayat, Ph.D' }}</div>
             <div class="nidn-pejabat">NIDN. {{ $nidn_pejabat ?? '0803097102' }}</div>
             <div class="qr-keterangan">
-                Dokumen ini sah &amp; ditandatangani secara elektronik (a.n. Dekan).
+                @if(!empty($keterangan_an))
+                    Dokumen ini sah &amp; ditandatangani secara elektronik {{ $keterangan_an }}. Waktu penandatanganan: {{ $tanggalWaktuWita }}.
+                @else
+                    Dokumen ini sah &amp; ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem. Waktu penandatanganan: {{ $tanggalWaktuWita }}.
+                @endif
             </div>
         </div>
         <div class="clear"></div>
     </div>
+    @endif
+    @endif
+
+    {{-- Lampiran harus setelah TTD agar QR tetap di halaman utama surat. --}}
+    @hasSection('lampiran')
+        @yield('lampiran')
     @endif
 
     <!-- Catatan Kaki Dokumen -->

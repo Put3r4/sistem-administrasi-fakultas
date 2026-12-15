@@ -7,6 +7,8 @@ use App\Models\AuditLog;
 use App\Models\JadwalLayanan;
 use App\Models\Layanan;
 use App\Models\PeriodeAkademik;
+use App\Services\PenomoranService;
+use App\Support\MenuHelper;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -45,6 +47,24 @@ class PeriodeAkademikController extends Controller
             : collect();
 
         $bisaUbah = Gate::allows('kelola-periode-akademik');
+        $penomoran = app(PenomoranService::class);
+        $tahunDasar = (int) now('Asia/Makassar')->year;
+        $daftarTahun = collect(range($tahunDasar - 1, $tahunDasar + 4))
+            ->merge($semuaPeriode->pluck('tahun_mulai'))
+            ->map(fn ($tahun): int => (int) $tahun)
+            ->unique()
+            ->sort()
+            ->values();
+
+        $tahunDipilih = (int) ($request->query('tahun') ?: ($periodeAktif?->tahun_mulai ?? $tahunDasar));
+        if (! $daftarTahun->contains($tahunDipilih)) {
+            $daftarTahun = $daftarTahun->push($tahunDipilih)->sort()->values();
+        }
+
+        $nomorBerikutnyaPerTahun = [];
+        foreach ($daftarTahun as $tahun) {
+            $nomorBerikutnyaPerTahun[$tahun] = $penomoran->formatNomorUrut($penomoran->nomorUrutBerikutnya((int) $tahun));
+        }
 
         return view('dasbor.periode-akademik.index', [
             'semuaPeriode' => $semuaPeriode,
@@ -54,6 +74,10 @@ class PeriodeAkademikController extends Controller
             'jadwalMap' => $jadwalMap,
             'agendaList' => $agendaList,
             'bisaUbah' => $bisaUbah,
+            'daftarTahun' => $daftarTahun,
+            'tahunDipilih' => $tahunDipilih,
+            'periodePadaTahun' => $semuaPeriode->where('tahun_mulai', $tahunDipilih)->values(),
+            'nomorBerikutnyaPerTahun' => $nomorBerikutnyaPerTahun,
         ]);
     }
 
@@ -68,7 +92,7 @@ class PeriodeAkademikController extends Controller
             'nama' => 'required|string|max:50|unique:periode_akademik,nama',
             'tahun_mulai' => 'required|integer|min:2020|max:2050',
             'tahun_selesai' => 'required|integer|gte:tahun_mulai|max:2050',
-            'semester' => 'required|in:ganjil,genap,pendek',
+            'semester' => 'required|in:ganjil,genap',
             'tanggal_mulai' => 'required|date',
             'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
             'is_active' => 'nullable|boolean',
@@ -78,7 +102,14 @@ class PeriodeAkademikController extends Controller
             'tanggal_selesai.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
         ]);
 
+        if ((int) $validated['tahun_selesai'] !== (int) $validated['tahun_mulai'] + 1) {
+            return back()->withErrors([
+                'tahun_selesai' => 'Tahun selesai harus tepat satu tahun setelah tahun mulai.',
+            ])->withInput();
+        }
+
         $isActive = $request->boolean('is_active');
+        $this->pastikanKonfirmasiPeriodeBerjalan($request, $isActive);
         $pelaku = Auth::user();
 
         $periode = DB::transaction(function () use ($validated, $isActive, $pelaku) {
@@ -112,8 +143,7 @@ class PeriodeAkademikController extends Controller
             return $model;
         });
 
-        return redirect()->route('dasbor.dekan.periode-akademik', ['periode_id' => $periode->id])
-            ->with('status', "Periode akademik '{$periode->nama}' berhasil ditambahkan.");
+        return $this->redirectPeriode($periode, "Periode akademik '{$periode->nama}' berhasil ditambahkan.");
     }
 
     /**
@@ -127,7 +157,7 @@ class PeriodeAkademikController extends Controller
             'nama' => "required|string|max:50|unique:periode_akademik,nama,{$periode->id}",
             'tahun_mulai' => 'required|integer|min:2020|max:2050',
             'tahun_selesai' => 'required|integer|gte:tahun_mulai|max:2050',
-            'semester' => 'required|in:ganjil,genap,pendek',
+            'semester' => 'required|in:'.($periode->semester === 'pendek' ? 'ganjil,genap,pendek' : 'ganjil,genap'),
             'tanggal_mulai' => 'required|date',
             'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
             'is_active' => 'nullable|boolean',
@@ -137,7 +167,14 @@ class PeriodeAkademikController extends Controller
             'tanggal_selesai.after_or_equal' => 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
         ]);
 
+        if ((int) $validated['tahun_selesai'] !== (int) $validated['tahun_mulai'] + 1) {
+            return back()->withErrors([
+                'tahun_selesai' => 'Tahun selesai harus tepat satu tahun setelah tahun mulai.',
+            ])->withInput();
+        }
+
         $isActive = $request->boolean('is_active');
+        $this->pastikanKonfirmasiPeriodeBerjalan($request, $isActive && ! $periode->is_active);
         $pelaku = Auth::user();
 
         DB::transaction(function () use ($periode, $validated, $isActive, $pelaku) {
@@ -169,21 +206,20 @@ class PeriodeAkademikController extends Controller
             );
         });
 
-        return redirect()->route('dasbor.dekan.periode-akademik', ['periode_id' => $periode->id])
-            ->with('status', "Periode akademik '{$periode->nama}' berhasil diperbarui.");
+        return $this->redirectPeriode($periode, "Periode akademik '{$periode->nama}' berhasil diperbarui.");
     }
 
     /**
      * Aktifkan periode akademik secara tunggal dan eksklusif.
      */
-    public function aktifkanPeriode(PeriodeAkademik $periode): RedirectResponse
+    public function aktifkanPeriode(Request $request, PeriodeAkademik $periode): RedirectResponse
     {
         Gate::authorize('kelola-periode-akademik');
+        $this->pastikanKonfirmasiPeriodeBerjalan($request, true);
 
         $periode->aktifkan(Auth::user());
 
-        return redirect()->route('dasbor.dekan.periode-akademik', ['periode_id' => $periode->id])
-            ->with('status', "Periode akademik '{$periode->nama}' kini aktif sebagai periode berjalan.");
+        return $this->redirectPeriode($periode, "Periode akademik '{$periode->nama}' kini aktif sebagai periode berjalan.");
     }
 
     /**
@@ -239,8 +275,7 @@ class PeriodeAkademikController extends Controller
             );
         });
 
-        return redirect()->route('dasbor.dekan.periode-akademik', ['periode_id' => $periode->id])
-            ->with('status', "Jadwal operasional layanan '{$layanan->nama}' berhasil disimpan.");
+        return $this->redirectPeriode($periode, "Jadwal operasional layanan '{$layanan->nama}' berhasil disimpan.", 'jadwal');
     }
 
     /**
@@ -303,8 +338,7 @@ class PeriodeAkademikController extends Controller
             );
         });
 
-        return redirect()->route('dasbor.dekan.periode-akademik', ['periode_id' => $periode->id])
-            ->with('status', 'Agenda kalender akademik berhasil disimpan.');
+        return $this->redirectPeriode($periode, 'Agenda kalender akademik berhasil disimpan.', 'agenda');
     }
 
     /**
@@ -333,7 +367,48 @@ class PeriodeAkademikController extends Controller
             $agenda->delete();
         });
 
-        return redirect()->route('dasbor.dekan.periode-akademik', ['periode_id' => $periodeId])
-            ->with('status', "Agenda '{$judul}' berhasil dihapus.");
+        $periode = PeriodeAkademik::find($periodeId);
+
+        return $this->redirectPeriode(
+            $periode ?? new PeriodeAkademik(['tahun_mulai' => (int) now()->year]),
+            "Agenda '{$judul}' berhasil dihapus.",
+            'agenda'
+        );
+    }
+
+    /**
+     * Tolak pengaktifan periode bila kata KONFIRMASI tidak diisi persis.
+     */
+    protected function pastikanKonfirmasiPeriodeBerjalan(Request $request, bool $wajib): void
+    {
+        if (! $wajib) {
+            return;
+        }
+
+        $request->validate([
+            'konfirmasi' => ['required', 'in:KONFIRMASI'],
+        ], [
+            'konfirmasi.required' => 'Ketik KONFIRMASI untuk menetapkan periode berjalan.',
+            'konfirmasi.in' => 'Kata konfirmasi harus tepat KONFIRMASI.',
+        ]);
+    }
+
+    /**
+     * Kembalikan pengguna ke halaman periode sesuai peran yang sedang aktif.
+     */
+    protected function redirectPeriode(PeriodeAkademik $periode, string $status, string $tab = 'periode'): RedirectResponse
+    {
+        $rute = match (MenuHelper::peranAktif()) {
+            'super_admin' => 'dasbor.super-admin.periode-akademik',
+            'admin_fakultas' => 'dasbor.admin-fakultas.periode-akademik',
+            'wakil_dekan' => 'dasbor.wakil-dekan.periode-akademik',
+            default => 'dasbor.dekan.periode-akademik',
+        };
+
+        return redirect()->route($rute, [
+            'periode_id' => $periode->id,
+            'tahun' => $periode->tahun_mulai,
+            'tab' => $tab,
+        ])->with('status', $status);
     }
 }

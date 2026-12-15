@@ -15,11 +15,17 @@
 
     <div class="space-y-6" x-data="{
         pengajuanTerpilih: null,
+        modalSetujuiBayar: false,
+        targetSetujuiBayar: null,
         alasanTolak: '',
         bukaModalTolak(p) {
             this.pengajuanTerpilih = p;
             this.alasanTolak = '';
             window.dispatchEvent(new CustomEvent('buka-modal-tolak-bayar'));
+        },
+        bukaModalSetujui(p) {
+            this.targetSetujuiBayar = p;
+            this.modalSetujuiBayar = true;
         }
     }">
         @if(session('sukses'))
@@ -67,14 +73,12 @@
                 <div class="flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-[#F0EDE8] border border-[#C9C5BE]/60 text-xs">
                     <a 
                         href="{{ route('dasbor.admin-fakultas.pembayaran', ['status' => 'semua', 'q' => $cari]) }}" 
-                        data-simpan-scroll-pembayaran
                         class="px-3.5 py-1.5 rounded-xl font-semibold transition-all {{ $statusFilter === 'semua' ? 'bg-white text-[#191919] shadow-2xs' : 'text-neutral-600 hover:text-[#191919]' }}"
                     >
                         Semua Status
                     </a>
                     <a 
                         href="{{ route('dasbor.admin-fakultas.pembayaran', ['status' => 'menunggu', 'q' => $cari]) }}" 
-                        data-simpan-scroll-pembayaran
                         class="px-3.5 py-1.5 rounded-xl font-semibold transition-all flex items-center gap-1.5 {{ $statusFilter === 'menunggu' ? 'bg-white text-[#945B00] shadow-2xs' : 'text-neutral-600 hover:text-[#191919]' }}"
                     >
                         <span>Menunggu Validasi</span>
@@ -84,14 +88,12 @@
                     </a>
                     <a 
                         href="{{ route('dasbor.admin-fakultas.pembayaran', ['status' => 'lunas', 'q' => $cari]) }}" 
-                        data-simpan-scroll-pembayaran
                         class="px-3.5 py-1.5 rounded-xl font-semibold transition-all {{ $statusFilter === 'lunas' ? 'bg-white text-[#1E6B37] shadow-2xs' : 'text-neutral-600 hover:text-[#191919]' }}"
                     >
                         Lunas
                     </a>
                     <a 
                         href="{{ route('dasbor.admin-fakultas.pembayaran', ['status' => 'ditolak', 'q' => $cari]) }}" 
-                        data-simpan-scroll-pembayaran
                         class="px-3.5 py-1.5 rounded-xl font-semibold transition-all {{ $statusFilter === 'ditolak' ? 'bg-white text-[#BB080B] shadow-2xs' : 'text-neutral-600 hover:text-[#191919]' }}"
                     >
                         Ditolak / Revisi
@@ -99,7 +101,7 @@
                 </div>
 
                 <!-- Form Pencarian -->
-                <form action="{{ route('dasbor.admin-fakultas.pembayaran') }}" method="GET" data-simpan-scroll-form-pembayaran class="flex items-center gap-2">
+                <form action="{{ route('dasbor.admin-fakultas.pembayaran') }}" method="GET" class="flex items-center gap-2">
                     <input type="hidden" name="status" value="{{ $statusFilter }}">
                     <div class="relative">
                         <input 
@@ -215,16 +217,14 @@
                                     >
                                         Tolak
                                     </button>
-                                    <!-- Form Konfirmasi Lunas -->
-                                    <form action="{{ route('dasbor.admin-fakultas.pembayaran.verifikasi', $p->id) }}" method="POST">
-                                        @csrf
-                                        <button 
-                                            type="submit" 
-                                            class="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#1E6B37] hover:bg-[#165129] text-white text-xs font-semibold transition-colors shadow-2xs"
-                                        >
-                                            Verifikasi Lunas
-                                        </button>
-                                    </form>
+                                    <!-- Tombol Konfirmasi Lunas -->
+                                    <button 
+                                        type="button" 
+                                        @click="bukaModalSetujui({{ json_encode(['id' => $p->id, 'tiket' => $p->nomor_tiket, 'nama' => $p->user->nama]) }})" 
+                                        class="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#1E6B37] hover:bg-[#165129] text-white text-xs font-semibold transition-colors shadow-2xs"
+                                    >
+                                        Verifikasi Lunas
+                                    </button>
                                 @else
                                     <span class="text-xs text-[#1E6B37] font-semibold flex items-center gap-1">
                                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
@@ -247,74 +247,87 @@
                 {{ $daftarPengajuan->links() }}
             </div>
         </div>
+
+        <!-- Modal Tolak Bukti Bayar -->
+        <x-modal nama="tolak-bayar" judul="Tolak Bukti Pembayaran" ukuran="md">
+            <form 
+                :action="'/dasbor/admin-fakultas/pembayaran/' + (pengajuanTerpilih ? pengajuanTerpilih.id : '') + '/tolak'" 
+                method="POST" 
+                class="space-y-4"
+            >
+                @csrf
+                <div class="p-3.5 rounded-xl bg-[#FEF7E8] border border-[#F7DCB0] text-xs text-[#945B00] space-y-1">
+                    <p class="font-bold">Penolakan Bukti Transfer</p>
+                    <p>Pengajuan: <span class="font-mono font-bold" x-text="pengajuanTerpilih ? pengajuanTerpilih.tiket : ''"></span> &middot; <span x-text="pengajuanTerpilih ? pengajuanTerpilih.nama : ''"></span></p>
+                    <p class="text-[11px] text-neutral-600">Pemohon akan menerima notifikasi lonceng dan diwajibkan mengunggah ulang bukti transfer yang sah.</p>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="alasan_penolakan" class="block text-xs font-bold text-[#191919]">
+                        Alasan Penolakan / Catatan Perbaikan <span class="text-[#BB080B]">* Wajib (Min. 5 Karakter)</span>
+                    </label>
+                    <textarea 
+                        name="alasan_penolakan" 
+                        id="alasan_penolakan" 
+                        rows="3" 
+                        required 
+                        minlength="5"
+                        maxlength="500"
+                        x-model="alasanTolak" 
+                        placeholder="Contoh: Nominal transfer kurang dari Rp 450.000, struk tidak terbaca, atau nomor rekening tujuan salah." 
+                        class="w-full rounded-xl border border-[#C9C5BE] p-3 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
+                    ></textarea>
+                    <div class="flex items-center justify-between text-[11px]">
+                        <span
+                            :class="alasanTolak.trim().length > 0 && alasanTolak.trim().length < 5 ? 'text-[#BB080B] font-semibold' : (alasanTolak.trim().length >= 5 ? 'text-[#1E6B37] font-semibold' : 'text-neutral-500')"
+                            x-text="alasanTolak.trim().length < 5 ? 'Minimal 5 karakter (tidak termasuk spasi).' : 'Alasan penolakan memenuhi panjang minimal.'"
+                        ></span>
+                        <span class="font-mono tabular-nums text-neutral-500" x-text="alasanTolak.trim().length + '/500 karakter'"></span>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#C9C5BE]">
+                    <button 
+                        type="button" 
+                        onclick="window.dispatchEvent(new CustomEvent('tutup-modal-tolak-bayar'))" 
+                        class="px-4 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs font-semibold text-[#191919] hover:bg-[#F0EDE8]"
+                    >
+                        Batal
+                    </button>
+                    <button 
+                        type="submit" 
+                        :disabled="alasanTolak.trim().length < 5"
+                        class="px-4 py-2 rounded-xl bg-[#BB080B] text-white text-xs font-semibold hover:bg-[#990609] disabled:opacity-50 disabled:cursor-not-allowed transition-all shadow-2xs"
+                    >
+                        Kirim Penolakan
+                    </button>
+                </div>
+            </form>
+        </x-modal>
+
+        <!-- Modal Konfirmasi Persetujuan Pembayaran (Ya / Tidak) -->
+        <div x-show="modalSetujuiBayar" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
+            <div @click.away="modalSetujuiBayar = false" class="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
+                <h3 class="text-sm font-bold text-[#191919]">Konfirmasi Verifikasi Pembayaran</h3>
+                <p class="text-xs text-neutral-600 leading-relaxed">
+                    Apakah Anda yakin ingin memverifikasi lunas pembayaran tiket
+                    <span class="font-mono font-bold text-[#191919]" x-text="targetSetujuiBayar ? targetSetujuiBayar.tiket : ''"></span>
+                    atas nama <span class="font-bold text-[#191919]" x-text="targetSetujuiBayar ? targetSetujuiBayar.nama : ''"></span>?
+                </p>
+                <form 
+                    :action="'/dasbor/admin-fakultas/pembayaran/' + (targetSetujuiBayar ? targetSetujuiBayar.id : '') + '/verifikasi'" 
+                    method="POST" 
+                    class="flex items-center justify-end gap-2 pt-2"
+                >
+                    @csrf
+                    <button type="button" @click="modalSetujuiBayar = false" class="min-h-[40px] px-4 py-1.5 text-xs rounded-xl border border-[#C9C5BE] text-neutral-700 font-semibold hover:bg-[#F0EDE8] transition-colors">
+                        Tidak
+                    </button>
+                    <button type="submit" class="min-h-[40px] px-5 py-1.5 text-xs rounded-xl bg-[#1E6B37] text-white font-bold hover:bg-[#165129] transition-colors">
+                        Ya
+                    </button>
+                </form>
+            </div>
+        </div>
     </div>
-
-    <script>
-        (function () {
-            const storageKey = 'frs_pembayaran_scroll_y';
-            const savedY = sessionStorage.getItem(storageKey);
-            if (savedY !== null) {
-                sessionStorage.removeItem(storageKey);
-                const parsedY = parseInt(savedY, 10);
-                if (!Number.isNaN(parsedY)) {
-                    window.scrollTo(0, parsedY);
-                    requestAnimationFrame(() => window.scrollTo({ top: parsedY, behavior: 'instant' }));
-                }
-            }
-            const simpanScroll = () => sessionStorage.setItem(storageKey, String(window.scrollY));
-            document.querySelectorAll('[data-simpan-scroll-pembayaran], #paginasi-pembayaran a').forEach((el) => {
-                el.addEventListener('click', simpanScroll);
-            });
-            document.querySelectorAll('[data-simpan-scroll-form-pembayaran]').forEach((form) => {
-                form.addEventListener('submit', simpanScroll);
-            });
-        })();
-    </script>
-
-    <!-- Modal Tolak Bukti Bayar -->
-    <x-modal nama="tolak-bayar" judul="Tolak Bukti Pembayaran" ukuran="md">
-        <form 
-            :action="'/dasbor/admin-fakultas/pembayaran/' + (pengajuanTerpilih ? pengajuanTerpilih.id : '') + '/tolak'" 
-            method="POST" 
-            class="space-y-4"
-        >
-            @csrf
-            <div class="p-3.5 rounded-xl bg-[#FEF7E8] border border-[#F7DCB0] text-xs text-[#945B00] space-y-1">
-                <p class="font-bold">Penolakan Bukti Transfer</p>
-                <p>Pengajuan: <span class="font-mono font-bold" x-text="pengajuanTerpilih ? pengajuanTerpilih.tiket : ''"></span> &middot; <span x-text="pengajuanTerpilih ? pengajuanTerpilih.nama : ''"></span></p>
-                <p class="text-[11px] text-neutral-600">Pemohon akan menerima notifikasi lonceng dan diwajibkan mengunggah ulang bukti transfer yang sah.</p>
-            </div>
-
-            <div class="space-y-1.5">
-                <label for="alasan_penolakan" class="block text-xs font-bold text-[#191919]">
-                    Alasan Penolakan / Catatan Perbaikan <span class="text-[#BB080B]">*</span>
-                </label>
-                <textarea 
-                    name="alasan_penolakan" 
-                    id="alasan_penolakan" 
-                    rows="3" 
-                    required 
-                    x-model="alasanTolak" 
-                    placeholder="Contoh: Nominal transfer kurang dari Rp 450.000, struk tidak terbaca, atau nomor rekening tujuan salah." 
-                    class="w-full rounded-xl border border-[#C9C5BE] p-3 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
-                ></textarea>
-            </div>
-
-            <div class="flex items-center justify-end gap-2 pt-2 border-t border-[#C9C5BE]">
-                <button 
-                    type="button" 
-                    @click="$dispatch('tutup-modal')" 
-                    class="px-4 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs font-semibold text-[#191919] hover:bg-[#F0EDE8]"
-                >
-                    Batal
-                </button>
-                <button 
-                    type="submit" 
-                    class="px-4 py-2 rounded-xl bg-[#BB080B] text-white text-xs font-semibold hover:bg-[#990609] transition-all shadow-2xs"
-                >
-                    Kirim Penolakan
-                </button>
-            </div>
-        </form>
-    </x-modal>
 </x-layouts.app>

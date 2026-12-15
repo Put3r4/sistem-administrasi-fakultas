@@ -102,6 +102,13 @@ class Tahap4KerangkaDasborTest extends TestCase
                     if ($rute === '#' || str_starts_with($rute, '#')) {
                         continue;
                     }
+                    // Rute yudisium PA/Kaprodi hanya untuk aktor dengan peran/jabatan yang sesuai
+                    if ($rute === 'dasbor.mahasiswa.yudisium' && $peran !== 'mahasiswa') {
+                        continue;
+                    }
+                    if ($rute === 'dasbor.dosen.tugas.yudisium' && $peran !== 'dosen') {
+                        continue;
+                    }
 
                     $this->assertTrue(
                         Route::has($rute),
@@ -202,6 +209,14 @@ class Tahap4KerangkaDasborTest extends TestCase
      */
     public function test_halaman_profil_menampilkan_data_diri_dan_keamanan_akun(): void
     {
+        $prodi = Prodi::firstOrCreate(['kode' => 'IF'], ['nama' => 'Teknik Informatika']);
+        ProfilDosen::create([
+            'user_id' => $this->dosen->id,
+            'prodi_id' => $prodi->id,
+            'nidn' => '0807039002',
+            'no_wa' => '081234567890',
+        ]);
+
         // Akses sebagai Dosen
         session(['peran_aktif' => 'dosen']);
         $response = $this->actingAs($this->dosen)->get('/profil');

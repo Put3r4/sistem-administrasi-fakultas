@@ -216,57 +216,59 @@
                 </div>
             </div>
         </div>
+
+        <!-- Modal Pembatalan Dokumen Resmi (Wajib Alasan) -->
+        <x-modal nama="batal-dokumen-terbit" judul="Pembatalan Dokumen Resmi" ukuran="md">
+            <form 
+                action="#" 
+                method="POST" 
+                @submit.prevent="
+                    window.dispatchEvent(new CustomEvent('tutup-modal-batal-dokumen-terbit'));
+                    window.dispatchEvent(new CustomEvent('tampil-toast', { detail: { pesan: 'Dokumen berhasil dibatalkan secara permanen!', tipe: 'bahaya' } }));
+                " 
+                class="space-y-4"
+            >
+                <div class="p-3.5 rounded-xl bg-[#FDE8E8] border border-[#F8B4B4] text-xs text-[#BB080B] space-y-1">
+                    <p class="font-bold">Membatalkan Dokumen No: {{ $data['nomor_dokumen'] }}</p>
+                    <p class="text-neutral-700 text-[11px]">Tindakan ini akan langsung menonaktifkan QR Code verifikasi publik.</p>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="alasan-batal-dok-terbit" class="block text-xs font-semibold text-[#191919]">
+                        Alasan Pembatalan Dokumen <span class="text-[#BB080B]">*</span>
+                    </label>
+                    <textarea 
+                        id="alasan-batal-dok-terbit" 
+                        name="alasan" 
+                        x-model="alasanBatalDokumen" 
+                        required 
+                        minlength="5"
+                        maxlength="500"
+                        rows="4" 
+                        placeholder="Wajib menyertakan alasan pembatalan dokumen resmi..."
+                        class="w-full rounded-xl border border-[#C9C5BE] bg-white p-3 text-xs text-[#191919] placeholder-neutral-400 focus:border-[#BB080B] focus:ring-2 focus:ring-[#BB080B] focus:outline-none"
+                    ></textarea>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
+                    <x-tombol 
+                        type="button" 
+                        varian="sekunder" 
+                        ukuran="sm" 
+                        onclick="window.dispatchEvent(new CustomEvent('tutup-modal-batal-dokumen-terbit'))"
+                    >
+                        Batal
+                    </x-tombol>
+                    <x-tombol 
+                        type="submit" 
+                        varian="bahaya" 
+                        ukuran="sm"
+                        ::disabled="alasanBatalDokumen.trim().length < 5"
+                    >
+                        Konfirmasi Batalkan Dokumen
+                    </x-tombol>
+                </div>
+            </form>
+        </x-modal>
     </div>
-
-    <!-- Modal Pembatalan Dokumen Resmi (Wajib Alasan) -->
-    <x-modal nama="batal-dokumen-terbit" judul="Pembatalan Dokumen Resmi" ukuran="md">
-        <form 
-            action="#" 
-            method="POST" 
-            @submit.prevent="
-                window.dispatchEvent(new CustomEvent('tutup-modal-batal-dokumen-terbit'));
-                window.dispatchEvent(new CustomEvent('tampil-toast', { detail: { pesan: 'Dokumen berhasil dibatalkan secara permanen!', tipe: 'bahaya' } }));
-            " 
-            class="space-y-4"
-        >
-            <div class="p-3.5 rounded-xl bg-[#FDE8E8] border border-[#F8B4B4] text-xs text-[#BB080B] space-y-1">
-                <p class="font-bold">Membatalkan Dokumen No: {{ $data['nomor_dokumen'] }}</p>
-                <p class="text-neutral-700 text-[11px]">Tindakan ini akan langsung menonaktifkan QR Code verifikasi publik.</p>
-            </div>
-
-            <div class="space-y-1.5">
-                <label for="alasan-batal-dok-terbit" class="block text-xs font-semibold text-[#191919]">
-                    Alasan Pembatalan Dokumen <span class="text-[#BB080B]">*</span>
-                </label>
-                <textarea 
-                    id="alasan-batal-dok-terbit" 
-                    name="alasan" 
-                    x-model="alasanBatalDokumen" 
-                    required 
-                    rows="4" 
-                    placeholder="Wajib menyertakan alasan pembatalan dokumen resmi..."
-                    class="w-full rounded-xl border border-[#C9C5BE] bg-white p-3 text-xs text-[#191919] placeholder-neutral-400 focus:border-[#BB080B] focus:ring-2 focus:ring-[#BB080B] focus:outline-none"
-                ></textarea>
-            </div>
-
-            <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
-                <x-tombol 
-                    type="button" 
-                    varian="sekunder" 
-                    ukuran="sm" 
-                    onclick="window.dispatchEvent(new CustomEvent('tutup-modal-batal-dokumen-terbit'))"
-                >
-                    Batal
-                </x-tombol>
-                <x-tombol 
-                    type="submit" 
-                    varian="bahaya" 
-                    ukuran="sm"
-                    ::disabled="!alasanBatalDokumen.trim()"
-                >
-                    Konfirmasi Batalkan Dokumen
-                </x-tombol>
-            </div>
-        </form>
-    </x-modal>
 </x-layouts.app>

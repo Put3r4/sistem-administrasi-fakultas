@@ -28,6 +28,10 @@ class DokumenDiterbitkan extends Notification
         $jenis = $this->dokumen->jenis_dokumen ?? 'Surat Keterangan';
         $nomor = $this->dokumen->nomor_dokumen ?? '-';
 
+        $tautan = $this->dokumen->pengajuan
+            ? $this->dokumen->pengajuan->tautanDetailUntuk($notifiable)
+            : route('dokumen.show', $this->dokumen->id);
+
         return [
             'judul' => 'Dokumen resmi diterbitkan',
             'pesan' => "Dokumen {$jenis} ({$nomor}) telah diterbitkan dan siap diunduh.",
@@ -35,7 +39,7 @@ class DokumenDiterbitkan extends Notification
             'nomor_dokumen' => $nomor,
             'jenis_dokumen' => $jenis,
             'token_verifikasi' => $this->dokumen->token_verifikasi,
-            'tautan' => route('dasbor.mahasiswa.pengajuan.show', $this->dokumen->pengajuan_id),
+            'tautan' => $tautan,
             'waktu' => now()->toIso8601String(),
         ];
     }

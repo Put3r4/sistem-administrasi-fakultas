@@ -25,7 +25,7 @@ class DokumenFactory extends Factory
         return [
             'uuid' => (string) Str::uuid(),
             'pengajuan_id' => Pengajuan::factory(),
-            'nomor_surat' => sprintf('%03d/UTS/FRS/SPP/XI/%d', $urut, $tahun),
+            'nomor_surat' => sprintf('%04d/UTS/FRS/SPP/XI/%d', $urut, $tahun),
             'kode_surat' => KodeSurat::SPP,
             'nomor_urut' => $urut,
             'tahun' => $tahun,

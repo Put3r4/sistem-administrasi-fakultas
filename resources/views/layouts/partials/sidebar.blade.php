@@ -76,11 +76,15 @@
                         @endphp
 
                         @if($punyaSub)
+                            @php
+                                $subKey = $peranAktif . ':' . ($item['kunci'] ?? \Illuminate\Support\Str::slug($item['label'] ?? 'submenu'));
+                                $defaultSubBuka = $isAktif ? 'true' : 'false';
+                            @endphp
                             <!-- Item dengan Sub-Menu (Contoh: Tugas Jabatan Dosen) -->
-                            <div x-data="{ subBuka: {{ $isAktif ? 'true' : 'false' }} }" class="space-y-1">
+                            <div class="space-y-1">
                                 <button
                                     type="button"
-                                    @click="subBuka = !subBuka"
+                                    @click="toggleSubmenu('{{ $subKey }}', {{ $defaultSubBuka }})"
                                     class="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] {{ $isAktif ? 'bg-white/10 text-white font-semibold border-l-4 border-[#BB080B]' : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60 border-l-4 border-transparent' }}"
                                     :title="{{ $isMobileDrawer ? "''" : "sidebarCiut ? '" . e($item['label']) . "' : ''" }}"
                                 >
@@ -102,7 +106,7 @@
                                     <svg 
                                         x-show="{{ $tampilLabelExpr }}" 
                                         class="w-3.5 h-3.5 text-neutral-400 transition-transform duration-150 shrink-0"
-                                        :class="subBuka ? 'rotate-180' : ''"
+                                        :class="isSubmenuTerbuka('{{ $subKey }}', {{ $defaultSubBuka }}) ? 'rotate-180' : ''"
                                         fill="none" stroke="currentColor" viewBox="0 0 24 24"
                                     >
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/>
@@ -111,12 +115,13 @@
 
                                 <!-- Sub-Menu List -->
                                 <div 
-                                    x-show="subBuka && ({{ $tampilLabelExpr }})" 
+                                    x-show="isSubmenuTerbuka('{{ $subKey }}', {{ $defaultSubBuka }}) && ({{ $tampilLabelExpr }})" 
+                                    x-cloak
                                     class="pl-7 pr-2 space-y-1 border-l border-neutral-800 ml-5 my-1"
                                 >
                                     @foreach($item['sub_items'] as $sub)
                                         @php
-                                            $subAktif = !empty($sub['rute']) && \Illuminate\Support\Facades\Request::routeIs($sub['rute']);
+                                            $subAktif = !empty($sub['rute']) && (\Illuminate\Support\Facades\Request::routeIs($sub['rute']) || \Illuminate\Support\Facades\Request::routeIs($sub['rute'] . '.*'));
                                             $subUrl = !empty($sub['rute']) && \Illuminate\Support\Facades\Route::has($sub['rute'])
                                                  ? route($sub['rute'])
                                                 : '#';
@@ -136,21 +141,55 @@
                                 </div>
                             </div>
                         @elseif($isAksiPengalih)
-                            <!-- Tombol Pengalih Peran di Sidebar -->
-                            <div x-data>
-                                <button
-                                    type="button"
-                                    @click="sidebarTerbuka = false; window.dispatchEvent(new CustomEvent('buka-pengalih-peran'))"
-                                    class="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800/60 transition-all border-l-4 border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                                    :title="{{ $isMobileDrawer ? "''" : "sidebarCiut ? '" . e($item['label']) . "' : ''" }}"
-                                >
-                                    <x-ikon-menu :nama="$item['ikon']" class="w-5 h-5 shrink-0 text-neutral-400" />
-                                    <span x-show="{{ $tampilLabelExpr }}" class="truncate flex-1 text-left">
-                                        {{ $item['label'] }}
-                                    </span>
-                                    <span x-show="{{ $tampilLabelExpr }}" class="text-[10px] font-mono text-neutral-500">Switch</span>
-                                </button>
-                            </div>
+                            @php
+                                $opsiPengalih = \App\Support\MenuHelper::daftarEntriPengalih($pengguna);
+                                $tampilanSekarang = session('tampilan_peran');
+                                $opsiAlternatif = null;
+                                if (count($opsiPengalih) === 2) {
+                                    $opsiAlternatif = collect($opsiPengalih)->first(function ($entri) use ($tampilanSekarang, $peranAktif, $namaPeran) {
+                                        if ($tampilanSekarang && $tampilanSekarang !== 'Semua Jabatan') {
+                                            return $entri['tampilan'] !== $tampilanSekarang;
+                                        }
+
+                                        return $entri['peran'] !== $peranAktif && $entri['tampilan'] !== $namaPeran;
+                                    }) ?? ($opsiPengalih[1] ?? $opsiPengalih[0]);
+                                }
+                            @endphp
+                            @if(count($opsiPengalih) === 2 && $opsiAlternatif)
+                                <!-- Tombol Pengalih Peran Langsung (2 Peran) -->
+                                <form action="{{ route('pengalih-peran') }}" method="POST" class="m-0 p-0">
+                                    @csrf
+                                    <input type="hidden" name="peran" value="{{ $opsiAlternatif['peran'] }}">
+                                    <input type="hidden" name="tampilan" value="{{ $opsiAlternatif['tampilan'] }}">
+                                    <button
+                                        type="submit"
+                                        class="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800/60 transition-all border-l-4 border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                        :title="{{ $isMobileDrawer ? "''" : "sidebarCiut ? '" . e($item['label']) . "' : ''" }}"
+                                    >
+                                        <x-ikon-menu :nama="$item['ikon']" class="w-5 h-5 shrink-0 text-neutral-400" />
+                                        <span x-show="{{ $tampilLabelExpr }}" class="truncate flex-1 text-left">
+                                            {{ $opsiAlternatif['label'] }}
+                                        </span>
+                                        <span x-show="{{ $tampilLabelExpr }}" class="text-[10px] font-mono text-neutral-500">Ganti</span>
+                                    </button>
+                                </form>
+                            @elseif(count($opsiPengalih) >= 3)
+                                <!-- Tombol Pengalih Peran di Sidebar (Dropdown >= 3 Peran) -->
+                                <div x-data>
+                                    <button
+                                        type="button"
+                                        @click="sidebarTerbuka = false; window.dispatchEvent(new CustomEvent('buka-pengalih-peran'))"
+                                        class="w-full min-h-[44px] flex items-center gap-3 px-3 py-2.5 rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800/60 transition-all border-l-4 border-transparent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                        :title="{{ $isMobileDrawer ? "''" : "sidebarCiut ? '" . e($item['label']) . "' : ''" }}"
+                                    >
+                                        <x-ikon-menu :nama="$item['ikon']" class="w-5 h-5 shrink-0 text-neutral-400" />
+                                        <span x-show="{{ $tampilLabelExpr }}" class="truncate flex-1 text-left">
+                                            {{ $item['label'] }}
+                                        </span>
+                                        <span x-show="{{ $tampilLabelExpr }}" class="text-[10px] font-mono text-neutral-500">Switch</span>
+                                    </button>
+                                </div>
+                            @endif
                         @else
                             <!-- Item Navigasi Standar -->
                             <a
@@ -181,26 +220,9 @@
     </nav>
 
     <script>
-        (function () {
-            const nav = document.getElementById('{{ $sidebarNavId }}');
-            if (!nav) return;
-
-            const savedScroll = sessionStorage.getItem('frs_sidebar_scroll');
-            if (savedScroll !== null) {
-                nav.scrollTop = parseInt(savedScroll, 10) || 0;
-            }
-
-            const simpanPosisiScroll = function () {
-                if (nav.offsetParent === null) return;
-                sessionStorage.setItem('frs_sidebar_scroll', String(nav.scrollTop));
-            };
-
-            nav.addEventListener('scroll', simpanPosisiScroll, { passive: true });
-            nav.querySelectorAll('a[href], button').forEach(function (el) {
-                el.addEventListener('click', simpanPosisiScroll);
-            });
-            window.addEventListener('beforeunload', simpanPosisiScroll);
-        })();
+        if (window.FrsSidebarNav) {
+            window.FrsSidebarNav.attachNav(document.getElementById('{{ $sidebarNavId }}'));
+        }
     </script>
 
     <!-- Footer Sidebar: Tombol Ciutkan Menu Desktop -->

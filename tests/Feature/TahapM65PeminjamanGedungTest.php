@@ -10,6 +10,8 @@ use App\Models\Dokumen;
 use App\Models\Layanan;
 use App\Models\PeminjamanGedung;
 use App\Models\Pengajuan;
+use App\Models\Prodi;
+use App\Models\ProfilDosen;
 use App\Models\ProfilMahasiswa;
 use App\Models\ProfilPejabat;
 use App\Models\User;
@@ -19,8 +21,10 @@ use App\Services\PengajuanService;
 use App\Services\TransisiStatusService;
 use Database\Seeders\LayananKatalogSeeder;
 use Database\Seeders\PeranSeeder;
+use Database\Seeders\ProdiSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class TahapM65PeminjamanGedungTest extends TestCase
@@ -90,11 +94,107 @@ class TahapM65PeminjamanGedungTest extends TestCase
         $this->assertTrue($pdfRegistry->punyaView($this->layananGedung));
 
         $kolomList = $this->layananGedung->kolom->pluck('nama_kolom')->toArray();
-        $this->assertContains('pejabat_tujuan_nama', $kolomList);
-        $this->assertContains('pejabat_tujuan_jabatan', $kolomList);
+        $this->assertNotContains('pejabat_tujuan_nama', $kolomList);
+        $this->assertNotContains('pejabat_tujuan_jabatan', $kolomList);
+        $this->assertContains('mode_layanan_gedung', $kolomList);
+        $this->assertContains('jenis_tujuan_gedung', $kolomList);
         $this->assertContains('instansi_tujuan_alamat', $kolomList);
         $this->assertContains('nama_gedung', $kolomList);
         $this->assertContains('ruangan_digunakan', $kolomList);
+        $this->assertContains('tempat_kegiatan', $kolomList);
+        $this->assertContains('nomor_surat_ormawa', $kolomList);
+
+        $kolomGedung = $this->layananGedung->kolom->firstWhere('nama_kolom', 'nama_gedung');
+        $kolomRuangan = $this->layananGedung->kolom->firstWhere('nama_kolom', 'ruangan_digunakan');
+        $kolomTempat = $this->layananGedung->kolom->firstWhere('nama_kolom', 'tempat_kegiatan');
+        $this->assertTrue($kolomGedung->apakahAktif([
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
+        ]));
+        $this->assertFalse($kolomGedung->apakahAktif([
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
+        ]));
+        $this->assertFalse($kolomRuangan->apakahAktif([
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
+        ]));
+        $this->assertTrue($kolomTempat->apakahAktif([
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
+        ]));
+        $this->assertFalse($kolomTempat->apakahAktif([
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
+        ]));
+
+        $kolomKategori = $this->layananGedung->kolom->firstWhere('nama_kolom', 'jenis_pemohon');
+        $this->assertSame(['Perorangan', 'Ormawa'], $kolomKategori->opsiPilihan());
+
+        $kolomMode = $this->layananGedung->kolom->firstWhere('nama_kolom', 'mode_layanan_gedung');
+        $this->assertSame([
+            PenerbitanService::MODE_GEDUNG_GABUNGAN,
+            PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
+        ], $kolomMode->opsiPilihan());
+
+        $kolomTujuan = $this->layananGedung->kolom->firstWhere('nama_kolom', 'jenis_tujuan_gedung');
+        $this->assertSame([
+            PenerbitanService::PENERIMA_GEDUNG_DEFAULT,
+            PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA,
+        ], $kolomTujuan->opsiPilihan());
+        $this->assertTrue($kolomTujuan->apakahAktif([
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
+        ]));
+        $this->assertFalse($kolomTujuan->apakahAktif([
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
+        ]));
+
+        $kolomAlamatTujuan = $this->layananGedung->kolom->firstWhere('nama_kolom', 'instansi_tujuan_alamat');
+        $this->assertFalse($kolomAlamatTujuan->apakahAktif([
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
+            'jenis_tujuan_gedung' => PenerbitanService::PENERIMA_GEDUNG_DEFAULT,
+        ]));
+        $this->assertTrue($kolomAlamatTujuan->apakahAktif([
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
+            'jenis_tujuan_gedung' => PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA,
+        ]));
+        $this->assertFalse($kolomAlamatTujuan->apakahAktif([
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
+            'jenis_tujuan_gedung' => PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA,
+        ]));
+
+        $kolomOrmawa = $this->layananGedung->kolom->firstWhere('nama_kolom', 'nama_ormawa');
+        $this->assertTrue($kolomOrmawa->wajib);
+        $this->assertFalse($kolomOrmawa->apakahAktif(['jenis_pemohon' => 'Perorangan']));
+        $this->assertTrue($kolomOrmawa->apakahAktif(['jenis_pemohon' => 'Ormawa']));
+
+        $kolomNomorSuratOrmawa = $this->layananGedung->kolom->firstWhere('nama_kolom', 'nomor_surat_ormawa');
+        $this->assertTrue($kolomNomorSuratOrmawa->wajib);
+        $this->assertFalse($kolomNomorSuratOrmawa->apakahAktif(['jenis_pemohon' => 'Perorangan']));
+        $this->assertTrue($kolomNomorSuratOrmawa->apakahAktif(['jenis_pemohon' => 'Ormawa']));
+
+        $halamanForm = $this->actingAs($this->mahasiswa)
+            ->withSession(['peran_aktif' => 'mahasiswa'])
+            ->get(route('dasbor.mahasiswa.ajukan.buat', 'peminjaman-gedung'));
+
+        $halamanForm->assertOk();
+        $halamanForm->assertDontSee('type="time"', false);
+        $halamanForm->assertDontSee('type="datetime-local"', false);
+        $halamanForm->assertDontSee('type="date"', false);
+        $halamanForm->assertDontSee('window.initTanggalIndonesia($el)', false);
+        $halamanForm->assertSee('Tanggal &amp; Jam Mulai Penggunaan (WITA)', false);
+        $halamanForm->assertSee('Tanggal &amp; Jam Selesai Penggunaan (WITA)', false);
+        $halamanForm->assertSee('name="waktu_mulai"', false);
+        $halamanForm->assertSee('name="waktu_selesai"', false);
+        $halamanForm->assertSee('placeholder="dd/mm/yyyy HH:mm"', false);
+        $halamanForm->assertSee('window.initDateTimePicker($el)', false);
+        $halamanForm->assertDontSee('window.initTimePicker($el)', false);
+        $halamanForm->assertSee('Jenis Permohonan', false);
+        $halamanForm->assertSee(PenerbitanService::MODE_GEDUNG_GABUNGAN, false);
+        $halamanForm->assertSee(PenerbitanService::MODE_GEDUNG_IZIN_SAJA, false);
+        $halamanForm->assertSee('name="mode_layanan_gedung"', false);
+        $halamanForm->assertSee('nilai.mode_layanan_gedung ===', false);
+        $halamanForm->assertSee('name="nama_gedung"', false);
+        $halamanForm->assertSee('name="ruangan_digunakan"', false);
+        $halamanForm->assertSee('name="tempat_kegiatan"', false);
+        $halamanForm->assertSee('Tujuan Surat (Yth.)', false);
+        $halamanForm->assertSee(PenerbitanService::PENERIMA_GEDUNG_DEFAULT, false);
+        $halamanForm->assertSee('>Lainnya</option>', false);
     }
 
     /**
@@ -112,8 +212,10 @@ class TahapM65PeminjamanGedungTest extends TestCase
         $pengajuanService = app(PengajuanService::class);
 
         $dataForm = [
-            'jenis_pemohon' => 'ormawa',
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
+            'jenis_pemohon' => 'Ormawa',
             'nama_ormawa' => 'Himpunan Mahasiswa Informatika (HIMATIF)',
+            'nomor_surat_ormawa' => '001/HIMATIF/FRS/XII/2026',
             'no_hp' => '081234567877',
             'nama_gedung' => 'Gedung Rektorat Lantai 3',
             'ruangan_digunakan' => 'Aula Utama & Ruang VIP',
@@ -122,9 +224,8 @@ class TahapM65PeminjamanGedungTest extends TestCase
             'waktu_mulai' => '08.00',
             'tanggal_selesai' => '2026-12-05',
             'waktu_selesai' => '17.00',
-            'pejabat_tujuan_nama' => 'Dr. Suharli, M.Pd.',
-            'pejabat_tujuan_jabatan' => 'Wakil Rektor II Bidang Sarana & Keuangan UTS',
-            'instansi_tujuan_alamat' => 'Kampus Terpadu UTS, Olat Maras, Sumbawa',
+            'jenis_tujuan_gedung' => PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA,
+            'instansi_tujuan_alamat' => "Wakil Rektor II Bidang Sarana & Keuangan UTS\nKampus Terpadu UTS, Olat Maras, Sumbawa",
         ];
 
         $pengajuanSubmitted = $pengajuanService->ajukan($pengajuan, $dataForm);
@@ -132,7 +233,97 @@ class TahapM65PeminjamanGedungTest extends TestCase
         $this->assertSame(StatusPengajuan::Diajukan, $pengajuanSubmitted->status);
         $snapshot = $pengajuanSubmitted->snapshot_data['data_form'];
         $this->assertSame('Gedung Rektorat Lantai 3', $snapshot['nama_gedung']);
-        $this->assertSame('Wakil Rektor II Bidang Sarana & Keuangan UTS', $snapshot['pejabat_tujuan_jabatan']);
+        $this->assertSame(PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA, $snapshot['jenis_tujuan_gedung']);
+        $this->assertStringContainsString('Kampus Terpadu UTS, Olat Maras, Sumbawa', $snapshot['instansi_tujuan_alamat']);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function dataFormGedungDasar(): array
+    {
+        return [
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
+            'jenis_pemohon' => 'Ormawa',
+            'nama_ormawa' => 'Himpunan Mahasiswa Informatika (HIMATIF)',
+            'nomor_surat_ormawa' => '001/HIMATIF/FRS/XII/2026',
+            'no_hp' => '081234567877',
+            'nama_gedung' => 'Gedung Rektorat Lantai 3',
+            'ruangan_digunakan' => 'Aula Utama',
+            'agenda_kegiatan' => 'Musyawarah Besar Tahunan 2026',
+            'tanggal_mulai' => '2026-12-05',
+            'tanggal_selesai' => '2026-12-05',
+            'jenis_tujuan_gedung' => PenerbitanService::PENERIMA_GEDUNG_DEFAULT,
+        ];
+    }
+
+    public function test_pengajuan_ormawa_wajib_nama_organisasi_dan_nomor_surat(): void
+    {
+        $service = app(PengajuanService::class);
+
+        try {
+            $tanpaNama = $this->dataFormGedungDasar() + [
+                'waktu_mulai' => '08.00',
+                'waktu_selesai' => '12.00',
+            ];
+            $tanpaNama['nama_ormawa'] = '';
+            $service->ajukan($this->buatDrafGedung(), $tanpaNama);
+            $this->fail('Pengajuan Ormawa tanpa nama organisasi seharusnya ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('nama_ormawa', $e->errors());
+        }
+
+        try {
+            $tanpaNomor = $this->dataFormGedungDasar() + [
+                'waktu_mulai' => '08.00',
+                'waktu_selesai' => '12.00',
+            ];
+            unset($tanpaNomor['nomor_surat_ormawa']);
+            $service->ajukan($this->buatDrafGedung(), $tanpaNomor);
+            $this->fail('Pengajuan Ormawa tanpa nomor surat seharusnya ditolak.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('nomor_surat_ormawa', $e->errors());
+        }
+    }
+
+    protected function buatDrafGedung(): Pengajuan
+    {
+        return Pengajuan::create([
+            'user_id' => $this->mahasiswa->id,
+            'layanan_id' => $this->layananGedung->id,
+            'status' => StatusPengajuan::Draf,
+        ]);
+    }
+
+    public function test_jam_peminjaman_gedung_format_titik_dua_dinormalisasi_ke_format_titik(): void
+    {
+        $pengajuan = app(PengajuanService::class)->ajukan($this->buatDrafGedung(), $this->dataFormGedungDasar() + [
+            'waktu_mulai' => '8:30',
+            'waktu_selesai' => '16:00',
+        ]);
+
+        $snapshot = $pengajuan->snapshot_data['data_form'];
+        $this->assertSame('08.30', $snapshot['waktu_mulai']);
+        $this->assertSame('16.00', $snapshot['waktu_selesai']);
+    }
+
+    public function test_jam_peminjaman_gedung_tidak_valid_atau_terbalik_ditolak(): void
+    {
+        $service = app(PengajuanService::class);
+
+        $kasus = [
+            'waktu_mulai' => ['waktu_mulai' => '25:00', 'waktu_selesai' => '16.00'],
+            'waktu_selesai' => ['waktu_mulai' => '14.00', 'waktu_selesai' => '09.00'],
+        ];
+
+        foreach ($kasus as $kolomGalat => $jam) {
+            try {
+                $service->ajukan($this->buatDrafGedung(), $this->dataFormGedungDasar() + $jam);
+                $this->fail("Pengajuan dengan jam tidak valid pada {$kolomGalat} seharusnya ditolak.");
+            } catch (ValidationException $e) {
+                $this->assertArrayHasKey($kolomGalat, $e->errors());
+            }
+        }
     }
 
     /**
@@ -152,7 +343,8 @@ class TahapM65PeminjamanGedungTest extends TestCase
                     'prodi' => 'Teknik Informatika',
                 ],
                 'data_form' => [
-                    'jenis_pemohon' => 'ormawa',
+                    'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
+                    'jenis_pemohon' => 'Ormawa',
                     'nama_ormawa' => 'HIMATIF FRS UTS',
                     'nama' => 'Koordinator Ormawa Kampus',
                     'nim' => '2201010077',
@@ -165,9 +357,7 @@ class TahapM65PeminjamanGedungTest extends TestCase
                     'waktu_mulai' => '08.30',
                     'tanggal_selesai' => '2026-12-05',
                     'waktu_selesai' => '16.00',
-                    'pejabat_tujuan_nama' => 'Bapak Kepala Sarpras',
-                    'pejabat_tujuan_jabatan' => 'Kepala Bagian Sarana & Prasarana Universitas',
-                    'instansi_tujuan_alamat' => 'Kampus UTS Olat Maras',
+                    'jenis_tujuan_gedung' => PenerbitanService::PENERIMA_GEDUNG_DEFAULT,
                 ],
             ],
         ]);
@@ -209,6 +399,62 @@ class TahapM65PeminjamanGedungTest extends TestCase
         $this->assertSame(StatusPengajuan::Diterbitkan, $pengajuan->fresh()->status);
     }
 
+    public function test_penerbitan_mode_izin_saja_hanya_menerbitkan_pik(): void
+    {
+        $pengajuan = Pengajuan::create([
+            'nomor_tiket' => 'TIK-M65-GEDUNG-PIK',
+            'user_id' => $this->mahasiswa->id,
+            'layanan_id' => $this->layananGedung->id,
+            'status' => StatusPengajuan::DalamVerifikasi,
+            'snapshot_data' => [
+                'pemohon' => [
+                    'nama' => 'Koordinator Ormawa Kampus',
+                    'nim' => '2201010077',
+                    'prodi' => 'Teknik Informatika',
+                ],
+                'data_form' => [
+                    'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
+                    'jenis_pemohon' => 'Ormawa',
+                    'nama_ormawa' => 'HIMATIF FRS UTS',
+                    'nama' => 'Koordinator Ormawa Kampus',
+                    'nim' => '2201010077',
+                    'prodi' => 'Teknik Informatika',
+                    'no_hp' => '081234567877',
+                    'tempat_kegiatan' => 'Ruang Publik Kreatif & Gedung CH',
+                    'agenda_kegiatan' => 'Seminar Teknologi Nasional 2026',
+                    'tanggal_mulai' => '2026-12-05',
+                    'waktu_mulai' => '08.30',
+                    'tanggal_selesai' => '2026-12-05',
+                    'waktu_selesai' => '16.00',
+                ],
+            ],
+        ]);
+
+        app(TransisiStatusService::class)->setujui($pengajuan, $this->adminFakultas, 'Disetujui untuk izin kegiatan.');
+
+        $peminjamanGedung = app(PenerbitanService::class)
+            ->terbitkanPeminjamanGedungAtomik($pengajuan, $this->adminFakultas);
+
+        $this->assertNull($peminjamanGedung->dokumen_pengantar_id);
+        $this->assertNotNull($peminjamanGedung->dokumen_izin_id);
+        $this->assertSame(KodeSurat::PIK, $peminjamanGedung->dokumenIzin->kode_surat);
+        $this->assertSame(StatusDokumen::Sah, $peminjamanGedung->dokumenIzin->status);
+        $this->assertSame('', $peminjamanGedung->nama_gedung);
+        $this->assertSame('', $peminjamanGedung->ruangan_digunakan);
+        $this->assertSame(StatusPengajuan::Diterbitkan, $pengajuan->fresh()->status);
+
+        $susunan = app(PenerbitanService::class)->susunPratinjauPemohon(
+            $this->mahasiswa->fresh(['profilMahasiswa.prodi']),
+            $this->layananGedung,
+            $pengajuan->fresh()->snapshot_data['data_form']
+        );
+        $this->assertSame(['izin'], array_column($susunan, 'kunci'));
+        $htmlIzin = view($susunan[0]['view'], $susunan[0]['data'])->render();
+        $this->assertStringContainsString('Tempat', $htmlIzin);
+        $this->assertStringContainsString('Ruang Publik Kreatif &amp; Gedung CH', $htmlIzin);
+        $this->assertStringNotContainsString('Lokasi / Gedung', $htmlIzin);
+    }
+
     /**
      * Uji pembatalan ganda: Pembatalan salah satu dokumen (PP atau PIK) memicu pembatalan dokumen pasangannya.
      */
@@ -226,12 +472,14 @@ class TahapM65PeminjamanGedungTest extends TestCase
                     'prodi' => 'Teknik Informatika',
                 ],
                 'data_form' => [
-                    'jenis_pemohon' => 'perorangan',
+                    'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
+                    'jenis_pemohon' => 'Perorangan',
                     'nama_gedung' => 'Gedung Serbaguna',
                     'ruangan_digunakan' => 'Lantai 1',
                     'agenda_kegiatan' => 'Pameran Karya Robotika Mahasiswa',
                     'tanggal_mulai' => '2026-12-15',
                     'tanggal_selesai' => '2026-12-15',
+                    'jenis_tujuan_gedung' => PenerbitanService::PENERIMA_GEDUNG_DEFAULT,
                 ],
             ],
         ]);
@@ -267,5 +515,57 @@ class TahapM65PeminjamanGedungTest extends TestCase
         $responsePIK = $this->get(route('verifikasi', ['token' => $dokumenPIK->token_qr]));
         $responsePIK->assertStatus(200);
         $responsePIK->assertSee('DOKUMEN TELAH DICABUT / DIBATALKAN');
+    }
+
+    public function test_surat_izin_kegiatan_label_identitas_mengikuti_peran_pemohon(): void
+    {
+        $this->seed(ProdiSeeder::class);
+        $prodi = Prodi::where('kode', 'IF')->firstOrFail();
+        $isian = [
+            'jenis_pemohon' => 'Perorangan',
+            'nama_gedung' => 'Gedung Rektorat',
+            'ruangan_digunakan' => 'Aula Utama',
+            'agenda_kegiatan' => 'Seminar Nasional',
+            'tanggal_mulai' => '2026-12-18',
+            'tanggal_selesai' => '2026-12-18',
+            'waktu_mulai' => '08.00',
+            'waktu_selesai' => '12.00',
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
+            'jenis_tujuan_gedung' => PenerbitanService::PENERIMA_GEDUNG_DEFAULT,
+        ];
+
+        $susunanMahasiswa = app(PenerbitanService::class)->susunPratinjauPemohon(
+            $this->mahasiswa->fresh(['profilMahasiswa.prodi']),
+            $this->layananGedung,
+            $isian
+        );
+        $izinMahasiswa = collect($susunanMahasiswa)->firstWhere('kunci', 'izin');
+        $this->assertNotNull($izinMahasiswa);
+        $htmlMahasiswa = view($izinMahasiswa['view'], $izinMahasiswa['data'])->render();
+        $this->assertStringContainsString('>NIM</td>', $htmlMahasiswa);
+        $this->assertStringContainsString('2201010077', $htmlMahasiswa);
+        $this->assertStringNotContainsString('NIM / NIDN', $htmlMahasiswa);
+        $this->assertStringNotContainsString('>NIDN/NIP</td>', $htmlMahasiswa);
+
+        $dosen = User::factory()->create(['name' => 'Dosen Pengaju Gedung']);
+        $dosen->tetapkanPeran(PeranKode::Dosen);
+        ProfilDosen::factory()->create([
+            'user_id' => $dosen->id,
+            'nidn' => '0812345678',
+            'prodi_id' => $prodi->id,
+        ]);
+
+        $susunanDosen = app(PenerbitanService::class)->susunPratinjauPemohon(
+            $dosen->fresh(['profilDosen.prodi']),
+            $this->layananGedung,
+            $isian
+        );
+        $izinDosen = collect($susunanDosen)->firstWhere('kunci', 'izin');
+        $this->assertNotNull($izinDosen);
+        $htmlDosen = view($izinDosen['view'], $izinDosen['data'])->render();
+        $this->assertStringContainsString('>NIDN/NIP</td>', $htmlDosen);
+        $this->assertStringContainsString('0812345678', $htmlDosen);
+        $this->assertStringNotContainsString('NIM / NIDN', $htmlDosen);
+        $this->assertStringNotContainsString('>NIM</td>', $htmlDosen);
     }
 }

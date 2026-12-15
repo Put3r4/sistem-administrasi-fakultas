@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class DetailPeminjamanInventaris extends Model
 {
@@ -41,5 +42,13 @@ class DetailPeminjamanInventaris extends Model
     public function inventaris(): BelongsTo
     {
         return $this->belongsTo(Inventaris::class, 'inventaris_id');
+    }
+
+    /**
+     * Snapshot kelengkapan yang ikut dipinjam bersama barang ini.
+     */
+    public function kelengkapan(): HasMany
+    {
+        return $this->hasMany(KelengkapanPeminjamanInventaris::class, 'detail_peminjaman_id')->orderBy('urutan')->orderBy('id');
     }
 }

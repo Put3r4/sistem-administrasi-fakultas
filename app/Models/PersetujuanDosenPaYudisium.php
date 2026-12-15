@@ -20,6 +20,16 @@ class PersetujuanDosenPaYudisium extends Model
         'syarat_nilai_lengkap' => 'boolean',
         'syarat_naskah_skripsi' => 'boolean',
         'syarat_rekomendasi_kelulusan' => 'boolean',
+        'ipk_riil' => 'decimal:2',
+        'sks_riil' => 'integer',
+        'syarat_tidak_ada_de' => 'boolean',
+        'syarat_keuangan_lunas' => 'boolean',
+        'kurikulum_universitas' => 'boolean',
+        'kurikulum_fakultas' => 'boolean',
+        'kurikulum_prodi' => 'boolean',
+        'kurikulum_peminatan' => 'boolean',
+        'kurikulum_pilihan' => 'boolean',
+        'kurikulum_pkl_ppl_magang' => 'boolean',
         'disetujui_pada' => 'datetime',
     ];
 

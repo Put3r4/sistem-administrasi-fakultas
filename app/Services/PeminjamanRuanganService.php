@@ -14,6 +14,9 @@ use App\Models\User;
 use App\Notifications\PeminjamanDiputuskanAdmin;
 use App\Notifications\PeminjamanDisetujui;
 use App\Notifications\PeminjamanDitolak;
+use App\Notifications\PeminjamanPerluAksiVerifikator;
+use App\Support\NotifikasiPeminjaman;
+use App\Support\PenilaianBerkasPeminjaman;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -427,6 +430,9 @@ class PeminjamanRuanganService
                 ]);
             }
 
+            $penilaianSesuai = PenilaianBerkasPeminjaman::tandaiSemuaSesuai($locked, $petugas);
+            $locked->penilaian_berkas = $penilaianSesuai;
+
             Ruangan::lockForUpdate()->findOrFail($locked->ruangan_id);
 
             // Validasi ulang bentrok sebelum menyetujui
@@ -453,6 +459,7 @@ class PeminjamanRuanganService
                 'disetujui_oleh' => $petugas->id,
                 'disetujui_pada' => now(),
                 'catatan_admin' => $catatanAdmin ?? $locked->catatan_admin,
+                'penilaian_berkas' => $penilaianSesuai,
             ]);
 
             RiwayatPeminjaman::catat(
@@ -500,70 +507,173 @@ class PeminjamanRuanganService
      *
      * @throws ValidationException
      */
-    public function tolak(PeminjamanRuangan $peminjaman, User $petugas, string $alasan): PeminjamanRuangan
-    {
-        if (trim($alasan) === '') {
+    /**
+     * Simpan penilaian satu slot berkas (Revisi / batalkan tanda).
+     */
+    public function nilaiBerkas(
+        PeminjamanRuangan $peminjaman,
+        User $petugas,
+        string $kunci,
+        string $status,
+        ?string $catatan = null
+    ): PeminjamanRuangan {
+        $status = strtolower($status);
+        if (! in_array($status, [PenilaianBerkasPeminjaman::STATUS_REVISI, 'batal'], true)) {
             throw ValidationException::withMessages([
-                'alasan_penolakan' => 'Alasan penolakan peminjaman ruangan wajib diisi.',
+                'status' => 'Status penilaian berkas tidak valid. Gunakan Revisi Berkas atau batalkan tanda.',
             ]);
         }
 
+        if ($status === PenilaianBerkasPeminjaman::STATUS_REVISI && trim((string) $catatan) === '') {
+            throw ValidationException::withMessages([
+                'catatan_revisi' => 'Catatan revisi berkas wajib diisi.',
+            ]);
+        }
+
+        $slotValid = collect(PenilaianBerkasPeminjaman::slotTersedia($peminjaman))->pluck('kunci')->all();
+        if (! in_array($kunci, $slotValid, true)) {
+            throw ValidationException::withMessages([
+                'kunci' => 'Slot berkas tidak tersedia pada permohonan ini.',
+            ]);
+        }
+
+        $penilaian = $status === 'batal'
+            ? PenilaianBerkasPeminjaman::hapusPenilaianSlot($peminjaman->penilaian_berkas, $kunci)
+            : PenilaianBerkasPeminjaman::gabungPenilaian(
+                $peminjaman->penilaian_berkas,
+                $kunci,
+                $status,
+                $catatan,
+                $petugas
+            );
+
+        $peminjaman->update(['penilaian_berkas' => $penilaian]);
+
+        AuditLog::catat(
+            'nilai_berkas_peminjaman_ruangan',
+            'peminjaman_ruangan',
+            (string) $peminjaman->id,
+            [
+                'kunci' => $kunci,
+                'status' => $status,
+                'catatan' => $catatan,
+            ],
+            $petugas
+        );
+
+        return $peminjaman->fresh() ?? $peminjaman;
+    }
+
+    /**
+     * Kembalikan peminjaman ruangan ke pemohon untuk perbaikan berkas.
+     */
+    public function mintaRevisi(PeminjamanRuangan $peminjaman, User $petugas, ?string $alasan = null): PeminjamanRuangan
+    {
         return DB::transaction(function () use ($peminjaman, $petugas, $alasan) {
             $locked = PeminjamanRuangan::lockForUpdate()->findOrFail($peminjaman->id);
 
-            // Mencegah keputusan ganda (race condition)
             if ($locked->status !== StatusPeminjamanRuangan::Diajukan) {
                 throw ValidationException::withMessages([
-                    'status' => 'Permohonan peminjaman ini sudah diproses sebelumnya.',
+                    'status' => 'Permohonan hanya dapat dikembalikan untuk revisi saat berstatus Diajukan.',
                 ]);
             }
 
-            $statusLama = $locked->status instanceof StatusPeminjamanRuangan ? $locked->status->value : (string) $locked->status;
+            PenilaianBerkasPeminjaman::pastikanSiapDikembalikanRevisi($locked);
 
+            $catatan = trim((string) $alasan);
+            if ($catatan === '') {
+                $catatan = PenilaianBerkasPeminjaman::ringkasCatatanRevisi($locked->penilaian_berkas, $locked);
+            }
+
+            if ($catatan === '') {
+                throw ValidationException::withMessages([
+                    'alasan_penolakan' => 'Catatan revisi wajib diisi saat mengembalikan permohonan ke pemohon.',
+                ]);
+            }
+
+            $statusLama = $locked->status->value;
             $locked->update([
-                'status' => StatusPeminjamanRuangan::Ditolak,
-                'disetujui_oleh' => $petugas->id,
-                'alasan_penolakan' => $alasan,
+                'status' => StatusPeminjamanRuangan::PerluRevisi,
+                'alasan_penolakan' => $catatan,
             ]);
 
             RiwayatPeminjaman::catat(
                 jenis: 'ruangan',
                 peminjamanId: $locked->id,
                 dari: $statusLama,
-                ke: StatusPeminjamanRuangan::Ditolak->value,
+                ke: StatusPeminjamanRuangan::PerluRevisi->value,
                 pelaku: $petugas,
-                catatan: $alasan
+                catatan: $catatan
             );
 
             AuditLog::catat(
-                'tolak_peminjaman_ruangan',
+                'minta_revisi_peminjaman_ruangan',
                 'peminjaman_ruangan',
                 (string) $locked->id,
-                [
-                    'nomor_peminjaman' => $locked->nomor_peminjaman,
-                    'alasan' => $alasan,
-                ],
+                ['nomor_peminjaman' => $locked->nomor_peminjaman, 'alasan' => $catatan],
                 $petugas
             );
 
-            // Notifikasi ke pemohon
             if ($locked->user) {
-                $locked->user->notify(new PeminjamanDitolak($locked, $alasan));
-            }
-
-            // Jika diputuskan oleh Admin pada fasilitas laboratorium, teruskan ke Kepala Lab terkait
-            if ($petugas->punyaPeran([PeranKode::AdminFakultas, PeranKode::SuperAdmin])) {
-                $prodiIds = $locked->ruangan?->prodis()->pluck('prodi.id')->toArray() ?? [];
-                if (! empty($prodiIds)) {
-                    $kalabs = User::whereHas('jabatanAktif', fn ($q) => $q->where('jenis', JenisJabatan::KepalaLab->value)->whereIn('prodi_id', $prodiIds))->get();
-                    foreach ($kalabs as $kalab) {
-                        $kalab->notify(new PeminjamanDiputuskanAdmin($locked));
-                    }
-                }
+                $locked->user->notify(new PeminjamanDitolak($locked, $catatan));
             }
 
             return $locked;
         });
+    }
+
+    /**
+     * Pemohon mengirim ulang setelah memperbaiki berkas (Perlu Revisi -> Diajukan).
+     */
+    public function kirimUlangSetelahRevisi(PeminjamanRuangan $peminjaman, User $pemohon, ?int $suratPengantarBerkasId = null): PeminjamanRuangan
+    {
+        return DB::transaction(function () use ($peminjaman, $pemohon, $suratPengantarBerkasId) {
+            $locked = PeminjamanRuangan::lockForUpdate()->findOrFail($peminjaman->id);
+
+            if ($locked->user_id !== $pemohon->id && ! $pemohon->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas])) {
+                throw ValidationException::withMessages([
+                    'pemohon' => 'Hanya pemohon yang bersangkutan yang dapat mengirim ulang revisi.',
+                ]);
+            }
+
+            if ($locked->status !== StatusPeminjamanRuangan::PerluRevisi) {
+                throw ValidationException::withMessages([
+                    'status' => 'Pengiriman ulang hanya untuk permohonan berstatus Perlu Revisi.',
+                ]);
+            }
+
+            $dataUpdate = [
+                'status' => StatusPeminjamanRuangan::Diajukan,
+                'alasan_penolakan' => null,
+                'penilaian_berkas' => null,
+            ];
+
+            if ($suratPengantarBerkasId !== null) {
+                $dataUpdate['surat_pengantar_berkas_id'] = $suratPengantarBerkasId;
+            }
+
+            $statusLama = $locked->status->value;
+            $locked->update($dataUpdate);
+
+            RiwayatPeminjaman::catat(
+                jenis: 'ruangan',
+                peminjamanId: $locked->id,
+                dari: $statusLama,
+                ke: StatusPeminjamanRuangan::Diajukan->value,
+                pelaku: $pemohon,
+                catatan: 'Pemohon mengirim ulang setelah perbaikan berkas.'
+            );
+
+            return $locked;
+        });
+    }
+
+    /**
+     * Tolak peminjaman ruangan = kembalikan ke pemohon untuk perbaikan (bukan penolakan permanen).
+     */
+    public function tolak(PeminjamanRuangan $peminjaman, User $petugas, ?string $alasan = null): PeminjamanRuangan
+    {
+        return $this->mintaRevisi($peminjaman, $petugas, $alasan);
     }
 
     /**
@@ -660,6 +770,13 @@ class PeminjamanRuanganService
                 $pemohon
             );
 
+            DB::afterCommit(function () use ($locked) {
+                NotifikasiPeminjaman::keVerifikator(
+                    $locked->fresh() ?? $locked,
+                    PeminjamanPerluAksiVerifikator::AKSI_MULAI_RUANGAN
+                );
+            });
+
             return $locked;
         });
     }
@@ -710,6 +827,13 @@ class PeminjamanRuanganService
                 ],
                 $pemohon
             );
+
+            DB::afterCommit(function () use ($locked) {
+                NotifikasiPeminjaman::keVerifikator(
+                    $locked->fresh() ?? $locked,
+                    PeminjamanPerluAksiVerifikator::AKSI_VERIFIKASI_SELESAI_RUANGAN
+                );
+            });
 
             return $locked;
         });

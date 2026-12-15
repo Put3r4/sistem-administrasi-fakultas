@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\KelasBerkas;
+use App\Services\TemplatePersyaratanService;
 use Database\Factories\PersyaratanLayananFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -25,6 +26,9 @@ class PersyaratanLayanan extends Model
         'format_diizinkan',
         'kelas_berkas',
         'ukuran_maks_mb',
+        'template_path',
+        'template_varian',
+        'is_active',
         'urutan',
         'kondisi_kolom',
         'kondisi_nilai',
@@ -40,6 +44,8 @@ class PersyaratanLayanan extends Model
             'wajib' => 'boolean',
             'kelas_berkas' => KelasBerkas::class,
             'ukuran_maks_mb' => 'integer',
+            'template_varian' => 'array',
+            'is_active' => 'boolean',
             'urutan' => 'integer',
         ];
     }
@@ -64,6 +70,33 @@ class PersyaratanLayanan extends Model
      *
      * @param  array<string, mixed>  $formData
      */
+    /**
+     * Konfigurasi persyaratan berkas untuk validasi sisi klien pada formulir pengajuan.
+     *
+     * @return array{label: string, tipe: string, wajib: bool, kondisi: array{kolom: string, nilai: string, operator: string}|null}
+     */
+    public function konfigurasiKlien(): array
+    {
+        return [
+            'label' => $this->nama_persyaratan,
+            'tipe' => 'berkas',
+            'wajib' => (bool) $this->wajib,
+            'kondisi' => empty($this->kondisi_kolom) ? null : [
+                'kolom' => $this->kondisi_kolom,
+                'nilai' => is_array($this->kondisi_nilai) ? implode(',', $this->kondisi_nilai) : (string) $this->kondisi_nilai,
+                'operator' => $this->kondisi_operator ?: '=',
+            ],
+        ];
+    }
+
+    /**
+     * Path absolut template unduh untuk pengguna tertentu (varian Prodi otomatis).
+     */
+    public function templateUntuk(?User $pengguna = null): ?string
+    {
+        return app(TemplatePersyaratanService::class)->pathUntuk($this, $pengguna);
+    }
+
     public function apakahWajib(array $formData = []): bool
     {
         if (! $this->wajib) {

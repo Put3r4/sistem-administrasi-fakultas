@@ -25,7 +25,6 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class TahapM51MesinLayananTest extends TestCase
@@ -374,20 +373,32 @@ class TahapM51MesinLayananTest extends TestCase
             ],
         ]);
 
-        // Kasus 1: Admin Fakultas DITOLAK (403) saat menerbitkan layanan PejabatLangsung
-        try {
-            $service->terbitkan($pengajuanPejabat, $this->adminFakultas);
-            $this->fail('Seharusnya gagal 403 saat Admin Fakultas mencoba menerbitkan layanan PejabatLangsung.');
-        } catch (HttpException $e) {
-            $this->assertEquals(403, $e->getStatusCode());
-            $this->assertStringContainsString('Pejabat Langsung', $e->getMessage());
-        }
+        // Kasus 1: Admin Fakultas BERHASIL menerbitkan layanan PejabatLangsung
+        // (perilaku kini: admin diizinkan langsung menerbitkan semua layanan termasuk PejabatLangsung)
+        $dokumenAdmin = $service->terbitkan($pengajuanPejabat, $this->adminFakultas);
+        $this->assertNotNull($dokumenAdmin);
+        $this->assertEquals('Sah', $dokumenAdmin->status->value);
+        $this->assertEmpty($dokumenAdmin->penandatangan_snapshot['keterangan_an'] ?? '');
 
         // Kasus 2: Dekan BERHASIL menerbitkan layanan PejabatLangsung
-        $dokumenPejabat = $service->terbitkan($pengajuanPejabat, $this->dekan);
+        $pengajuanPejabatDekan = Pengajuan::factory()->create([
+            'layanan_id' => $layananPejabat->id,
+            'user_id' => $this->mahasiswa->id,
+            'nomor_tiket' => 'FRS-2026-PEJABAT-02',
+            'status' => StatusPengajuan::Disetujui,
+            'snapshot_data' => [
+                'pemohon' => [
+                    'nama' => 'Ahmad Dahlan',
+                    'nim' => '2201010001',
+                    'prodi' => 'Teknik Informatika',
+                ],
+            ],
+        ]);
+
+        $dokumenPejabat = $service->terbitkan($pengajuanPejabatDekan, $this->dekan);
         $this->assertNotNull($dokumenPejabat);
         $this->assertEquals('Sah', $dokumenPejabat->status->value);
-        $this->assertNull($dokumenPejabat->penandatangan_snapshot['keterangan_an']);
+        $this->assertEmpty($dokumenPejabat->penandatangan_snapshot['keterangan_an'] ?? '');
 
         // Kasus 3: Admin Fakultas BERHASIL menerbitkan layanan AtasNama (Layanan 09)
         $pengajuanAtasNama = Pengajuan::factory()->create([
@@ -406,7 +417,9 @@ class TahapM51MesinLayananTest extends TestCase
 
         $dokumenAtasNama = $service->terbitkan($pengajuanAtasNama, $this->adminFakultas);
         $this->assertNotNull($dokumenAtasNama);
-        $this->assertStringContainsString('a.n. Dekan', $dokumenAtasNama->penandatangan_snapshot['keterangan_an']);
+        // AtasNama: jabatan di atas QR tanpa a.n., keterangan pelaku diletakkan di bawah (keterangan_an)
+        $this->assertSame('Dekan Fakultas Rekayasa Sistem', $dokumenAtasNama->penandatangan_snapshot['jabatan']);
+        $this->assertSame('a.n. Dekan Fakultas Rekayasa Sistem oleh Admin Fakultas', $dokumenAtasNama->penandatangan_snapshot['keterangan_an']);
     }
 
     /**

@@ -32,7 +32,9 @@ class DokumenDibatalkan extends Notification
         $nomor = $this->dokumen->nomor_dokumen ?? '-';
 
         $tautan = url('/dasbor');
-        if ($this->dokumen->pengajuan_id) {
+        if ($this->dokumen->pengajuan) {
+            $tautan = $this->dokumen->pengajuan->tautanDetailUntuk($notifiable);
+        } elseif ($this->dokumen->pengajuan_id) {
             $tautan = route('dasbor.mahasiswa.pengajuan.show', $this->dokumen->pengajuan_id);
         } elseif ($this->dokumen->peminjamanRuangan) {
             $prefix = (method_exists($notifiable, 'punyaPeran') && $notifiable->punyaPeran(PeranKode::Mahasiswa))

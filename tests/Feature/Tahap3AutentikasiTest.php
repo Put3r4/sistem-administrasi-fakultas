@@ -304,9 +304,9 @@ class Tahap3AutentikasiTest extends TestCase
         // 1. Contoh Menunggu Verifikasi
         $resMenunggu = $this->get('/status-akun?contoh=menunggu');
         $resMenunggu->assertStatus(200);
-        $resMenunggu->assertSee('Menunggu Verifikasi Super Admin');
-        $resMenunggu->assertSee('Super Admin Fakultas Rekayasa Sistem');
-        $resMenunggu->assertSee('akan memeriksa kelengkapan data diri');
+        $resMenunggu->assertSee('Menunggu Konfirmasi');
+        $resMenunggu->assertSee('Silakan tunggu konfirmasi pengaktifan akun Anda.');
+        $resMenunggu->assertDontSee('Super Admin');
 
         // 2. Contoh Ditolak
         $resDitolak = $this->get('/status-akun?contoh=ditolak');

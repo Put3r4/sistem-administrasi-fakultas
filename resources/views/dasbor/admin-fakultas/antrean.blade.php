@@ -30,18 +30,19 @@
                 <p class="text-2xl font-bold text-[#945B00] mt-1 tabular-nums">{{ $statistik['sedang_proses'] ?? 0 }}</p>
             </div>
             <div class="bg-white p-4 rounded-2xl border border-[#C9C5BE] shadow-xs">
-                <span class="text-xs text-neutral-500 font-medium">Menunggu Perbaikan</span>
+                <span class="text-xs text-neutral-500 font-medium">Ditolak / Perbaikan</span>
                 <p class="text-2xl font-bold text-neutral-600 mt-1 tabular-nums">{{ $statistik['perlu_revisi'] ?? 0 }}</p>
             </div>
             <div class="bg-white p-4 rounded-2xl border border-[#C9C5BE] shadow-xs">
-                <span class="text-xs text-neutral-500 font-medium">Siap Diterbitkan</span>
-                <p class="text-2xl font-bold text-[#1E6B37] mt-1 tabular-nums">{{ $statistik['siap_terbit'] ?? 0 }}</p>
+                <span class="text-xs text-neutral-500 font-medium">Dokumen Diterbitkan</span>
+                <p class="text-2xl font-bold text-[#1E6B37] mt-1 tabular-nums">{{ $statistik['diterbitkan'] ?? 0 }}</p>
             </div>
         </div>
 
         <!-- Filter & Pencarian -->
         <div class="bg-white p-4 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4">
             <form method="GET" action="{{ route('dasbor.admin-fakultas.antrean.index') }}" class="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4">
+                <input type="hidden" name="status" value="{{ $statusAktif }}">
                 <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1 max-w-xl">
                     <div class="relative flex-1">
                         <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-neutral-400">
@@ -74,12 +75,12 @@
                 <div class="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
                     @php
                         $opsiStatus = [
-                            'semua' => 'Semua',
+                            'antrean' => 'Antrean Aktif',
                             'Diajukan' => 'Diajukan',
                             'Dalam Verifikasi' => 'Dalam Verifikasi',
-                            'Perlu Revisi' => 'Perlu Revisi',
-                            'Disetujui' => 'Disetujui',
+                            'Ditolak' => 'Ditolak / Perbaikan',
                             'Diterbitkan' => 'Diterbitkan',
+                            'semua' => 'Semua Riwayat',
                         ];
                     @endphp
                     @foreach($opsiStatus as $key => $label)
@@ -87,6 +88,7 @@
                             type="submit" 
                             name="status" 
                             value="{{ $key }}"
+                            onclick="const h = this.form.querySelector('input[name=status]'); if (h) h.disabled = true;"
                             class="min-h-[40px] px-3.5 py-2 rounded-xl text-xs whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] {{ ($statusAktif === $key) ? 'bg-[#BB080B] text-white font-bold' : 'bg-[#F0EDE8] text-neutral-700 font-medium hover:bg-[#E8E5DF]' }}"
                         >
                             {{ $label }}

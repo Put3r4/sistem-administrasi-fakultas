@@ -142,10 +142,11 @@
                         Tanggal Kompetisi / Penerimaan <span class="text-[#BB080B]">*</span>
                     </label>
                     <input 
-                        type="date" 
+                        type="text" 
                         id="tanggal_kompetisi" 
                         name="tanggal_kompetisi" 
                         value="{{ old('tanggal_kompetisi') }}" 
+                        x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el)"
                         required 
                         class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                     >
@@ -168,17 +169,15 @@
             <!-- Dosen Pembimbing, URL, No WhatsApp -->
             <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
-                    <label for="nama_pembimbing" class="block text-xs font-bold text-[#191919] uppercase tracking-wider mb-1">
-                        Nama Dosen Pembimbing
-                    </label>
-                    <input 
-                        type="text" 
-                        id="nama_pembimbing" 
-                        name="nama_pembimbing" 
-                        value="{{ old('nama_pembimbing') }}" 
-                        placeholder="Contoh: Shinta Esabella, S.T., M.TI"
-                        class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                    >
+                    <x-pemilih-dosen
+                        name="dosen_pembimbing_id"
+                        id="dosen_pembimbing_id"
+                        label="Nama Dosen Pembimbing"
+                        :wajib="false"
+                        :selected="old('dosen_pembimbing_id')"
+                        :prodi-id="auth()->user()?->profilMahasiswa?->prodi_id"
+                        placeholder="Pilih dosen pembimbing"
+                    />
                 </div>
                 <div>
                     <label for="url_kegiatan" class="block text-xs font-bold text-[#191919] uppercase tracking-wider mb-1">

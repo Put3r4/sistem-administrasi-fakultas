@@ -21,10 +21,12 @@ use App\Models\Ruangan;
 use App\Models\User;
 use App\Services\PeminjamanInventarisService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\MenyiapkanSwafotoInventaris;
 use Tests\TestCase;
 
 class TahapM47IntegrasiDasborSarprasTest extends TestCase
 {
+    use MenyiapkanSwafotoInventaris;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -142,10 +144,13 @@ class TahapM47IntegrasiDasborSarprasTest extends TestCase
             ->get('/dasbor/admin-fakultas');
 
         $response->assertStatus(200);
-        $response->assertSee('Ringkasan Sirkulasi Fasilitas');
+        $response->assertDontSee('Modul Sarpras &amp; Fasilitas', false);
+        $response->assertDontSee('Ringkasan Sirkulasi Fasilitas');
         $response->assertSee('Reservasi Ruangan Aktif');
         $response->assertSee('Kelola Antrean Sarpras');
+        $response->assertSee('Pemantauan');
         $response->assertSee(route('dasbor.admin-fakultas.sarpras'));
+        $response->assertSee(route('dasbor.sarpras.pemantauan'));
     }
 
     public function test_dasbor_dekan_dan_wakil_dekan_menampilkan_pemantauan_sarpras_fakultas(): void
@@ -223,7 +228,7 @@ class TahapM47IntegrasiDasborSarprasTest extends TestCase
         $inventarisService = app(PeminjamanInventarisService::class);
 
         // 1. Mahasiswa Mengajukan Peminjaman Inventaris
-        $peminjaman = $inventarisService->ajukan(
+        $peminjaman = $this->ajukanInventarisDenganSelfie(
             $pemohon,
             [
                 'keperluan' => 'Presentasi Tugas Akhir & Seminar Nasional',
@@ -241,10 +246,11 @@ class TahapM47IntegrasiDasborSarprasTest extends TestCase
         $this->assertEquals(5, $barangA->fresh()->tersedia, 'Stok belum berkurang saat masih diajukan');
 
         // 2. Admin Fakultas Menyetujui Permohonan -> Lembar Disposisi Ber-QR Terbit Otomatis
-        $inventarisService->setujui($peminjaman, $admin, 'Disetujui untuk kegiatan akademik.');
+        $this->tandaiBerkasInventarisSiapDisetujui($peminjaman, $admin);
+        $inventarisService->setujui($peminjaman->fresh(), $admin);
         $peminjaman->refresh();
 
-        $this->assertEquals(StatusPeminjamanInventaris::Disetujui, $peminjaman->status);
+        $this->assertEquals(StatusPeminjamanInventaris::Dipinjam, $peminjaman->status);
         $this->assertNotNull($peminjaman->dokumen_id);
 
         $dokumen = Dokumen::find($peminjaman->dokumen_id);
@@ -253,11 +259,7 @@ class TahapM47IntegrasiDasborSarprasTest extends TestCase
         $this->assertNotNull($dokumen->token_qr);
         $this->assertNotNull($dokumen->hash_sha256);
 
-        // 3. Petugas Melakukan Serah Terima Fisik Barang -> Stok Berkurang
-        $inventarisService->serahTerima($peminjaman, $admin, 'Barang diserahkan dalam kondisi baik dan lengkap.');
-        $peminjaman->refresh();
-
-        $this->assertEquals(StatusPeminjamanInventaris::Dipinjam, $peminjaman->status);
+        // 3. Stok sudah berkurang saat Setujui (gabung serah terima)
         $this->assertEquals(3, $barangA->fresh()->tersedia, 'Stok berkurang sebesar 2 unit');
         $this->assertEquals(9, $barangB->fresh()->tersedia, 'Stok berkurang sebesar 1 unit');
 
@@ -275,6 +277,7 @@ class TahapM47IntegrasiDasborSarprasTest extends TestCase
         $detailA = $peminjaman->details->where('inventaris_id', $barangA->id)->first();
         $detailB = $peminjaman->details->where('inventaris_id', $barangB->id)->first();
 
+        $this->unggahSwafotoPengembalian($peminjaman);
         $inventarisService->prosesPengembalian(
             $peminjaman,
             $admin,

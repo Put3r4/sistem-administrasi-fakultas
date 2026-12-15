@@ -62,6 +62,33 @@ class JabatanDosen extends Model
                 if ($adaJabatanLain) {
                     throw new DomainException("Untuk program studi ini hanya boleh ada satu jabatan {$jenisValue} yang sedang aktif.");
                 }
+
+                // Aturan pimpinan prodi: Kaprodi dan Sekprodi tidak dapat dirangkap oleh 1 dosen yang sama (maksimal 1 posisi pimpinan prodi aktif per dosen).
+                $jabatanPimpinanProdi = [
+                    JenisJabatan::Kaprodi->value,
+                    JenisJabatan::Sekprodi->value,
+                ];
+
+                if (in_array($jenisValue, $jabatanPimpinanProdi, true)) {
+                    $rangkapPimpinan = static::where('dosen_id', $jabatan->dosen_id)
+                        ->whereIn('jenis', $jabatanPimpinanProdi)
+                        ->where(function (Builder $query) {
+                            $query->whereNull('berakhir')
+                                ->orWhere('berakhir', '>=', now()->toDateString());
+                        })
+                        ->when($jabatan->exists, fn (Builder $q) => $q->where('id', '!=', $jabatan->id))
+                        ->first();
+
+                    if ($rangkapPimpinan) {
+                        $jenisBaruLabel = JenisJabatan::from($jenisValue)->label();
+                        $jenisAktifEnum = $rangkapPimpinan->jenis instanceof JenisJabatan
+                            ? $rangkapPimpinan->jenis
+                            : JenisJabatan::from((string) $rangkapPimpinan->jenis);
+                        $jenisAktifLabel = $jenisAktifEnum->label();
+
+                        throw new DomainException("Satu dosen tidak dapat merangkap jabatan {$jenisBaruLabel} karena saat ini masih aktif menjabat sebagai {$jenisAktifLabel}.");
+                    }
+                }
             }
         });
     }

@@ -23,17 +23,19 @@
 
     <!-- Tujuan Surat -->
     <div style="margin-bottom: 14px; font-size: 11pt; line-height: 1.35;">
-        Kepada Yth.<br>
-        <strong>{{ $jabatan_tujuan ?? 'Pimpinan Instansi' }}</strong><br>
+        Yth.<br>
+        @php $tampilPejabat = (($pencantuman_penerima ?? null) === 'nama_pejabat') || (empty($pencantuman_penerima) && ((!empty($penerima_jabatan) && $penerima_jabatan !== '-') || (!empty($jabatan_tujuan) && $jabatan_tujuan !== '-'))); $tj = $penerima_jabatan ?? (!empty($jabatan_tujuan) && $jabatan_tujuan !== '-' ? $jabatan_tujuan : null); $tn = $penerima_nama ?? (!empty($pejabat_tujuan_nama) ? $pejabat_tujuan_nama : null); @endphp
+        @if($tampilPejabat && !empty($tj))<strong>{{ $tj }}</strong><br>@endif
+        @if($tampilPejabat && !empty($tn))<strong>{{ $tn }}</strong><br>@endif
         <strong>{{ $nama_instansi ?? 'Instansi Tujuan' }}</strong><br>
         di -<br>
-        &nbsp;&nbsp;&nbsp;&nbsp;{{ $alamat_instansi ?? 'Tempat' }}
+        &nbsp;&nbsp;&nbsp;&nbsp;Tempat
     </div>
 
     <!-- Paragraf Pembuka -->
     <p style="margin-bottom: 8px;">Dengan hormat,</p>
     <p style="margin-bottom: 10px; text-align: justify;">
-        Sehubungan dengan dilaksanakannya penelitian tugas akhir skripsi bagi mahasiswa Program Studi {{ $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa dengan judul penelitian : “<strong>{{ $judul_penelitian ?? '-' }}</strong>”, dengan ini kami menerangkan bahwa :
+        Sehubungan dengan dilaksanakannya Penelitian Tugas Akhir Skripsi bagi mahasiswa Program Studi {{ $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa dengan judul penelitian : “<strong>{{ $judul_penelitian ?? '-' }}</strong>”, dengan ini kami menerangkan bahwa :
     </p>
 
     <!-- Tabel Biodata Mahasiswa -->
@@ -64,7 +66,7 @@
             <td class="nilai">{{ $nama_instansi ?? '-' }} ({{ $alamat_instansi ?? '-' }})</td>
         </tr>
         <tr>
-            <td class="label">Kontak Person</td>
+            <td class="label">Narahubung</td>
             <td class="titik-dua">:</td>
             <td class="nilai">{{ $nama_mahasiswa ?? '-' }} ({{ $kontak_cetak ?? '-' }})</td>
         </tr>
@@ -82,22 +84,21 @@
 @endsection
 
 @section('blok-ttd')
+@php
+    $waktuTtd = \Carbon\Carbon::parse($diterbitkan_pada ?? now())->setTimezone('Asia/Makassar');
+    $tanggalTtd = $waktuTtd->translatedFormat('d F Y');
+    $tanggalWaktuWita = $waktuTtd->translatedFormat('d F Y, H.i').' WITA';
+@endphp
     <div class="blok-ttd-container">
         <div class="blok-ttd">
-            <div class="titimangsa">Sumbawa, {{ $tanggal_terbit }}</div>
-            <div class="jabatan">
-                @if(!empty($keterangan_an))
-                    {{ $keterangan_an }}
-                @else
-                    Dekan Fakultas Rekayasa Sistem
-                @endif
-            </div>
+            <div class="titimangsa">Sumbawa, {{ $tanggalTtd }}</div>
+            <div class="jabatan">Dekan Fakultas Rekayasa Sistem</div>
             
             <div class="qr-box">
                 @if(!empty($qr_base64))
                     <img src="{{ $qr_base64 }}" alt="QR Code Verifikasi Dokumen Resmi">
                 @else
-                    <div style="width: 72px; height: 72px; border: 1px dashed #999; text-align: center; font-size: 8pt; line-height: 72px; color: #777;">
+                    <div style="width: 32mm; height: 32mm; border: 1px dashed #999; text-align: center; font-size: 8pt; line-height: 32mm; color: #777;">
                         [ QR CODE ]
                     </div>
                 @endif
@@ -106,7 +107,11 @@
             <div class="nama-pejabat">{{ $nama_pejabat ?? 'Muhamad Hidayat, Ph.D' }}</div>
             <div class="nidn-pejabat">NIDN. {{ $nidn_pejabat ?? '0803097102' }}</div>
             <div class="qr-keterangan">
-                Dokumen ini sah &amp; ditandatangani secara elektronik (a.n. Dekan).
+                @if(!empty($keterangan_an))
+                    Dokumen ini sah &amp; ditandatangani secara elektronik {{ $keterangan_an }}. Waktu penandatanganan: {{ $tanggalWaktuWita }}.
+                @else
+                    Dokumen ini sah &amp; ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem. Waktu penandatanganan: {{ $tanggalWaktuWita }}.
+                @endif
             </div>
         </div>
         <div class="clear"></div>

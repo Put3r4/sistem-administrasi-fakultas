@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Support\DataDummyUi;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,24 +18,20 @@ class NotifikasiController extends Controller
 
         $notifications = $user ? $user->notifications()->latest()->get() : collect();
 
-        if (! $user && session('mode_pratinjau', false)) {
-            $daftarNotifikasi = DataDummyUi::daftarNotifikasi();
-        } else {
-            $daftarNotifikasi = $notifications->map(function ($n) {
-                $created = $n->created_at->timezone('Asia/Makassar');
+        $daftarNotifikasi = $notifications->map(function ($n) {
+            $created = $n->created_at->timezone('Asia/Makassar');
 
-                return [
-                    'id' => $n->id,
-                    'judul' => $n->data['judul'] ?? 'Pemberitahuan Sistem',
-                    'pesan' => $n->data['pesan'] ?? '',
-                    'tautan' => $n->data['tautan'] ?? null,
-                    'tipe' => $n->data['tipe'] ?? 'info',
-                    'dibaca' => ! is_null($n->read_at),
-                    'waktu_relatif' => $n->created_at->diffForHumans(),
-                    'waktu_lengkap' => $created->format('d/m/Y · H.i').' WITA',
-                ];
-            })->values()->all();
-        }
+            return [
+                'id' => $n->id,
+                'judul' => $n->data['judul'] ?? 'Pemberitahuan Sistem',
+                'pesan' => $n->data['pesan'] ?? '',
+                'tautan' => $n->data['tautan'] ?? null,
+                'tipe' => $n->data['tipe'] ?? 'info',
+                'dibaca' => ! is_null($n->read_at),
+                'waktu_relatif' => $n->created_at->diffForHumans(),
+                'waktu_lengkap' => $created->format('d/m/Y · H.i').' WITA',
+            ];
+        })->values()->all();
 
         return view('dasbor.notifikasi', [
             'daftarNotifikasi' => $daftarNotifikasi,

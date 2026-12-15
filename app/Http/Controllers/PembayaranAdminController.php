@@ -31,7 +31,7 @@ class PembayaranAdminController extends Controller
             'layanan',
             'berkas.persyaratan',
             'statusPersyaratan.persyaratan',
-        ])->where(function ($q) {
+        ])->bukanDrafAtauDibatalkan()->where(function ($q) {
             $q->whereHas('layanan', function ($l) {
                 $l->where('slug', 'remedial')->orWhere('kode', '17_18');
             })->orWhereHas('statusPersyaratan.persyaratan', function ($p) {
@@ -72,8 +72,8 @@ class PembayaranAdminController extends Controller
 
         $daftarPengajuan = $query->latest()->paginate(15)->withQueryString();
 
-        // Hitung Statistik
-        $semuaPengajuanBayar = Pengajuan::where(function ($q) {
+        // Hitung Statistik (hanya pengajuan resmi yang bukan Draf maupun Dibatalkan)
+        $semuaPengajuanBayar = Pengajuan::bukanDrafAtauDibatalkan()->where(function ($q) {
             $q->whereHas('layanan', fn ($l) => $l->where('slug', 'remedial')->orWhere('kode', '17_18'))
                 ->orWhereHas('statusPersyaratan.persyaratan', fn ($p) => $p->where('kode_slot', 'like', '%bayar%'));
         })->with(['statusPersyaratan.persyaratan'])->get();
@@ -119,6 +119,10 @@ class PembayaranAdminController extends Controller
         $user = $request->user();
         if (! $user || ! $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas])) {
             abort(403, 'Akses ditolak.');
+        }
+
+        if ($pengajuan->adalahDrafAtauDibatalkan()) {
+            abort(403, 'Pengajuan berstatus Draf atau Dibatalkan tidak dapat diverifikasi pembayarannya.');
         }
 
         $statusBayar = $this->temukanStatusSyaratBayar($pengajuan);
@@ -173,6 +177,10 @@ class PembayaranAdminController extends Controller
         $user = $request->user();
         if (! $user || ! $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas])) {
             abort(403, 'Akses ditolak.');
+        }
+
+        if ($pengajuan->adalahDrafAtauDibatalkan()) {
+            abort(403, 'Pengajuan berstatus Draf atau Dibatalkan tidak dapat ditolak pembayarannya.');
         }
 
         $request->validate([

@@ -34,7 +34,7 @@ class PeminjamanInventarisPemohonController extends Controller
     {
         $user = $request->user();
 
-        $query = Inventaris::with(['kategori'])
+        $query = Inventaris::with(['kategori', 'kelengkapan'])
             ->where('aktif', true);
 
         // Filter Kategori
@@ -51,14 +51,18 @@ class PeminjamanInventarisPemohonController extends Controller
             });
         }
 
-        $daftarInventaris = $query->orderBy('nama')->get();
+        // 6 item = 3 baris × 2 kolom, mendekati tinggi panel Keranjang + formulir di kanan.
+        $daftarInventaris = $query->orderBy('nama')
+            ->paginate(6, ['*'], 'katalog')
+            ->withQueryString();
         $kategoriList = KategoriInventaris::orderBy('nama')->get();
         $ruanganList = collect();
 
         $riwayat = PeminjamanInventaris::with(['details.inventaris', 'dokumen'])
             ->where('user_id', $user->id)
             ->orderBy('created_at', 'desc')
-            ->paginate(10);
+            ->paginate(10, ['*'], 'riwayat')
+            ->withQueryString();
 
         $peran = $user->punyaPeran(PeranKode::Mahasiswa) ? 'mahasiswa' : 'dosen';
 
@@ -92,6 +96,11 @@ class PeminjamanInventarisPemohonController extends Controller
             'items.*.inventaris_id' => ['required', 'exists:inventaris,id'],
             'items.*.jumlah' => ['required', 'integer', 'min:1'],
             'surat_pengantar' => ['nullable', 'file'],
+            'foto_selfie' => ['required', 'file', 'image', 'max:5120'],
+            'selfie_lat' => ['nullable', 'numeric', 'between:-90,90'],
+            'selfie_lng' => ['nullable', 'numeric', 'between:-180,180'],
+            'selfie_akurasi' => ['nullable', 'numeric', 'min:0'],
+            'selfie_waktu_lokal' => ['nullable', 'string', 'max:80'],
         ], [
             'tanggal_pinjam.required' => 'Tanggal pinjam wajib diisi.',
             'rencana_kembali.required' => 'Tanggal rencana kembali wajib diisi.',
@@ -100,6 +109,9 @@ class PeminjamanInventarisPemohonController extends Controller
             'items.required' => 'Minimal satu barang inventaris harus dipilih dalam keranjang.',
             'items.min' => 'Minimal satu barang inventaris harus dipilih dalam keranjang.',
             'nama_organisasi.required_if' => 'Nama organisasi / ormawa wajib diisi jika peminjaman atas nama Ormawa.',
+            'foto_selfie.required' => 'Swafoto pemohon wajib dilampirkan saat mengajukan.',
+            'foto_selfie.image' => 'Berkas swafoto harus berupa gambar.',
+            'foto_selfie.max' => 'Ukuran swafoto maksimal 5 MB.',
         ]);
 
         // Simpan surat pengantar jika kategori Ormawa atau berkas dilampirkan
@@ -114,12 +126,24 @@ class PeminjamanInventarisPemohonController extends Controller
             ]);
         }
 
+        $selfieBerkas = $this->berkasService->simpanSelfie(
+            $request->file('foto_selfie'),
+            $user,
+            [
+                'lat' => $request->input('selfie_lat'),
+                'lng' => $request->input('selfie_lng'),
+                'akurasi' => $request->input('selfie_akurasi'),
+                'waktu_lokal' => $request->input('selfie_waktu_lokal'),
+            ]
+        );
+
         $data = [
             'tanggal_pinjam' => $request->input('tanggal_pinjam'),
             'rencana_kembali' => $request->input('rencana_kembali'),
             'keperluan' => $request->input('keperluan'),
             'nama_organisasi' => $request->input('kategori') === 'ormawa' ? $request->input('nama_organisasi') : null,
             'surat_pengantar_berkas_id' => $suratPengantarBerkasId,
+            'selfie_mulai_berkas_id' => $selfieBerkas->id,
         ];
 
         $items = $request->input('items', []);
@@ -174,6 +198,7 @@ class PeminjamanInventarisPemohonController extends Controller
         $peminjaman->load([
             'details.inventaris.ruangan',
             'details.inventaris.kategori',
+            'details.kelengkapan',
             'suratPengantar',
             'disetujuiOleh',
             'petugasSerahTerima',
@@ -225,5 +250,91 @@ class PeminjamanInventarisPemohonController extends Controller
         }
 
         return back()->with('status', "Permohonan peminjaman inventaris {$peminjaman->nomor_peminjaman} berhasil dibatalkan.");
+    }
+
+    /**
+     * Kirim ulang permohonan setelah memperbaiki berkas (status Perlu Revisi).
+     */
+    public function kirimUlang(Request $request, PeminjamanInventaris $peminjaman): RedirectResponse
+    {
+        Gate::authorize('view', $peminjaman);
+
+        $suratId = null;
+        if ($request->hasFile('surat_pengantar')) {
+            $berkas = $this->berkasService->simpanSuratPengantar($request->file('surat_pengantar'), $request->user());
+            $suratId = $berkas->id;
+        }
+
+        $this->inventarisService->kirimUlangSetelahRevisi($peminjaman, $request->user(), $suratId);
+
+        return back()->with('status', "Permohonan {$peminjaman->nomor_peminjaman} berhasil dikirim ulang dan kembali menunggu verifikasi.");
+    }
+
+    /**
+     * Unggah swafoto pengambilan barang sebagai bukti sebelum petugas mencatat serah terima.
+     */
+    public function selfieMulai(Request $request, PeminjamanInventaris $peminjaman): RedirectResponse
+    {
+        Gate::authorize('unggahSelfieMulai', $peminjaman);
+
+        $request->validate([
+            'foto_selfie' => ['required', 'file', 'image', 'max:5120'],
+            'selfie_lat' => ['nullable', 'numeric', 'between:-90,90'],
+            'selfie_lng' => ['nullable', 'numeric', 'between:-180,180'],
+            'selfie_akurasi' => ['nullable', 'numeric', 'min:0'],
+            'selfie_waktu_lokal' => ['nullable', 'string', 'max:80'],
+        ], [
+            'foto_selfie.required' => 'Swafoto pengambilan wajib diunggah.',
+            'foto_selfie.image' => 'Berkas swafoto harus berupa gambar.',
+            'foto_selfie.max' => 'Ukuran swafoto maksimal 5 MB.',
+        ]);
+
+        $berkas = $this->berkasService->simpanSelfie(
+            $request->file('foto_selfie'),
+            $request->user(),
+            [
+                'lat' => $request->input('selfie_lat'),
+                'lng' => $request->input('selfie_lng'),
+                'akurasi' => $request->input('selfie_akurasi'),
+                'waktu_lokal' => $request->input('selfie_waktu_lokal'),
+            ]
+        );
+        $this->inventarisService->unggahSelfieMulai($peminjaman, $request->user(), $berkas);
+
+        return back()->with('status', 'Swafoto pengambilan berhasil diunggah. Petugas akan memverifikasi dan mencatat serah terima barang.');
+    }
+
+    /**
+     * Unggah swafoto pengembalian barang; status berubah menjadi Menunggu Konfirmasi Kembali.
+     */
+    public function selfieKembali(Request $request, PeminjamanInventaris $peminjaman): RedirectResponse
+    {
+        Gate::authorize('unggahSelfieKembali', $peminjaman);
+
+        $request->validate([
+            'foto_selfie' => ['required', 'file', 'image', 'max:5120'],
+            'selfie_lat' => ['nullable', 'numeric', 'between:-90,90'],
+            'selfie_lng' => ['nullable', 'numeric', 'between:-180,180'],
+            'selfie_akurasi' => ['nullable', 'numeric', 'min:0'],
+            'selfie_waktu_lokal' => ['nullable', 'string', 'max:80'],
+        ], [
+            'foto_selfie.required' => 'Swafoto pengembalian wajib diunggah.',
+            'foto_selfie.image' => 'Berkas swafoto harus berupa gambar.',
+            'foto_selfie.max' => 'Ukuran swafoto maksimal 5 MB.',
+        ]);
+
+        $berkas = $this->berkasService->simpanSelfie(
+            $request->file('foto_selfie'),
+            $request->user(),
+            [
+                'lat' => $request->input('selfie_lat'),
+                'lng' => $request->input('selfie_lng'),
+                'akurasi' => $request->input('selfie_akurasi'),
+                'waktu_lokal' => $request->input('selfie_waktu_lokal'),
+            ]
+        );
+        $this->inventarisService->unggahSelfieKembali($peminjaman, $request->user(), $berkas);
+
+        return back()->with('status', 'Swafoto pengembalian berhasil diunggah. Menunggu pengesahan pengembalian oleh petugas.');
     }
 }

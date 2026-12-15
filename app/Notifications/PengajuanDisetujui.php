@@ -34,7 +34,7 @@ class PengajuanDisetujui extends Notification
             'pengajuan_id' => $this->pengajuan->id,
             'nomor_tiket' => $tiket,
             'layanan' => $layanan,
-            'tautan' => route('dasbor.mahasiswa.pengajuan.show', $this->pengajuan->id),
+            'tautan' => $this->pengajuan->tautanDetailUntuk($notifiable),
             'waktu' => now()->toIso8601String(),
         ];
     }

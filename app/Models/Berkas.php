@@ -28,6 +28,7 @@ class Berkas extends Model
         'ukuran',
         'hash_sha256',
         'sensitif',
+        'metadata',
         'diunggah_oleh',
     ];
 
@@ -42,6 +43,7 @@ class Berkas extends Model
             'aktif' => 'boolean',
             'sensitif' => 'boolean',
             'ukuran' => 'integer',
+            'metadata' => 'array',
         ];
     }
 

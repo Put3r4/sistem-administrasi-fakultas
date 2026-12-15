@@ -7,6 +7,8 @@ use Database\Factories\KolomLayananFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class KolomLayanan extends Model
 {
@@ -48,14 +50,277 @@ class KolomLayanan extends Model
     }
 
     /**
+     * Daftar opsi untuk kolom bertipe pilihan. Menoleransi data lama yang tersimpan sebagai string JSON.
+     *
+     * @return list<string>
+     */
+    public function opsiPilihan(): array
+    {
+        $opsi = $this->nilai_pilihan;
+
+        if (is_string($opsi)) {
+            $opsi = json_decode($opsi, true);
+        }
+
+        return is_array($opsi) ? array_values(array_map('strval', $opsi)) : [];
+    }
+
+    /**
+     * Daftar aturan validasi mentah (mis. "max:150") dari kolom `aturan_validasi`.
+     *
+     * @return list<string>
+     */
+    public function daftarAturanValidasi(): array
+    {
+        $aturan = $this->aturan_validasi;
+
+        if (is_string($aturan)) {
+            $aturan = json_decode($aturan, true);
+        }
+
+        return is_array($aturan) ? array_values(array_filter($aturan, 'is_string')) : [];
+    }
+
+    /**
+     * Kolom "Jumlah Anggota Tim" memakai batas dari layanan (bukan aturan tersimpan) agar selalu konsisten.
+     */
+    public function apakahKolomJumlahAnggota(): bool
+    {
+        return $this->nama_kolom === 'jumlah_anggota'
+            && $this->tipe_kolom === TipeKolom::Angka
+            && $this->layanan !== null;
+    }
+
+    /**
+     * Ringkasan aturan isian yang dipakai bersama oleh validasi server dan validasi klien (Alpine).
+     * Hanya tipe kolom yang berupa isian bebas yang memiliki aturan nilai.
+     *
+     * @return array{min: int|float|null, max: int|float|null, bulat: bool, numerik: bool, tanggal: bool, pilihan: list<string>|null, pola: string|null, digitMin: int|null, digitMaks: int|null}
+     */
+    public function ringkasanAturan(): array
+    {
+        $ringkasan = [
+            'min' => null,
+            'max' => null,
+            'bulat' => false,
+            'numerik' => false,
+            'tanggal' => false,
+            'pilihan' => null,
+            'pola' => null,
+            'digitMin' => null,
+            'digitMaks' => null,
+        ];
+
+        $tipeBerlaku = [
+            TipeKolom::Teks,
+            TipeKolom::AreaTeks,
+            TipeKolom::Angka,
+            TipeKolom::Tanggal,
+            TipeKolom::Pilihan,
+        ];
+
+        if (! in_array($this->tipe_kolom, $tipeBerlaku, true)) {
+            return $ringkasan;
+        }
+
+        foreach ($this->daftarAturanValidasi() as $aturan) {
+            [$nama, $parameter] = array_pad(explode(':', $aturan, 2), 2, null);
+
+            switch ($nama) {
+                case 'min':
+                    $ringkasan['min'] = is_numeric($parameter) ? $parameter + 0 : null;
+                    break;
+                case 'max':
+                    $ringkasan['max'] = is_numeric($parameter) ? $parameter + 0 : null;
+                    break;
+                case 'integer':
+                    $ringkasan['bulat'] = true;
+                    $ringkasan['numerik'] = true;
+                    break;
+                case 'numeric':
+                    $ringkasan['numerik'] = true;
+                    break;
+                case 'date':
+                    $ringkasan['tanggal'] = true;
+                    break;
+                case 'in':
+                    $ringkasan['pilihan'] = $parameter === null ? null : explode(',', $parameter);
+                    break;
+                case 'regex':
+                    $ringkasan['pola'] = $parameter;
+                    break;
+                case 'digits_between':
+                    if (is_string($parameter)) {
+                        $batasDigit = array_map('intval', explode(',', $parameter));
+                        if (count($batasDigit) === 2) {
+                            $ringkasan['digitMin'] = $batasDigit[0];
+                            $ringkasan['digitMaks'] = $batasDigit[1];
+                        }
+                    }
+                    break;
+            }
+        }
+
+        if ($this->tipe_kolom === TipeKolom::Angka) {
+            $ringkasan['numerik'] = true;
+        }
+
+        if ($this->apakahKolomJumlahAnggota()) {
+            $batas = $this->layanan->batasAnggota();
+            $ringkasan['min'] = $batas['min'];
+            $ringkasan['max'] = $batas['max'];
+            $ringkasan['bulat'] = true;
+        }
+
+        if ($this->tipe_kolom === TipeKolom::Tanggal) {
+            $ringkasan['tanggal'] = true;
+        }
+
+        if ($this->tipe_kolom === TipeKolom::Pilihan && $this->opsiPilihan() !== []) {
+            $ringkasan['pilihan'] = $this->opsiPilihan();
+        }
+
+        return $ringkasan;
+    }
+
+    /**
+     * Konfigurasi kolom untuk validasi sisi klien pada formulir pengajuan.
+     *
+     * @return array<string, mixed>
+     */
+    public function konfigurasiKlien(): array
+    {
+        return [
+            'label' => $this->label,
+            'tipe' => $this->tipe_kolom->value,
+            'wajib' => (bool) $this->wajib,
+            'kondisi' => empty($this->kondisi_kolom) ? null : [
+                'kolom' => $this->kondisi_kolom,
+                'nilai' => is_array($this->kondisi_nilai) ? implode(',', $this->kondisi_nilai) : (string) $this->kondisi_nilai,
+                'operator' => $this->kondisi_operator ?: '=',
+            ],
+        ] + $this->ringkasanAturan();
+    }
+
+    /**
+     * Periksa nilai terisi terhadap aturan kolom (panjang, rentang angka, tanggal, pilihan).
+     * Mengembalikan pesan galat berbahasa Indonesia, atau null bila nilai sah.
+     */
+    public function pesanGalatAturan(mixed $nilai): ?string
+    {
+        if ($nilai === null || $nilai === '' || is_array($nilai)) {
+            return null;
+        }
+
+        $ringkasan = $this->ringkasanAturan();
+
+        if ($this->apakahKolomJumlahAnggota()) {
+            return $this->pesanGalatJumlahAnggota($nilai, $ringkasan['min'], $ringkasan['max']);
+        }
+
+        $aturan = [];
+        if ($ringkasan['numerik']) {
+            $aturan[] = 'numeric';
+        }
+        if ($ringkasan['bulat']) {
+            $aturan[] = 'integer';
+        }
+        if ($ringkasan['tanggal']) {
+            $aturan[] = 'date';
+        }
+
+        if (! $ringkasan['tanggal']) {
+            if ($ringkasan['min'] !== null) {
+                $aturan[] = 'min:'.$ringkasan['min'];
+            }
+            if ($ringkasan['max'] !== null) {
+                $aturan[] = 'max:'.$ringkasan['max'];
+            }
+        }
+
+        if ($ringkasan['pilihan'] !== null) {
+            $aturan[] = Rule::in($ringkasan['pilihan']);
+        }
+
+        if ($ringkasan['digitMin'] !== null && $ringkasan['digitMaks'] !== null) {
+            $aturan[] = 'digits_between:'.$ringkasan['digitMin'].','.$ringkasan['digitMaks'];
+        }
+
+        if ($ringkasan['pola'] !== null) {
+            $aturan[] = 'regex:/'.$ringkasan['pola'].'/';
+        }
+
+        $validator = Validator::make(
+            [$this->nama_kolom => $nilai],
+            [$this->nama_kolom => $aturan],
+            [
+                'numeric' => ':attribute harus berupa angka.',
+                'integer' => ':attribute harus berupa bilangan bulat.',
+                'date' => ':attribute harus berupa tanggal yang valid.',
+                'min' => [
+                    'string' => ':attribute minimal :min karakter.',
+                    'numeric' => ':attribute minimal :min.',
+                ],
+                'max' => [
+                    'string' => ':attribute maksimal :max karakter.',
+                    'numeric' => ':attribute maksimal :max.',
+                ],
+                'in' => 'Pilihan pada :attribute tidak valid.',
+                'digits_between' => ':attribute harus berupa deretan angka sebanyak :min sampai :max digit.',
+                'regex' => ':attribute hanya boleh berisi angka.',
+            ],
+            [$this->nama_kolom => $this->label],
+        );
+
+        return $validator->fails() ? $validator->errors()->first($this->nama_kolom) : null;
+    }
+
+    /**
+     * Pesan galat untuk isian jumlah anggota tim terhadap batas minimal dan maksimal layanan.
+     */
+    protected function pesanGalatJumlahAnggota(mixed $nilai, int|float|null $min, int|float|null $max): ?string
+    {
+        $teks = trim((string) $nilai);
+
+        if (! preg_match('/^[+-]?\d+$/', $teks)) {
+            return 'Jumlah anggota tim harus berupa bilangan bulat.';
+        }
+
+        $jumlah = (int) $teks;
+
+        if ($min !== null && $jumlah < $min) {
+            return "Jumlah anggota tim minimal {$min} orang.";
+        }
+
+        if ($max !== null && $jumlah > $max) {
+            return "Jumlah anggota tim maksimal {$max} orang.";
+        }
+
+        return null;
+    }
+
+    /**
      * Periksa apakah kolom ini aktif dievaluasi berdasarkan data masukan formulir.
+     * Kondisi berantai: induk bersyarat harus aktif dulu (mis. alamat → jenis tujuan → mode).
      *
      * @param  array<string, mixed>  $formData
+     * @param  list<string>  $dikunjungi
      */
-    public function apakahAktif(array $formData = []): bool
+    public function apakahAktif(array $formData = [], array $dikunjungi = []): bool
     {
         if (empty($this->kondisi_kolom)) {
             return true;
+        }
+
+        if (in_array($this->nama_kolom, $dikunjungi, true)) {
+            return true;
+        }
+
+        $this->loadMissing('layanan.kolom');
+        $induk = $this->layanan?->kolom?->firstWhere('nama_kolom', $this->kondisi_kolom);
+        if ($induk instanceof self
+            && ! $induk->apakahAktif($formData, [...$dikunjungi, $this->nama_kolom])) {
+            return false;
         }
 
         $nilaiAktual = $formData[$this->kondisi_kolom] ?? null;

@@ -19,6 +19,7 @@ use App\Models\ProfilMahasiswa;
 use App\Models\ProfilPejabat;
 use App\Models\User;
 use App\Notifications\AkunPerluVerifikasi;
+use App\Support\MenuHelper;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -61,6 +62,7 @@ class RegisterController extends Controller
             if (Schema::hasTable('users') && Schema::hasTable('peran')) {
                 $daftarDosenPa = User::whereHas('perans', fn ($q) => $q->where('kode', PeranKode::Dosen->value))
                     ->where('status_akun', StatusAkun::Aktif->value)
+                    ->whereNull('dianonimkan_pada')
                     ->with(['profilDosen.prodi'])
                     ->orderBy('nama')
                     ->get();
@@ -72,6 +74,7 @@ class RegisterController extends Controller
         return view('auth.register', [
             'daftarProdi' => $daftarProdi,
             'daftarDosenPa' => $daftarDosenPa,
+            'daftarAngkatan' => ProfilMahasiswa::daftarAngkatanTersedia(),
         ]);
     }
 
@@ -220,10 +223,11 @@ class RegisterController extends Controller
 
         // Masuk langsung untuk melihat status akun pribadi
         Auth::login($user);
+        MenuHelper::buatTokenSesiNavigasiBaru();
 
         return redirect()->route('status-akun')->with(
             'status',
-            'Pendaftaran berhasil diajukan! Akun Anda sedang menunggu verifikasi oleh Super Admin.'
+            'Pendaftaran berhasil diajukan! Silakan tunggu konfirmasi akun Anda.'
         );
     }
 }

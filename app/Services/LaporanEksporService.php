@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Enums\PeranKode;
+use App\Enums\StatusDokumen;
+use App\Enums\StatusPengajuan;
 use App\Models\Pengajuan;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -36,15 +38,28 @@ class LaporanEksporService
             'user.profilDosen.prodi',
             'layanan',
             'dokumen',
-        ]);
+        ])->bukanDrafAtauDibatalkan();
 
         if ($status && $status !== 'semua') {
-            $query->where('status', $status);
+            match ($status) {
+                'diajukan' => $query->where('status', StatusPengajuan::Diajukan->value),
+                'diproses' => $query->whereIn('status', [
+                    StatusPengajuan::DalamVerifikasi->value,
+                    StatusPengajuan::PerluRevisi->value,
+                    StatusPengajuan::Disetujui->value,
+                    StatusPengajuan::Diterbitkan->value,
+                ]),
+                'selesai' => $query->where('status', StatusPengajuan::Selesai->value),
+                'ditolak' => $query->where('status', StatusPengajuan::Ditolak->value),
+                default => $query->where('status', $status),
+            };
         }
 
         if ($prodiId && $prodiId !== 'semua') {
-            $query->whereHas('user.profilMahasiswa', fn ($q) => $q->where('prodi_id', $prodiId))
-                ->orWhereHas('user.profilDosen', fn ($q) => $q->where('prodi_id', $prodiId));
+            $query->where(function ($q) use ($prodiId) {
+                $q->whereHas('user.profilMahasiswa', fn ($mq) => $mq->where('prodi_id', $prodiId))
+                    ->orWhereHas('user.profilDosen', fn ($dq) => $dq->where('prodi_id', $prodiId));
+            });
         }
 
         $pengajuanList = $query->latest()->get();
@@ -57,16 +72,18 @@ class LaporanEksporService
             $identitas = $pemohon?->profilMahasiswa?->nim ?? $pemohon?->profilDosen?->nidn ?? '-';
             $prodi = $pemohon?->profilMahasiswa?->prodi?->nama ?? $pemohon?->profilDosen?->prodi?->nama ?? '-';
             $tglAjukan = $p->created_at ? $this->normalisasiService->formatTanggalPanjang($p->created_at) : '-';
-            $noSurat = $p->dokumen?->nomor_surat ?? '-';
+            $dokumenTampil = $p->dokumen->firstWhere('status', StatusDokumen::Sah) ?? $p->dokumen->first();
+            $noSurat = $dokumenTampil?->nomor_surat ?? '-';
+            $statusNilai = $p->status instanceof StatusPengajuan ? $p->status->value : (string) $p->status;
 
             $rows[] = [
                 (string) $no++,
                 (string) $p->nomor_tiket,
-                (string) $p->layanan->nama,
+                (string) ($p->layanan?->nama ?? '-'),
                 (string) ($pemohon?->nama ?? '-'),
                 (string) $identitas,
                 (string) $prodi,
-                (string) ucfirst($p->status),
+                (string) ucfirst($statusNilai),
                 (string) $tglAjukan,
                 (string) $noSurat,
             ];

@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Enums\JenisJabatan;
 use App\Enums\PeranKode;
 use App\Models\Berkas;
 use App\Models\JabatanDosen;
@@ -9,6 +10,7 @@ use App\Models\PeminjamanInventaris;
 use App\Models\PeminjamanRuangan;
 use App\Models\Pengajuan;
 use App\Models\PeriodeAkademik;
+use App\Models\PermohonanPerubahanData;
 use App\Models\RelasiAkademik;
 use App\Models\User;
 use App\Policies\BerkasPolicy;
@@ -18,6 +20,12 @@ use App\Policies\PeminjamanRuanganPolicy;
 use App\Policies\PengajuanPolicy;
 use App\Policies\PeriodeAkademikPolicy;
 use App\Policies\RelasiAkademikPolicy;
+use App\Services\PerubahanDataService;
+use App\Support\SesiKeamananHelper;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Auth\SessionGuard;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
 
@@ -36,6 +44,28 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Auth::resolved(function ($auth): void {
+            $guard = $auth->guard('web');
+            if ($guard instanceof SessionGuard) {
+                $guard->setRememberDuration(SesiKeamananHelper::durasiIngatSayaMenit());
+            }
+        });
+
+        Event::listen(Login::class, function (Login $event): void {
+            if ($event->guard !== 'web' || ! request()->hasSession()) {
+                return;
+            }
+
+            $guard = Auth::guard('web');
+            $viaRecaller = $guard instanceof SessionGuard && $guard->viaRemember();
+
+            if ($event->remember || $viaRecaller) {
+                session()->put(SesiKeamananHelper::SESSION_KEY_INGAT_SAYA, true);
+            }
+
+            session()->put(SesiKeamananHelper::SESSION_KEY_AKTIVITAS_SERVER, now()->getTimestamp());
+        });
+
         // Registrasi eksplisit Policy
         Gate::policy(Berkas::class, BerkasPolicy::class);
         Gate::policy(Pengajuan::class, PengajuanPolicy::class);
@@ -134,9 +164,19 @@ class AppServiceProvider extends ServiceProvider
                 || $user->punyaPeran(PeranKode::WakilDekan);
         });
 
-        // 11. Master data: Tambah, ubah, hapus (kelola)
+        // 11. Master data: Tambah, ubah, hapus (kelola) — prodi, ruangan, kategori, dll.
         Gate::define('kelola-master-data', function (User $user) {
             return $user->punyaPeran(PeranKode::SuperAdmin);
+        });
+
+        // 11a. Inventaris barang fakultas: Super Admin & Admin Fakultas (tambah/ubah/hapus/jumlah)
+        Gate::define('kelola-inventaris', function (User $user) {
+            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas]);
+        });
+
+        // 11b. Kelengkapan barang inventaris (kabel, remote, dll.): Super Admin & Admin Fakultas
+        Gate::define('kelola-kelengkapan-inventaris', function (User $user) {
+            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas]);
         });
 
         // 12. Audit log: Super Admin (lihat semua) & Dekan (lihat saja)
@@ -148,6 +188,20 @@ class AppServiceProvider extends ServiceProvider
         // Kelola audit log: Tidak ada yang boleh (immutable)
         Gate::define('kelola-audit-log', function () {
             return false;
+        });
+
+        // 12b. Permohonan perubahan data identitas: antrean dapat dilihat Super Admin & Admin Fakultas
+        Gate::define('lihat-antrean-perubahan-data', function (User $user) {
+            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas]);
+        });
+
+        // Putuskan permohonan tertentu: bukan miliknya sendiri; permohonan staf hanya oleh Super Admin
+        Gate::define('putuskan-perubahan-data', function (User $user, ?PermohonanPerubahanData $permohonan = null) {
+            if ($permohonan === null) {
+                return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas]);
+            }
+
+            return app(PerubahanDataService::class)->bolehMemutuskan($user, $permohonan);
         });
 
         // Alias kompatibilitas
@@ -165,12 +219,38 @@ class AppServiceProvider extends ServiceProvider
             ]);
         });
 
-        // 14. Periode Akademik: Kelola & Otorisasi Perubahan (Hanya Dekan & Super Admin)
+        // 14. Periode Akademik: Kelola (Dekan, Super Admin, Admin Fakultas)
         Gate::define('kelola-periode-akademik', function (User $user) {
             return $user->punyaPeran([
                 PeranKode::Dekan,
                 PeranKode::SuperAdmin,
+                PeranKode::AdminFakultas,
             ]);
+        });
+
+        // 15. Tugas Jabatan & Penugasan Dosen
+        Gate::define('tugas-kaprodi', function (User $user) {
+            return $user->punyaPeran(PeranKode::Dosen) && $user->punyaJabatan(JenisJabatan::Kaprodi);
+        });
+
+        Gate::define('tugas-sekprodi', function (User $user) {
+            return $user->punyaPeran(PeranKode::Dosen) && $user->punyaJabatan(JenisJabatan::Sekprodi);
+        });
+
+        Gate::define('tugas-dosen-pa', function (User $user) {
+            return $user->punyaPeran(PeranKode::Dosen) && $user->apakahDosenPaAktif();
+        });
+
+        Gate::define('tugas-pembimbing', function (User $user) {
+            return $user->punyaPeran(PeranKode::Dosen) && $user->apakahPembimbingAktif();
+        });
+
+        Gate::define('tugas-kepala-lab', function (User $user) {
+            return $user->punyaPeran(PeranKode::Dosen) && $user->apakahKepalaLabAktif();
+        });
+
+        Gate::define('tugas-jabatan-dosen', function (User $user) {
+            return $user->punyaPeran(PeranKode::Dosen) && $user->apakahPunyaTugasJabatan();
         });
     }
 }

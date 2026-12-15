@@ -52,28 +52,29 @@ class RevisiRegistrasiLoginMahasiswaTest extends TestCase
             'mhs_tanggal_lahir' => '15/05/2005',
             'mhs_alamat' => 'Jl. Raya Olat Maras, Dusun Batu Alang, RT 02/RW 01, Desa Pernek',
             'mhs_whatsapp' => '081234567890',
+            'email' => 'budi.santoso@gmail.com',
             'password' => 'SandiKuat8',
             'password_confirmation' => 'SandiKuat8',
         ], $overrides);
     }
 
-    public function test_mahasiswa_dapat_mendaftar_tanpa_email_dan_tanpa_ktm_lalu_login_dengan_nim(): void
+    public function test_mahasiswa_dapat_mendaftar_dengan_email_bebas_tanpa_ktm_lalu_login_dengan_nim_atau_email(): void
     {
         Notification::fake();
 
-        $response = $this->post('/register', $this->payloadValidMahasiswa());
+        $response = $this->post('/register', $this->payloadValidMahasiswa(['email' => 'Budi.Santoso@Gmail.com']));
 
         $response->assertRedirect('/status-akun');
         $this->assertAuthenticated();
 
         $user = User::whereHas('profilMahasiswa', fn ($q) => $q->where('nim', '2410550123'))->first();
         $this->assertNotNull($user);
-        $this->assertNull($user->email);
+        $this->assertSame('budi.santoso@gmail.com', $user->email);
         $this->assertSame(StatusAkun::Menunggu->value, $user->status_akun);
         $this->assertTrue($user->punyaPeran(PeranKode::Mahasiswa));
         $this->assertSame(0, BerkasProfil::where('user_id', $user->id)->count());
 
-        // Logout lalu login kembali memakai NIM + kata sandi (tanpa email)
+        // Logout lalu login kembali memakai NIM + kata sandi
         $this->post('/logout');
         $this->assertGuest();
 
@@ -84,6 +85,48 @@ class RevisiRegistrasiLoginMahasiswaTest extends TestCase
 
         $loginResponse->assertRedirect('/status-akun');
         $this->assertAuthenticatedAs($user);
+
+        // Logout lalu login memakai alamat email (huruf besar/kecil tidak dibedakan)
+        $this->post('/logout');
+        $this->assertGuest();
+
+        $loginEmail = $this->post('/login', [
+            'email' => 'BUDI.santoso@gmail.com',
+            'password' => 'SandiKuat8',
+        ]);
+
+        $loginEmail->assertRedirect('/status-akun');
+        $this->assertAuthenticatedAs($user);
+    }
+
+    public function test_email_mahasiswa_wajib_diisi_berformat_valid_dan_unik(): void
+    {
+        $resKosong = $this->from('/register')->post('/register', $this->payloadValidMahasiswa(['email' => '']));
+        $resKosong->assertRedirect('/register');
+        $resKosong->assertSessionHasErrors(['email' => 'Alamat surel wajib diisi.']);
+
+        $resTanpaAt = $this->from('/register')->post('/register', $this->payloadValidMahasiswa(['email' => 'budigmail.com']));
+        $resTanpaAt->assertSessionHasErrors(['email' => 'Format alamat surel tidak valid.']);
+
+        $this->post('/register', $this->payloadValidMahasiswa());
+        $this->post('/logout');
+
+        $resDuplikat = $this->from('/register')->post('/register', $this->payloadValidMahasiswa([
+            'mhs_nim' => '2410550555',
+        ]));
+        $resDuplikat->assertSessionHasErrors(['email' => 'Alamat surel sudah terdaftar dalam sistem.']);
+    }
+
+    public function test_login_menolak_identitas_yang_bukan_nim_atau_email_valid(): void
+    {
+        $response = $this->from('/login')->post('/login', [
+            'email' => 'budi-tanpa-at',
+            'password' => 'SandiKuat8',
+        ]);
+
+        $response->assertRedirect('/login');
+        $response->assertSessionHasErrors('email');
+        $this->assertGuest();
     }
 
     public function test_mahasiswa_aktif_dapat_login_dengan_nim_menuju_dasbor(): void
@@ -114,7 +157,7 @@ class RevisiRegistrasiLoginMahasiswaTest extends TestCase
         $this->assertAuthenticatedAs($mahasiswa);
     }
 
-    public function test_validasi_nama_minimal_3_karakter_dan_prodi_angkatan_tidak_kosong(): void
+    public function test_validasi_nama_minimal_3_karakter_dan_prodi_tidak_kosong(): void
     {
         $response = $this->from('/register')->post('/register', $this->payloadValidMahasiswa([
             'mhs_nama' => 'Al',
@@ -123,7 +166,8 @@ class RevisiRegistrasiLoginMahasiswaTest extends TestCase
         ]));
 
         $response->assertRedirect('/register');
-        $response->assertSessionHasErrors(['nama', 'prodi_id', 'angkatan']);
+        $response->assertSessionHasErrors(['nama', 'prodi_id']);
+        $response->assertSessionDoesntHaveErrors(['angkatan']);
     }
 
     public function test_validasi_tempat_lahir_tidak_boleh_mengandung_angka(): void
@@ -185,6 +229,7 @@ class RevisiRegistrasiLoginMahasiswaTest extends TestCase
         // Valid 13 digit (08 + 11 digit)
         $resValid13 = $this->post('/register', $this->payloadValidMahasiswa([
             'mhs_nim' => '2410550998',
+            'email' => 'budi.dua@yahoo.com',
             'mhs_whatsapp' => '0812345678901',
         ]));
         $resValid13->assertRedirect('/status-akun');
@@ -301,7 +346,9 @@ class RevisiRegistrasiLoginMahasiswaTest extends TestCase
             ->assertSee('name="pimpinan_sk"', false)
             ->assertSee('(Opsional)')
             ->assertSee('-- Pilih Program Studi --')
-            ->assertSee('-- Pilih Angkatan Masuk --')
+            ->assertSee('Angkatan Masuk')
+            ->assertDontSee('Diambil otomatis dari dua digit awal NIM')
+            ->assertDontSee('-- Pilih Angkatan Masuk --')
             ->assertSee('Dusun Batu Alang')
             ->assertDontSee('(hanya angka)')
             ->assertDontSee('Angka awal')
@@ -317,7 +364,7 @@ class RevisiRegistrasiLoginMahasiswaTest extends TestCase
         $this->get('/login')
             ->assertStatus(200)
             ->assertSee('Alamat Email / NIM')
-            ->assertSee('NIM (Mahasiswa) atau alamat email terdaftar');
+            ->assertSee('Masukkan email terdaftar');
 
         $superAdmin = User::where('email', 'superadmin@frs.test')->firstOrFail();
         $this->actingAs($superAdmin)
@@ -326,5 +373,45 @@ class RevisiRegistrasiLoginMahasiswaTest extends TestCase
             ->assertDontSee('KTM &amp; SK menunggu persetujuan', false)
             ->assertDontSee('Log peristiwa &amp; keamanan sistem WITA', false)
             ->assertDontSee('Nonaktif/Ditolak');
+    }
+
+    public function test_dasbor_super_admin_menampilkan_antrean_verifikasi_pendaftaran_akun(): void
+    {
+        $mahasiswa = User::factory()->create([
+            'nama' => 'Pendaftar Antrean Dasbor',
+            'email' => 'pendaftar.dasbor@gmail.com',
+            'status_akun' => StatusAkun::Menunggu->value,
+        ]);
+        $mahasiswa->tetapkanPeran(PeranKode::Mahasiswa);
+
+        ProfilMahasiswa::create([
+            'user_id' => $mahasiswa->id,
+            'nim' => '2410550888',
+            'prodi_id' => $this->prodiInformatika->id,
+            'angkatan' => '2024',
+            'tempat_lahir' => 'Sumbawa Besar',
+            'tanggal_lahir' => '2005-05-15',
+            'alamat' => 'Jl. Raya Olat Maras',
+            'no_wa' => '081234567890',
+        ]);
+
+        $superAdmin = User::where('email', 'superadmin@frs.test')->firstOrFail();
+
+        $respons = $this->actingAs($superAdmin)
+            ->get('/dasbor/super-admin')
+            ->assertStatus(200)
+            ->assertSee('Pendaftar Antrean Dasbor')
+            ->assertSee('pendaftar.dasbor@gmail.com')
+            ->assertSee('2410550888')
+            ->assertSee('Tanpa lampiran')
+            ->assertDontSee('Tidak ada pendaftaran akun baru yang menunggu verifikasi saat ini.');
+
+        // Pastikan modal aktivasi berada di dalam ruang lingkup x-data utama dasbor
+        $html = $respons->getContent();
+        $posisiXData = strpos($html, 'bukaModalSetujui(akun)');
+        $posisiModalSetujui = strpos($html, 'Aktifkan Akun Sekarang');
+        $this->assertNotFalse($posisiXData);
+        $this->assertNotFalse($posisiModalSetujui);
+        $this->assertGreaterThan($posisiXData, $posisiModalSetujui);
     }
 }

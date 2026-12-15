@@ -33,6 +33,58 @@
             </div>
         </div>
 
+        @php
+            $riwayatPenolakanPrestasi = $prestasi->riwayat
+                ->filter(fn ($r) => in_array($r->aksi, ['ditolak', 'dibatalkan'], true))
+                ->sortByDesc('id')
+                ->values();
+        @endphp
+
+        @if($riwayatPenolakanPrestasi->isNotEmpty())
+            @php
+                $penolakanTerbaru = $riwayatPenolakanPrestasi->first();
+            @endphp
+            <div class="p-5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 text-xs space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <p class="font-bold text-sm text-[#BB080B]">Catatan Penolakan / Evaluasi Verifikator</p>
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-[#BB080B]">
+                        {{ $riwayatPenolakanPrestasi->count() }} Catatan
+                    </span>
+                </div>
+                <div class="p-3 rounded-xl bg-white border border-rose-200 space-y-1">
+                    <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500">
+                        <span class="font-bold text-[#BB080B]">
+                            {{ ucfirst($penolakanTerbaru->aksi) }} Terbaru &middot; {{ $penolakanTerbaru->aktor?->nama ?? $penolakanTerbaru->aktor?->name ?? 'Verifikator' }}
+                        </span>
+                        <span class="font-mono tabular-nums">
+                            {{ $penolakanTerbaru->waktu?->setTimezone('Asia/Makassar')->format('d/m/Y · H.i') }} WITA
+                        </span>
+                    </div>
+                    <p class="text-[#191919] font-medium leading-relaxed">{{ $penolakanTerbaru->catatan ?: '-' }}</p>
+                </div>
+
+                @if($riwayatPenolakanPrestasi->count() > 1)
+                    <div class="space-y-1.5 pt-1 border-t border-rose-200/80">
+                        <p class="font-bold text-[11px] uppercase tracking-wider text-rose-900">Riwayat Penolakan Sebelumnya:</p>
+                        @foreach($riwayatPenolakanPrestasi->slice(1) as $idx => $itemTolak)
+                            <div class="p-3 rounded-xl bg-white/80 border border-rose-200 space-y-0.5">
+                                <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500">
+                                    <span class="font-semibold text-rose-900">
+                                        {{ ucfirst($itemTolak->aksi) }} #{{ $riwayatPenolakanPrestasi->count() - ($idx) }}
+                                        &middot; {{ $itemTolak->aktor?->nama ?? $itemTolak->aktor?->name ?? 'Verifikator' }}
+                                    </span>
+                                    <span class="font-mono tabular-nums">
+                                        {{ $itemTolak->waktu?->setTimezone('Asia/Makassar')->format('d/m/Y · H.i') }} WITA
+                                    </span>
+                                </div>
+                                <p class="text-[#191919]">{{ $itemTolak->catatan ?: '-' }}</p>
+                            </div>
+                        @endforeach
+                    </div>
+                @endif
+            </div>
+        @endif
+
         <!-- Rincian Data Prestasi -->
         <div class="bg-white rounded-2xl border border-[#C9C5BE] p-6 shadow-xs space-y-6">
             <h2 class="text-sm font-bold text-[#191919] uppercase tracking-wider border-b border-[#C9C5BE] pb-3">

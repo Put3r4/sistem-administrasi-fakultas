@@ -15,6 +15,7 @@ use App\Notifications\PrestasiDiajukan;
 use App\Notifications\PrestasiDiverifikasi;
 use App\Services\BerkasService;
 use App\Services\PrestasiEksporService;
+use App\Support\DaftarDosenPilihan;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -79,7 +80,7 @@ class PrestasiMahasiswaController extends Controller
             'nama_kegiatan' => ['required', 'string', 'max:255'],
             'tanggal_kompetisi' => ['required', 'date'],
             'tempat' => ['nullable', 'string', 'max:255'],
-            'nama_pembimbing' => ['nullable', 'string', 'max:255'],
+            'dosen_pembimbing_id' => $this->aturanDosenPembimbing(),
             'url_kegiatan' => ['nullable', 'url', 'max:255'],
             'nomor_wa' => ['nullable', 'string', 'max:25'],
             'sertifikat' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:2048'],
@@ -116,6 +117,7 @@ class PrestasiMahasiswaController extends Controller
             : null;
 
         $prodiId = $user->profilMahasiswa?->prodi_id ?? Prodi::first()?->id ?? 1;
+        $pembimbing = $this->susunPembimbing($validated['dosen_pembimbing_id'] ?? null);
 
         $prestasi = PrestasiMahasiswa::create([
             'user_id' => $user->id,
@@ -127,7 +129,8 @@ class PrestasiMahasiswaController extends Controller
             'nama_kegiatan' => $validated['nama_kegiatan'],
             'tanggal_kompetisi' => $validated['tanggal_kompetisi'],
             'tempat' => $validated['tempat'] ?? null,
-            'nama_pembimbing' => $validated['nama_pembimbing'] ?? null,
+            'dosen_pembimbing_id' => $pembimbing['dosen_pembimbing_id'],
+            'nama_pembimbing' => $pembimbing['nama_pembimbing'],
             'url_kegiatan' => $validated['url_kegiatan'] ?? null,
             'nomor_wa' => $validated['nomor_wa'] ?? $user->profilMahasiswa?->no_hp,
             'status' => StatusPrestasi::Menunggu,
@@ -230,7 +233,7 @@ class PrestasiMahasiswaController extends Controller
             'nama_kegiatan' => ['required', 'string', 'max:255'],
             'tanggal_kompetisi' => ['required', 'date'],
             'tempat' => ['nullable', 'string', 'max:255'],
-            'nama_pembimbing' => ['nullable', 'string', 'max:255'],
+            'dosen_pembimbing_id' => $this->aturanDosenPembimbing(),
             'url_kegiatan' => ['nullable', 'url', 'max:255'],
             'nomor_wa' => ['nullable', 'string', 'max:25'],
             'sertifikat' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:2048'],
@@ -269,7 +272,9 @@ class PrestasiMahasiswaController extends Controller
         $prestasi->nama_kegiatan = $validated['nama_kegiatan'];
         $prestasi->tanggal_kompetisi = $validated['tanggal_kompetisi'];
         $prestasi->tempat = $validated['tempat'] ?? null;
-        $prestasi->nama_pembimbing = $validated['nama_pembimbing'] ?? null;
+        $pembimbing = $this->susunPembimbing($validated['dosen_pembimbing_id'] ?? null, $prestasi);
+        $prestasi->dosen_pembimbing_id = $pembimbing['dosen_pembimbing_id'];
+        $prestasi->nama_pembimbing = $pembimbing['nama_pembimbing'];
         $prestasi->url_kegiatan = $validated['url_kegiatan'] ?? null;
         $prestasi->nomor_wa = $validated['nomor_wa'] ?? $prestasi->nomor_wa;
         $prestasi->status = StatusPrestasi::Menunggu;
@@ -340,7 +345,7 @@ class PrestasiMahasiswaController extends Controller
             $query->where(function ($w) use ($q) {
                 $w->where('nama_kompetisi', 'like', "%{$q}%")
                     ->orWhere('capaian', 'like', "%{$q}%")
-                    ->orWhereHas('user', fn ($uq) => $uq->where('name', 'like', "%{$q}%"))
+                    ->orWhereHas('user', fn ($uq) => $uq->where('nama', 'like', "%{$q}%"))
                     ->orWhereHas('user.profilMahasiswa', fn ($pq) => $pq->where('nim', 'like', "%{$q}%"));
             });
         }
@@ -526,5 +531,55 @@ class PrestasiMahasiswaController extends Controller
             'Content-Disposition' => "attachment; filename=\"{$fileName}\"",
             'Cache-Control' => 'max-age=0, private, no-store',
         ]);
+    }
+
+    /**
+     * Aturan isian dosen pembimbing. Kosong diizinkan. Nilai terisi harus dosen aktif, termasuk lintas prodi.
+     *
+     * @return list<mixed>
+     */
+    private function aturanDosenPembimbing(): array
+    {
+        return [
+            'nullable',
+            function (string $attribute, mixed $value, \Closure $fail): void {
+                if ($value === null || $value === '') {
+                    return;
+                }
+
+                if (! DaftarDosenPilihan::adalahDosenAktif($value)) {
+                    $fail('Dosen pembimbing harus dipilih dari dosen aktif.');
+                }
+            },
+        ];
+    }
+
+    /**
+     * Simpan ID dosen dan salinan namanya. Nama lama tanpa ID dipertahankan bila pemohon belum memilih ulang.
+     *
+     * @return array{dosen_pembimbing_id: int|null, nama_pembimbing: string|null}
+     */
+    private function susunPembimbing(mixed $dosenId, ?PrestasiMahasiswa $sebelum = null): array
+    {
+        if ($dosenId !== null && $dosenId !== '' && DaftarDosenPilihan::adalahDosenAktif($dosenId)) {
+            $dosen = User::query()->with('profilDosen')->find((int) $dosenId);
+
+            return [
+                'dosen_pembimbing_id' => $dosen?->id,
+                'nama_pembimbing' => $dosen instanceof User ? DaftarDosenPilihan::namaUntukArsip($dosen) : null,
+            ];
+        }
+
+        if ($sebelum && $sebelum->dosen_pembimbing_id === null && filled($sebelum->nama_pembimbing)) {
+            return [
+                'dosen_pembimbing_id' => null,
+                'nama_pembimbing' => $sebelum->nama_pembimbing,
+            ];
+        }
+
+        return [
+            'dosen_pembimbing_id' => null,
+            'nama_pembimbing' => null,
+        ];
     }
 }

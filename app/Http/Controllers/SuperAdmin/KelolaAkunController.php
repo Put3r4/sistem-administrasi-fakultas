@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\SuperAdmin;
 
 use App\Enums\JenisJabatan;
+use App\Enums\KolomIdentitas;
 use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
 use App\Http\Controllers\Controller;
@@ -11,16 +12,20 @@ use App\Http\Requests\SuperAdmin\HapusAkunRequest;
 use App\Http\Requests\SuperAdmin\NonaktifkanAkunRequest;
 use App\Http\Requests\SuperAdmin\PerpanjangAkunRequest;
 use App\Http\Requests\SuperAdmin\ResetDuaLangkahRequest;
+use App\Http\Requests\SuperAdmin\UbahIdentitasLangsungRequest;
 use App\Models\AuditLog;
 use App\Models\JabatanDosen;
 use App\Models\Peran;
 use App\Models\Prodi;
 use App\Models\ProfilDosen;
+use App\Models\ProfilMahasiswa;
 use App\Models\ProfilPejabat;
+use App\Models\Ruangan;
 use App\Models\User;
 use App\Notifications\JabatanDiakhiri;
 use App\Notifications\JabatanDitetapkan;
 use App\Services\AkunService;
+use App\Services\PerubahanDataService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -123,6 +128,7 @@ class KelolaAkunController extends Controller
         $jabatanAktifFakultas = JabatanDosen::with(['dosen', 'prodi'])
             ->aktif()
             ->get();
+        $daftarLaboratorium = Ruangan::laboratoriumTerdaftar()->get();
 
         return view('dasbor.super-admin.kelola-akun.detail', [
             'targetUser' => $user,
@@ -132,7 +138,34 @@ class KelolaAkunController extends Controller
             'daftarProdi' => $daftarProdi,
             'dekanAktif' => $dekanAktif,
             'jabatanAktifFakultas' => $jabatanAktifFakultas,
+            'daftarLaboratorium' => $daftarLaboratorium,
+            'kolomIdentitas' => KolomIdentitas::untukUser($user),
+            'daftarAngkatan' => ProfilMahasiswa::daftarAngkatanTersedia(),
+            'riwayatUbahLangsung' => AuditLog::where('aksi', PerubahanDataService::AKSI_UBAH_LANGSUNG)
+                ->where('objek_tipe', 'User')
+                ->where('objek_id', (string) $user->id)
+                ->latest('id')
+                ->take(10)
+                ->get(),
         ]);
+    }
+
+    /**
+     * Ubah langsung identitas pengguna oleh Super Admin (alasan wajib, log khusus Super Admin).
+     */
+    public function ubahIdentitas(UbahIdentitasLangsungRequest $request, User $user, PerubahanDataService $perubahanDataService): RedirectResponse
+    {
+        $perubahanDataService->ubahLangsung(
+            $user,
+            $request->nilaiBaru(),
+            (string) $request->validated('alasan'),
+            $request->user(),
+        );
+
+        return redirect()->to(route('dasbor.super-admin.kelola-akun.detail', $user).'#ubah-identitas')->with(
+            'status',
+            "Identitas {$user->nama} berhasil diperbarui. Perubahan tercatat pada log khusus Super Admin."
+        );
     }
 
     /**
@@ -205,6 +238,13 @@ class KelolaAkunController extends Controller
             JenisJabatan::KepalaLab->value => $punyaPeranDosen && ! empty($validated['kepala_lab_prodi_id']) ? (int) $validated['kepala_lab_prodi_id'] : null,
         ];
 
+        // Aturan pimpinan prodi: Kaprodi dan Sekprodi tidak boleh dipegang oleh 1 orang yang sama
+        if ($slotJabatan[JenisJabatan::Kaprodi->value] !== null && $slotJabatan[JenisJabatan::Sekprodi->value] !== null) {
+            return back()->withInput()->withErrors([
+                'sekprodi_prodi_id' => 'Satu dosen tidak dapat merangkap jabatan Kaprodi dan Sekretaris Program Studi secara bersamaan. Kuota masing-masing satu dan tidak dapat dipegang oleh 1 orang yang sama.',
+            ]);
+        }
+
         // Aturan Kaprodi (dan jabatan struktural prodi lainnya): maksimal 1 pejabat aktif per Prodi
         foreach ($slotJabatan as $jenis => $prodiIdTarget) {
             if (! $prodiIdTarget) {
@@ -229,10 +269,40 @@ class KelolaAkunController extends Controller
             }
         }
 
+        $namaLabInput = trim((string) ($validated['nama_lab'] ?? ''));
+        $namaLabInput = $namaLabInput !== '' ? $namaLabInput : null;
+
+        if ($slotJabatan[JenisJabatan::KepalaLab->value] !== null) {
+            $daftarNamaLabTerdaftar = Ruangan::laboratoriumTerdaftar()->pluck('nama')->all();
+
+            if (! empty($daftarNamaLabTerdaftar)) {
+                $namaLabAktifUser = JabatanDosen::where('dosen_id', $user->id)
+                    ->where('jenis', JenisJabatan::KepalaLab->value)
+                    ->aktif()
+                    ->value('nama_lab');
+                $opsiNamaLabValid = array_values(array_unique(array_filter([
+                    ...$daftarNamaLabTerdaftar,
+                    $namaLabAktifUser,
+                ])));
+
+                if ($namaLabInput === null) {
+                    return back()->withInput()->withErrors([
+                        'nama_lab' => 'Pilih nama laboratorium terdaftar untuk jabatan Kepala Laboratorium.',
+                    ]);
+                }
+
+                if (! in_array($namaLabInput, $opsiNamaLabValid, true)) {
+                    return back()->withInput()->withErrors([
+                        'nama_lab' => 'Nama laboratorium harus dipilih dari daftar ruangan laboratorium yang terdaftar pada Master Data Ruangan.',
+                    ]);
+                }
+            }
+        }
+
         $user->loadMissing(['perans', 'profilDosen', 'profilPejabat']);
         $peranSebelum = $user->perans->pluck('kode')->all();
 
-        DB::transaction(function () use ($request, $user, $pelaku, $peranKodes, $validated, $dekanLain, $punyaPeranDosen, $slotJabatan, $peranSebelum) {
+        DB::transaction(function () use ($request, $user, $pelaku, $peranKodes, $validated, $dekanLain, $punyaPeranDosen, $slotJabatan, $namaLabInput, $peranSebelum) {
             if ($dekanLain && $request->boolean('ganti_dekan_lama')) {
                 $peranDekan = Peran::where('kode', PeranKode::Dekan->value)->first();
                 if ($peranDekan) {
@@ -260,15 +330,15 @@ class KelolaAkunController extends Controller
                     );
                 }
 
+                // Tahap 1: Akhiri terlebih dahulu seluruh jabatan yang dilepas atau berpindah prodi agar transisi antar-jabatan (mis. Sekprodi -> Kaprodi) bersih
+                $aktifPerJenis = [];
                 foreach ($slotJabatan as $jenis => $prodiIdTarget) {
                     $aktifJenisIni = JabatanDosen::where('dosen_id', $user->id)
                         ->where('jenis', $jenis)
                         ->aktif()
                         ->get();
 
-                    $namaLab = $jenis === JenisJabatan::KepalaLab->value
-                        ? (trim((string) ($validated['nama_lab'] ?? '')) ?: null)
-                        : null;
+                    $aktifPerJenis[$jenis] = $aktifJenisIni;
 
                     if (! $prodiIdTarget) {
                         foreach ($aktifJenisIni as $jabLama) {
@@ -285,8 +355,6 @@ class KelolaAkunController extends Controller
                         continue;
                     }
 
-                    $sudahSama = $aktifJenisIni->first(fn ($j) => (int) $j->prodi_id === $prodiIdTarget);
-
                     foreach ($aktifJenisIni as $jabLama) {
                         if ((int) $jabLama->prodi_id !== $prodiIdTarget) {
                             $alasan = 'Dialihkan ke program studi lain melalui Kelola Akun oleh Super Admin';
@@ -299,6 +367,19 @@ class KelolaAkunController extends Controller
                             $user->notify(new JabatanDiakhiri($jabLama, $alasan));
                         }
                     }
+                }
+
+                // Tahap 2: Tetapkan jabatan baru atau perbarui atribut Kepala Lab pada prodi yang tetap
+                foreach ($slotJabatan as $jenis => $prodiIdTarget) {
+                    if (! $prodiIdTarget) {
+                        continue;
+                    }
+
+                    $namaLab = $jenis === JenisJabatan::KepalaLab->value
+                        ? $namaLabInput
+                        : null;
+
+                    $sudahSama = $aktifPerJenis[$jenis]->first(fn ($j) => (int) $j->prodi_id === $prodiIdTarget);
 
                     if ($sudahSama) {
                         if ($jenis === JenisJabatan::KepalaLab->value && $namaLab !== null && $sudahSama->nama_lab !== $namaLab) {
@@ -414,6 +495,12 @@ class KelolaAkunController extends Controller
      */
     public function aktifkan(AktifkanAkunRequest $request, User $user): RedirectResponse
     {
+        if ($user->dianonimkan_pada !== null) {
+            return back()->withErrors([
+                'alasan' => 'Akun yang sudah dianonimkan tidak dapat diaktifkan kembali.',
+            ]);
+        }
+
         $masaBerlakuTahun = (int) config('frs.masa_berlaku_tahun', 4);
         $berlakuBaru = $user->punyaPeran(PeranKode::SuperAdmin)
             ? null
@@ -443,6 +530,12 @@ class KelolaAkunController extends Controller
      */
     public function perpanjang(PerpanjangAkunRequest $request, User $user): RedirectResponse
     {
+        if ($user->dianonimkan_pada !== null) {
+            return back()->withErrors([
+                'alasan' => 'Akun yang sudah dianonimkan tidak dapat diaktifkan kembali.',
+            ]);
+        }
+
         $masaBerlakuTahun = (int) config('frs.masa_berlaku_tahun', 4);
         $berlakuBaru = now()->addYears($masaBerlakuTahun);
 

@@ -18,33 +18,21 @@ class DataDummyUi
     public static function statistikBeranda(): array
     {
         return [
-            [
+            'layanan' => [
                 'label' => 'Layanan Digital',
                 'nilai' => 20,
-                'satuan' => '',
-                'keterangan' => 'Administrasi terintegrasi',
-                'ikon' => 'dokumen',
+                'keterangan' => 'Administrasi terintegrasi satu pintu',
             ],
-            [
+            'program_studi' => [
                 'label' => 'Program Studi',
                 'nilai' => 4,
-                'satuan' => 'Prodi',
-                'keterangan' => 'Informatika, Elektro, Mesin, Industri',
-                'ikon' => 'fakultas',
+                'keterangan' => 'Terhubung dalam ekosistem FRS',
             ],
-            [
-                'label' => 'Dokumen Terverifikasi QR',
-                'nilai' => 1480,
-                'satuan' => '+',
-                'keterangan' => 'Tanda tangan digital sah',
-                'ikon' => 'qr',
-            ],
-            [
-                'label' => 'Waktu Proses Rata-rata',
-                'nilai' => 2,
-                'satuan' => 'Hari Kerja',
-                'keterangan' => 'Efisien tanpa antrean fisik',
-                'ikon' => 'waktu',
+            'prodi' => [
+                ['kode' => 'IF', 'nama' => 'Informatika'],
+                ['kode' => 'TE', 'nama' => 'Elektro'],
+                ['kode' => 'TI', 'nama' => 'Industri'],
+                ['kode' => 'TM', 'nama' => 'Mesin'],
             ],
         ];
     }
@@ -1052,7 +1040,7 @@ class DataDummyUi
                     'jabatan' => 'Dekan Fakultas Rekayasa Sistem',
                 ],
                 'wakil_dekan' => [
-                    'nama' => 'Nora Dery Sofya, S.Kom., M.M.Inov',
+                    'nama' => 'Ulfaturrahmi, S.T., M.T.',
                     'jabatan' => 'Wakil Dekan Fakultas Rekayasa Sistem',
                 ],
             ],
@@ -1261,7 +1249,7 @@ class DataDummyUi
                     'nim' => '2210***12',
                     'prodi' => 'Teknik Industri',
                 ],
-                'penandatangan' => 'Nora Dery Sofya, S.Kom., M.M.Inov',
+                'penandatangan' => 'Ulfaturrahmi, S.T., M.T.',
                 'jabatan' => 'Wakil Dekan Fakultas Rekayasa Sistem',
                 'keterangan_penerbit' => 'Diterbitkan Admin FRS atas nama Wakil Dekan Fakultas Rekayasa Sistem',
                 'hash_potongan' => '8a7f4b23c91d8e05fa7b6c31...',
@@ -1291,7 +1279,7 @@ class DataDummyUi
             'tanggal_terbit' => '09/02/2026',
             'pemohon' => [
                 'nama' => 'Ahmad Syahrul R***',
-                'nim' => '2410***49',
+                'nim' => '24***1**9',
                 'prodi' => 'Teknik Informatika',
                 'semester' => 'Semester 4 (Genap 2025/2026)',
             ],
@@ -1424,7 +1412,7 @@ class DataDummyUi
                 'tanggal_bergabung' => '01/09/2019',
             ],
             'wakil_dekan' => [
-                'nama' => 'Nora Dery Sofya, S.Kom., M.M.Inov',
+                'nama' => 'Ulfaturrahmi, S.T., M.T.',
                 'nomor_induk_label' => 'Nomor Induk Dosen Nasional (NIDN)',
                 'nomor_induk' => '0812058801',
                 'email' => 'nora.dery@uts.ac.id',

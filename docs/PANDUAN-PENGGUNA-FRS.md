@@ -90,7 +90,7 @@ Sistem dirancang dengan arsitektur peran berbasis RBAC (*Role-Based Access Contr
 1. Akses menu **Katalog Layanan** (`/dasbor/mahasiswa/ajukan`).
 2. Pilih layanan yang diinginkan (misalnya: *Surat Keterangan Aktif Kuliah*, *Surat Izin Penelitian Tugas Akhir*, *Surat Pengantar Magang MBKM*, atau *Surat Permohonan Observasi Tugas Mata Kuliah*).
 3. Lengkapi formulir isian yang diminta:
-   - Data otomatis dari profil mahasiswa (Nama, NIM, Prodi, Semester, No. HP) akan terisi otomatis.
+   - Data otomatis dari profil mahasiswa (Nama, NIM, Prodi, Semester, Nomor Telepon) akan terisi otomatis.
    - Isi parameter kegiatan seperti instansi tujuan, alamat instansi, judul tugas/penelitian, periode pelaksanaan, dan dosen pengampu mata kuliah.
    - Untuk layanan kelompok (seperti observasi kelompok atau magang kelompok), tambahkan NIM anggota kelompok (maksimal 5 anggota; tidak boleh ada NIM ganda).
 4. Unggah berkas persyaratan wajib (format PDF/JPG/PNG dengan ukuran maksimal 10 MB per berkas).
@@ -185,7 +185,7 @@ Bagi dosen yang mengemban tugas tambahan institusi (seperti Dekan, Wakil Dekan, 
 ### 4.2 Penerbitan Surat Dinas & Penomoran Otomatis
 1. Pada pengajuan yang telah disetujui, klik tombol **Terbitkan Dokumen Resmi**.
 2. Sistem melalui `PenomoranService` secara atomik mengalokasikan nomor surat dinas resmi berikutnya tanpa celah (*no-gap counter*) sesuai pola klasifikasi resmi FRS UTS:
-   - Pola: `{Urut}/UTS/FRS/{KodeSurat}/{BulanRomawi}/{Tahun}` (contoh: `001/UTS/FRS/OB/XI/2026`).
+   - Pola: `{Urut 4 digit}/UTS/FRS/{KodeSurat}/{BulanRomawi}/{Tahun}` (contoh: `0001/UTS/FRS/OB/XI/2026`).
 3. Dokumen PDF ber-QR Code dengan tanda tangan digital resmi Dekan akan digenerate secara otomatis dan tersimpan aman di disk privat sistem.
 4. Pemohon akan menerima notifikasi bahwa surat telah terbit dan siap diunduh.
 

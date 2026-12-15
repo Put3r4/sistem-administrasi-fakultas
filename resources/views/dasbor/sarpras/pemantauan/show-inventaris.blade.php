@@ -35,6 +35,8 @@
             </x-slot:aksi>
         </x-judul-halaman>
 
+        <x-stepper-peminjaman-inventaris :peminjaman="$peminjaman" />
+
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <!-- Kolom Utama: Rincian Peminjaman & Barang -->
             <div class="lg:col-span-2 space-y-6">
@@ -124,6 +126,18 @@
                                 <td class="px-4 py-3 font-semibold text-[#191919]">
                                     <div>{{ $d->inventaris?->nama ?? '-' }}</div>
                                     <div class="text-[10px] font-mono text-neutral-400">{{ $d->inventaris?->kode ?? '-' }}</div>
+                                    @if($d->kelengkapan->isNotEmpty())
+                                        <ul class="mt-1.5 space-y-0.5 text-[11px] font-normal text-neutral-600">
+                                            @foreach($d->kelengkapan as $k)
+                                                <li>
+                                                    + {{ $k->nama }} x{{ $k->jumlah }}
+                                                    @if($k->kondisi_kembali)
+                                                        <span class="font-semibold {{ $k->kondisi_kembali === 'kembali' ? 'text-green-700' : ($k->kondisi_kembali === 'rusak' ? 'text-amber-700' : 'text-red-700') }}">({{ ucfirst($k->kondisi_kembali) }})</span>
+                                                    @endif
+                                                </li>
+                                            @endforeach
+                                        </ul>
+                                    @endif
                                 </td>
                                 <td class="px-4 py-3 text-neutral-600">
                                     {{ $d->inventaris?->ruangan?->nama ?? '-' }}
@@ -149,6 +163,34 @@
                             </tr>
                         @endforeach
                     </x-tabel>
+                </div>
+
+                <x-putusan-peminjaman :peminjaman="$peminjaman" jenis="inventaris" />
+
+                <x-verifikasi-pengembalian-inventaris :peminjaman="$peminjaman" />
+
+                <!-- Bukti Swafoto Peminjam -->
+                <div class="p-6 rounded-3xl bg-white border border-[#E5E0D8] space-y-4 shadow-xs">
+                    <h4 class="text-xs font-bold text-[#191919] uppercase tracking-wider">Bukti Swafoto Peminjam</h4>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                        @foreach([
+                            ['Swafoto Pengajuan', $peminjaman->selfie_mulai_berkas_id, $peminjaman->selfieMulai],
+                            ['Swafoto Pengembalian', $peminjaman->selfie_selesai_berkas_id, $peminjaman->selfieSelesai],
+                        ] as [$labelFoto, $idFoto, $berkasFoto])
+                            <div class="space-y-1.5">
+                                <span class="font-semibold text-[#191919] block">{{ $labelFoto }}</span>
+                                @if($idFoto)
+                                    <a href="{{ route('berkas.lihat', $idFoto) }}" target="_blank" rel="noopener" class="block">
+                                        <img src="{{ route('berkas.lihat', $idFoto) }}" alt="Swafoto {{ $labelFoto }}" class="max-h-56 w-auto rounded-xl border border-[#C9C5BE] bg-[#F0EDE8] object-contain">
+                                    </a>
+                                    <x-meta-swafoto :berkas="$berkasFoto" />
+                                @else
+                                    <p class="p-3 rounded-xl bg-[#F0EDE8]/40 border border-dashed border-[#C9C5BE] text-neutral-500">Belum diunggah</p>
+                                @endif
+                            </div>
+                        @endforeach
+                    </div>
                 </div>
 
                 <!-- Catatan Sirkulasi Petugas -->

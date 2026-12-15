@@ -1,5 +1,17 @@
 @extends('pdf.layouts.surat-keluar')
 
+@section('styles')
+    <style>
+        table.tabel-rincian td.label {
+            width: 142px;
+        }
+        .blok-ttd .qr-box img {
+            width: 27mm;
+            height: 27mm;
+        }
+    </style>
+@endsection
+
 @section('konten')
     <!-- Judul & Nomor Surat Keluar -->
     <div class="judul-surat">

@@ -33,6 +33,40 @@ enum StatusPengajuan: string
     }
 
     /**
+     * Daftar status pengajuan yang belum/tidak masuk alur verifikasi fakultas.
+     *
+     * @return list<self>
+     */
+    public static function statusNonVerifikasi(): array
+    {
+        return [
+            self::Draf,
+            self::Dibatalkan,
+        ];
+    }
+
+    /**
+     * Daftar nilai string status yang dikecualikan dari antrean verifikasi.
+     *
+     * @return list<string>
+     */
+    public static function nilaiNonVerifikasi(): array
+    {
+        return [
+            self::Draf->value,
+            self::Dibatalkan->value,
+        ];
+    }
+
+    /**
+     * Tentukan apakah status ini masih Draf atau telah Dibatalkan.
+     */
+    public function adalahDrafAtauDibatalkan(): bool
+    {
+        return in_array($this, self::statusNonVerifikasi(), true);
+    }
+
+    /**
      * Varian warna badge antarmuka UI.
      */
     public function badgeVarian(): string

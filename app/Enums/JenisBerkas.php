@@ -12,6 +12,7 @@ enum JenisBerkas: string
     case Persyaratan = 'persyaratan';
     case DokumenTerbit = 'dokumen_terbit';
     case SelfiePeminjaman = 'selfie_peminjaman';
+    case BuktiPerubahanData = 'bukti_perubahan_data';
     case Lainnya = 'lainnya';
 
     /**
@@ -28,6 +29,7 @@ enum JenisBerkas: string
             self::Persyaratan => 'Berkas Persyaratan Layanan',
             self::DokumenTerbit => 'Dokumen Terbit Resmi',
             self::SelfiePeminjaman => 'Foto Selfie Peminjaman (Privat)',
+            self::BuktiPerubahanData => 'Bukti Pendukung Perubahan Data Identitas',
             self::Lainnya => 'Berkas Lainnya',
         };
     }

@@ -6,11 +6,17 @@ use Database\Factories\ProfilMahasiswaFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\Schema;
 
 class ProfilMahasiswa extends Model
 {
     /** @use HasFactory<ProfilMahasiswaFactory> */
     use HasFactory;
+
+    /**
+     * Jumlah angkatan aktif yang ditawarkan pada formulir registrasi (7 tahun masa studi maksimal S1 + 1 tahun toleransi cuti).
+     */
+    public const JUMLAH_TAHUN_ANGKATAN = 8;
 
     protected $table = 'profil_mahasiswa';
 
@@ -90,5 +96,44 @@ class ProfilMahasiswa extends Model
     public function dosenPaSementara(): BelongsTo
     {
         return $this->belongsTo(User::class, 'dosen_pa_sementara_id');
+    }
+
+    /**
+     * Tahun angkatan dari dua digit awal NIM. Contoh: 241001049 menjadi 2024.
+     */
+    public static function angkatanDariNim(?string $nim): ?string
+    {
+        if ($nim === null || ! preg_match('/^(\d{2})/', $nim, $cocok)) {
+            return null;
+        }
+
+        return (string) (2000 + (int) $cocok[1]);
+    }
+
+    /**
+     * Hasilkan daftar tahun angkatan masuk secara dinamis (terbaru ke terlama).
+     * Menggabungkan tahun mulai periode akademik aktif dengan waktu real-time
+     * agar selalu bertambah dan bergeser otomatis dalam jangka panjang.
+     *
+     * @return list<int>
+     */
+    public static function daftarAngkatanTersedia(?int $jumlahTahun = null): array
+    {
+        $jumlah = max(1, $jumlahTahun ?? self::JUMLAH_TAHUN_ANGKATAN);
+        $tahunSekarang = now()->year;
+        $tahunPeriodeAktif = null;
+
+        try {
+            if (Schema::hasTable('periode_akademik')) {
+                $tahunPeriodeAktif = PeriodeAkademik::aktif()?->tahun_mulai;
+            }
+        } catch (\Throwable) {
+            $tahunPeriodeAktif = null;
+        }
+
+        $tahunTertinggi = max($tahunSekarang, (int) ($tahunPeriodeAktif ?? 0));
+        $tahunTerendah = $tahunTertinggi - ($jumlah - 1);
+
+        return range($tahunTertinggi, $tahunTerendah);
     }
 }

@@ -86,7 +86,7 @@ class Tahap5DasborDanTemplatTest extends TestCase
         // 3. Super Admin diizinkan (200) dan melihat pita peringatan
         $responseSA = $this->actingAs($this->superAdmin)->get('/pratinjau/mahasiswa');
         $responseSA->assertStatus(200);
-        $responseSA->assertSee('Mode pratinjau: data contoh');
+        $responseSA->assertSee('Mode pratinjau antarmuka');
     }
 
     /**
@@ -95,18 +95,21 @@ class Tahap5DasborDanTemplatTest extends TestCase
     public function test_keenam_peran_memiliki_dasbor_lengkap_dan_berbeda_di_pratinjau(): void
     {
         $perans = [
-            'mahasiswa' => ['Dasbor Mahasiswa', 'Pengajuan Berjalan', 'Layanan Saya', 'Kalender Periode Aktif'],
+            'mahasiswa' => ['Dasbor Mahasiswa', 'Pengajuan Berjalan', 'Layanan Saya', 'Kalender Akademik'],
             'dosen' => ['Dasbor Dosen', 'Pengajuan Saya', 'Tugas Jabatan', 'Distribusi Tugas Jabatan Struktural'],
-            'admin-fakultas' => ['Dasbor Admin Fakultas', 'Menunggu Verifikasi', 'Antrean Verifikasi Berkas', 'Pengajuan Per Layanan Bulan Ini'],
+            'admin-fakultas' => ['Dasbor Admin Fakultas', 'Menunggu Verifikasi', 'Antrean Verifikasi Berkas', 'Antrean Peminjaman Masuk', 'Pengajuan Per Layanan Bulan Ini'],
             'dekan' => ['Dasbor Dekan', 'Persetujuan Menunggu', 'Periode Akademik dan Jadwal Layanan', 'Dokumen Diterbitkan Atas Nama Dekan'],
-            'wakil-dekan' => ['Dasbor Wakil Dekan', 'Memerlukan otorisasi Dekan', 'Statistik Per Program Studi'],
+            'wakil-dekan' => ['Dasbor Wakil Dekan', 'Perubahan periode memerlukan otorisasi Dekan', 'Statistik Per Program Studi'],
             'super-admin' => ['Dasbor Super Admin', 'Jumlah Pengguna', 'Antrean Verifikasi Pendaftaran Akun', 'Audit Log Trail'],
         ];
 
         foreach ($perans as $slug => $kataKunci) {
             $response = $this->actingAs($this->superAdmin)->get("/pratinjau/{$slug}");
             $response->assertStatus(200);
-            $response->assertSee('Mode pratinjau: data contoh');
+            $response->assertSee('Mode pratinjau antarmuka');
+            $response->assertDontSee('FRS-TA-2026-11-0012');
+            $response->assertDontSee('M. Fachri Pratama');
+            $response->assertDontSee('Baiq Nurul Aini');
 
             foreach ($kataKunci as $kata) {
                 $response->assertSee($kata);
@@ -115,7 +118,7 @@ class Tahap5DasborDanTemplatTest extends TestCase
     }
 
     /**
-     * Uji elemen spesifik Dasbor Mahasiswa (statistik, alert revisi, tabel layanan, grid, kalender, dokumen)
+     * Uji elemen spesifik Dasbor Mahasiswa (statistik, alert revisi, tabel layanan, grid, dokumen)
      */
     public function test_dasbor_mahasiswa_memuat_seluruh_fitur_wajib(): void
     {
@@ -127,26 +130,15 @@ class Tahap5DasborDanTemplatTest extends TestCase
         $response->assertSee('Dokumen Terbit');
         $response->assertSee('Peminjaman Aktif');
 
-        // Banner Alert Perlu Revisi & tombol Unggah Ulang
-        $response->assertSee('Perhatian: Berkas Pengajuan Memerlukan Revisi!');
-        $response->assertSee('Format surat pengantar instansi tujuan belum mencantumkan stempel basah');
-        $response->assertSee('Unggah Ulang Berkas Revisi');
+        $response->assertDontSee('Perhatian: Berkas Pengajuan Memerlukan Revisi!');
+        $response->assertDontSee('FRS-TA-2026-11-0012');
 
-        // Tabel Layanan Saya
         $response->assertSee('Layanan Saya');
-        $response->assertSee('FRS-TA-2026-11-0012');
-
-        // Grid Ajukan Layanan dengan batas periode
         $response->assertSee('Katalog Ajukan Layanan Terpadu');
-        $response->assertSee('Dibuka s.d. 30/11/2026');
-        $response->assertSee('Ditutup (Buka kembali Semester Ganjil)');
 
-        // Mini Kalender & Dokumen Terbaru dengan 3 tombol
-        $response->assertSee('Kalender Periode Aktif');
-        $response->assertSee('Dokumen Sah Terbaru');
-        $response->assertSee('Lihat');
-        $response->assertSee('Cetak');
-        $response->assertSee('Unduh PDF');
+        $response->assertSee('Kalender Akademik');
+        $response->assertDontSee('Dokumen Sah Terbaru');
+        $response->assertDontSee('Belum ada dokumen yang diterbitkan.');
     }
 
     /**
@@ -161,17 +153,13 @@ class Tahap5DasborDanTemplatTest extends TestCase
         $response->assertSee('Tugas Jabatan');
         $response->assertSee('Dokumen Dosen');
 
-        // Chip Jabatan
-        $response->assertSee('Kaprodi Informatika');
+        $response->assertSee('Kaprodi');
         $response->assertSee('Sekprodi');
         $response->assertSee('Dosen PA');
         $response->assertSee('Pembimbing');
         $response->assertSee('Kepala Lab');
-
-        // Tabel Tugas Jabatan & Modal Aksi
-        $response->assertSee('Persetujuan Kelayakan Sidang Yudisium');
-        $response->assertSee('Tolak');
-        $response->assertSee('Setujui');
+        $response->assertSee('Tidak Ada Tugas Menunggu');
+        $response->assertDontSee('Persetujuan Kelayakan Sidang Yudisium');
         $response->assertSee('Alasan Penolakan / Catatan Perbaikan');
     }
 
@@ -184,7 +172,8 @@ class Tahap5DasborDanTemplatTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertSee('Menunggu Verifikasi');
-        $response->assertSee('Siap Diterbitkan');
+        $response->assertSee('Dokumen Diterbitkan');
+        $response->assertDontSee('Siap Diterbitkan');
         $response->assertSee('Pembayaran Menunggu');
         $response->assertSee('Peminjaman Terlambat');
 
@@ -193,9 +182,9 @@ class Tahap5DasborDanTemplatTest extends TestCase
         $response->assertSee('Semua Layanan');
         $response->assertSee('Semua Status');
 
-        // Diagram Batang CSS & Linimasa
         $response->assertSee('Pengajuan Per Layanan Bulan Ini');
-        $response->assertSee('Surat Riset Tugas Akhir');
+        $response->assertSee('Belum ada pengajuan pada bulan ini.');
+        $response->assertDontSee('Surat Riset Tugas Akhir');
         $response->assertSee('Aktivitas Terbaru');
     }
 
@@ -208,15 +197,16 @@ class Tahap5DasborDanTemplatTest extends TestCase
         $respDekan = $this->actingAs($this->superAdmin)->get('/pratinjau/dekan');
         $respDekan->assertStatus(200);
         $respDekan->assertSee('Periode Akademik dan Jadwal Layanan');
-        $respDekan->assertSee('Ubah Periode');
-        $respDekan->assertSee('Batalkan');
+        $respDekan->assertSee('Belum ada jadwal layanan pada periode akademik aktif.');
+        $respDekan->assertSee('Belum ada dokumen yang diterbitkan.');
+        $respDekan->assertDontSee('052/UTS.FRS/SK.K/XI/2026');
         $respDekan->assertSee('Statistik Per Program Studi');
-        $respDekan->assertSee('Teknik Informatika');
+        $respDekan->assertSee('Belum ada program studi.');
 
         // 2. Dasbor Wakil Dekan: tombol dinonaktifkan dengan keterangan otorisasi Dekan
         $respWadek = $this->actingAs($this->superAdmin)->get('/pratinjau/wakil-dekan');
         $respWadek->assertStatus(200);
-        $respWadek->assertSee('Memerlukan otorisasi Dekan');
+        $respWadek->assertSee('Perubahan periode memerlukan otorisasi Dekan');
         $respWadek->assertSee('Merangkap Dosen Pengajar?');
         $respWadek->assertSee('Buka Dasbor Dosen');
     }

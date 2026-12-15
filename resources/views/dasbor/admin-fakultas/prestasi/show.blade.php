@@ -187,14 +187,14 @@
 
                 @if($bolehVerifikasi)
                     <!-- Form Setujui -->
-                    <div class="bg-white rounded-2xl border border-[#C9C5BE] p-6 shadow-xs space-y-4">
+                    <div x-data="{ bukaSetujui: false }" class="bg-white rounded-2xl border border-[#C9C5BE] p-6 shadow-xs space-y-4">
                         <div class="border-b border-[#C9C5BE] pb-3">
                             <span class="text-xs font-bold text-emerald-700 uppercase tracking-wider">Aksi Validasi</span>
                             <h3 class="text-base font-bold text-[#191919] mt-0.5">Setujui Prestasi</h3>
                             <p class="text-xs text-[#66625C] mt-0.5">Validasi berkas sah dan masukkan ke laporan resmi.</p>
                         </div>
 
-                        <form method="POST" action="{{ route('dasbor.admin-fakultas.prestasi.setujui', $prestasi->id) }}" class="space-y-3">
+                        <form x-ref="formSetujuiPrestasi" method="POST" action="{{ route('dasbor.admin-fakultas.prestasi.setujui', $prestasi->id) }}" class="space-y-3">
                             @csrf
                             <div>
                                 <label for="catatan_setujui" class="block text-xs font-bold text-[#191919] mb-1">
@@ -210,13 +210,32 @@
                             </div>
 
                             <button 
-                                type="submit"
+                                type="button"
+                                @click="bukaSetujui = true"
                                 {{ $prestasi->status === \App\Enums\StatusPrestasi::Disetujui ? 'disabled' : '' }}
                                 class="w-full min-h-[44px] inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-[#1E6B37] text-white text-xs font-bold hover:bg-[#155229] transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-xs"
                             >
                                 Setujui Prestasi Ini
                             </button>
                         </form>
+
+                        <!-- Modal Konfirmasi Setujui Prestasi -->
+                        <div x-show="bukaSetujui" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
+                            <div @click.away="bukaSetujui = false" class="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
+                                <h3 class="text-sm font-bold text-[#191919]">Konfirmasi Persetujuan Prestasi</h3>
+                                <p class="text-xs text-neutral-600 leading-relaxed">
+                                    Apakah Anda yakin ingin menyetujui dan mengesahkan data prestasi mahasiswa ini?
+                                </p>
+                                <div class="flex items-center justify-end gap-2 pt-2">
+                                    <button type="button" @click="bukaSetujui = false" class="min-h-[40px] px-4 py-1.5 text-xs rounded-xl border border-[#C9C5BE] text-neutral-700 font-semibold hover:bg-[#F0EDE8] transition-colors">
+                                        Tidak
+                                    </button>
+                                    <button type="button" @click="$refs.formSetujuiPrestasi.submit()" class="min-h-[40px] px-5 py-1.5 text-xs rounded-xl bg-[#1E6B37] text-white font-bold hover:bg-[#155229] transition-colors">
+                                        Ya
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Form Tolak -->
@@ -239,6 +258,8 @@
                                     rows="3" 
                                     placeholder="Jelaskan alasan penolakan atau berkas yang belum sesuai..."
                                     required
+                                    minlength="5"
+                                    maxlength="1000"
                                     class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-600"
                                 ></textarea>
                             </div>
@@ -273,6 +294,8 @@
                                         rows="2" 
                                         placeholder="Tuliskan alasan pembatalan persetujuan..."
                                         required
+                                        minlength="5"
+                                        maxlength="1000"
                                         class="w-full px-3 py-2 rounded-xl border border-amber-300 bg-white text-xs text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
                                     ></textarea>
                                 </div>

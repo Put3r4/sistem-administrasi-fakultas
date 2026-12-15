@@ -201,6 +201,7 @@ class TahapM76KesiapanProduksiTest extends TestCase
             'status-akun',
             'two-factor.login',
             'two-factor.login.store',
+            'sesi.token-csrf',
         ];
 
         $routes = Route::getRoutes();
@@ -278,7 +279,7 @@ class TahapM76KesiapanProduksiTest extends TestCase
         $respLihat->assertHeader('Content-Disposition', 'inline; filename="Laporan_Tugas_Akhir.pdf"');
         $respLihat->assertHeader('X-Content-Type-Options', 'nosniff');
         $cacheControlLihat = (string) $respLihat->headers->get('Cache-Control');
-        $this->assertStringContainsString('no-store', $cacheControlLihat);
+        $this->assertStringNotContainsString('no-store', $cacheControlLihat);
         $this->assertStringContainsString('private', $cacheControlLihat);
     }
 

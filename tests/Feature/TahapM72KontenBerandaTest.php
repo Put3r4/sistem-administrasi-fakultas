@@ -384,7 +384,7 @@ class TahapM72KontenBerandaTest extends TestCase
         $respDefault->assertOk();
         $respDefault->assertSee('Garis Komando (Tegas Hitam)');
         $respDefault->assertSee('Muhamad Hidayat, Ph.D');
-        $respDefault->assertSee('Nora Dery Sofya, S.Kom., M.M.Inov');
+        $respDefault->assertSee('Ulfaturrahmi, S.T., M.T.');
         $respDefault->assertDontSee('Struktur Pimpinan &amp; Tata Pamong', false);
         $respDefault->assertDontSee('Struktur Pimpinan & Tata Pamong');
         $respDefault->assertDontSee('Program Studi di Bawah Fakultas');
@@ -394,7 +394,7 @@ class TahapM72KontenBerandaTest extends TestCase
         // Pastikan nama Dekan dan Wakil Dekan hanya muncul tepat satu kali di halaman /tentang
         $htmlDefault = $respDefault->getContent();
         $this->assertSame(1, substr_count($htmlDefault, 'Muhamad Hidayat, Ph.D'));
-        $this->assertSame(1, substr_count($htmlDefault, 'Nora Dery Sofya, S.Kom., M.M.Inov'));
+        $this->assertSame(1, substr_count($htmlDefault, 'Ulfaturrahmi, S.T., M.T.'));
 
         // B. Kondisi setelah disunting staf: hanya konten kustom yang tampil, tidak ganda dengan Bagan Visual bawaan
         $halamanStruktur = HalamanStatis::where('slug', 'struktur-organisasi')->firstOrFail();

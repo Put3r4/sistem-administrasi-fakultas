@@ -1,5 +1,14 @@
 @extends('pdf.layouts.surat-keluar')
 
+@section('styles')
+    <style>
+        .blok-ttd .qr-box img {
+            width: 33.2mm;
+            height: 33.2mm;
+        }
+    </style>
+@endsection
+
 @section('konten')
     <!-- Header Surat Permohonan Keluar -->
     <table style="width: 100%; margin-bottom: 12px; font-size: 11pt;">
@@ -23,11 +32,21 @@
 
     <!-- Tujuan Surat -->
     <div style="margin-bottom: 14px; font-size: 11pt; line-height: 1.35;">
-        Kepada Yth.<br>
-        <strong>{{ $pejabat_tujuan_jabatan ?? 'Pengelola Gedung' }}</strong><br>
-        <strong>{{ $pejabat_tujuan_nama ?? 'Pimpinan Instansi Pengelola' }}</strong><br>
-        di -<br>
-        &nbsp;&nbsp;&nbsp;&nbsp;{{ $instansi_tujuan_alamat ?? 'Tempat' }}
+        Yth.<br>
+        @php $tampilPejabat = (($pencantuman_penerima ?? null) === 'nama_pejabat') || (empty($pencantuman_penerima) && ((!empty($penerima_jabatan) && $penerima_jabatan !== '-') || (!empty($pejabat_tujuan_jabatan) && $pejabat_tujuan_jabatan !== '-') || (!empty($penerima_nama) && $penerima_nama !== '') || (!empty($pejabat_tujuan_nama) && $pejabat_tujuan_nama !== ''))); $tj = $penerima_jabatan ?? (!empty($pejabat_tujuan_jabatan) && $pejabat_tujuan_jabatan !== '-' ? $pejabat_tujuan_jabatan : null); $tn = $penerima_nama ?? (!empty($pejabat_tujuan_nama) ? $pejabat_tujuan_nama : null); @endphp
+        @if($tampilPejabat && !empty($tj))<strong>{{ $tj }}</strong><br>@endif
+        @if($tampilPejabat && !empty($tn))<strong>{{ $tn }}</strong><br>@endif
+        @if(!empty($tujuan_gedung_kustom))
+            @foreach(preg_split("/\r\n|\n|\r/", (string) ($penerima_gedung ?? ($instansi_tujuan_alamat ?? '-'))) as $barisTujuan)
+                @if(trim((string) $barisTujuan) !== '')
+                    <strong>{{ trim((string) $barisTujuan) }}</strong><br>
+                @endif
+            @endforeach
+        @else
+            <strong>{{ $penerima_gedung ?? 'Direktorat Pengelolaan dan Pemeliharaan Fasilitas (DPPF) Universitas Teknologi Sumbawa' }}</strong><br>
+            di -<br>
+            &nbsp;&nbsp;&nbsp;&nbsp;Tempat
+        @endif
     </div>
 
     <!-- Paragraf Pembuka -->
@@ -39,7 +58,7 @@
     <!-- Tabel Rincian Peminjaman Gedung -->
     <table class="tabel-rincian" style="margin: 6px 0 12px 0;">
         <tr>
-            <td class="label" style="width: 165px;">Nama Gedung</td>
+            <td class="label" style="width: 172px;">Nama Gedung</td>
             <td class="titik-dua">:</td>
             <td class="nilai"><strong>{{ $nama_gedung ?? '-' }}</strong></td>
         </tr>

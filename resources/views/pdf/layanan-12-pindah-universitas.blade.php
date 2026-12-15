@@ -6,7 +6,7 @@
     <style>
         @page {
             size: 210mm 297mm; /* A4 Portrait */
-            margin: 10mm 18mm 12mm 18mm;
+            margin: 15mm 18mm 12mm 18mm;
         }
 
         body {
@@ -131,18 +131,19 @@
         }
 
         .qr-box {
-            height: 55px;
-            margin: 2px auto;
+            height: 32.5mm;
+            margin: 4px auto;
         }
 
         .qr-box img {
-            width: 52px;
-            height: 52px;
+            width: 32.5mm;
+            height: 32.5mm;
             display: inline-block;
         }
 
         .ruang-ttd-basah {
-            height: 52px;
+            height: 32.5mm;
+            margin: 4px auto;
         }
 
         .nama-pejabat {
@@ -192,12 +193,18 @@
 <body>
 
     @if(!empty($isPratinjau))
-        <div class="watermark-pratinjau">DRAF PRATINJAU</div>
+        <div class="watermark-pratinjau">{{ $watermark_teks ?? 'DRAF PRATINJAU' }}</div>
     @endif
 
     <!-- KOP SURAT FRS UTS -->
     <div class="kop-surat">
-        <img src="{{ public_path('images/kop-surat-header.png') }}" alt="Kop Surat Fakultas Rekayasa Sistem UTS">
+        @php
+            $kopPath = public_path('images/kop-surat-header.png');
+            $kopBase64 = file_exists($kopPath) ? 'data:image/png;base64,' . base64_encode(file_get_contents($kopPath)) : '';
+        @endphp
+        @if($kopBase64)
+            <img src="{{ $kopBase64 }}" alt="Kop Surat Fakultas Rekayasa Sistem UTS">
+        @endif
     </div>
 
     <!-- JUDUL DOKUMEN -->
@@ -208,7 +215,8 @@
 
     <!-- TUJUAN FORMULIR -->
     <div class="tujuan-surat">
-        Kepada Yth : <strong>Rektor Universitas Teknologi Sumbawa</strong><br>
+        Yth.<br>
+        <strong>Rektor Universitas Teknologi Sumbawa</strong><br>
         di - Tempat
     </div>
 
@@ -257,10 +265,16 @@
         "{{ $data_form['alasan_pindah'] ?? 'Melanjutkan studi mengikuti domisili keluarga.' }}"
     </div>
 
+@php
+    $waktuTtd = \Carbon\Carbon::parse($diterbitkan_pada ?? now())->setTimezone('Asia/Makassar');
+    $tanggalTtd = $waktuTtd->translatedFormat('d F Y');
+    $tanggalWaktuWita = $waktuTtd->translatedFormat('d F Y, H.i').' WITA';
+@endphp
     <div class="titimangsa">
-        Sumbawa, {{ $tanggal_terbit ?? date('d F Y') }}
+        Sumbawa, {{ $tanggalTtd }}
     </div>
 
+    @if(empty($sembunyikan_ttd))
     <!-- PENGESAHAN 4 PIHAK -->
     <table class="tabel-ttd">
         <tr>
@@ -271,11 +285,12 @@
                     @if(!empty($qr_base64))
                         <img src="{{ $qr_base64 }}" alt="QR Verifikasi Digital">
                     @else
-                        <div style="height: 52px;"></div>
+                        <div style="height: 32.5mm;"></div>
                     @endif
                 </div>
                 <div class="nama-pejabat">{{ $nama_pejabat ?? 'Muhamad Hidayat, Ph.D' }}</div>
                 <div>NIDN. {{ $nidn_pejabat ?? '0803097102' }}</div>
+                <div style="font-size: 8pt; color: #555555; font-family: Arial, Helvetica, sans-serif; margin-top: 4px;">@if(!empty($keterangan_an)) Ditandatangani secara elektronik {{ $keterangan_an }}. @else Ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem. @endif Waktu penandatanganan: {{ $tanggalWaktuWita }}</div>
             </td>
             <td>
                 Mengetahui :<br>
@@ -300,6 +315,7 @@
             </td>
         </tr>
     </table>
+    @endif
 
     <!-- LEMBAR PARAF CLEARANCE BEBAS TANGGUNGAN (4 PEJABAT) -->
     <div class="clearance-section">
@@ -314,19 +330,19 @@
             <tr>
                 <td>
                     <div class="kotak-paraf"></div>
-                    <div>Paraf: ....................</div>
+                    <div style="text-align: left; font-size: 8pt; white-space: nowrap;">Paraf: ......................................</div>
                 </td>
                 <td>
                     <div class="kotak-paraf"></div>
-                    <div>Paraf: ....................</div>
+                    <div style="text-align: left; font-size: 8pt; white-space: nowrap;">Paraf: ......................................</div>
                 </td>
                 <td>
                     <div class="kotak-paraf"></div>
-                    <div>Paraf: ....................</div>
+                    <div style="text-align: left; font-size: 8pt; white-space: nowrap;">Paraf: ......................................</div>
                 </td>
                 <td>
                     <div class="kotak-paraf"></div>
-                    <div>Paraf: ....................</div>
+                    <div style="text-align: left; font-size: 8pt; white-space: nowrap;">Paraf: ......................................</div>
                 </td>
             </tr>
         </table>

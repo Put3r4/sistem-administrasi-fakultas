@@ -1,5 +1,14 @@
 @extends('pdf.layouts.surat-keluar')
 
+@section('styles')
+    <style>
+        .blok-ttd .qr-box img {
+            width: 33.2mm;
+            height: 33.2mm;
+        }
+    </style>
+@endsection
+
 @section('konten')
     <!-- Judul & Nomor Surat Izin Kegiatan -->
     <div class="judul-surat">
@@ -20,12 +29,17 @@
             <td class="nilai"><strong>{{ $nama_penyelenggara ?? '-' }}</strong></td>
         </tr>
         <tr>
+            <td class="label">Nomor Surat Pengajuan</td>
+            <td class="titik-dua">:</td>
+            <td class="nilai">{{ $nomor_surat_ormawa ?? '-' }}</td>
+        </tr>
+        <tr>
             <td class="label">Nama Penanggung Jawab</td>
             <td class="titik-dua">:</td>
             <td class="nilai"><strong>{{ $nama_pj ?? '-' }}</strong></td>
         </tr>
         <tr>
-            <td class="label">NIM / NIDN</td>
+            <td class="label">{{ $label_identitas_pj ?? 'NIM' }}</td>
             <td class="titik-dua">:</td>
             <td class="nilai">{{ $nomor_identitas_pj ?? '-' }}</td>
         </tr>
@@ -35,7 +49,7 @@
             <td class="nilai">{{ $prodi_pj ?? '-' }}</td>
         </tr>
         <tr>
-            <td class="label">Nomor Kontak (WhatsApp)</td>
+            <td class="label">Nomor Kontak</td>
             <td class="titik-dua">:</td>
             <td class="nilai">{{ $kontak_pj ?? '-' }}</td>
         </tr>
@@ -52,18 +66,26 @@
             <td class="titik-dua">:</td>
             <td class="nilai"><strong>{{ $agenda_kegiatan ?? '-' }}</strong></td>
         </tr>
-        <tr>
-            <td class="label">Lokasi / Gedung</td>
-            <td class="titik-dua">:</td>
-            <td class="nilai">{{ $nama_gedung ?? '-' }} ({{ $ruangan_digunakan ?? '-' }})</td>
-        </tr>
+        @if(! empty($mode_izin_saja))
+            <tr>
+                <td class="label">Tempat</td>
+                <td class="titik-dua">:</td>
+                <td class="nilai">{{ $tempat_kegiatan ?? '-' }}</td>
+            </tr>
+        @else
+            <tr>
+                <td class="label">Lokasi / Gedung</td>
+                <td class="titik-dua">:</td>
+                <td class="nilai">{{ $nama_gedung ?? '-' }} ({{ $ruangan_digunakan ?? '-' }})</td>
+            </tr>
+        @endif
         <tr>
             <td class="label">Hari / Tanggal</td>
             <td class="titik-dua">:</td>
             <td class="nilai">{{ $rentang_tanggal ?? '-' }}</td>
         </tr>
         <tr>
-            <td class="label">Waktu Pelaksanaan</td>
+            <td class="label">Waktu</td>
             <td class="titik-dua">:</td>
             <td class="nilai">{{ $waktu ?? '-' }}</td>
         </tr>

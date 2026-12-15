@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Enums\KodeSurat;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -25,7 +24,6 @@ class PenghitungNomorSurat extends Model
     protected function casts(): array
     {
         return [
-            'kode_surat' => KodeSurat::class,
             'tahun' => 'integer',
             'nomor_terakhir' => 'integer',
             'nomor_awal' => 'integer',

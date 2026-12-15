@@ -1,7 +1,8 @@
 @props([
-    'varian' => 'utama', // utama, sekunder, hantu, teks, bahaya
+    'varian' => 'utama', // utama, sekunder, hantu, teks, bahaya, sukses
     'ukuran' => 'md',    // sm, md, lg
     'tipe' => 'button',
+    'type' => null,
     'memuat' => false,
     'disabled' => false,
     'href' => null,
@@ -9,6 +10,8 @@
 ])
 
 @php
+    $buttonType = $type ?? $tipe ?: 'button';
+
     $baseClasses = 'inline-flex items-center justify-center font-semibold transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed select-none cursor-pointer active:scale-[0.98]';
 
     $sizeClasses = match($ukuran) {
@@ -21,6 +24,7 @@
         'sekunder' => 'bg-white border border-[#C9C5BE] text-[#191919] hover:bg-[#E8E5DF] hover:border-[#191919]/40 shadow-2xs',
         'hantu', 'teks' => 'bg-transparent text-[#403E3B] hover:text-[#BB080B] hover:bg-[#E8E5DF]/60',
         'bahaya' => 'bg-[#BB080B] text-white hover:bg-[#990609] shadow-xs',
+        'sukses' => 'bg-[#1E6B37] text-white hover:bg-[#165129] shadow-xs',
         default => 'bg-[#BB080B] text-white hover:bg-[#990609] shadow-xs', // utama
     };
 
@@ -38,7 +42,7 @@
         {{ $slot }}
     </a>
 @else
-    <button type="{{ $tipe }}" {{ $attributes->merge(['class' => "{$baseClasses} {$sizeClasses} {$variantClasses}"]) }} @disabled($isDisabled)>
+    <button type="{{ $buttonType }}" {{ $attributes->except('type')->merge(['class' => "{$baseClasses} {$sizeClasses} {$variantClasses}"]) }} @disabled($isDisabled)>
         @if($memuat)
             <svg class="animate-spin -ml-1 mr-2 h-4 w-4 text-current" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" aria-hidden="true">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>

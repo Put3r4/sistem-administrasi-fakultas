@@ -69,8 +69,7 @@ class AnggotaKelompok extends Model
     {
         $jumlah = count($daftarAnggota);
 
-        $min = $layanan->bisa_kelompok && $layanan->min_anggota ? $layanan->min_anggota : 2;
-        $max = $layanan->bisa_kelompok && $layanan->max_anggota ? $layanan->max_anggota : 5;
+        ['min' => $min, 'max' => $max] = $layanan->batasAnggota();
 
         if ($jumlah < $min || $jumlah > $max) {
             throw new \DomainException("Jumlah anggota kelompok harus antara {$min} sampai {$max} orang.");

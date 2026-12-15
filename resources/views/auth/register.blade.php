@@ -9,6 +9,9 @@
             (object)['id' => 4, 'nama' => 'Teknik Industri'],
         ];
         $daftarProdiList = (isset($daftarProdi) && count($daftarProdi) > 0) ? $daftarProdi : $fallbackProdi;
+        $daftarAngkatanList = (isset($daftarAngkatan) && count($daftarAngkatan) > 0)
+            ? $daftarAngkatan
+            : \App\Models\ProfilMahasiswa::daftarAngkatanTersedia();
     @endphp
 
     <div 
@@ -176,25 +179,13 @@
                 </button>
             </div>
 
-            @if($errors->any())
-                <div class="p-4 rounded-2xl bg-[#FDE8E8] border border-[#F8B4B4] space-y-1.5 text-xs text-[#BB080B]">
-                    <div class="font-bold flex items-center gap-1.5">
-                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-                        <span>Mohon periksa kembali formulir Anda. Terdapat beberapa kesalahan pengisian:</span>
-                    </div>
-                    <ul class="list-disc list-inside space-y-0.5 pl-1 font-medium text-neutral-800">
-                        @foreach($errors->all() as $error)
-                            <li>{{ $error }}</li>
-                        @endforeach
-                    </ul>
-                </div>
-            @endif
-
             <!-- Form Registrasi -->
             <form 
                 action="{{ route('register.submit') }}" 
                 method="POST" 
-                enctype="multipart/form-data" 
+                enctype="multipart/form-data"
+                data-segar-csrf="true"
+                data-csrf-url="{{ route('sesi.token-csrf') }}" 
                 @submit="validasiForm($event)"
                 novalidate
                 class="space-y-5 text-xs"
@@ -256,7 +247,7 @@
                             <select 
                                 name="mhs_prodi" 
                                 x-model="mhs.prodi"
-                                @change="sentuh.prodi = true"
+                                @change="sentuh.prodi = true; $dispatch('prodi-pengaju-berubah', mhs.prodi)"
                                 :class="(galatMhs('prodi') || {{ $errors->has('prodi_id') ? 'true' : 'false' }}) ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
                                 class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                             >
@@ -272,21 +263,21 @@
                             @enderror
                         </div>
                         <div :data-field-error="galatMhs('angkatan') !== '' || {{ $errors->has('angkatan') ? 'true' : 'false' }}">
-                            <label class="font-bold text-[#191919] block mb-1">
+                            <label for="tampilan-angkatan" class="font-bold text-[#191919] block mb-1">
                                 Angkatan Masuk <span class="text-[#BB080B]">*</span>
                             </label>
-                            <select 
-                                name="mhs_angkatan" 
-                                x-model="mhs.angkatan"
-                                @change="sentuh.angkatan = true"
-                                :class="(galatMhs('angkatan') || {{ $errors->has('angkatan') ? 'true' : 'false' }}) ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
-                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                            <div
+                                id="tampilan-angkatan"
+                                data-angkatan-dari-nim="true"
+                                data-tahun-angkatan="{{ implode(',', $daftarAngkatanList) }}"
+                                role="status"
+                                aria-live="polite"
+                                :class="(galatMhs('angkatan') || {{ $errors->has('angkatan') ? 'true' : 'false' }}) ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]'"
+                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border font-mono tabular-nums text-[#191919]"
                             >
-                                <option value="">-- Pilih Angkatan Masuk --</option>
-                                @foreach([2026, 2025, 2024, 2023, 2022, 2021, 2020] as $tahun)
-                                    <option value="{{ $tahun }}" {{ old('mhs_angkatan', old('angkatan')) == $tahun ? 'selected' : '' }}>{{ $tahun }}</option>
-                                @endforeach
-                            </select>
+                                <span x-show="mhs.angkatan !== ''" x-text="mhs.angkatan"></span>
+                                <span x-show="mhs.angkatan === ''" x-cloak class="font-sans text-[#66625C]">Angkatan Masuk</span>
+                            </div>
                             <p x-show="galatMhs('angkatan')" x-text="galatMhs('angkatan')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
                             @error('angkatan')
                                 <p class="mt-1 text-[11px] font-medium text-[#BB080B]">{{ $message }}</p>
@@ -396,66 +387,70 @@
                         />
                     </div>
 
-                    <!-- Pilihan Dosen PA (Opsional) -->
-                    <div>
-                        <label class="font-bold text-[#191919] block mb-1">
-                            Pilihan Dosen Pembimbing Akademik (PA) <span class="text-[#66625C] font-normal">(Opsional)</span>
-                        </label>
-                        <select 
-                            name="mhs_dosen_pa" 
-                            class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                        >
-                            <option value="">-- Pilih Dosen PA (Opsional) --</option>
-                            @if(isset($daftarDosenPa))
-                                @foreach($daftarDosenPa as $dosen)
-                                    <option value="{{ $dosen->id }}" {{ old('mhs_dosen_pa', old('dosen_pa_id')) == $dosen->id ? 'selected' : '' }}>
-                                        {{ $dosen->nama }} ({{ $dosen->profilDosen?->prodi?->nama ?? 'Dosen FRS' }})
-                                    </option>
-                                @endforeach
-                            @endif
-                        </select>
-                    </div>
+                    <!-- Pilihan Dosen PA (Opsional), mengikuti prodi yang dipilih di form ini -->
+                    <x-pemilih-dosen
+                        name="mhs_dosen_pa"
+                        id="mhs_dosen_pa"
+                        label="Pilihan Dosen Pembimbing Akademik (PA)"
+                        :wajib="false"
+                        :selected="old('mhs_dosen_pa', old('dosen_pa_id'))"
+                        :prodi-id="old('mhs_prodi', old('prodi_id'))"
+                        prodi-alpine="mhs.prodi"
+                        placeholder="Pilih Dosen PA (Opsional)"
+                        bantuan="Daftar mengikuti program studi yang Anda pilih. Lintas prodi menampilkan dosen program studi lain."
+                    />
                 </div>
 
                 <!-- 2. BIDANG KHUSUS DOSEN -->
                 <div x-show="peran === 'dosen'" @if(old('peran', 'mahasiswa') !== 'dosen') x-cloak @endif class="space-y-4">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
+                        <div :data-field-error="galat('nama') !== ''">
                             <label class="font-bold text-[#191919] block mb-1">
                                 Nama Lengkap beserta Gelar <span class="text-[#BB080B]">*</span>
                             </label>
                             <input 
                                 type="text" 
                                 name="dosen_nama" 
-                                value="{{ old('dosen_nama') }}"
+                                x-model="dosen.nama"
+                                @input="sentuh.nama = true"
+                                @blur="sentuh.nama = true"
                                 placeholder="Contoh: Rodianto, S.Kom., M.Kom" 
-                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                :class="galat('nama') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
+                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                             >
+                            <p x-show="galat('nama')" x-text="galat('nama')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
                         </div>
-                        <div>
+                        <div :data-field-error="galat('nip') !== ''">
                             <label class="font-bold text-[#191919] block mb-1">
                                 Nomor Induk Dosen Nasional (NIDN) <span class="text-[#BB080B]">*</span>
                             </label>
                             <input 
                                 type="text" 
                                 name="dosen_nidn" 
-                                value="{{ old('dosen_nidn') }}"
                                 inputmode="numeric"
+                                x-model="dosen.nip"
+                                @input="filterNip($event)"
+                                @blur="sentuh.nip = true"
                                 maxlength="20"
                                 placeholder="Contoh: 0807039002" 
-                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 font-mono text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                :class="galat('nip') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
+                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border font-mono text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                             >
+                            <p x-show="galat('nip')" x-text="galat('nip')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
                         </div>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
+                        <div :data-field-error="galat('prodi') !== ''">
                             <label class="font-bold text-[#191919] block mb-1">
-                                Program Studi Homebase <span class="text-[#BB080B]">*</span>
+                                Program Studi <span class="text-[#BB080B]">*</span>
                             </label>
                             <select 
                                 name="dosen_prodi" 
-                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                x-model="dosen.prodi"
+                                @change="sentuh.prodi = true"
+                                :class="galat('prodi') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
+                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                             >
                                 <option value="">-- Pilih Program Studi --</option>
                                 @foreach($daftarProdiList as $prodi)
@@ -463,13 +458,14 @@
                                     <option value="{{ $val }}" {{ old('dosen_prodi', old('prodi_id')) == $val ? 'selected' : '' }}>{{ $label }}</option>
                                 @endforeach
                             </select>
+                            <p x-show="galat('prodi')" x-text="galat('prodi')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
                         </div>
-                        <div>
+                        <div :data-field-error="galat('whatsapp') !== ''">
                             <div class="flex items-center justify-between mb-1">
                                 <label class="font-bold text-[#191919]">
                                     Nomor WhatsApp Aktif <span class="text-[#BB080B]">*</span>
                                 </label>
-                                <span class="text-[11px] font-mono tabular-nums" :class="(dosenWaSisa.length >= 10 && dosenWaSisa.length <= 11) ? 'text-[#1E6B37] font-semibold' : 'text-[#66625C]'" x-text="(2 + dosenWaSisa.length) + '/13 digit'"></span>
+                                <span class="text-[11px] font-mono tabular-nums" :class="(dosen.waSisa.length >= 10 && dosen.waSisa.length <= 11) ? 'text-[#1E6B37] font-semibold' : 'text-[#66625C]'" x-text="(2 + dosen.waSisa.length) + '/13 digit'"></span>
                             </div>
                             <div class="flex items-stretch gap-2">
                                 <div class="min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#E8E5DF] font-mono font-bold text-[#191919] flex items-center justify-center select-none shrink-0">
@@ -479,13 +475,16 @@
                                     type="tel" 
                                     inputmode="numeric"
                                     maxlength="11"
-                                    x-model="dosenWaSisa"
+                                    x-model="dosen.waSisa"
                                     @input="filterWaSisa($event, 'dosen')"
+                                    @blur="sentuh.whatsapp = true"
                                     placeholder="1234567890" 
-                                    class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 font-mono text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                    :class="galat('whatsapp') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
+                                    class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border font-mono text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                                 >
                             </div>
-                            <input type="hidden" name="dosen_whatsapp" :value="dosenWaSisa ? '08' + dosenWaSisa : ''">
+                            <input type="hidden" name="dosen_whatsapp" :value="dosen.waSisa ? '08' + dosen.waSisa : ''">
+                            <p x-show="galat('whatsapp')" x-text="galat('whatsapp')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
                         </div>
                     </div>
 
@@ -497,6 +496,7 @@
                             name="dosen_identitas" 
                             label=""
                             bantuan="Format JPG, JPEG, PNG, atau PDF (Maks. 10 MB)" 
+                            :galat="$errors->first('dosen_identitas') ?: ($errors->first('identitas') ?: $errors->first('berkas'))"
                         />
                     </div>
                 </div>
@@ -504,53 +504,65 @@
                 <!-- 3. BIDANG KHUSUS ADMIN FAKULTAS -->
                 <div x-show="peran === 'admin_fakultas'" @if(old('peran', 'mahasiswa') !== 'admin_fakultas') x-cloak @endif class="space-y-4">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
+                        <div :data-field-error="galat('nama') !== ''">
                             <label class="font-bold text-[#191919] block mb-1">
                                 Nama Lengkap <span class="text-[#BB080B]">*</span>
                             </label>
                             <input 
                                 type="text" 
                                 name="admin_nama" 
-                                value="{{ old('admin_nama') }}"
+                                x-model="admin.nama"
+                                @input="sentuh.nama = true"
+                                @blur="sentuh.nama = true"
                                 placeholder="Sesuai KTP" 
-                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                :class="galat('nama') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
+                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                             >
+                            <p x-show="galat('nama')" x-text="galat('nama')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
                         </div>
-                        <div>
+                        <div :data-field-error="galat('nip') !== ''">
                             <label class="font-bold text-[#191919] block mb-1">
                                 NIP atau NIDN <span class="text-[#BB080B]">*</span>
                             </label>
                             <input 
                                 type="text" 
                                 name="admin_nip" 
-                                value="{{ old('admin_nip') }}"
                                 inputmode="numeric"
+                                x-model="admin.nip"
+                                @input="filterNip($event)"
+                                @blur="sentuh.nip = true"
                                 maxlength="20"
                                 placeholder="Nomor induk kepegawaian" 
-                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 font-mono text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                :class="galat('nip') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
+                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border font-mono text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                             >
+                            <p x-show="galat('nip')" x-text="galat('nip')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
                         </div>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
+                        <div :data-field-error="galat('jabatan') !== ''">
                             <label class="font-bold text-[#191919] block mb-1">
                                 Jabatan Administrasi <span class="text-[#BB080B]">*</span>
                             </label>
                             <input 
                                 type="text" 
                                 name="admin_jabatan" 
-                                value="{{ old('admin_jabatan') }}"
+                                x-model="admin.jabatan"
+                                @input="sentuh.jabatan = true"
+                                @blur="sentuh.jabatan = true"
                                 placeholder="Contoh: Tata Usaha / Staf Administrasi Akademik" 
-                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                :class="galat('jabatan') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
+                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                             >
+                            <p x-show="galat('jabatan')" x-text="galat('jabatan')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
                         </div>
-                        <div>
+                        <div :data-field-error="galat('whatsapp') !== ''">
                             <div class="flex items-center justify-between mb-1">
                                 <label class="font-bold text-[#191919]">
                                     Nomor WhatsApp Aktif <span class="text-[#BB080B]">*</span>
                                 </label>
-                                <span class="text-[11px] font-mono tabular-nums" :class="(adminWaSisa.length >= 10 && adminWaSisa.length <= 11) ? 'text-[#1E6B37] font-semibold' : 'text-[#66625C]'" x-text="(2 + adminWaSisa.length) + '/13 digit'"></span>
+                                <span class="text-[11px] font-mono tabular-nums" :class="(admin.waSisa.length >= 10 && admin.waSisa.length <= 11) ? 'text-[#1E6B37] font-semibold' : 'text-[#66625C]'" x-text="(2 + admin.waSisa.length) + '/13 digit'"></span>
                             </div>
                             <div class="flex items-stretch gap-2">
                                 <div class="min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#E8E5DF] font-mono font-bold text-[#191919] flex items-center justify-center select-none shrink-0">
@@ -560,13 +572,16 @@
                                     type="tel" 
                                     inputmode="numeric"
                                     maxlength="11"
-                                    x-model="adminWaSisa"
+                                    x-model="admin.waSisa"
                                     @input="filterWaSisa($event, 'admin')"
+                                    @blur="sentuh.whatsapp = true"
                                     placeholder="1234567890" 
-                                    class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 font-mono text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                    :class="galat('whatsapp') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
+                                    class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border font-mono text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                                 >
                             </div>
-                            <input type="hidden" name="admin_whatsapp" :value="adminWaSisa ? '08' + adminWaSisa : ''">
+                            <input type="hidden" name="admin_whatsapp" :value="admin.waSisa ? '08' + admin.waSisa : ''">
+                            <p x-show="galat('whatsapp')" x-text="galat('whatsapp')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
                         </div>
                     </div>
 
@@ -578,6 +593,7 @@
                             name="admin_sk" 
                             label=""
                             bantuan="Format JPG, JPEG, PNG, atau PDF (Maks. 10 MB)" 
+                            :galat="$errors->first('admin_sk') ?: ($errors->first('sk_jabatan') ?: $errors->first('berkas'))"
                         />
                     </div>
                 </div>
@@ -585,31 +601,39 @@
                 <!-- 4. BIDANG KHUSUS DEKAN & WAKIL DEKAN -->
                 <div x-show="peran === 'dekan' || peran === 'wakil_dekan'" @if(!in_array(old('peran', 'mahasiswa'), ['dekan', 'wakil_dekan'], true)) x-cloak @endif class="space-y-4">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
+                        <div :data-field-error="galat('nama') !== ''">
                             <label class="font-bold text-[#191919] block mb-1">
                                 Nama Lengkap beserta Gelar <span class="text-[#BB080B]">*</span>
                             </label>
                             <input 
                                 type="text" 
                                 name="pimpinan_nama" 
-                                value="{{ old('pimpinan_nama') }}"
+                                x-model="pimpinan.nama"
+                                @input="sentuh.nama = true"
+                                @blur="sentuh.nama = true"
                                 placeholder="Contoh: Mietra Anggara, S.T., M.T." 
-                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                :class="galat('nama') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
+                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                             >
+                            <p x-show="galat('nama')" x-text="galat('nama')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
                         </div>
-                        <div>
+                        <div :data-field-error="galat('nip') !== ''">
                             <label class="font-bold text-[#191919] block mb-1">
                                 NIP atau NIDN <span class="text-[#BB080B]">*</span>
                             </label>
                             <input 
                                 type="text" 
                                 name="pimpinan_nip" 
-                                value="{{ old('pimpinan_nip') }}"
                                 inputmode="numeric"
+                                x-model="pimpinan.nip"
+                                @input="filterNip($event)"
+                                @blur="sentuh.nip = true"
                                 maxlength="20"
                                 placeholder="Nomor induk pegawai/dosen" 
-                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 font-mono text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                :class="galat('nip') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
+                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border font-mono text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                             >
+                            <p x-show="galat('nip')" x-text="galat('nip')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
                         </div>
                     </div>
 
@@ -626,12 +650,12 @@
                                 class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#E8E5DF] text-[#191919] font-medium"
                             >
                         </div>
-                        <div>
+                        <div :data-field-error="galat('whatsapp') !== ''">
                             <div class="flex items-center justify-between mb-1">
                                 <label class="font-bold text-[#191919]">
                                     Nomor WhatsApp Pribadi <span class="text-[#BB080B]">*</span>
                                 </label>
-                                <span class="text-[11px] font-mono tabular-nums" :class="(pimpinanWaSisa.length >= 10 && pimpinanWaSisa.length <= 11) ? 'text-[#1E6B37] font-semibold' : 'text-[#66625C]'" x-text="(2 + pimpinanWaSisa.length) + '/13 digit'"></span>
+                                <span class="text-[11px] font-mono tabular-nums" :class="(pimpinan.waSisa.length >= 10 && pimpinan.waSisa.length <= 11) ? 'text-[#1E6B37] font-semibold' : 'text-[#66625C]'" x-text="(2 + pimpinan.waSisa.length) + '/13 digit'"></span>
                             </div>
                             <div class="flex items-stretch gap-2">
                                 <div class="min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#E8E5DF] font-mono font-bold text-[#191919] flex items-center justify-center select-none shrink-0">
@@ -641,13 +665,16 @@
                                     type="tel" 
                                     inputmode="numeric"
                                     maxlength="11"
-                                    x-model="pimpinanWaSisa"
+                                    x-model="pimpinan.waSisa"
                                     @input="filterWaSisa($event, 'pimpinan')"
+                                    @blur="sentuh.whatsapp = true"
                                     placeholder="1234567890" 
-                                    class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 font-mono text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                    :class="galat('whatsapp') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
+                                    class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border font-mono text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                                 >
                             </div>
-                            <input type="hidden" name="pimpinan_whatsapp" :value="pimpinanWaSisa ? '08' + pimpinanWaSisa : ''">
+                            <input type="hidden" name="pimpinan_whatsapp" :value="pimpinan.waSisa ? '08' + pimpinan.waSisa : ''">
+                            <p x-show="galat('whatsapp')" x-text="galat('whatsapp')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
                         </div>
                     </div>
 
@@ -659,73 +686,104 @@
                             name="pimpinan_sk" 
                             label=""
                             bantuan="Format PDF SK Rektor (Maks. 10 MB)" 
+                            :galat="$errors->first('pimpinan_sk') ?: ($errors->first('sk_jabatan') ?: $errors->first('berkas'))"
                         />
                     </div>
                 </div>
 
-                <!-- 5. BIDANG BERSAMA: SUREL (NON-MAHASISWA), KATA SANDI & INDIKATOR KEKUATAN -->
+                <!-- 5. BIDANG BERSAMA: SUREL (SEMUA PERAN), KATA SANDI & INDIKATOR KEKUATAN -->
                 <div class="pt-4 border-t border-[#C9C5BE] space-y-4">
-                    <span class="text-xs font-bold uppercase tracking-wider text-[#BB080B] block" x-text="peran === 'mahasiswa' ? 'Kata Sandi Akun' : 'Kredensial Akses Akun'">
+                    <span class="text-xs font-bold uppercase tracking-wider text-[#BB080B] block">
                         Kredensial Akses Akun
                     </span>
 
-                    <div x-show="peran !== 'mahasiswa'" @if(old('peran', 'mahasiswa') === 'mahasiswa') x-cloak @endif>
+                    <div :data-field-error="galat('email') !== ''">
                         <label class="font-bold text-[#191919] block mb-1">
-                            Alamat Surel Resmi Kampus <span class="text-[#BB080B]">*</span>
+                            <span x-text="peran === 'mahasiswa' ? 'Alamat Surel (Email) Aktif' : 'Alamat Surel Resmi Kampus'">Alamat Surel Resmi Kampus</span>
+                            <span class="text-[#BB080B]">*</span>
                         </label>
                         <input 
                             type="email" 
                             name="email" 
-                            value="{{ old('email') }}"
-                            :disabled="peran === 'mahasiswa'"
-                            :required="peran !== 'mahasiswa'"
-                            placeholder="nama@uts.ac.id" 
-                            class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                            x-model="email"
+                            @input="sentuh.email = true"
+                            @blur="sentuh.email = true"
+                            autocomplete="email"
+                            :placeholder="peran === 'mahasiswa' ? 'nama@gmail.com' : 'nama@uts.ac.id'" 
+                            :class="galat('email') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
+                            class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                         >
-                        <p class="text-[11px] text-[#66625C] mt-0.5">
+                        <p x-show="galat('email')" x-text="galat('email')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
+                        <p x-show="!galat('email') && peran === 'mahasiswa'" class="text-[11px] text-[#66625C] mt-0.5">
+                            Email ini dapat dipakai untuk masuk, selain NIM.
+                        </p>
+                        <p x-show="!galat('email') && peran !== 'mahasiswa'" class="text-[11px] text-[#66625C] mt-0.5">
                             Gunakan surel dengan domain resmi @uts.ac.id untuk percepatan proses verifikasi akun.
                         </p>
                     </div>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div :data-field-error="galatMhs('password') !== '' || {{ $errors->has('password') ? 'true' : 'false' }}">
+                        <div :data-field-error="galat('password') !== ''">
                             <label class="font-bold text-[#191919] block mb-1">
                                 Kata Sandi <span class="text-[#BB080B]">*</span>
                             </label>
-                            <input 
-                                type="password" 
-                                name="password" 
-                                x-model="password" 
-                                @input="sentuh.password = true"
-                                @blur="sentuh.password = true"
-                                required 
-                                minlength="8"
-                                placeholder="Minimal 8 karakter" 
-                                :class="(galatMhs('password') || {{ $errors->has('password') ? 'true' : 'false' }}) ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
-                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                            >
-                            <p x-show="galatMhs('password')" x-text="galatMhs('password')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
-                            @error('password')
-                                <p class="mt-1 text-[11px] font-medium text-[#BB080B]">{{ $message }}</p>
-                            @enderror
+                            <div class="relative">
+                                <input 
+                                    type="password" 
+                                    :type="tampilPassword ? 'text' : 'password'"
+                                    name="password" 
+                                    x-model="password" 
+                                    @input="sentuh.password = true"
+                                    @blur="sentuh.password = true"
+                                    minlength="8"
+                                    autocomplete="new-password"
+                                    placeholder="Minimal 8 karakter" 
+                                    :class="galat('password') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
+                                    class="w-full min-h-[44px] pl-3.5 pr-12 py-2.5 rounded-xl border text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                >
+                                <button 
+                                    type="button" 
+                                    @click="tampilPassword = !tampilPassword"
+                                    class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#66625C] hover:text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] rounded-r-xl"
+                                    :aria-label="tampilPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'"
+                                    :aria-pressed="tampilPassword.toString()"
+                                >
+                                    <svg x-show="!tampilPassword" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                    <svg x-show="tampilPassword" x-cloak class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
+                                </button>
+                            </div>
+                            <p x-show="galat('password')" x-text="galat('password')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
                         </div>
 
-                        <div :data-field-error="galatMhs('password_confirmation') !== ''">
+                        <div :data-field-error="galat('password_confirmation') !== ''">
                             <label class="font-bold text-[#191919] block mb-1">
                                 Konfirmasi Kata Sandi <span class="text-[#BB080B]">*</span>
                             </label>
-                            <input 
-                                type="password" 
-                                name="password_confirmation" 
-                                x-model="passwordConfirmation" 
-                                @input="sentuh.password_confirmation = true"
-                                @blur="sentuh.password_confirmation = true"
-                                required 
-                                placeholder="Ulangi kata sandi" 
-                                :class="galatMhs('password_confirmation') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
-                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                            >
-                            <p x-show="galatMhs('password_confirmation')" x-text="galatMhs('password_confirmation')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
+                            <div class="relative">
+                                <input 
+                                    type="password" 
+                                    :type="tampilKonfirmasi ? 'text' : 'password'"
+                                    name="password_confirmation" 
+                                    x-model="passwordConfirmation" 
+                                    @input="sentuh.password_confirmation = true"
+                                    @blur="sentuh.password_confirmation = true"
+                                    autocomplete="new-password"
+                                    placeholder="Ulangi kata sandi" 
+                                    :class="galat('password_confirmation') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
+                                    class="w-full min-h-[44px] pl-3.5 pr-12 py-2.5 rounded-xl border text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                >
+                                <button 
+                                    type="button" 
+                                    @click="tampilKonfirmasi = !tampilKonfirmasi"
+                                    class="absolute inset-y-0 right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#66625C] hover:text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] rounded-r-xl"
+                                    :aria-label="tampilKonfirmasi ? 'Sembunyikan konfirmasi kata sandi' : 'Tampilkan konfirmasi kata sandi'"
+                                    :aria-pressed="tampilKonfirmasi.toString()"
+                                >
+                                    <svg x-show="!tampilKonfirmasi" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                    <svg x-show="tampilKonfirmasi" x-cloak class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"/></svg>
+                                </button>
+                            </div>
+                            <p x-show="galat('password_confirmation')" x-text="galat('password_confirmation')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
                         </div>
                     </div>
 
@@ -771,6 +829,10 @@
     @push('scripts')
         <script>
             window.formRegistrasi = function () {
+                const nimMentah = @json((string) old('mhs_nim', old('nim', '')));
+                const nimAngkaAwal = String(nimMentah).replace(/[^0-9]/g, '');
+                const angkatanAwal = nimAngkaAwal.length >= 2 ? String(2000 + parseInt(nimAngkaAwal.slice(0, 2), 10)) : '';
+
                 const ekstrakSisaWa = (raw) => {
                     let v = String(raw || '').replace(/[^0-9]/g, '');
                     if (v.startsWith('628')) v = v.slice(3);
@@ -783,31 +845,53 @@
                     langkah: {{ $errors->any() ? 2 : 1 }},
                     peran: @json(old('peran', 'mahasiswa')),
                     sudahSubmit: false,
+                    galatServer: @json($errors->messages()),
+                    email: @json(old('email', '')),
                     password: '',
                     passwordConfirmation: '',
+                    tampilPassword: false,
+                    tampilKonfirmasi: false,
                     kekuatanKataSandi: 0,
-                    dosenWaSisa: ekstrakSisaWa(@json(old('dosen_whatsapp', old('no_wa', '')))),
-                    adminWaSisa: ekstrakSisaWa(@json(old('admin_whatsapp', old('no_wa', '')))),
-                    pimpinanWaSisa: ekstrakSisaWa(@json(old('pimpinan_whatsapp', old('no_wa', '')))),
+                    tahunAngkatanDiterima: @json(array_map('intval', array_values($daftarAngkatanList))),
                     mhs: {
                         nama: @json(old('mhs_nama', old('nama', ''))),
                         nim: @json(old('mhs_nim', old('nim', ''))),
                         prodi: @json((string) old('mhs_prodi', old('prodi_id', ''))),
-                        angkatan: @json((string) old('mhs_angkatan', old('angkatan', ''))),
+                        angkatan: angkatanAwal,
                         tempat_lahir: @json(old('mhs_tempat_lahir', old('tempat_lahir', ''))),
                         tanggal_lahir: @json(old('mhs_tanggal_lahir', old('tanggal_lahir', ''))),
                         alamat: @json(old('mhs_alamat', old('alamat', ''))),
                         waSisa: ekstrakSisaWa(@json(old('mhs_whatsapp', old('no_wa', '')))),
                     },
+                    dosen: {
+                        nama: @json(old('dosen_nama', old('nama', ''))),
+                        nip: @json(old('dosen_nidn', old('nidn', ''))),
+                        prodi: @json((string) old('dosen_prodi', old('prodi_id', ''))),
+                        waSisa: ekstrakSisaWa(@json(old('dosen_whatsapp', old('no_wa', '')))),
+                    },
+                    admin: {
+                        nama: @json(old('admin_nama', old('nama', ''))),
+                        nip: @json(old('admin_nip', old('nip_nidn', ''))),
+                        jabatan: @json(old('admin_jabatan', '')),
+                        waSisa: ekstrakSisaWa(@json(old('admin_whatsapp', old('no_wa', '')))),
+                    },
+                    pimpinan: {
+                        nama: @json(old('pimpinan_nama', old('nama', ''))),
+                        nip: @json(old('pimpinan_nip', old('nip_nidn', ''))),
+                        waSisa: ekstrakSisaWa(@json(old('pimpinan_whatsapp', old('no_wa', '')))),
+                    },
                     sentuh: {
                         nama: false,
                         nim: false,
+                        nip: false,
                         prodi: false,
                         angkatan: false,
                         tempat_lahir: false,
                         tanggal_lahir: false,
                         alamat: false,
+                        jabatan: false,
                         whatsapp: false,
+                        email: false,
                         password: false,
                         password_confirmation: false,
                     },
@@ -815,6 +899,19 @@
                         this.$watch('password', (val) => {
                             this.kekuatanKataSandi = this.hitungKekuatan(val);
                         });
+                        this.$watch('peran', () => {
+                            Object.keys(this.sentuh).forEach((k) => { this.sentuh[k] = false; });
+                            this.sudahSubmit = false;
+                        });
+                        @if($errors->any())
+                            setTimeout(() => this.gulirKeGalatPertama(), 200);
+                        @endif
+                    },
+                    get kelompok() {
+                        if (this.peran === 'mahasiswa') return 'mhs';
+                        if (this.peran === 'dosen') return 'dosen';
+                        if (this.peran === 'admin_fakultas') return 'admin';
+                        return 'pimpinan';
                     },
                     hitungKekuatan(pass) {
                         let skor = 0;
@@ -842,7 +939,15 @@
                         const bersih = e.target.value.replace(/[^0-9]/g, '').slice(0, 20);
                         e.target.value = bersih;
                         this.mhs.nim = bersih;
+                        this.mhs.angkatan = bersih.length >= 2 ? String(2000 + parseInt(bersih.slice(0, 2), 10)) : '';
                         this.sentuh.nim = true;
+                        this.sentuh.angkatan = bersih.length >= 2;
+                    },
+                    filterNip(e) {
+                        const bersih = e.target.value.replace(/[^0-9]/g, '').slice(0, 20);
+                        e.target.value = bersih;
+                        this[this.kelompok].nip = bersih;
+                        this.sentuh.nip = true;
                     },
                     filterWaSisa(e, target) {
                         let val = e.target.value.replace(/[^0-9]/g, '');
@@ -850,16 +955,8 @@
                         else if (val.startsWith('08')) val = val.slice(2);
                         val = val.slice(0, 11);
                         e.target.value = val;
-                        if (target === 'mhs') {
-                            this.mhs.waSisa = val;
-                            this.sentuh.whatsapp = true;
-                        } else if (target === 'dosen') {
-                            this.dosenWaSisa = val;
-                        } else if (target === 'admin') {
-                            this.adminWaSisa = val;
-                        } else if (target === 'pimpinan') {
-                            this.pimpinanWaSisa = val;
-                        }
+                        this[target].waSisa = val;
+                        this.sentuh.whatsapp = true;
                     },
                     cekTanggalLahir(val) {
                         const teks = (val || '').trim();
@@ -895,38 +992,71 @@
                         }
                         return '';
                     },
-                    galatMhs(field) {
-                        if (this.peran !== 'mahasiswa') return '';
-                        if (!this.sentuh[field] && !this.sudahSubmit) return '';
+                    /**
+                     * Aturan validasi sisi klien (tanpa memperhatikan status sentuh) untuk peran aktif.
+                     */
+                    galatKlien(field) {
+                        const g = this.kelompok;
+                        const d = this[g];
+
                         if (field === 'nama') {
-                            const v = (this.mhs.nama || '').trim();
-                            if (!v) return 'Nama lengkap wajib diisi.';
+                            const v = (d.nama || '').trim();
+                            if (!v) return g === 'dosen' ? 'Nama lengkap beserta gelar wajib diisi.' : 'Nama lengkap wajib diisi.';
                             if (v.length < 3) return 'Nama lengkap minimal 3 karakter.';
                         }
-                        if (field === 'nim') {
-                            const v = (this.mhs.nim || '').trim();
+                        if (field === 'nim' && g === 'mhs') {
+                            const v = (d.nim || '').trim();
                             if (!v) return 'Nomor Induk Mahasiswa (NIM) wajib diisi.';
                             if (!/^[0-9]+$/.test(v)) return 'NIM hanya boleh berisi angka.';
+                            if (v.length < 2) return 'NIM minimal 2 digit karena dua digit awal menentukan angkatan masuk.';
                         }
-                        if (field === 'prodi') {
-                            if (!this.mhs.prodi) return 'Program studi wajib dipilih.';
+                        if (field === 'nip' && g !== 'mhs') {
+                            const v = (d.nip || '').trim();
+                            if (!v) return g === 'dosen' ? 'Nomor Induk Dosen Nasional (NIDN) wajib diisi.' : 'NIP atau NIDN wajib diisi.';
+                            if (!/^[0-9]+$/.test(v)) return 'Hanya boleh angka, maksimal 20 karakter';
                         }
-                        if (field === 'angkatan') {
-                            if (!this.mhs.angkatan) return 'Angkatan masuk wajib dipilih.';
+                        if (field === 'prodi' && (g === 'mhs' || g === 'dosen')) {
+                            if (!d.prodi) return 'Program studi wajib dipilih.';
                         }
-                        if (field === 'tempat_lahir') {
-                            const v = (this.mhs.tempat_lahir || '').trim();
+                        if (field === 'jabatan' && g === 'admin') {
+                            if (!(d.jabatan || '').trim()) return 'Jabatan struktural wajib diisi.';
+                        }
+                        if (field === 'angkatan' && g === 'mhs') {
+                            const nim = (d.nim || '').trim();
+                            if (nim.length < 2) return '';
+                            const tahun = parseInt(d.angkatan, 10);
+                            if (!tahun || !this.tahunAngkatanDiterima.includes(tahun)) {
+                                const terendah = Math.min(...this.tahunAngkatanDiterima);
+                                if (tahun && tahun < terendah) {
+                                    return 'Angkatan ' + tahun + ' sudah tidak dapat diterima karena sudah melewati masa studi.';
+                                }
+                                return 'Angkatan ' + (tahun || 'dari NIM') + ' belum termasuk angkatan yang dapat didaftarkan.';
+                            }
+                        }
+                        if (field === 'tempat_lahir' && g === 'mhs') {
+                            const v = (d.tempat_lahir || '').trim();
                             if (!v) return 'Tempat lahir wajib diisi.';
                             if (/[0-9]/.test(v)) return 'Tempat lahir tidak boleh mengandung angka.';
                             if (v.length < 2) return 'Tempat lahir minimal 2 karakter.';
                         }
-                        if (field === 'tanggal_lahir') {
-                            return this.cekTanggalLahir(this.mhs.tanggal_lahir);
+                        if (field === 'tanggal_lahir' && g === 'mhs') {
+                            return this.cekTanggalLahir(d.tanggal_lahir);
                         }
-                        if (field === 'alamat') {
-                            const v = (this.mhs.alamat || '').trim();
+                        if (field === 'alamat' && g === 'mhs') {
+                            const v = (d.alamat || '').trim();
                             if (!v) return 'Alamat tinggal wajib diisi.';
                             if (v.length < 5) return 'Alamat tinggal minimal 5 karakter.';
+                        }
+                        if (field === 'whatsapp') {
+                            const panjang = (d.waSisa || '').length;
+                            if (panjang === 0) return 'Nomor WhatsApp wajib diisi.';
+                            if (panjang < 10 || panjang > 11) return 'Nomor WhatsApp wajib diawali 08 dan berjumlah tepat 12–13 digit angka.';
+                        }
+                        if (field === 'email') {
+                            const v = (this.email || '').trim();
+                            if (!v) return 'Alamat surel wajib diisi.';
+                            if (!v.includes('@')) return 'Alamat surel harus mengandung tanda @, contoh: nama@gmail.com.';
+                            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return 'Format alamat surel tidak valid.';
                         }
                         if (field === 'password') {
                             if (!this.password) return 'Kata sandi wajib diisi.';
@@ -942,19 +1072,69 @@
                         }
                         return '';
                     },
+                    galatSentuh(field) {
+                        if (!this.sentuh[field] && !this.sudahSubmit) return '';
+                        return this.galatKlien(field);
+                    },
+                    /**
+                     * Galat khusus mahasiswa (galat server mahasiswa ditampilkan lewat blok terpisah di templat).
+                     */
+                    galatMhs(field) {
+                        if (this.peran !== 'mahasiswa') return '';
+                        return this.galatSentuh(field);
+                    },
+                    galatServerUntuk(field) {
+                        const peta = {
+                            nama: 'nama',
+                            email: 'email',
+                            nim: 'nim',
+                            nip: this.peran === 'dosen' ? 'nidn' : 'nip_nidn',
+                            prodi: 'prodi_id',
+                            jabatan: 'jabatan_struktural',
+                            whatsapp: 'no_wa',
+                            password: 'password',
+                        };
+                        const kunci = peta[field];
+                        if (!kunci) return '';
+                        const pesan = this.galatServer[kunci];
+                        return Array.isArray(pesan) ? (pesan[0] || '') : (pesan || '');
+                    },
+                    /**
+                     * Galat yang ditampilkan di bawah kolom: validasi klien bila kolom sudah disentuh,
+                     * selain itu galat dari server (hasil kiriman sebelumnya).
+                     */
+                    galat(field) {
+                        if (this.sentuh[field] || this.sudahSubmit) {
+                            return this.galatKlien(field);
+                        }
+                        return this.galatServerUntuk(field);
+                    },
+                    daftarFieldWajib() {
+                        const sandi = ['password', 'password_confirmation'];
+                        switch (this.kelompok) {
+                            case 'mhs':
+                                return ['nama', 'nim', 'prodi', 'angkatan', 'tempat_lahir', 'tanggal_lahir', 'alamat', 'whatsapp', 'email', ...sandi];
+                            case 'dosen':
+                                return ['nama', 'nip', 'prodi', 'whatsapp', 'email', ...sandi];
+                            case 'admin':
+                                return ['nama', 'nip', 'jabatan', 'whatsapp', 'email', ...sandi];
+                            default:
+                                return ['nama', 'nip', 'whatsapp', 'email', ...sandi];
+                        }
+                    },
+                    gulirKeGalatPertama() {
+                        const semua = this.$root.querySelectorAll('[data-field-error="true"]');
+                        const pertama = Array.from(semua).find((el) => el.offsetParent !== null);
+                        if (pertama) {
+                            pertama.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }
+                    },
                     validasiForm(e) {
-                        if (this.peran !== 'mahasiswa') return;
                         this.sudahSubmit = true;
-                        const daftarField = ['nama', 'nim', 'prodi', 'angkatan', 'tempat_lahir', 'tanggal_lahir', 'alamat', 'password', 'password_confirmation'];
-                        const adaGalat = daftarField.some((f) => this.galatMhs(f) !== '');
+                        const adaGalat = this.daftarFieldWajib().some((f) => this.galatKlien(f) !== '');
                         if (adaGalat) {
                             e.preventDefault();
-                            this.$nextTick(() => {
-                                const pertama = this.$el.querySelector('[data-field-error="true"]');
-                                if (pertama) {
-                                    pertama.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                                }
-                            });
+                            this.$nextTick(() => this.gulirKeGalatPertama());
                         }
                     },
                     jabatanOtomatis() {

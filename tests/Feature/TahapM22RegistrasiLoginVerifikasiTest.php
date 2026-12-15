@@ -596,16 +596,18 @@ class TahapM22RegistrasiLoginVerifikasiTest extends TestCase
         $resProfil->assertSee('Nama Awal');
         $resProfil->assertSee('2410550088');
 
-        // Perbarui data diri (NIM tidak dapat diubah)
+        // Perbarui kontak langsung (nama dan NIM tidak dapat diubah lewat jalur ini; wajib permohonan)
         $resUpdate = $this->put('/profil', [
             'nama' => 'Nama Baru',
+            'nim' => '9999999999',
             'no_wa' => '081987654321',
             'alamat' => 'Alamat Baru Lengkap',
         ]);
         $resUpdate->assertRedirect();
 
         $user->refresh();
-        $this->assertSame('Nama Baru', $user->nama);
+        $this->assertSame('Nama Awal', $user->nama); // Nama tetap
+        $this->assertSame('Alamat Baru Lengkap', $user->profilMahasiswa->alamat);
         $this->assertSame('081987654321', $user->profilMahasiswa->no_wa);
         $this->assertSame('2410550088', $user->profilMahasiswa->nim); // NIM tetap
 

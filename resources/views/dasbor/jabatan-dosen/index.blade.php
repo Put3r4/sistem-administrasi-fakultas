@@ -50,11 +50,18 @@
             $statusVerif = $d->diverifikasi_pada ? 'Terverifikasi' : 'Aktif';
             $tambahan = count($jabList) > 0 ? ' [' . implode(', ', $jabList) . ']' : '';
 
+            $punyaPimpinanProdi = $d->jabatanAktif->contains(function ($j) {
+                $jVal = $j->jenis instanceof \App\Enums\JenisJabatan ? $j->jenis->value : (string) $j->jenis;
+
+                return in_array($jVal, [\App\Enums\JenisJabatan::Kaprodi->value, \App\Enums\JenisJabatan::Sekprodi->value], true);
+            });
+
             return [
                 'id' => (string) $d->id,
                 'nama' => $d->nama,
                 'prodi_id' => $d->profilDosen?->prodi_id ? (string) $d->profilDosen->prodi_id : '',
                 'prodi_kode' => $prodiKode,
+                'punya_pimpinan_prodi' => $punyaPimpinanProdi,
                 'label' => "{$d->nama} (NIDN: {$nidn} · {$prodiKode} · {$statusVerif}){$tambahan}",
             ];
         })->values()->all();
@@ -183,7 +190,7 @@
 
         <!-- Tab Navigasi 4 Program Studi -->
         <div class="bg-white p-6 rounded-3xl border border-[#C9C5BE] shadow-xs">
-            <x-tab :tabs="$tabs" :aktifBawaan="'tab-' . strtolower($prodis->first()?->kode ?? 'if')">
+            <x-tab :tabs="$tabs" :aktifBawaan="'tab-' . strtolower($prodis->first()?->kode ?? 'if')" simpanKey="jabatan_dosen_prodi">
                 @foreach($prodis as $prodi)
                     <div x-show="tabAktif === 'tab-{{ strtolower($prodi->kode) }}'" class="space-y-6 pt-2">
                         <div class="flex items-center justify-between border-b border-[#C9C5BE]/60 pb-3">
@@ -436,9 +443,16 @@
                     >
                         <option value="">-- Pilih Dosen Aktif &amp; Terverifikasi --</option>
                         <template x-for="d in opsiDosen(tetapkanModal.prodi_id, tetapkanModal.semua_prodi)" :key="d.id">
-                            <option :value="d.id" x-text="d.label"></option>
+                            <option
+                                :value="d.id"
+                                :disabled="['kaprodi', 'sekprodi'].includes(tetapkanModal.jenis) && d.punya_pimpinan_prodi"
+                                x-text="d.label + ((['kaprodi', 'sekprodi'].includes(tetapkanModal.jenis) && d.punya_pimpinan_prodi) ? ' — Sudah Menjabat Kaprodi/Sekprodi' : '')"
+                            ></option>
                         </template>
                     </select>
+                    <p x-show="['kaprodi', 'sekprodi'].includes(tetapkanModal.jenis)" class="text-[11px] text-neutral-500">
+                        Kuota Kaprodi dan Sekretaris Program Studi masing-masing 1 per Prodi dan tidak dapat dipegang oleh 1 dosen yang sama.
+                    </p>
                     <p x-show="opsiDosen(tetapkanModal.prodi_id, tetapkanModal.semua_prodi).length === 0" class="text-[11px] text-amber-700">
                         Belum ada dosen aktif terverifikasi pada program studi ini. Centang "Tampilkan lintas Prodi" atau verifikasi akun dosen terlebih dahulu.
                     </p>
@@ -538,9 +552,16 @@
                     >
                         <option value="">-- Pilih Dosen Pengganti Terverifikasi --</option>
                         <template x-for="d in opsiDosen(gantiModal.prodi_id, gantiModal.semua_prodi)" :key="d.id">
-                            <option :value="d.id" x-text="d.label"></option>
+                            <option
+                                :value="d.id"
+                                :disabled="['kaprodi', 'sekprodi'].includes(gantiModal.jenis) && d.punya_pimpinan_prodi"
+                                x-text="d.label + ((['kaprodi', 'sekprodi'].includes(gantiModal.jenis) && d.punya_pimpinan_prodi) ? ' — Sudah Menjabat Kaprodi/Sekprodi' : '')"
+                            ></option>
                         </template>
                     </select>
+                    <p x-show="['kaprodi', 'sekprodi'].includes(gantiModal.jenis)" class="text-[11px] text-neutral-500">
+                        Dosen yang saat ini menjabat Kaprodi atau Sekretaris Program Studi tidak dapat dipilih ulang untuk posisi pimpinan prodi lain.
+                    </p>
                 </div>
 
                 <!-- Alasan Pergantian (Wajib) -->
@@ -553,6 +574,8 @@
                         x-model="gantiModal.alasan"
                         rows="2"
                         required
+                        minlength="5"
+                        maxlength="500"
                         placeholder="Tuliskan alasan pergantian pejabat (misal: habis masa tugas, mutasi, pengunduran diri)..."
                         class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
                     ></textarea>
@@ -583,7 +606,8 @@
                     </button>
                     <button
                         type="submit"
-                        class="px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-bold transition-all shadow-xs"
+                        :disabled="(gantiModal.alasan || '').trim().length < 5"
+                        class="px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold transition-all shadow-xs"
                     >
                         Konfirmasi Pergantian
                     </button>
@@ -614,6 +638,8 @@
                         x-model="akhiriModal.alasan"
                         rows="3"
                         required
+                        minlength="5"
+                        maxlength="500"
                         placeholder="Wajib mengisi alasan pengakhiran jabatan struktural ini..."
                         class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
                     ></textarea>
@@ -629,7 +655,8 @@
                     </button>
                     <button
                         type="submit"
-                        class="px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-bold transition-all shadow-xs"
+                        :disabled="(akhiriModal.alasan || '').trim().length < 5"
+                        class="px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold transition-all shadow-xs"
                     >
                         Akhiri Jabatan Ini
                     </button>

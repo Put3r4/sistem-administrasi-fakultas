@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class Inventaris extends Model
 {
@@ -26,11 +27,13 @@ class Inventaris extends Model
         'total',
         'tersedia',
         'aktif',
+        'foto_path',
     ];
 
     protected $appends = [
         'sedang_dipinjam',
         'rusak_atau_hilang',
+        'foto_url',
     ];
 
     /**
@@ -83,17 +86,20 @@ class Inventaris extends Model
     }
 
     /**
-     * Hitung jumlah unit barang yang sedang aktif dipinjam (Disetujui, Dipinjam, MenungguKonfirmasi, Terlambat).
+     * Kelengkapan yang melekat pada barang ini (tidak memiliki stok sendiri).
+     */
+    public function kelengkapan(): HasMany
+    {
+        return $this->hasMany(KelengkapanInventaris::class, 'inventaris_id')->orderBy('urutan')->orderBy('id');
+    }
+
+    /**
+     * Hitung jumlah unit barang yang sedang aktif dipinjam (stok masih dialokasi).
      */
     public function jumlahSedangDipinjam(): int
     {
         return (int) DetailPeminjamanInventaris::where('inventaris_id', $this->id)
-            ->whereHas('peminjaman', fn ($q) => $q->whereIn('status', [
-                StatusPeminjamanInventaris::Disetujui->value,
-                StatusPeminjamanInventaris::Dipinjam->value,
-                StatusPeminjamanInventaris::MenungguKonfirmasi->value,
-                StatusPeminjamanInventaris::Terlambat->value,
-            ]))
+            ->whereHas('peminjaman', fn ($q) => $q->whereIn('status', StatusPeminjamanInventaris::statusMenahanStok()))
             ->sum('jumlah_pinjam');
     }
 
@@ -129,5 +135,23 @@ class Inventaris extends Model
     public function getRusakAtauHilangAttribute(): int
     {
         return $this->jumlahRusakAtauHilang();
+    }
+
+    /**
+     * URL publik foto barang (null jika belum diunggah atau file tidak ada di disk).
+     *
+     * Menggunakan path root-relative agar tetap benar di Herd (.test) maupun localhost.
+     */
+    public function getFotoUrlAttribute(): ?string
+    {
+        if (! $this->foto_path) {
+            return null;
+        }
+
+        if (! Storage::disk('public')->exists($this->foto_path)) {
+            return null;
+        }
+
+        return '/storage/'.ltrim($this->foto_path, '/');
     }
 }

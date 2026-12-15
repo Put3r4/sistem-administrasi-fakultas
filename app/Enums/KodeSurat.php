@@ -16,6 +16,7 @@ enum KodeSurat: string
     case FAK = 'FAK';
     case SKL = 'SKL';
     case OB = 'OB';
+    case AK = 'AK';
 
     /**
      * Label resmi klasifikasi surat dinas FRS UTS.
@@ -35,6 +36,7 @@ enum KodeSurat: string
             self::FAK => 'Formulir Aktif Kuliah Kembali (FAK)',
             self::SKL => 'Surat Keterangan Lulus (SKL)',
             self::OB => 'Surat Izin Observasi (OB)',
+            self::AK => 'Permohonan Izin Penelitian Dosen (AK)',
         };
     }
 }

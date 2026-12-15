@@ -3,7 +3,7 @@
     'judul' => null,
     'nilai' => '0',
     'satuan' => null,
-    'keterangan' => null,
+    'keterangan' => null, // Diterima agar tidak bocor sebagai atribute HTML; tidak lagi ditampilkan
     'tren' => null, // e.g. '+12%' or '-5%'
     'trenTipe' => null, // positif, negatif, netral
     'trenPositif' => null,
@@ -39,7 +39,7 @@
         @endif
     </div>
 
-    @if($tren || $keterangan)
+    @if($tren)
         <div class="mt-4 pt-3 border-t border-[#C9C5BE]/60 flex items-center gap-2 text-xs">
             @if($tren)
                 @php
@@ -59,9 +59,6 @@
                 </span>
             @endif
 
-            @if($keterangan)
-                <span class="text-[#66625C] truncate">{{ $keterangan }}</span>
-            @endif
         </div>
     @endif
 </div>

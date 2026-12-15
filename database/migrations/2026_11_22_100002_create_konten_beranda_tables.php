@@ -55,7 +55,7 @@ return new class extends Migration
             [
                 'slug' => 'struktur-organisasi',
                 'judul' => 'Struktur Organisasi Fakultas Rekayasa Sistem',
-                'isi' => "### Struktur Pimpinan & Tata Pamong\n\n- **Dekan**: Muhamad Hidayat, Ph.D (NIDN. 0803097102)\n- **Wakil Dekan**: Nora Dery Sofya, S.Kom., M.M.Inov\n\n### Program Studi di Bawah Fakultas\n1. S1 Informatika\n2. S1 Teknik Elektro\n3. S1 Teknik Mesin\n4. S1 Teknik Industri\n\n### Unit Penjaminan Mutu & Riset\n- **Ketua Unit Penjamin Mutu Fakultas (UPMF)**: Yudi Mulyanto, S.Kom., M.Kom\n- **Manajer Riset & Pengabdian**: Shinta Esabella, S.T., M.TI",
+                'isi' => "### Struktur Pimpinan & Tata Pamong\n\n- **Dekan**: Muhamad Hidayat, Ph.D (NIDN. 0803097102)\n- **Wakil Dekan**: Ulfaturrahmi, S.T., M.T.\n\n### Program Studi di Bawah Fakultas\n1. S1 Informatika\n2. S1 Teknik Elektro\n3. S1 Teknik Mesin\n4. S1 Teknik Industri\n\n### Unit Penjaminan Mutu & Riset\n- **Ketua Unit Penjamin Mutu Fakultas (UPMF)**: Yudi Mulyanto, S.Kom., M.Kom\n- **Manajer Riset & Pengabdian**: Shinta Esabella, S.T., M.TI",
                 'gambar' => null,
                 'diperbarui_oleh' => null,
                 'created_at' => $now,

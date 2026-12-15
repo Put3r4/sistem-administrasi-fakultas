@@ -9,6 +9,7 @@ export default defineConfig({
                 'resources/css/app.css',
                 'resources/js/app.js',
                 'resources/js/home/pimpinan-motion.js',
+                'resources/js/home/orbit-fakultas.js',
             ],
             refresh: true,
         }),

@@ -9,6 +9,8 @@ use App\Models\KategoriInventaris;
 use App\Models\Ruangan;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -20,7 +22,7 @@ class InventarisController extends Controller
      */
     public function index(Request $request): View
     {
-        $query = Inventaris::with(['kategori', 'ruangan']);
+        $query = Inventaris::with(['kategori', 'ruangan', 'kelengkapan']);
 
         // Filter Kategori
         if ($request->filled('kategori_id')) {
@@ -53,43 +55,43 @@ class InventarisController extends Controller
     }
 
     /**
-     * Tambah barang inventaris fakultas baru (khusus Super Admin).
+     * Tambah barang inventaris fakultas baru (Super Admin & Admin Fakultas).
      */
     public function store(Request $request): RedirectResponse
     {
         $validated = $request->validate([
             'nama' => ['required', 'string', 'max:150'],
-            'kode' => ['nullable', 'string', 'max:50', 'unique:inventaris,kode'],
             'kategori_id' => ['required', 'exists:kategori_inventaris,id'],
             'ruangan_id' => [
                 'nullable',
                 Rule::exists('ruangan', 'id')->where(fn ($q) => $q->where('aktif', true)),
             ],
             'total' => ['required', 'integer', 'min:0'],
+            'foto' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
         ], [
             'nama.required' => 'Nama barang inventaris wajib diisi.',
-            'kode.unique' => 'Kode barang inventaris sudah terdaftar.',
             'kategori_id.required' => 'Kategori inventaris wajib dipilih.',
             'total.required' => 'Jumlah total inventaris wajib diisi.',
             'total.min' => 'Jumlah total tidak boleh kurang dari 0.',
+            'foto.image' => 'Foto barang harus berupa gambar.',
+            'foto.mimes' => 'Format foto yang didukung: JPG, JPEG, atau PNG.',
+            'foto.max' => 'Ukuran foto maksimal 2 MB.',
         ]);
-
-        // Generate kode otomatis jika tidak diisi manual
-        $kode = ! empty($validated['kode'])
-            ? trim($validated['kode'])
-            : 'INV-'.strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $validated['nama']) ?: 'BRG', 0, 3)).'-'.strtoupper(Str::random(5));
 
         $total = (int) $validated['total'];
         $tersedia = $total; // Pada saat awal penambahan, belum ada yang dipinjam
 
         $inventaris = Inventaris::create([
-            'kode' => $kode,
+            'kode' => $this->buatKodeInventaris($validated['nama']),
             'nama' => $validated['nama'],
             'kategori_id' => $validated['kategori_id'],
             'ruangan_id' => $validated['ruangan_id'] ?? null,
             'total' => $total,
             'tersedia' => $tersedia,
             'aktif' => true,
+            'foto_path' => $request->hasFile('foto')
+                ? $this->simpanFoto($request->file('foto'))
+                : null,
         ]);
 
         AuditLog::catat(
@@ -102,6 +104,7 @@ class InventarisController extends Controller
                 'total' => $inventaris->total,
                 'ruangan_id' => $inventaris->ruangan_id,
                 'kategori_id' => $inventaris->kategori_id,
+                'foto_path' => $inventaris->foto_path,
             ],
             pelaku: $request->user()
         );
@@ -110,21 +113,23 @@ class InventarisController extends Controller
     }
 
     /**
-     * Perbarui data inventaris (khusus Super Admin).
+     * Perbarui data inventaris (Super Admin & Admin Fakultas).
      */
     public function update(Request $request, Inventaris $inventaris): RedirectResponse
     {
         $validated = $request->validate([
             'nama' => ['required', 'string', 'max:150'],
-            'kode' => ['required', 'string', 'max:50', Rule::unique('inventaris', 'kode')->ignore($inventaris->id)],
             'kategori_id' => ['required', 'exists:kategori_inventaris,id'],
             'ruangan_id' => ['nullable', 'exists:ruangan,id'],
             'total' => ['required', 'integer', 'min:0'],
+            'foto' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
+            'hapus_foto' => ['nullable', 'boolean'],
         ], [
             'nama.required' => 'Nama barang inventaris wajib diisi.',
-            'kode.required' => 'Kode barang inventaris wajib diisi.',
-            'kode.unique' => 'Kode inventaris sudah digunakan barang lain.',
             'total.required' => 'Jumlah total inventaris wajib diisi.',
+            'foto.image' => 'Foto barang harus berupa gambar.',
+            'foto.mimes' => 'Format foto yang didukung: JPG, JPEG, atau PNG.',
+            'foto.max' => 'Ukuran foto maksimal 2 MB.',
         ]);
 
         $totalBaru = (int) $validated['total'];
@@ -145,14 +150,23 @@ class InventarisController extends Controller
         }
 
         $tersediaBaru = $totalBaru - $sedangDipinjam - $rusakAtauHilang;
+        $fotoPath = $inventaris->foto_path;
+
+        if ($request->hasFile('foto')) {
+            $this->hapusFotoLama($fotoPath);
+            $fotoPath = $this->simpanFoto($request->file('foto'));
+        } elseif ($request->boolean('hapus_foto')) {
+            $this->hapusFotoLama($fotoPath);
+            $fotoPath = null;
+        }
 
         $inventaris->update([
             'nama' => $validated['nama'],
-            'kode' => $validated['kode'],
             'kategori_id' => $validated['kategori_id'],
             'ruangan_id' => array_key_exists('ruangan_id', $validated) ? $validated['ruangan_id'] : $inventaris->ruangan_id,
             'total' => $totalBaru,
             'tersedia' => $tersediaBaru,
+            'foto_path' => $fotoPath,
         ]);
 
         AuditLog::catat(
@@ -164,6 +178,7 @@ class InventarisController extends Controller
                 'kode' => $inventaris->kode,
                 'total' => $inventaris->total,
                 'tersedia' => $inventaris->tersedia,
+                'foto_path' => $inventaris->foto_path,
             ],
             pelaku: $request->user()
         );
@@ -224,7 +239,7 @@ class InventarisController extends Controller
     }
 
     /**
-     * Hapus barang inventaris (khusus Super Admin).
+     * Hapus barang inventaris (Super Admin & Admin Fakultas).
      */
     public function destroy(Request $request, Inventaris $inventaris): RedirectResponse
     {
@@ -241,8 +256,10 @@ class InventarisController extends Controller
         $nama = $inventaris->nama;
         $kode = $inventaris->kode;
         $id = $inventaris->id;
+        $fotoPath = $inventaris->foto_path;
 
         $inventaris->delete();
+        $this->hapusFotoLama($fotoPath);
 
         AuditLog::catat(
             aksi: 'hapus_inventaris',
@@ -256,5 +273,33 @@ class InventarisController extends Controller
         );
 
         return back()->with('status', "Barang inventaris {$nama} ({$kode}) berhasil dihapus.");
+    }
+
+    /**
+     * Kode inventaris selalu dibuat sistem (bukan isian formulir).
+     */
+    protected function buatKodeInventaris(string $nama): string
+    {
+        $awalan = strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $nama) ?: 'BRG', 0, 3));
+
+        do {
+            $kode = 'INV-'.$awalan.'-'.strtoupper(Str::random(5));
+        } while (Inventaris::where('kode', $kode)->exists());
+
+        return $kode;
+    }
+
+    protected function simpanFoto(UploadedFile $file): string
+    {
+        $filename = (string) Str::uuid().'.'.$file->getClientOriginalExtension();
+
+        return $file->storeAs('inventaris', $filename, 'public');
+    }
+
+    protected function hapusFotoLama(?string $path): void
+    {
+        if ($path && Storage::disk('public')->exists($path)) {
+            Storage::disk('public')->delete($path);
+        }
     }
 }

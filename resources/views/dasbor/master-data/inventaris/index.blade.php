@@ -10,14 +10,30 @@
     </x-slot:breadcrumbs>
 
     @php
-        $bisaKelola = auth()->user()?->can('kelola-master-data') ?? false;
+        $bisaKelola = auth()->user()?->can('kelola-inventaris') ?? false;
+        $bisaKelolaKelengkapan = auth()->user()?->can('kelola-kelengkapan-inventaris') ?? false;
+        $invBukaKelengkapan = session('buka_kelengkapan')
+            ? $inventarisList->firstWhere('id', session('buka_kelengkapan'))
+            : null;
     @endphp
 
     <div 
         class="space-y-6"
+        @if($invBukaKelengkapan)
+            x-init="$nextTick(() => bukaKelengkapan({{ json_encode($invBukaKelengkapan) }}))"
+        @endif
         x-data="{
             invTerpilih: null,
             totalBaruInline: 0,
+            bukaKelengkapan(inv) {
+                if (!inv) return;
+                this.invTerpilih = JSON.parse(JSON.stringify(inv));
+                window.dispatchEvent(new CustomEvent('buka-modal-kelengkapan-inventaris'));
+            },
+            urlKelengkapan(k) {
+                const dasar = '{{ url('/dasbor/super-admin/master-data/inventaris') }}/' + this.invTerpilih.id + '/kelengkapan';
+                return k ? dasar + '/' + k.id : dasar;
+            },
             bukaModalEdit(inv) {
                 this.invTerpilih = JSON.parse(JSON.stringify(inv));
                 window.dispatchEvent(new CustomEvent('buka-modal-edit-inventaris'));
@@ -136,6 +152,7 @@
                         <th class="px-4 py-3 text-left">Tersedia</th>
                         <th class="px-4 py-3 text-left">Dipinjam</th>
                         <th class="px-4 py-3 text-left">Rusak / Hilang</th>
+                        <th class="px-4 py-3 text-left">Kelengkapan</th>
                         @if($bisaKelola)
                             <th class="px-4 py-3 text-right">Aksi</th>
                         @endif
@@ -151,8 +168,11 @@
                         <td class="px-4 py-3.5 font-mono text-xs font-bold text-[#191919] whitespace-nowrap">
                             {{ $inv->kode }}
                         </td>
-                        <td class="px-4 py-3.5 font-bold text-xs text-[#191919]">
-                            {{ $inv->nama }}
+                        <td class="px-4 py-3.5 text-xs text-[#191919]">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <span class="font-bold truncate">{{ $inv->nama }}</span>
+                                <x-lihat-foto-inventaris :inventaris="$inv" label="Lihat" class="shrink-0" />
+                            </div>
                         </td>
                         <td class="px-4 py-3.5 whitespace-nowrap text-xs text-neutral-700">
                             {{ $inv->kategori?->nama ?? '-' }}
@@ -190,6 +210,15 @@
                                 <span class="text-neutral-400">0 unit</span>
                             @endif
                         </td>
+                        <td class="px-4 py-3.5 whitespace-nowrap text-xs">
+                            <button
+                                type="button"
+                                @click="bukaKelengkapan({{ json_encode($inv) }})"
+                                class="px-2.5 py-1.5 rounded-lg border border-[#C9C5BE] bg-white hover:bg-[#E8E5DF] text-xs font-semibold text-[#191919] transition-colors"
+                            >
+                                {{ $bisaKelolaKelengkapan ? 'Kelola' : 'Lihat' }} ({{ $inv->kelengkapan->count() }})
+                            </button>
+                        </td>
                         @if($bisaKelola)
                             <td class="px-4 py-3.5 text-right whitespace-nowrap space-x-1.5">
                                 <button 
@@ -211,7 +240,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="{{ $bisaKelola ? 8 : 7 }}" class="px-4 py-8 text-center text-xs text-neutral-500">
+                        <td colspan="{{ $bisaKelola ? 10 : 9 }}" class="px-4 py-8 text-center text-xs text-neutral-500">
                             Belum ada data barang inventaris yang sesuai kriteria pencarian.
                         </td>
                     </tr>
@@ -226,7 +255,7 @@
         @if($bisaKelola)
             <!-- MODAL TAMBAH INVENTARIS -->
             <x-modal nama="tambah-inventaris" judul="Tambah Barang Inventaris Baru" ukuran="md">
-                <form action="{{ route('dasbor.super-admin.master-data.inventaris.store') }}" method="POST" class="space-y-4 text-xs">
+                <form action="{{ route('dasbor.super-admin.master-data.inventaris.store') }}" method="POST" enctype="multipart/form-data" class="space-y-4 text-xs">
                     @csrf
                     <div class="space-y-1">
                         <label class="block font-semibold text-[#191919]">Nama Barang <span class="text-[#BB080B]">*</span></label>
@@ -239,14 +268,20 @@
                         >
                     </div>
 
+                    <div class="p-3 rounded-xl bg-[#F0EDE8] border border-[#C9C5BE] space-y-0.5">
+                        <p class="font-semibold text-[#191919]">Kode Barang</p>
+                        <p class="text-[11px] text-neutral-600 leading-relaxed">Dibuat otomatis oleh sistem setelah disimpan, lalu ditampilkan di daftar inventaris.</p>
+                    </div>
+
                     <div class="space-y-1">
-                        <label class="block font-semibold text-[#191919]">Kode Barang (Opsional, kosongkan untuk otomatis)</label>
+                        <label class="block font-semibold text-[#191919]">Foto Barang (Opsional)</label>
                         <input 
-                            type="text" 
-                            name="kode" 
-                            placeholder="Contoh: INV-LAB-001" 
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white font-mono text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
+                            type="file" 
+                            name="foto" 
+                            accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                            class="w-full text-xs text-neutral-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-[11px] file:font-semibold file:bg-[#BB080B] file:text-white"
                         >
+                        <p class="text-[11px] text-neutral-500">JPG, JPEG, atau PNG. Maksimal 2 MB.</p>
                     </div>
 
                     <div class="space-y-1">
@@ -287,6 +322,7 @@
                 <form 
                     :action="invTerpilih ? '{{ url('/dasbor/super-admin/master-data/inventaris') }}/' + invTerpilih.id : '#'" 
                     method="POST" 
+                    enctype="multipart/form-data"
                     class="space-y-4 text-xs"
                 >
                     @csrf
@@ -304,14 +340,64 @@
                     </div>
 
                     <div class="space-y-1">
-                        <label class="block font-semibold text-[#191919]">Kode Barang <span class="text-[#BB080B]">*</span></label>
+                        <label class="block font-semibold text-[#191919]">Kode Barang</label>
+                        <p class="px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8] font-mono text-xs text-[#191919]" x-text="invTerpilih ? invTerpilih.kode : '-'"></p>
+                        <p class="text-[11px] text-neutral-500">Kode dibuat otomatis dan tidak dapat diubah.</p>
+                    </div>
+
+                    <div class="space-y-2" x-data="{ bukaFoto: false, gagalFoto: false }">
+                        <label class="block font-semibold text-[#191919]">Foto Barang (Opsional)</label>
+                        <template x-if="invTerpilih && invTerpilih.foto_url">
+                            <div class="flex flex-wrap items-center gap-3">
+                                <button
+                                    type="button"
+                                    @click="bukaFoto = true; gagalFoto = false"
+                                    class="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#C9C5BE] bg-white hover:bg-[#E8E5DF] text-xs font-semibold text-[#191919] transition-colors"
+                                >
+                                    <svg class="w-3.5 h-3.5 text-[#BB080B] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+                                    </svg>
+                                    <span>Lihat foto saat ini</span>
+                                </button>
+                                <label class="inline-flex items-center gap-2 text-[11px] text-neutral-600">
+                                    <input type="checkbox" name="hapus_foto" value="1" class="rounded border-[#C9C5BE] text-[#BB080B] focus:ring-[#BB080B]">
+                                    <span>Hapus foto saat ini</span>
+                                </label>
+                            </div>
+                        </template>
+                        <template x-if="!invTerpilih || !invTerpilih.foto_url">
+                            <p class="text-[11px] text-neutral-400">Belum ada foto</p>
+                        </template>
                         <input 
-                            type="text" 
-                            name="kode" 
-                            x-model="invTerpilih ? invTerpilih.kode : ''" 
-                            required 
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white font-mono text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
+                            type="file" 
+                            name="foto" 
+                            accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                            class="w-full text-xs text-neutral-600 file:mr-2 file:py-1.5 file:px-3 file:rounded-xl file:border-0 file:text-[11px] file:font-semibold file:bg-[#BB080B] file:text-white"
                         >
+                        <p class="text-[11px] text-neutral-500">JPG, JPEG, atau PNG. Maksimal 2 MB. Unggah file baru untuk mengganti foto.</p>
+
+                        <div
+                            x-show="bukaFoto && invTerpilih && invTerpilih.foto_url"
+                            x-cloak
+                            class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50"
+                            @keydown.escape.window="bukaFoto = false"
+                        >
+                            <div class="bg-white rounded-3xl max-w-2xl w-full p-5 border border-[#E5E0D8] shadow-xl space-y-4" @click.stop>
+                                <div class="flex items-start justify-between gap-3">
+                                    <h3 class="text-sm font-bold text-[#191919] truncate" x-text="invTerpilih ? invTerpilih.nama : 'Foto Inventaris'"></h3>
+                                    <button type="button" @click="bukaFoto = false" class="min-h-[36px] px-3 py-1.5 rounded-xl border border-[#C9C5BE] text-xs font-semibold text-neutral-700 hover:bg-[#F0EDE8] transition-colors shrink-0">Tutup</button>
+                                </div>
+                                <div class="rounded-2xl border border-[#C9C5BE] bg-[#F0EDE8] overflow-hidden flex items-center justify-center min-h-[200px]">
+                                    <template x-if="!gagalFoto && invTerpilih && invTerpilih.foto_url">
+                                        <img :src="invTerpilih.foto_url" :alt="invTerpilih.nama" class="max-h-[70vh] w-auto max-w-full object-contain" x-on:error="gagalFoto = true">
+                                    </template>
+                                    <template x-if="gagalFoto">
+                                        <p class="text-xs text-neutral-500 py-10 px-4 text-center">Foto tidak dapat dimuat.</p>
+                                    </template>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="space-y-1">
@@ -434,5 +520,85 @@
                 </form>
             </x-modal>
         @endif
+
+        <!-- MODAL KELENGKAPAN BARANG -->
+        <x-modal nama="kelengkapan-inventaris" judul="Kelengkapan Barang" ukuran="lg">
+            <div class="space-y-4 text-xs" x-show="invTerpilih">
+                <div class="p-3 rounded-xl bg-[#F0EDE8] border border-[#C9C5BE] space-y-1">
+                    <p class="font-bold text-[#191919]" x-text="invTerpilih ? invTerpilih.nama + ' (' + invTerpilih.kode + ')' : ''"></p>
+                    <p class="text-neutral-600 text-[11px] leading-relaxed">
+                        Barang-barang ini otomatis ikut dipinjam bersama barang induk. Kelengkapan tidak memiliki stok sendiri dan tidak mengubah jumlah tersedia.
+                    </p>
+                </div>
+
+                <template x-if="invTerpilih && (invTerpilih.kelengkapan ?? []).length === 0">
+                    <p class="p-3 rounded-xl border border-dashed border-[#C9C5BE] text-neutral-500 text-center">
+                        Belum ada kelengkapan yang terdaftar untuk barang ini.
+                    </p>
+                </template>
+
+                @if($bisaKelolaKelengkapan)
+                    <div class="space-y-2">
+                        <template x-for="k in (invTerpilih ? (invTerpilih.kelengkapan ?? []) : [])" :key="k.id">
+                            <div class="flex flex-wrap items-end gap-2 p-2.5 rounded-xl border border-[#C9C5BE] bg-white">
+                                <form :action="urlKelengkapan(k)" method="POST" class="flex flex-1 flex-wrap items-end gap-2 min-w-0">
+                                    @csrf
+                                    @method('PUT')
+                                    <div class="flex-1 min-w-[8rem] space-y-0.5">
+                                        <label class="block text-[11px] font-semibold text-neutral-600">Nama</label>
+                                        <input type="text" name="nama" :value="k.nama" required maxlength="150" class="w-full px-2.5 py-2 rounded-lg border border-[#C9C5BE] text-xs focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
+                                    </div>
+                                    <div class="w-32 space-y-0.5">
+                                        <label class="block text-[11px] font-semibold text-neutral-600">Kode</label>
+                                        <p class="px-2.5 py-2 rounded-lg border border-[#C9C5BE] bg-[#F0EDE8] font-mono text-xs text-[#191919] truncate" x-text="k.kode || '-'" :title="k.kode || ''"></p>
+                                    </div>
+                                    <div class="w-16 space-y-0.5">
+                                        <label class="block text-[11px] font-semibold text-neutral-600">Jumlah</label>
+                                        <input type="number" name="jumlah" :value="k.jumlah" min="1" max="999" required class="w-full px-2.5 py-2 rounded-lg border border-[#C9C5BE] text-xs focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
+                                    </div>
+                                    <x-tombol type="submit" varian="sekunder" ukuran="sm">Simpan</x-tombol>
+                                </form>
+                                <form :action="urlKelengkapan(k)" method="POST" onsubmit="return confirm('Hapus kelengkapan ini dari barang?')">
+                                    @csrf
+                                    @method('DELETE')
+                                    <x-tombol type="submit" varian="bahaya" ukuran="sm">Hapus</x-tombol>
+                                </form>
+                            </div>
+                        </template>
+                    </div>
+
+                    <form :action="urlKelengkapan(null)" method="POST" class="p-3 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/50 space-y-2">
+                        @csrf
+                        <div class="flex flex-wrap items-end gap-2">
+                            <div class="flex-1 min-w-[8rem] space-y-0.5">
+                                <label class="block text-[11px] font-semibold text-[#191919]">Tambah Kelengkapan <span class="text-[#BB080B]">*</span></label>
+                                <input type="text" name="nama" required maxlength="150" placeholder="Contoh: Kabel HDMI" class="w-full px-2.5 py-2 rounded-lg border border-[#C9C5BE] bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
+                            </div>
+                            <div class="w-16 space-y-0.5">
+                                <label class="block text-[11px] font-semibold text-neutral-600">Jumlah</label>
+                                <input type="number" name="jumlah" value="1" min="1" max="999" required class="w-full px-2.5 py-2 rounded-lg border border-[#C9C5BE] bg-white text-xs focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
+                            </div>
+                            <x-tombol type="submit" varian="utama" ukuran="sm">Tambah</x-tombol>
+                        </div>
+                        <p class="text-[11px] text-neutral-500">Kode kelengkapan dibuat otomatis dan ditampilkan setelah ditambahkan.</p>
+                    </form>
+                @else
+                    <ul class="space-y-1.5">
+                        <template x-for="k in (invTerpilih ? (invTerpilih.kelengkapan ?? []) : [])" :key="k.id">
+                            <li class="flex items-center justify-between p-2.5 rounded-xl border border-[#C9C5BE]">
+                                <span class="font-semibold text-[#191919]" x-text="k.nama"></span>
+                                <span class="font-mono text-neutral-600" x-text="k.jumlah + ' pcs' + (k.kode ? ' - ' + k.kode : '')"></span>
+                            </li>
+                        </template>
+                    </ul>
+                @endif
+
+                <div class="pt-2 flex items-center justify-end border-t border-[#C9C5BE]">
+                    <x-tombol type="button" varian="sekunder" ukuran="sm" onclick="window.dispatchEvent(new CustomEvent('tutup-modal-kelengkapan-inventaris'))">
+                        Tutup
+                    </x-tombol>
+                </div>
+            </div>
+        </x-modal>
     </div>
 </x-layouts.app>

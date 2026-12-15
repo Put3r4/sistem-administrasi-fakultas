@@ -192,9 +192,21 @@
                                             <td class="p-3 font-mono text-neutral-600 tabular-nums font-bold">{{ $profil?->nim ?? '-' }}</td>
                                             <td class="p-3 text-neutral-700">{{ $profil?->prodi?->nama ?? '-' }}</td>
                                             <td class="p-3 font-mono text-neutral-600 tabular-nums">
-                                                {{ $rel->mulai ? $rel->mulai->format('d/m/Y') : '-' }}
+                                                {{ $rel->mulai ? $rel->mulai->format('d/m/Y') : ($rel->dikonfirmasi_pada ? $rel->dikonfirmasi_pada->format('d/m/Y') : '-') }}
                                             </td>
-                                            <td class="p-3 font-mono text-neutral-600">{{ $profil?->no_wa ?? '-' }}</td>
+                                            <td class="p-3">
+                                                @if($profil?->no_wa)
+                                                    <a 
+                                                        href="https://wa.me/{{ preg_replace('/[^0-9]/', '', $profil->no_wa) }}" 
+                                                        target="_blank"
+                                                        class="font-mono text-[#1E6B37] hover:underline font-semibold"
+                                                    >
+                                                        {{ $profil->no_wa }}
+                                                    </a>
+                                                @else
+                                                    <span class="text-neutral-400">-</span>
+                                                @endif
+                                            </td>
                                             <td class="p-3 text-right">
                                                 <button
                                                     type="button"
@@ -250,9 +262,21 @@
                                             <td class="p-3 font-mono text-neutral-600 tabular-nums font-bold">{{ $profil?->nim ?? '-' }}</td>
                                             <td class="p-3 text-neutral-700">{{ $profil?->prodi?->nama ?? '-' }}</td>
                                             <td class="p-3 font-mono text-neutral-600 tabular-nums">
-                                                {{ $rel->mulai ? $rel->mulai->format('d/m/Y') : '-' }}
+                                                {{ $rel->mulai ? $rel->mulai->format('d/m/Y') : ($rel->dikonfirmasi_pada ? $rel->dikonfirmasi_pada->format('d/m/Y') : '-') }}
                                             </td>
-                                            <td class="p-3 font-mono text-neutral-600">{{ $profil?->no_wa ?? '-' }}</td>
+                                            <td class="p-3">
+                                                @if($profil?->no_wa)
+                                                    <a 
+                                                        href="https://wa.me/{{ preg_replace('/[^0-9]/', '', $profil->no_wa) }}" 
+                                                        target="_blank"
+                                                        class="font-mono text-[#1E6B37] hover:underline font-semibold"
+                                                    >
+                                                        {{ $profil->no_wa }}
+                                                    </a>
+                                                @else
+                                                    <span class="text-neutral-400">-</span>
+                                                @endif
+                                            </td>
                                             <td class="p-3 text-right">
                                                 <button
                                                     type="button"
@@ -295,6 +319,8 @@
                         x-model="akhiriModal.alasan"
                         rows="3"
                         required
+                        minlength="5"
+                        maxlength="500"
                         placeholder="Wajib mengisi alasan pengakhiran bimbingan (misal: mahasiswa telah lulus/yudisium, mutasi pembimbing, dll)..."
                         class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
                     ></textarea>
@@ -310,7 +336,8 @@
                     </button>
                     <button
                         type="submit"
-                        class="px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] text-white text-xs font-bold transition-all shadow-xs"
+                        :disabled="(akhiriModal.alasan || '').trim().length < 5"
+                        class="px-4 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold transition-all shadow-xs"
                     >
                         Akhiri Bimbingan Ini
                     </button>

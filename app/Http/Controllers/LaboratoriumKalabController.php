@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Enums\PeranKode;
+use App\Enums\StatusPeminjamanInventaris;
+use App\Enums\StatusPeminjamanRuangan;
 use App\Models\PeminjamanInventaris;
 use App\Models\PeminjamanRuangan;
 use App\Models\Ruangan;
@@ -34,20 +36,26 @@ class LaboratoriumKalabController extends Controller
         $kalabProdiIds = $user->cakupanProdiKepalaLabIds();
         $ruanganLabIds = Ruangan::whereHas('prodis', fn ($q) => $q->whereIn('prodi.id', $kalabProdiIds))->pluck('id')->toArray();
 
-        // Antrean peminjaman ruangan laboratorium dalam cakupan
+        // Antrean peminjaman ruangan laboratorium dalam cakupan (kecualikan yang dibatalkan)
         $antreanRuangan = PeminjamanRuangan::with(['user', 'ruangan'])
             ->whereIn('ruangan_id', $ruanganLabIds)
+            ->where('status', '!=', StatusPeminjamanRuangan::Dibatalkan->value)
             ->orderByRaw("CASE WHEN status = 'diajukan' THEN 1 ELSE 2 END")
             ->orderBy('tanggal_pinjam')
             ->orderBy('jam_mulai')
-            ->paginate(10, ['*'], 'page_ruangan');
+            ->paginate(10, ['*'], 'page_ruangan')
+            ->withQueryString()
+            ->appends(['tab' => 'ruangan']);
 
-        // Antrean peminjaman inventaris yang terkait laboratorium dalam cakupan
-        $antreanInventaris = PeminjamanInventaris::with(['user', 'details.inventaris.ruangan.prodis'])
+        // Antrean peminjaman inventaris yang terkait laboratorium dalam cakupan (kecualikan yang dibatalkan)
+        $antreanInventaris = PeminjamanInventaris::with(['user', 'details.inventaris.ruangan.prodis', 'details.kelengkapan', 'selfieMulai', 'selfieSelesai'])
             ->whereHas('details.inventaris', fn ($q) => $q->whereIn('ruangan_id', $ruanganLabIds))
-            ->orderByRaw("CASE WHEN status = 'diajukan' THEN 1 WHEN status = 'disetujui' THEN 2 WHEN status = 'dipinjam' THEN 3 WHEN status = 'terlambat' THEN 4 ELSE 5 END")
+            ->where('status', '!=', StatusPeminjamanInventaris::Dibatalkan->value)
+            ->orderByRaw("CASE WHEN status = 'diajukan' THEN 1 WHEN status = 'dikembalikan' THEN 2 WHEN status = 'menunggu_konfirmasi' THEN 2 WHEN status = 'dipinjam' THEN 3 WHEN status = 'terlambat' THEN 4 ELSE 5 END")
             ->orderBy('tanggal_pinjam')
-            ->paginate(10, ['*'], 'page_inventaris');
+            ->paginate(10, ['*'], 'page_inventaris')
+            ->withQueryString()
+            ->appends(['tab' => 'inventaris']);
 
         $daftarRuangan = Ruangan::whereIn('id', $ruanganLabIds)->where('aktif', true)->orderBy('nama')->get();
 
@@ -82,10 +90,9 @@ class LaboratoriumKalabController extends Controller
         Gate::authorize('tolak', $peminjaman);
 
         $request->validate([
-            'alasan_penolakan' => ['required', 'string', 'min:5', 'max:500'],
+            'alasan_penolakan' => ['nullable', 'string', 'min:5', 'max:500'],
         ], [
-            'alasan_penolakan.required' => 'Alasan penolakan peminjaman ruangan wajib diisi.',
-            'alasan_penolakan.min' => 'Alasan penolakan minimal 5 karakter.',
+            'alasan_penolakan.min' => 'Catatan perbaikan minimal 5 karakter.',
         ]);
 
         $this->peminjamanRuanganService->tolak(
@@ -94,7 +101,7 @@ class LaboratoriumKalabController extends Controller
             $request->input('alasan_penolakan')
         );
 
-        return back()->with('status', "Peminjaman ruangan laboratorium nomor {$peminjaman->nomor_peminjaman} telah ditolak.");
+        return back()->with('status', "Peminjaman ruangan laboratorium nomor {$peminjaman->nomor_peminjaman} dikembalikan ke pemohon untuk perbaikan.");
     }
 
     /**
@@ -109,7 +116,7 @@ class LaboratoriumKalabController extends Controller
             $request->user()
         );
 
-        return back()->with('status', "Peminjaman inventaris laboratorium nomor {$peminjaman->nomor_peminjaman} berhasil disetujui.");
+        return back()->with('status', "Peminjaman inventaris laboratorium nomor {$peminjaman->nomor_peminjaman} disetujui dan berstatus Dipinjam.");
     }
 
     /**
@@ -120,10 +127,9 @@ class LaboratoriumKalabController extends Controller
         Gate::authorize('tolak', $peminjaman);
 
         $request->validate([
-            'alasan_penolakan' => ['required', 'string', 'min:5', 'max:500'],
+            'alasan_penolakan' => ['nullable', 'string', 'min:5', 'max:500'],
         ], [
-            'alasan_penolakan.required' => 'Alasan penolakan peminjaman inventaris wajib diisi.',
-            'alasan_penolakan.min' => 'Alasan penolakan minimal 5 karakter.',
+            'alasan_penolakan.min' => 'Catatan perbaikan minimal 5 karakter.',
         ]);
 
         $this->peminjamanInventarisService->tolak(
@@ -132,7 +138,83 @@ class LaboratoriumKalabController extends Controller
             $request->input('alasan_penolakan')
         );
 
-        return back()->with('status', "Peminjaman inventaris laboratorium nomor {$peminjaman->nomor_peminjaman} telah ditolak.");
+        return back()->with('status', "Peminjaman inventaris laboratorium nomor {$peminjaman->nomor_peminjaman} dikembalikan ke pemohon untuk perbaikan.");
+    }
+
+    public function nilaiBerkasInventaris(Request $request, PeminjamanInventaris $peminjaman): RedirectResponse
+    {
+        Gate::authorize('setujui', $peminjaman);
+
+        $validated = $request->validate([
+            'kunci' => ['required', 'string', 'max:50'],
+            'status' => ['required', 'string', 'in:revisi,batal'],
+            'catatan_revisi' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $this->peminjamanInventarisService->nilaiBerkas(
+            $peminjaman,
+            $request->user(),
+            $validated['kunci'],
+            $validated['status'],
+            $validated['catatan_revisi'] ?? null
+        );
+
+        return back()->with('status_berkas', 'Penilaian berkas berhasil disimpan.')->withFragment('seksi-penilaian-berkas');
+    }
+
+    public function mintaRevisiInventaris(Request $request, PeminjamanInventaris $peminjaman): RedirectResponse
+    {
+        Gate::authorize('tolak', $peminjaman);
+
+        $request->validate([
+            'alasan_penolakan' => ['nullable', 'string', 'min:5', 'max:500'],
+        ]);
+
+        $this->peminjamanInventarisService->mintaRevisi(
+            $peminjaman,
+            $request->user(),
+            $request->input('alasan_penolakan')
+        );
+
+        return back()->with('status', "Peminjaman inventaris {$peminjaman->nomor_peminjaman} dikembalikan untuk revisi berkas.");
+    }
+
+    public function nilaiBerkasRuangan(Request $request, PeminjamanRuangan $peminjaman): RedirectResponse
+    {
+        Gate::authorize('setujui', $peminjaman);
+
+        $validated = $request->validate([
+            'kunci' => ['required', 'string', 'max:50'],
+            'status' => ['required', 'string', 'in:revisi,batal'],
+            'catatan_revisi' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $this->peminjamanRuanganService->nilaiBerkas(
+            $peminjaman,
+            $request->user(),
+            $validated['kunci'],
+            $validated['status'],
+            $validated['catatan_revisi'] ?? null
+        );
+
+        return back()->with('status_berkas', 'Penilaian berkas berhasil disimpan.')->withFragment('seksi-penilaian-berkas');
+    }
+
+    public function mintaRevisiRuangan(Request $request, PeminjamanRuangan $peminjaman): RedirectResponse
+    {
+        Gate::authorize('tolak', $peminjaman);
+
+        $request->validate([
+            'alasan_penolakan' => ['nullable', 'string', 'min:5', 'max:500'],
+        ]);
+
+        $this->peminjamanRuanganService->mintaRevisi(
+            $peminjaman,
+            $request->user(),
+            $request->input('alasan_penolakan')
+        );
+
+        return back()->with('status', "Peminjaman ruangan {$peminjaman->nomor_peminjaman} dikembalikan untuk revisi berkas.");
     }
 
     /**
@@ -178,9 +260,28 @@ class LaboratoriumKalabController extends Controller
             $peminjaman,
             $request->user(),
             $request->input('items', []),
-            $request->input('catatan_pengembalian')
+            $request->input('catatan_pengembalian'),
+            $this->kondisiKelengkapan($request)
         );
 
         return back()->with('status', "Pengembalian barang laboratorium nomor {$peminjaman->nomor_peminjaman} berhasil dikonfirmasi.");
+    }
+
+    /**
+     * Ambil peta id kelengkapan snapshot => kondisi (kembali|rusak|hilang) dari form pengembalian.
+     *
+     * @return array<int, string>
+     */
+    protected function kondisiKelengkapan(Request $request): array
+    {
+        $request->validate([
+            'kelengkapan' => ['nullable', 'array'],
+            'kelengkapan.*' => ['nullable', 'string', 'in:kembali,rusak,hilang'],
+        ]);
+
+        return collect($request->input('kelengkapan', []))
+            ->filter()
+            ->mapWithKeys(fn ($kondisi, $id) => [(int) $id => (string) $kondisi])
+            ->all();
     }
 }

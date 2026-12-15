@@ -10,15 +10,36 @@
 
     <div 
         x-data="{
+            modalSetujui: false,
             modalTolak: false,
             akunTerpilihId: null,
             akunTerpilihNama: '',
             alasanPenolakan: '',
+            bukaModalSetujui(id, nama) {
+                this.akunTerpilihId = id;
+                this.akunTerpilihNama = nama;
+                this.modalSetujui = true;
+            },
             bukaModalTolak(id, nama) {
                 this.akunTerpilihId = id;
                 this.akunTerpilihNama = nama;
                 this.alasanPenolakan = '';
                 this.modalTolak = true;
+            },
+            modalSetujuiMassal: false,
+            terpilih: [],
+            idsMassal: @js($idsMassal),
+            semuaTerpilih() {
+                return this.idsMassal.length > 0 && this.idsMassal.every((id) => this.terpilih.includes(id));
+            },
+            aturSemua(centang) {
+                this.terpilih = centang ? [...this.idsMassal] : [];
+            },
+            bukaModalSetujuiMassal() {
+                if (this.terpilih.length === 0) {
+                    return;
+                }
+                this.modalSetujuiMassal = true;
             }
         }"
         class="space-y-6"
@@ -107,16 +128,39 @@
 
         <!-- Tabel Antrean Verifikasi -->
         <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
-            <div class="flex items-center justify-between pb-3 border-b border-[#C9C5BE]">
-                <h3 class="font-bold text-base text-[#191919]">Daftar Pendaftar Menunggu Verifikasi</h3>
-                <span class="px-3 py-1 rounded-full text-xs font-bold bg-[#FEF7E8] text-[#945B00] border border-[#F7DCB0]">
-                    {{ $daftarAkun->total() }} Pendaftar Menunggu
-                </span>
+            <div class="flex flex-col gap-3 pb-3 border-b border-[#C9C5BE] sm:flex-row sm:items-center sm:justify-between">
+                <div class="space-y-1">
+                    <h3 class="font-bold text-base text-[#191919]">Daftar Pendaftar Menunggu Verifikasi</h3>
+                    <p class="text-xs text-neutral-600">Persetujuan massal hanya untuk Mahasiswa dan Dosen pada halaman ini. Admin Fakultas, Dekan, dan Wakil Dekan tetap disetujui satu per satu.</p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-3 py-1 rounded-full text-xs font-bold bg-[#FEF7E8] text-[#945B00] border border-[#F7DCB0]">
+                        {{ $daftarAkun->total() }} Pendaftar Menunggu
+                    </span>
+                    <button
+                        type="button"
+                        @click="bukaModalSetujuiMassal()"
+                        :disabled="terpilih.length === 0"
+                        class="min-h-[40px] px-4 py-2 rounded-xl bg-[#1E6B37] hover:bg-[#16522A] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold text-xs shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]"
+                    >
+                        Setujui Terpilih (<span x-text="terpilih.length"></span>)
+                    </button>
+                </div>
             </div>
 
             <x-tabel>
                 <x-slot:header>
                     <tr>
+                        <th class="px-4 py-3 text-left font-bold text-neutral-600">
+                            <input
+                                type="checkbox"
+                                aria-label="Pilih semua akun Mahasiswa dan Dosen pada halaman ini"
+                                :checked="semuaTerpilih()"
+                                :disabled="idsMassal.length === 0"
+                                @change="aturSemua($event.target.checked)"
+                                class="rounded border-[#C9C5BE] text-[#1E6B37] focus:ring-[#1E6B37] disabled:opacity-40"
+                            >
+                        </th>
                         <th class="px-4 py-3 text-left font-bold text-neutral-600">Peran</th>
                         <th class="px-4 py-3 text-left font-bold text-neutral-600">Nama Pendaftar</th>
                         <th class="px-4 py-3 text-left font-bold text-neutral-600">Nomor Induk</th>
@@ -146,6 +190,20 @@
                     @endphp
                     <tr class="hover:bg-[#F0EDE8]/40 transition-colors">
                         <td class="px-4 py-3.5 whitespace-nowrap">
+                            @if($akun->bolehDisetujuiMassal())
+                                <input
+                                    type="checkbox"
+                                    data-pilih-massal="{{ $akun->id }}"
+                                    :value="{{ (int) $akun->id }}"
+                                    x-model.number="terpilih"
+                                    aria-label="Pilih {{ $akun->nama }} untuk persetujuan massal"
+                                    class="rounded border-[#C9C5BE] text-[#1E6B37] focus:ring-[#1E6B37]"
+                                >
+                            @else
+                                <span class="text-neutral-300" title="Persetujuan massal hanya untuk Mahasiswa dan Dosen">—</span>
+                            @endif
+                        </td>
+                        <td class="px-4 py-3.5 whitespace-nowrap">
                             <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold {{ $peranBadge === 'dosen' ? 'bg-[#1B4D89]/10 text-[#1B4D89] border border-[#1B4D89]/25' : ($peranBadge === 'mahasiswa' ? 'bg-[#1E6B37]/10 text-[#1E6B37] border border-[#1E6B37]/25' : 'bg-[#945B00]/10 text-[#945B00] border border-[#945B00]/25') }}">
                                 {{ $peranLabel }}
                             </span>
@@ -172,16 +230,13 @@
                                     Detail & Berkas
                                 </a>
 
-                                <form action="{{ route('dasbor.super-admin.verifikasi-setujui', $akun->id) }}" method="POST" class="inline">
-                                    @csrf
-                                    <button 
-                                        type="submit" 
-                                        onclick="return confirm('Apakah Anda yakin ingin menyetujui dan mengaktifkan akun {{ $akun->nama }}?');"
-                                        class="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#1E6B37] hover:bg-[#16522A] text-white font-semibold text-xs shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]"
-                                    >
-                                        Setujui
-                                    </button>
-                                </form>
+                                <button 
+                                    type="button" 
+                                    @click="bukaModalSetujui({{ $akun->id }}, '{{ addslashes($akun->nama) }}')" 
+                                    class="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#1E6B37] hover:bg-[#16522A] text-white font-semibold text-xs shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]"
+                                >
+                                    Setujui
+                                </button>
 
                                 <button 
                                     type="button" 
@@ -195,7 +250,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="6" class="px-4 py-8 text-center text-xs text-neutral-500">
+                        <td colspan="7" class="px-4 py-8 text-center text-xs text-neutral-500">
                             Tidak ada antrean pendaftaran akun yang menunggu verifikasi.
                         </td>
                     </tr>
@@ -241,16 +296,25 @@
                     @csrf
                     <div>
                         <label class="block font-bold text-[#191919] mb-1">
-                            Alasan Penolakan <span class="text-[#BB080B]">* Wajib</span>
+                            Alasan Penolakan <span class="text-[#BB080B]">* Wajib (Min. 5 Karakter)</span>
                         </label>
                         <textarea 
                             name="alasan_penolakan" 
                             x-model="alasanPenolakan" 
                             required 
+                            minlength="5"
+                            maxlength="500"
                             rows="3" 
                             placeholder="Contoh: Berkas foto KTM buram dan nomor NIM tidak sesuai identitas resmi."
                             class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
                         ></textarea>
+                        <div class="mt-1 flex items-center justify-between text-[11px]">
+                            <span
+                                :class="alasanPenolakan.trim().length > 0 && alasanPenolakan.trim().length < 5 ? 'text-[#BB080B] font-semibold' : (alasanPenolakan.trim().length >= 5 ? 'text-[#1E6B37] font-semibold' : 'text-neutral-500')"
+                                x-text="alasanPenolakan.trim().length < 5 ? 'Minimal 5 karakter (tidak termasuk spasi).' : 'Alasan penolakan memenuhi panjang minimal.'"
+                            ></span>
+                            <span class="font-mono tabular-nums text-neutral-500" x-text="alasanPenolakan.trim().length + '/500 karakter'"></span>
+                        </div>
                     </div>
 
                     <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
@@ -263,12 +327,55 @@
                         </button>
                         <button 
                             type="submit" 
-                            :disabled="!alasanPenolakan || alasanPenolakan.length < 5"
-                            class="px-5 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] disabled:opacity-50 text-white font-bold transition-all shadow-xs"
+                            :disabled="alasanPenolakan.trim().length < 5"
+                            class="px-5 py-2 rounded-xl bg-[#BB080B] hover:bg-[#990609] disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold transition-all shadow-xs"
                         >
                             Konfirmasi Tolak Pendaftaran
                         </button>
                     </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Modal Konfirmasi Persetujuan Massal -->
+        <div x-show="modalSetujuiMassal" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
+            <div @click.away="modalSetujuiMassal = false" class="w-full max-w-md bg-white rounded-3xl border border-[#C9C5BE] shadow-xl p-6 space-y-4 text-xs">
+                <h3 class="font-extrabold text-sm text-[#191919]">Konfirmasi Persetujuan Massal</h3>
+                <p class="text-neutral-600 leading-relaxed">
+                    Apakah Anda yakin ingin menyetujui dan mengaktifkan <span class="font-bold text-[#191919]" x-text="terpilih.length"></span> akun Mahasiswa dan Dosen yang dipilih? Akun peran lain tidak ikut diproses.
+                </p>
+                <form action="{{ route('dasbor.super-admin.verifikasi-setujui-massal') }}" method="POST" class="space-y-4">
+                    @csrf
+                    <template x-for="id in terpilih" :key="id">
+                        <input type="hidden" name="ids[]" :value="id">
+                    </template>
+                    <div class="flex items-center justify-end gap-2 pt-2">
+                        <button type="button" @click="modalSetujuiMassal = false" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-[#C9C5BE] text-neutral-700 font-semibold hover:bg-[#F0EDE8] transition-colors">
+                            Tidak
+                        </button>
+                        <button type="submit" class="min-h-[40px] px-5 py-1.5 rounded-xl bg-[#1E6B37] hover:bg-[#16522A] text-white font-bold transition-colors">
+                            Ya, Setujui Terpilih
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Modal Konfirmasi Persetujuan Akun (Ya / Tidak) -->
+        <div x-show="modalSetujui" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
+            <div @click.away="modalSetujui = false" class="w-full max-w-md bg-white rounded-3xl border border-[#C9C5BE] shadow-xl p-6 space-y-4 text-xs">
+                <h3 class="font-extrabold text-sm text-[#191919]">Konfirmasi Persetujuan Akun</h3>
+                <p class="text-neutral-600 leading-relaxed">
+                    Apakah Anda yakin ingin menyetujui dan langsung mengaktifkan akun atas nama <span class="font-bold text-[#191919]" x-text="akunTerpilihNama"></span>?
+                </p>
+                <form :action="'{{ url('/dasbor/super-admin/verifikasi-akun') }}/' + akunTerpilihId + '/setujui'" method="POST" class="flex items-center justify-end gap-2 pt-2">
+                    @csrf
+                    <button type="button" @click="modalSetujui = false" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-[#C9C5BE] text-neutral-700 font-semibold hover:bg-[#F0EDE8] transition-colors">
+                        Tidak
+                    </button>
+                    <button type="submit" class="min-h-[40px] px-5 py-1.5 rounded-xl bg-[#1E6B37] hover:bg-[#16522A] text-white font-bold transition-colors">
+                        Ya
+                    </button>
                 </form>
             </div>
         </div>

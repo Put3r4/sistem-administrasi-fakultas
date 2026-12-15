@@ -68,6 +68,7 @@ class EnsureAccountIsActive
             if (
                 $request->routeIs('status-akun*')
                 || $request->routeIs('logout')
+                || $request->routeIs('sesi.tetap-aktif')
                 || $request->routeIs('berkas.lihat')
             ) {
                 return $next($request);

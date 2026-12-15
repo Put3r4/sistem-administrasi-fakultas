@@ -12,6 +12,12 @@
     @php
         $user = Auth::user();
         $bolehBatalkan = $user->punyaPeran([\App\Enums\PeranKode::AdminFakultas, \App\Enums\PeranKode::Dekan, \App\Enums\PeranKode::SuperAdmin]);
+        $pemohon = $dokumen->pemohonUtama();
+        $judulDokumen = $dokumen->labelJenisDokumen();
+        $identitasLabel = $pemohon?->profilDosen ? 'NIDN' : ($pemohon?->profilMahasiswa ? 'NIM' : null);
+        $identitasNilai = $pemohon?->profilDosen?->nidn ?? $pemohon?->profilMahasiswa?->nim ?? null;
+        $prodiPemohon = $pemohon?->profilDosen?->prodi?->nama ?? $pemohon?->profilMahasiswa?->prodi?->nama ?? '-';
+        $bisaUnduhPdf = $dokumen->punyaBerkasFisik() && ($dokumen->isSah() || $user->punyaPeran([\App\Enums\PeranKode::AdminFakultas, \App\Enums\PeranKode::Dekan, \App\Enums\PeranKode::WakilDekan, \App\Enums\PeranKode::SuperAdmin]));
     @endphp
 
     <div class="space-y-6 max-w-5xl mx-auto" x-data="{
@@ -25,7 +31,7 @@
                     <x-badge :status="$dokumen->status->value" ukuran="sm" />
                 </div>
                 <h1 class="text-lg sm:text-xl font-extrabold text-[#191919] tracking-tight">
-                    {{ $dokumen->pengajuan?->layanan?->nama ?? 'Surat Dinas Resmi FRS' }}
+                    {{ $judulDokumen }}
                 </h1>
                 <p class="text-xs text-neutral-500">
                     Diterbitkan pada: <strong class="text-[#191919] tabular-nums">{{ $dokumen->diterbitkan_pada ? $dokumen->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-' }}</strong> oleh {{ $dokumen->diterbitkanOleh?->name ?? 'Admin FRS' }}
@@ -43,10 +49,17 @@
                     <span>Laman Verifikasi QR</span>
                 </a>
 
-                @if($dokumen->berkas)
+                @if($bisaUnduhPdf)
                     <a 
-                        href="{{ route('berkas.lihat', $dokumen->berkas->id) }}" 
+                        href="{{ route('dokumen.lihat', $dokumen->id) }}" 
                         target="_blank"
+                        class="px-3.5 py-2 rounded-xl border border-[#1B4D89] text-[#1B4D89] hover:bg-blue-50 text-xs font-semibold transition-colors flex items-center gap-1.5 shadow-2xs"
+                    >
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                        <span>Lihat PDF</span>
+                    </a>
+                    <a 
+                        href="{{ route('dokumen.unduh', $dokumen->id) }}" 
                         class="px-3.5 py-2 rounded-xl bg-[#1B4D89] text-white hover:bg-[#153D6D] text-xs font-bold transition-colors flex items-center gap-1.5 shadow-2xs"
                     >
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
@@ -79,6 +92,14 @@
                 <div class="text-[11px] text-neutral-500 pl-7">
                     Dibatalkan oleh: <strong>{{ $dokumen->dibatalkanOleh?->name ?? 'Pimpinan' }}</strong> pada {{ $dokumen->dibatalkan_pada ? $dokumen->dibatalkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-' }}
                 </div>
+                @if($dokumen->pengajuan && $dokumen->pengajuan->status === \App\Enums\StatusPengajuan::DalamVerifikasi && $bolehBatalkan)
+                    <div class="pl-7 pt-1">
+                        <a href="{{ route('dasbor.admin-fakultas.antrean.show', $dokumen->pengajuan_id) }}" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1B4D89] text-white text-xs font-semibold hover:bg-[#153D6D] transition-colors">
+                            <span>Buka Antrean Verifikasi Tiket</span>
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                        </a>
+                    </div>
+                @endif
             </div>
         @endif
 
@@ -100,11 +121,16 @@
                     </div>
                     <div>
                         <dt class="text-neutral-500 text-[11px]">Pemohon:</dt>
-                        <dd class="font-semibold text-[#191919]">{{ $dokumen->pengajuan?->user?->name ?? '-' }} ({{ $dokumen->pengajuan?->user?->profilMahasiswa?->nim ?? '-' }})</dd>
+                        <dd class="font-semibold text-[#191919]">
+                            {{ $pemohon?->name ?? '-' }}
+                            @if($identitasLabel && $identitasNilai)
+                                ({{ $identitasLabel }}: {{ $identitasNilai }})
+                            @endif
+                        </dd>
                     </div>
                     <div>
-                        <dt class="text-neutral-500 text-[11px]">Program Studi:</dt>
-                        <dd class="text-neutral-800">{{ $dokumen->pengajuan?->user?->profilMahasiswa?->prodi?->nama ?? '-' }}</dd>
+                        <dt class="text-neutral-500 text-[11px]">Program Studi / Homebase:</dt>
+                        <dd class="text-neutral-800">{{ $prodiPemohon }}</dd>
                     </div>
                 </dl>
             </div>
@@ -152,9 +178,19 @@
                                 name="alasan_pembatalan" 
                                 rows="3" 
                                 required 
+                                minlength="5"
+                                maxlength="1000"
                                 placeholder="Jelaskan alasan pencabutan dokumen ini..."
                                 class="w-full p-3 rounded-xl border border-[#C9C5BE] text-xs text-[#191919]"
                             ></textarea>
+                        </div>
+
+                        <div class="p-3.5 rounded-xl bg-[#F0EDE8]/60 border border-[#C9C5BE]">
+                            <span class="block text-xs font-bold text-[#191919]">Tindak Lanjut Permohonan</span>
+                            <p class="text-xs text-[#191919] pt-1">
+                                <strong class="block">Batalkan Dokumen &amp; Kembalikan sebagai Perlu Revisi</strong>
+                                <span class="text-[11px] text-neutral-600">Dokumen lama dicabut permanen (QR lama tidak sah) dan permohonan kembali berstatus Perlu Revisi. Pemohon wajib memperbaiki data/berkas lalu mengirim ulang revisi sebelum dokumen baru dapat diterbitkan.</span>
+                            </p>
                         </div>
 
                         <div class="flex items-center justify-end gap-2 pt-2">

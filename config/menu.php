@@ -20,6 +20,7 @@ $menuMahasiswa = [
             ['kunci' => 'dasbor', 'label' => 'Dasbor', 'ikon' => 'dasbor', 'rute' => 'dasbor'],
             ['kunci' => 'layanan-saya', 'label' => 'Layanan Saya', 'ikon' => 'berkas', 'rute' => 'dasbor.mahasiswa.layanan-saya', 'modul' => 'M2 (Layanan Mahasiswa)'],
             ['kunci' => 'ajukan-layanan', 'label' => 'Ajukan Layanan', 'ikon' => 'tambah-dokumen', 'rute' => 'dasbor.mahasiswa.ajukan', 'modul' => 'M2 (Pengajuan Layanan Persuratan)'],
+            ['kunci' => 'pendaftaran-yudisium', 'label' => 'Pendaftaran Yudisium', 'ikon' => 'verifikasi', 'rute' => 'dasbor.mahasiswa.yudisium', 'modul' => 'M6 (Verifikasi Yudisium Bersama PA & Kaprodi)'],
             ['kunci' => 'dokumen-saya', 'label' => 'Dokumen Saya', 'ikon' => 'dokumen', 'rute' => 'dasbor.mahasiswa.dokumen', 'modul' => 'M3 (Penerbitan Dokumen QR)'],
         ],
     ],
@@ -66,13 +67,14 @@ $menuDosen = [
                 'label' => 'Tugas Jabatan',
                 'ikon' => 'tugas',
                 'rute' => 'dasbor.dosen.tugas-jabatan',
+                'gate' => 'tugas-jabatan-dosen',
                 'modul' => 'M2 (Persetujuan & Tugas Jabatan Dosen)',
                 'sub_items' => [
-                    ['kunci' => 'kaprodi', 'label' => 'Kaprodi Informatika', 'rute' => 'dasbor.dosen.tugas.kaprodi', 'modul' => 'M2 (Persetujuan Kaprodi)'],
-                    ['kunci' => 'sekprodi', 'label' => 'Sekprodi', 'rute' => 'dasbor.dosen.tugas.sekprodi', 'modul' => 'M2 (Persetujuan Sekprodi)'],
-                    ['kunci' => 'dosen-pa', 'label' => 'Dosen PA', 'rute' => 'dasbor.dosen.tugas.pa', 'modul' => 'M2 (Bimbingan Akademik Mahasiswa)'],
-                    ['kunci' => 'pembimbing', 'label' => 'Pembimbing', 'rute' => 'dasbor.dosen.tugas.pembimbing', 'modul' => 'M2 (Bimbingan Tugas Akhir/Skripsi)'],
-                    ['kunci' => 'kepala-lab', 'label' => 'Kepala Lab', 'rute' => 'dasbor.dosen.tugas.lab', 'modul' => 'M4 (Pengesahan Penggunaan Laboratorium)'],
+                    ['kunci' => 'kaprodi', 'label' => 'Kaprodi', 'rute' => 'dasbor.dosen.tugas.kaprodi', 'gate' => 'tugas-kaprodi', 'modul' => 'M2 (Pantauan & Rekomendasi Kaprodi)'],
+                    ['kunci' => 'sekprodi', 'label' => 'Sekprodi', 'rute' => 'dasbor.dosen.tugas.sekprodi', 'gate' => 'tugas-sekprodi', 'modul' => 'M2 (Pantauan Sekprodi)'],
+                    ['kunci' => 'dosen-pa', 'label' => 'Dosen PA', 'rute' => 'dasbor.dosen.tugas.pa', 'gate' => 'tugas-dosen-pa', 'modul' => 'M2 (Verifikasi Form 06 & Bimbingan PA)'],
+                    ['kunci' => 'pembimbing', 'label' => 'Pembimbing', 'rute' => 'dasbor.dosen.tugas.pembimbing', 'gate' => 'tugas-pembimbing', 'modul' => 'M2 (Bimbingan Tugas Akhir/Skripsi)'],
+                    ['kunci' => 'kepala-lab', 'label' => 'Kepala Lab', 'rute' => 'dasbor.dosen.laboratorium', 'gate' => 'tugas-kepala-lab', 'modul' => 'M4 (Pengesahan Penggunaan Laboratorium)'],
                 ],
             ],
             ['kunci' => 'konfirmasi-relasi', 'label' => 'Konfirmasi Relasi', 'ikon' => 'verifikasi', 'rute' => 'dasbor.dosen.konfirmasi-relasi', 'gate' => 'konfirmasi-relasi', 'modul' => 'M2 (Konfirmasi Relasi PA & Pembimbing)'],
@@ -108,6 +110,7 @@ $menuAdminFakultas = [
         'item' => [
             ['kunci' => 'dasbor', 'label' => 'Dasbor', 'ikon' => 'dasbor', 'rute' => 'dasbor'],
             ['kunci' => 'antrean-verifikasi', 'label' => 'Antrean Verifikasi', 'ikon' => 'verifikasi', 'rute' => 'dasbor.admin-fakultas.antrean', 'modul' => 'M3 (Verifikasi Berkas Masuk)'],
+            ['kunci' => 'perubahan-data', 'label' => 'Perubahan Data', 'ikon' => 'verifikasi-pengguna', 'rute' => 'dasbor.perubahan-data', 'gate' => 'lihat-antrean-perubahan-data', 'modul' => 'M2 (Persetujuan Perubahan Data Identitas)'],
             ['kunci' => 'dokumen-terbit', 'label' => 'Dokumen Terbit', 'ikon' => 'dokumen', 'rute' => 'dasbor.admin-fakultas.dokumen-terbit', 'modul' => 'M3 (Penerbitan Dokumen QR)'],
             ['kunci' => 'pembayaran', 'label' => 'Pembayaran', 'ikon' => 'keuangan', 'rute' => 'dasbor.admin-fakultas.pembayaran', 'modul' => 'M3 (Pencatatan Pembayaran)'],
         ],
@@ -126,6 +129,7 @@ $menuAdminFakultas = [
         'item' => [
             ['kunci' => 'prestasi', 'label' => 'Prestasi', 'ikon' => 'prestasi', 'rute' => 'dasbor.admin-fakultas.prestasi', 'modul' => 'M6 (Verifikasi Prestasi Mahasiswa)'],
             ['kunci' => 'pengumuman', 'label' => 'Pengumuman', 'ikon' => 'konten', 'rute' => 'dasbor.pengumuman.index', 'modul' => 'M7 (Pengumuman & Siaran Informasi Fakultas)'],
+            ['kunci' => 'periode-akademik', 'label' => 'Periode Akademik', 'ikon' => 'kalender', 'rute' => 'dasbor.admin-fakultas.periode-akademik', 'gate' => 'lihat-periode-akademik', 'modul' => 'M5 (Pengaturan & Buka Tutup Periode Akademik)'],
             ['kunci' => 'laporan', 'label' => 'Laporan dan Ekspor', 'ikon' => 'grafik', 'rute' => 'dasbor.admin-fakultas.laporan', 'modul' => 'M5 (Laporan & Ekspor Data Administrasi)'],
             ['kunci' => 'notifikasi', 'label' => 'Notifikasi', 'ikon' => 'lonceng', 'rute' => 'notifikasi'],
         ],
@@ -212,6 +216,7 @@ $menuSuperAdmin = [
         'item' => [
             ['kunci' => 'verifikasi-akun', 'label' => 'Verifikasi Akun', 'ikon' => 'verifikasi-pengguna', 'rute' => 'dasbor.super-admin.verifikasi-akun', 'gate' => 'verifikasi-akun', 'modul' => 'M2 (Verifikasi Akun Mahasiswa & Dosen Baru)'],
             ['kunci' => 'kelola-akun', 'label' => 'Kelola Akun', 'ikon' => 'peran', 'rute' => 'dasbor.super-admin.kelola-akun', 'gate' => 'kelola-akun', 'modul' => 'M2 (Kelola Akun, Status & Perpanjangan)'],
+            ['kunci' => 'perubahan-data', 'label' => 'Perubahan Data', 'ikon' => 'verifikasi-pengguna', 'rute' => 'dasbor.perubahan-data', 'gate' => 'lihat-antrean-perubahan-data', 'modul' => 'M2 (Persetujuan Perubahan Data Identitas)'],
             ['kunci' => 'periode-akademik', 'label' => 'Periode Akademik', 'ikon' => 'kalender', 'rute' => 'dasbor.super-admin.periode-akademik', 'gate' => 'lihat-periode-akademik', 'modul' => 'M5 (Pengaturan & Buka Tutup Periode Akademik)'],
             ['kunci' => 'jabatan-dosen', 'label' => 'Jabatan Dosen', 'ikon' => 'tugas', 'rute' => 'dasbor.super-admin.jabatan-dosen', 'gate' => 'kelola-jabatan-dosen', 'modul' => 'M2 (Manajemen Jabatan Dosen Per Prodi)'],
             [

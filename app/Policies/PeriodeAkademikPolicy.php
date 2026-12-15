@@ -42,6 +42,7 @@ class PeriodeAkademikPolicy
         return $user->punyaPeran([
             PeranKode::Dekan,
             PeranKode::SuperAdmin,
+            PeranKode::AdminFakultas,
         ]);
     }
 
@@ -53,6 +54,7 @@ class PeriodeAkademikPolicy
         return $user->punyaPeran([
             PeranKode::Dekan,
             PeranKode::SuperAdmin,
+            PeranKode::AdminFakultas,
         ]);
     }
 
@@ -64,6 +66,7 @@ class PeriodeAkademikPolicy
         return $user->punyaPeran([
             PeranKode::Dekan,
             PeranKode::SuperAdmin,
+            PeranKode::AdminFakultas,
         ]);
     }
 
@@ -75,6 +78,7 @@ class PeriodeAkademikPolicy
         return $user->punyaPeran([
             PeranKode::Dekan,
             PeranKode::SuperAdmin,
+            PeranKode::AdminFakultas,
         ]);
     }
 
@@ -86,6 +90,7 @@ class PeriodeAkademikPolicy
         return $user->punyaPeran([
             PeranKode::Dekan,
             PeranKode::SuperAdmin,
+            PeranKode::AdminFakultas,
         ]);
     }
 
@@ -97,6 +102,7 @@ class PeriodeAkademikPolicy
         return $user->punyaPeran([
             PeranKode::Dekan,
             PeranKode::SuperAdmin,
+            PeranKode::AdminFakultas,
         ]);
     }
 }

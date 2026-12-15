@@ -29,6 +29,7 @@ class Dokumen extends Model
         'kode_surat',
         'nomor_urut',
         'tahun',
+        'tahun_akademik',
         'token_qr',
         'hash_sha256',
         'path_berkas',
@@ -61,6 +62,7 @@ class Dokumen extends Model
             'dibatalkan_pada' => 'datetime',
             'nomor_urut' => 'integer',
             'tahun' => 'integer',
+            'tahun_akademik' => 'integer',
             'ukuran_bita' => 'integer',
             'versi_skema_qr' => 'integer',
         ];
@@ -168,5 +170,109 @@ class Dokumen extends Model
     public function isDibatalkan(): bool
     {
         return $this->status === StatusDokumen::Dibatalkan;
+    }
+
+    /**
+     * Cek apakah dokumen memiliki berkas fisik PDF yang dapat dilihat/diunduh.
+     */
+    public function punyaBerkasFisik(): bool
+    {
+        return filled($this->path_berkas) || $this->berkas !== null;
+    }
+
+    /**
+     * Susun label jenis dokumen yang deskriptif untuk seluruh jenis layanan dan disposisi sarpras.
+     */
+    public function labelJenisDokumen(): string
+    {
+        if ($this->peminjamanRuangan) {
+            return 'Lembar Disposisi Peminjaman Ruangan - '.($this->peminjamanRuangan->ruangan?->nama ?? 'Sarpras');
+        }
+
+        if ($this->peminjamanInventaris) {
+            return 'Lembar Disposisi Peminjaman Inventaris ('.$this->peminjamanInventaris->nomor_peminjaman.')';
+        }
+
+        $jenisTersimpan = trim((string) ($this->jenis_dokumen ?? ''));
+        $kodeSurat = $this->kode_surat instanceof KodeSurat ? $this->kode_surat->value : (string) $this->kode_surat;
+
+        // Untuk layanan multi-dokumen (Peminjaman Gedung: PP & PIK), tampilkan judul spesifik tiap surat.
+        if (in_array($kodeSurat, [KodeSurat::PP->value, KodeSurat::PIK->value], true)
+            && $this->pengajuan?->layanan?->kode === '05_peminjaman_gedung'
+            && $jenisTersimpan !== '') {
+            return $jenisTersimpan;
+        }
+
+        if ($this->pengajuan?->layanan?->nama) {
+            return $this->pengajuan->layanan->nama;
+        }
+
+        if ($jenisTersimpan !== '' && ! in_array(strtolower($jenisTersimpan), ['disposisi_ruangan', 'disposisi_inventaris', 'surat_keterangan', 'surat_resmi', 'surat_dinas'], true)) {
+            return $jenisTersimpan;
+        }
+
+        return 'Surat Resmi';
+    }
+
+    /**
+     * Ambil pengguna pemohon utama dari dokumen (pengajuan layanan maupun disposisi sarpras).
+     */
+    public function pemohonUtama(): ?User
+    {
+        return $this->pengajuan?->user
+            ?? $this->peminjamanRuangan?->user
+            ?? $this->peminjamanInventaris?->user;
+    }
+
+    /**
+     * Nama berkas unduhan: [Nomor Surat]_[Kategori Surat]_[Nama Pemohon].pdf
+     * Contoh: 0002-UTS-FRS-SPP-XII-2026_Surat Permohonan Data Penelitian_Saputra Budiman.pdf
+     */
+    public function namaFileUnduhan(): string
+    {
+        $this->loadMissing([
+            'pengajuan.layanan',
+            'pengajuan.user',
+            'peminjamanRuangan.ruangan',
+            'peminjamanRuangan.user',
+            'peminjamanInventaris.user',
+        ]);
+
+        $nomor = $this->bersihkanSegmenNamaFile(
+            str_replace('/', '-', (string) ($this->nomor_surat ?: 'tanpa-nomor')),
+            gantiSpasiDengan: '-'
+        );
+        $kategori = $this->bersihkanSegmenNamaFile($this->labelJenisDokumen());
+        $pemohon = $this->bersihkanSegmenNamaFile($this->namaPemohonUntukBerkas());
+
+        $nama = trim($nomor.'_'.$kategori.'_'.$pemohon, '._ ');
+
+        return ($nama !== '' ? $nama : 'dokumen').'.pdf';
+    }
+
+    protected function namaPemohonUntukBerkas(): string
+    {
+        $dariSnapshot = trim((string) data_get($this->pengajuan?->snapshot_data, 'pemohon.nama', ''));
+        if ($dariSnapshot !== '') {
+            return $dariSnapshot;
+        }
+
+        $pemohon = $this->pemohonUtama();
+        if ($pemohon) {
+            return trim((string) ($pemohon->nama ?: $pemohon->name ?: ''));
+        }
+
+        return 'Pemohon';
+    }
+
+    /**
+     * Buang karakter tidak aman untuk nama berkas lintas OS, tanpa menghapus spasi (kecuali diminta).
+     */
+    protected function bersihkanSegmenNamaFile(string $teks, string $gantiSpasiDengan = ' '): string
+    {
+        $teks = preg_replace('/[<>:"\/\\\\|?*\x00-\x1F]+/u', ' ', $teks) ?? $teks;
+        $teks = preg_replace('/\s+/u', $gantiSpasiDengan === ' ' ? ' ' : $gantiSpasiDengan, trim($teks)) ?? trim($teks);
+
+        return trim($teks, " ._\t\n\r\0\x0B");
     }
 }

@@ -21,10 +21,12 @@ use Database\Seeders\RuanganSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\MenyiapkanSwafotoInventaris;
 use Tests\TestCase;
 
 class TahapM48StokInventarisTest extends TestCase
 {
+    use MenyiapkanSwafotoInventaris;
     use RefreshDatabase;
 
     protected User $mahasiswa;
@@ -101,14 +103,14 @@ class TahapM48StokInventarisTest extends TestCase
 
         // Stok proyektor adalah 3 unit.
         // Permohonan A meminta 2 unit.
-        $pinjamA = $service->ajukan(
+        $pinjamA = $this->ajukanInventarisDenganSelfie(
             $this->mahasiswa,
             ['tanggal_pinjam' => $tglPinjam, 'rencana_kembali' => $tglKembali, 'keperluan' => 'Seminar Proposal A'],
             [['inventaris_id' => $this->proyektor->id, 'jumlah' => 2]]
         );
 
         // Permohonan B meminta 2 unit (lolos pengajuan karena stok tercatat saat diajukan masih 3).
-        $pinjamB = $service->ajukan(
+        $pinjamB = $this->ajukanInventarisDenganSelfie(
             $this->mahasiswa,
             ['tanggal_pinjam' => $tglPinjam, 'rencana_kembali' => $tglKembali, 'keperluan' => 'Seminar Proposal B'],
             [['inventaris_id' => $this->proyektor->id, 'jumlah' => 2]]
@@ -119,15 +121,17 @@ class TahapM48StokInventarisTest extends TestCase
         $this->assertEquals(3, $this->proyektor->fresh()->tersedia);
 
         // 1. Admin menyetujui Permohonan A -> Berhasil, stok berkurang 2 menjadi 1 unit.
+        $this->tandaiBerkasInventarisSiapDisetujui($pinjamA, $this->adminFakultas);
         $responseA = $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.sarpras.inventaris.setujui', $pinjamA));
 
         $responseA->assertSessionHasNoErrors();
-        $this->assertEquals(StatusPeminjamanInventaris::Disetujui, $pinjamA->fresh()->status);
+        $this->assertEquals(StatusPeminjamanInventaris::Dipinjam, $pinjamA->fresh()->status);
         $this->assertEquals(1, $this->proyektor->fresh()->tersedia);
         $this->assertNotNull($pinjamA->fresh()->dokumen_id);
 
         // 2. Admin mencoba menyetujui Permohonan B -> Gagal bersih karena stok sisa 1 (kurang dari 2 diminta).
+        $this->tandaiBerkasInventarisSiapDisetujui($pinjamB, $this->adminFakultas);
         $responseB = $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.sarpras.inventaris.setujui', $pinjamB));
 
@@ -139,15 +143,14 @@ class TahapM48StokInventarisTest extends TestCase
     }
 
     /**
-     * Uji 2: Stok berkurang tepat saat Disetujui dan tidak berubah lagi saat serah terima (tidak ada pengurangan ganda).
+     * Uji 2: Stok berkurang tepat saat Setujui → Dipinjam (sekali, tanpa pengurangan ganda).
      */
-    public function test_stok_berkurang_tepat_saat_disetujui_dan_tidak_berubah_lagi_saat_serah_terima(): void
+    public function test_stok_berkurang_tepat_saat_setujui_menjadi_dipinjam(): void
     {
         $this->proyektor->update(['total' => 5, 'tersedia' => 5]);
-        $service = app(PeminjamanInventarisService::class);
         $tglPinjam = now('Asia/Makassar')->addDays(2)->toDateString();
 
-        $pinjam = $service->ajukan(
+        $pinjam = $this->ajukanInventarisDenganSelfie(
             $this->mahasiswa,
             ['tanggal_pinjam' => $tglPinjam, 'rencana_kembali' => $tglPinjam, 'keperluan' => 'Workshop Jaringan'],
             [['inventaris_id' => $this->proyektor->id, 'jumlah' => 2]]
@@ -156,23 +159,15 @@ class TahapM48StokInventarisTest extends TestCase
         // Saat diajukan: stok tetap 5
         $this->assertEquals(5, $this->proyektor->fresh()->tersedia);
 
-        // Saat disetujui: stok langsung berkurang tepat 2 unit menjadi 3
+        // Saat disetujui: stok langsung berkurang tepat 2 unit menjadi 3, status Dipinjam
+        $this->tandaiBerkasInventarisSiapDisetujui($pinjam, $this->adminFakultas);
         $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.sarpras.inventaris.setujui', $pinjam))
             ->assertSessionHasNoErrors();
 
-        $this->assertEquals(StatusPeminjamanInventaris::Disetujui, $pinjam->fresh()->status);
-        $this->assertEquals(3, $this->proyektor->fresh()->tersedia);
-
-        // Saat serah terima fisik: status menjadi Dipinjam dan stok TETAP 3 (tidak terpotong lagi)
-        $this->actingAs($this->adminFakultas)
-            ->post(route('dasbor.admin-fakultas.sarpras.inventaris.serah-terima', $pinjam), [
-                'catatan_serah_terima' => 'Diserahkan unit dan kabel power.',
-            ])
-            ->assertSessionHasNoErrors();
-
         $this->assertEquals(StatusPeminjamanInventaris::Dipinjam, $pinjam->fresh()->status);
-        $this->assertEquals(3, $this->proyektor->fresh()->tersedia, 'Stok tidak boleh berkurang ganda saat serah terima');
+        $this->assertEquals(3, $this->proyektor->fresh()->tersedia);
+        $this->assertNotNull($pinjam->fresh()->diserahkan_pada);
     }
 
     /**
@@ -185,7 +180,7 @@ class TahapM48StokInventarisTest extends TestCase
         $tglPinjam = now('Asia/Makassar')->addDays(2)->toDateString();
 
         // 1. Kasus Ditolak oleh Admin
-        $pinjam1 = $service->ajukan(
+        $pinjam1 = $this->ajukanInventarisDenganSelfie(
             $this->mahasiswa,
             ['tanggal_pinjam' => $tglPinjam, 'rencana_kembali' => $tglPinjam, 'keperluan' => 'Kegiatan 1'],
             [['inventaris_id' => $this->proyektor->id, 'jumlah' => 2]]
@@ -198,11 +193,11 @@ class TahapM48StokInventarisTest extends TestCase
             ])
             ->assertSessionHasNoErrors();
 
-        $this->assertEquals(StatusPeminjamanInventaris::Ditolak, $pinjam1->fresh()->status);
-        $this->assertEquals(5, $this->proyektor->fresh()->tersedia, 'Stok tetap utuh setelah ditolak');
+        $this->assertEquals(StatusPeminjamanInventaris::PerluRevisi, $pinjam1->fresh()->status);
+        $this->assertEquals(5, $this->proyektor->fresh()->tersedia, 'Stok tetap utuh setelah dikembalikan untuk perbaikan');
 
         // 2. Kasus Dibatalkan oleh Pemohon
-        $pinjam2 = $service->ajukan(
+        $pinjam2 = $this->ajukanInventarisDenganSelfie(
             $this->mahasiswa,
             ['tanggal_pinjam' => $tglPinjam, 'rencana_kembali' => $tglPinjam, 'keperluan' => 'Kegiatan 2'],
             [['inventaris_id' => $this->proyektor->id, 'jumlah' => 2]]
@@ -220,51 +215,55 @@ class TahapM48StokInventarisTest extends TestCase
     }
 
     /**
-     * Uji 4: Pencabutan disposisi sebelum serah terima memulihkan stok; sesudah serah terima tidak mengubah stok.
+     * Uji 4: Pencabutan pada status legacy Disetujui memulihkan stok; pada Dipinjam tidak mengubah stok.
      */
-    public function test_pencabutan_disposisi_sebelum_serah_terima_memulihkan_stok_sesudah_serah_terima_tidak_mengubah_stok(): void
+    public function test_pencabutan_disposisi_legacy_disetujui_memulihkan_stok_saat_dipinjam_tidak_mengubah_stok(): void
     {
         $this->proyektor->update(['total' => 5, 'tersedia' => 5]);
         $service = app(PeminjamanInventarisService::class);
         $penerbitanService = app(PenerbitanService::class);
         $tglPinjam = now('Asia/Makassar')->addDays(3)->toDateString();
 
-        // Kasus A: Dicabut SEBELUM serah terima (status Disetujui)
-        $pinjamA = $service->ajukan(
+        // Kasus A: Status legacy Disetujui (belum Digabung serah terima) — pencabutan memulihkan stok
+        $pinjamA = $this->ajukanInventarisDenganSelfie(
             $this->mahasiswa,
             ['tanggal_pinjam' => $tglPinjam, 'rencana_kembali' => $tglPinjam, 'keperluan' => 'Kegiatan A'],
             [['inventaris_id' => $this->proyektor->id, 'jumlah' => 2]]
         );
+        $this->tandaiBerkasInventarisSiapDisetujui($pinjamA, $this->adminFakultas);
         $service->setujui($pinjamA, $this->adminFakultas);
+        $pinjamA->update([
+            'status' => StatusPeminjamanInventaris::Disetujui,
+            'petugas_serah_terima_id' => null,
+            'diserahkan_pada' => null,
+            'catatan_serah_terima' => null,
+        ]);
         $this->assertEquals(3, $this->proyektor->fresh()->tersedia);
 
         $dokumenA = $pinjamA->fresh()->dokumen;
         $this->assertNotNull($dokumenA);
 
-        // Dekan membatalkan disposisi sebelum serah terima fisik
         $penerbitanService->batalkanDokumen($dokumenA, 'Agenda fakultas dibatalkan pimpinan.', $this->dekan);
 
         $this->assertEquals(StatusDokumen::Dibatalkan, $dokumenA->fresh()->status);
-        $this->assertEquals(StatusPeminjamanInventaris::Dibatalkan, $pinjamA->fresh()->status);
+        $this->assertEquals(StatusPeminjamanInventaris::Diajukan, $pinjamA->fresh()->status);
         $this->assertEquals(5, $this->proyektor->fresh()->tersedia, 'Stok pulih kembali ke nilai semula (5)');
 
-        // Kasus B: Dicabut SESUDAH serah terima (status Dipinjam)
-        $pinjamB = $service->ajukan(
+        // Kasus B: Dicabut saat Dipinjam (happy path baru) — stok tidak berubah
+        $pinjamB = $this->ajukanInventarisDenganSelfie(
             $this->mahasiswa,
             ['tanggal_pinjam' => $tglPinjam, 'rencana_kembali' => $tglPinjam, 'keperluan' => 'Kegiatan B'],
             [['inventaris_id' => $this->proyektor->id, 'jumlah' => 2]]
         );
+        $this->tandaiBerkasInventarisSiapDisetujui($pinjamB, $this->adminFakultas);
         $service->setujui($pinjamB, $this->adminFakultas);
         $this->assertEquals(3, $this->proyektor->fresh()->tersedia);
-
-        $service->serahTerima($pinjamB, $this->adminFakultas, 'Barang diserahkan.');
         $this->assertEquals(StatusPeminjamanInventaris::Dipinjam, $pinjamB->fresh()->status);
 
         $dokumenB = $pinjamB->fresh()->dokumen;
         $penerbitanService->batalkanDokumen($dokumenB, 'Disposisi dicabut karena alasan ketertiban.', $this->dekan);
 
         $this->assertEquals(StatusDokumen::Dibatalkan, $dokumenB->fresh()->status);
-        // Status tetap Dipinjam (barang masih di tangan peminjam) dan stok TIDAK berubah
         $this->assertEquals(StatusPeminjamanInventaris::Dipinjam, $pinjamB->fresh()->status);
         $this->assertEquals(3, $this->proyektor->fresh()->tersedia, 'Stok fisik tidak berubah karena barang belum dikembalikan');
     }
@@ -279,16 +278,17 @@ class TahapM48StokInventarisTest extends TestCase
         $tglPinjam = now('Asia/Makassar')->toDateString();
 
         // 1. Pengembalian semua layak (pinjam 3, kembali layak 3)
-        $pinjam1 = $service->ajukan(
+        $pinjam1 = $this->ajukanInventarisDenganSelfie(
             $this->mahasiswa,
             ['tanggal_pinjam' => $tglPinjam, 'rencana_kembali' => $tglPinjam, 'keperluan' => 'Uji Semua Layak'],
             [['inventaris_id' => $this->proyektor->id, 'jumlah' => 3]]
         );
+        $this->tandaiBerkasInventarisSiapDisetujui($pinjam1, $this->adminFakultas);
         $service->setujui($pinjam1, $this->adminFakultas);
-        $service->serahTerima($pinjam1, $this->adminFakultas);
         $this->assertEquals(7, $this->proyektor->fresh()->tersedia);
 
         $detail1 = $pinjam1->details->first();
+        $this->unggahSwafotoPengembalian($pinjam1);
         $service->prosesPengembalian($pinjam1, $this->adminFakultas, [
             [
                 'detail_id' => $detail1->id,
@@ -303,16 +303,17 @@ class TahapM48StokInventarisTest extends TestCase
         $this->assertEquals(10, $this->proyektor->fresh()->tersedia, 'Stok pulih penuh menjadi 10');
 
         // 2. Pengembalian dengan rusak dan hilang (pinjam 3: 1 layak, 1 rusak, 1 hilang)
-        $pinjam2 = $service->ajukan(
+        $pinjam2 = $this->ajukanInventarisDenganSelfie(
             $this->mahasiswa,
             ['tanggal_pinjam' => $tglPinjam, 'rencana_kembali' => $tglPinjam, 'keperluan' => 'Uji Rusak & Hilang'],
             [['inventaris_id' => $this->proyektor->id, 'jumlah' => 3]]
         );
+        $this->tandaiBerkasInventarisSiapDisetujui($pinjam2, $this->adminFakultas);
         $service->setujui($pinjam2, $this->adminFakultas);
-        $service->serahTerima($pinjam2, $this->adminFakultas);
         $this->assertEquals(7, $this->proyektor->fresh()->tersedia);
 
         $detail2 = $pinjam2->details->first();
+        $this->unggahSwafotoPengembalian($pinjam2);
         $service->prosesPengembalian($pinjam2, $this->adminFakultas, [
             [
                 'detail_id' => $detail2->id,
@@ -337,13 +338,14 @@ class TahapM48StokInventarisTest extends TestCase
         $service = app(PeminjamanInventarisService::class);
         $tglPinjam = now('Asia/Makassar')->toDateString();
 
-        $pinjam = $service->ajukan(
+        $pinjam = $this->ajukanInventarisDenganSelfie(
             $this->mahasiswa,
             ['tanggal_pinjam' => $tglPinjam, 'rencana_kembali' => $tglPinjam, 'keperluan' => 'Uji Validasi'],
             [['inventaris_id' => $this->proyektor->id, 'jumlah' => 3]]
         );
+        $this->tandaiBerkasInventarisSiapDisetujui($pinjam, $this->adminFakultas);
         $service->setujui($pinjam, $this->adminFakultas);
-        $service->serahTerima($pinjam, $this->adminFakultas);
+        $this->unggahSwafotoPengembalian($pinjam);
 
         $detail = $pinjam->details->first();
 
@@ -375,7 +377,7 @@ class TahapM48StokInventarisTest extends TestCase
             ]);
         $responseLebih->assertSessionHasErrors('items');
 
-        $this->assertEquals(StatusPeminjamanInventaris::Dipinjam, $pinjam->fresh()->status);
+        $this->assertEquals(StatusPeminjamanInventaris::Dikembalikan, $pinjam->fresh()->status);
     }
 
     /**
@@ -388,21 +390,22 @@ class TahapM48StokInventarisTest extends TestCase
         $tglPinjam = now('Asia/Makassar')->toDateString();
 
         // Permohonan 1: 2 unit disetujui (aktif)
-        $pinjam1 = $service->ajukan(
+        $pinjam1 = $this->ajukanInventarisDenganSelfie(
             $this->mahasiswa,
             ['tanggal_pinjam' => $tglPinjam, 'rencana_kembali' => $tglPinjam, 'keperluan' => 'Peminjaman 1'],
             [['inventaris_id' => $this->proyektor->id, 'jumlah' => 2]]
         );
+        $this->tandaiBerkasInventarisSiapDisetujui($pinjam1, $this->adminFakultas);
         $service->setujui($pinjam1, $this->adminFakultas);
 
         // Permohonan 2: 2 unit sedang dipinjam (aktif)
-        $pinjam2 = $service->ajukan(
+        $pinjam2 = $this->ajukanInventarisDenganSelfie(
             $this->mahasiswa,
             ['tanggal_pinjam' => $tglPinjam, 'rencana_kembali' => $tglPinjam, 'keperluan' => 'Peminjaman 2'],
             [['inventaris_id' => $this->proyektor->id, 'jumlah' => 2]]
         );
+        $this->tandaiBerkasInventarisSiapDisetujui($pinjam2, $this->adminFakultas);
         $service->setujui($pinjam2, $this->adminFakultas);
-        $service->serahTerima($pinjam2, $this->adminFakultas);
 
         // Total sedang dipinjam aktif = 2 + 2 = 4 unit
         $this->assertEquals(4, $this->proyektor->jumlahSedangDipinjam());
@@ -411,7 +414,6 @@ class TahapM48StokInventarisTest extends TestCase
         $responseUpdate = $this->actingAs($this->superAdmin)
             ->put(route('dasbor.super-admin.master-data.inventaris.update', $this->proyektor), [
                 'nama' => $this->proyektor->nama,
-                'kode' => $this->proyektor->kode,
                 'kategori_id' => $this->kategori->id,
                 'ruangan_id' => $this->labDasar->id,
                 'total' => 3,

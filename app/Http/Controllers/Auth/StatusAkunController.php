@@ -30,14 +30,23 @@ class StatusAkunController extends Controller
 
         // Ambil berkas identitas yang dilampirkan pengguna (jika ada)
         $berkas = null;
+        $riwayatPenolakan = collect();
         if ($user) {
             $berkasProfil = BerkasProfil::where('user_id', $user->id)->latest()->first();
             $berkas = $berkasProfil?->berkas;
+
+            $riwayatPenolakan = AuditLog::where('aksi', 'verifikasi_akun_ditolak')
+                ->where('objek_tipe', 'User')
+                ->where('objek_id', (string) $user->id)
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->get();
         }
 
         return view('auth.status-akun', [
             'user' => $user,
             'berkas' => $berkas,
+            'riwayatPenolakan' => $riwayatPenolakan,
         ]);
     }
 
@@ -151,7 +160,7 @@ class StatusAkunController extends Controller
 
         return redirect()->route('status-akun')->with(
             'status',
-            'Perbaikan data berhasil diajukan! Akun Anda kini kembali berstatus menunggu verifikasi oleh Super Admin.'
+            'Perbaikan data berhasil diajukan! Silakan tunggu konfirmasi akun Anda.'
         );
     }
 }
