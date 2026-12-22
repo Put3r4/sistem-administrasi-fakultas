@@ -238,50 +238,58 @@
             </div>
 
             <!-- Slot Berkas Unggahan -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-[#C9C5BE]">
-                <div class="space-y-1.5">
-                    <label for="sertifikat" class="block text-xs font-bold text-[#191919] uppercase tracking-wider">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-slate-warm">
+                <div class="space-y-2">
+                    <label for="sertifikat" class="block text-xs font-bold text-carbon uppercase tracking-wider">
                         Sertifikat / Piagam (Opsional jika tidak ganti)
                     </label>
-                    <p class="text-[11px] text-[#66625C]">
-                        Berkas saat ini: 
-                        @if($prestasi->sertifikat)
-                            <a href="{{ route('berkas.lihat', $prestasi->berkas_sertifikat_id) }}" target="_blank" class="text-[#BB080B] font-bold hover:underline">
-                                {{ $prestasi->sertifikat->nama_asli }}
-                            </a>
-                        @else
-                            -
-                        @endif
-                    </p>
+                    @if($prestasi->sertifikat)
+                        <div class="space-y-2 rounded-md border border-slate-warm bg-carrara/50 p-3 text-xs">
+                            <p class="text-carbon-muted">
+                                Berkas saat ini: <span class="font-medium text-carbon break-all">{{ $prestasi->sertifikat->nama_asli }}</span>
+                            </p>
+                            <x-aksi-berkas
+                                :lihat-url="route('berkas.lihat', $prestasi->berkas_sertifikat_id)"
+                                :unduh-url="route('berkas.unduh', $prestasi->berkas_sertifikat_id)"
+                                label-lihat="Lihat Berkas"
+                            />
+                        </div>
+                    @else
+                        <p class="text-xs text-carbon-muted">Berkas saat ini: -</p>
+                    @endif
                     <input 
                         type="file" 
                         id="sertifikat" 
                         name="sertifikat" 
                         accept=".pdf,.jpg,.jpeg,.png"
-                        class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#E8E5DF] file:text-[#191919] hover:file:bg-[#C9C5BE]"
+                        class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm text-xs text-carbon file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-chalk file:text-carbon hover:file:bg-slate-warm"
                     >
                 </div>
 
-                <div class="space-y-1.5">
-                    <label for="dokumentasi" class="block text-xs font-bold text-[#191919] uppercase tracking-wider">
+                <div class="space-y-2">
+                    <label for="dokumentasi" class="block text-xs font-bold text-carbon uppercase tracking-wider">
                         Foto Dokumentasi (Opsional)
                     </label>
-                    <p class="text-[11px] text-[#66625C]">
-                        Berkas saat ini: 
-                        @if($prestasi->dokumentasi)
-                            <a href="{{ route('berkas.lihat', $prestasi->berkas_dokumentasi_id) }}" target="_blank" class="text-[#BB080B] font-bold hover:underline">
-                                {{ $prestasi->dokumentasi->nama_asli }}
-                            </a>
-                        @else
-                            (Belum ada)
-                        @endif
-                    </p>
+                    @if($prestasi->dokumentasi)
+                        <div class="space-y-2 rounded-md border border-slate-warm bg-carrara/50 p-3 text-xs">
+                            <p class="text-carbon-muted">
+                                Berkas saat ini: <span class="font-medium text-carbon break-all">{{ $prestasi->dokumentasi->nama_asli }}</span>
+                            </p>
+                            <x-aksi-berkas
+                                :lihat-url="route('berkas.lihat', $prestasi->berkas_dokumentasi_id)"
+                                :unduh-url="route('berkas.unduh', $prestasi->berkas_dokumentasi_id)"
+                                label-lihat="Lihat Berkas"
+                            />
+                        </div>
+                    @else
+                        <p class="text-xs text-carbon-muted">Berkas saat ini: (Belum ada)</p>
+                    @endif
                     <input 
                         type="file" 
                         id="dokumentasi" 
                         name="dokumentasi" 
                         accept=".pdf,.jpg,.jpeg,.png"
-                        class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#E8E5DF] file:text-[#191919] hover:file:bg-[#C9C5BE]"
+                        class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm text-xs text-carbon file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-chalk file:text-carbon hover:file:bg-slate-warm"
                     >
                 </div>
             </div>

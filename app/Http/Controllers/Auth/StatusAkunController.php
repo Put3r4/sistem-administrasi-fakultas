@@ -7,16 +7,15 @@ use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
-use App\Models\Berkas;
 use App\Models\BerkasProfil;
 use App\Models\User;
 use App\Notifications\AkunPerluVerifikasi;
+use App\Services\BerkasService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
-use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 class StatusAkunController extends Controller
@@ -32,7 +31,7 @@ class StatusAkunController extends Controller
         $berkas = null;
         $riwayatPenolakan = collect();
         if ($user) {
-            $berkasProfil = BerkasProfil::where('user_id', $user->id)->latest()->first();
+            $berkasProfil = BerkasProfil::where('user_id', $user->id)->latest('id')->first();
             $berkas = $berkasProfil?->berkas;
 
             $riwayatPenolakan = AuditLog::where('aksi', 'verifikasi_akun_ditolak')
@@ -66,14 +65,14 @@ class StatusAkunController extends Controller
         $request->validate([
             'nama' => ['required', 'string', 'max:150'],
             'no_wa' => ['required', 'string', 'regex:/^(\+62|62|0)8[1-9][0-9]{6,11}$/'],
-            'berkas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
+            'berkas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
             'alamat' => ['nullable', 'string'],
         ], [
             'nama.required' => 'Nama lengkap wajib diisi.',
             'no_wa.required' => 'Nomor WhatsApp wajib diisi.',
             'no_wa.regex' => 'Nomor WhatsApp harus berformat nomor Indonesia yang valid.',
             'berkas.mimes' => 'Berkas harus berformat JPG, JPEG, PNG, atau PDF.',
-            'berkas.max' => 'Ukuran berkas maksimal 10 MB.',
+            'berkas.max' => 'Ukuran berkas maksimal 2 MB.',
         ]);
 
         DB::transaction(function () use ($request, $user) {
@@ -99,14 +98,8 @@ class StatusAkunController extends Controller
                 ]);
             }
 
-            // 3. Simpan berkas baru (jika diunggah)
+            // 3. Simpan berkas baru (maksimal 2 berkas unik per jenis: sebelumnya & terbaru)
             if ($request->hasFile('berkas')) {
-                $file = $request->file('berkas');
-                $ext = $file->getClientOriginalExtension() ?: 'bin';
-                $randomName = Str::random(40).'.'.$ext;
-                $pathPrivat = $file->storeAs('berkas/identitas', $randomName, 'local');
-                $hashSha256 = hash_file('sha256', $file->getRealPath());
-
                 $peranKode = $user->perans->first()?->kode ?? 'mahasiswa';
                 $jenisBerkas = match ($peranKode) {
                     'mahasiswa' => JenisBerkas::Ktm,
@@ -114,30 +107,11 @@ class StatusAkunController extends Controller
                     default => JenisBerkas::SkJabatan,
                 };
 
-                // Dapatkan versi berkas terakhir
-                $versiTerakhir = BerkasProfil::where('user_id', $user->id)->count() + 1;
-
-                $berkasBaru = Berkas::create([
-                    'pengajuan_id' => null,
-                    'persyaratan_id' => null,
-                    'jenis' => $jenisBerkas,
-                    'versi' => $versiTerakhir,
-                    'aktif' => true,
-                    'path_privat' => $pathPrivat,
-                    'nama_asli' => $file->getClientOriginalName(),
-                    'mime' => $file->getClientMimeType() ?: 'application/octet-stream',
-                    'ukuran' => $file->getSize(),
-                    'hash_sha256' => $hashSha256,
-                    'sensitif' => true,
-                    'diunggah_oleh' => $user->id,
-                ]);
-
-                BerkasProfil::create([
-                    'user_id' => $user->id,
-                    'jenis' => $jenisBerkas->value,
-                    'periode_id' => null,
-                    'berkas_id' => $berkasBaru->id,
-                ]);
+                app(BerkasService::class)->simpanBerkasProfil(
+                    file: $request->file('berkas'),
+                    user: $user,
+                    jenisBerkas: $jenisBerkas,
+                );
             }
 
             // 4. Notifikasi ulang ke Super Admin

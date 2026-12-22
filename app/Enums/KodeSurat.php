@@ -19,6 +19,7 @@ enum KodeSurat: string
     case AK = 'AK';
     case PA = 'PA';
     case SR = 'SR';
+    case SPY = 'SPY';
 
     /**
      * Label resmi klasifikasi surat dinas FRS UTS.
@@ -41,6 +42,7 @@ enum KodeSurat: string
             self::AK => 'Permohonan Izin Penelitian Dosen (AK)',
             self::PA => 'Kwitansi Pembayaran Praktikum (PA)',
             self::SR => 'Kwitansi Pembayaran Skripsi (SR)',
+            self::SPY => 'Surat Persetujuan Yudisium (SPY)',
         };
     }
 

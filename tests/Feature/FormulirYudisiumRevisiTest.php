@@ -134,13 +134,14 @@ class FormulirYudisiumRevisiTest extends TestCase
 
         $halaman->assertOk();
         $halaman->assertSee('Bebas Perpustakaan Program Studi');
-        $halaman->assertSee('Surat Persetujuan Yudisium (Scan TTD Basah)');
+        $halaman->assertSee('Surat Persetujuan Yudisium (Persetujuan PA &amp; Kaprodi)', false);
         $halaman->assertSee('Periksa Ringkasan', false);
         $halaman->assertDontSee('berkas_bukti_upload_repositori', false);
         $halaman->assertDontSee('Bukti Unggah Mandiri Repositori Perpustakaan UTS', false);
         $halaman->assertDontSee('Uji Plagiasi Turnitin');
         $halaman->assertDontSee('Data Permohonan & Biodata Akademik');
         $halaman->assertSee('Data formulir sudah terkunci', false);
+        $halaman->assertSee(route('dasbor.mahasiswa.yudisium.unduh-surat', $pengajuan), false);
     }
 
     public function test_pratinjau_yudisium_mengembalikan_pdf_skl_draf(): void

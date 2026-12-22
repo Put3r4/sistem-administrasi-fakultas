@@ -1,53 +1,66 @@
 @props([
     'berkasAktif' => null,
     'berkasVersi' => null,
+    'labelLihatSebelumnya' => 'Buka',
+    'labelLihatAktif' => 'Buka Dokumen',
+    'labelBadgeSebelumnya' => 'Dikembalikan',
+    'labelBadgeAktifRevisi' => 'Direvisi pemohon',
+    'pesanKosong' => 'Pemohon belum mengunggah berkas pada slot ini.',
 ])
 
 @php
-    $koleksi = collect($berkasVersi ?? [])
-        ->filter()
-        ->sortBy('versi')
-        ->values();
-
-    if ($koleksi->isEmpty() && $berkasAktif) {
-        $koleksi = collect([$berkasAktif]);
-    }
-
-    $versiLama = $koleksi->where('aktif', false)->values();
-    $versiAktif = $koleksi->firstWhere('aktif', true) ?? $berkasAktif;
+    $ringkas = \App\Services\BerkasService::ringkasDuaVersiSlot($berkasVersi ?? [], $berkasAktif);
+    $versiSebelumnya = $ringkas['sebelumnya'];
+    $versiAktif = $ringkas['aktif'];
+    $adaBerkas = $versiSebelumnya !== null || $versiAktif !== null;
 @endphp
 
-@if($koleksi->isEmpty())
-    <span class="text-xs text-red-600 italic block">Pemohon belum mengunggah berkas pada slot ini.</span>
+@if(! $adaBerkas)
+    <span class="block text-xs italic text-status-danger">{{ $pesanKosong }}</span>
 @else
-    <div class="space-y-2 pt-1">
-        @foreach($versiLama as $lama)
-            <div class="flex flex-wrap items-center gap-2 text-xs text-neutral-600 p-2 rounded-lg bg-[#F0EDE8]/70 border border-[#C9C5BE]">
-                <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-neutral-200 text-neutral-700">
-                    Versi {{ $lama->versi }} · Dikembalikan
-                </span>
-                <span class="font-medium text-[#191919]">{{ $lama->nama_asli }}</span>
-                <span class="font-mono text-neutral-500">({{ number_format(((int) $lama->ukuran) / 1024 / 1024, 2) }} MB)</span>
-                <a href="{{ route('berkas.lihat', $lama->id) }}" target="_blank" class="text-[#1B4D89] font-bold hover:underline">[ Buka ]</a>
-                <a href="{{ route('berkas.unduh', $lama->id) }}" class="text-neutral-600 hover:underline">Unduh</a>
+    <div class="space-y-2.5 pt-1">
+        @if($versiSebelumnya)
+            <div class="space-y-2 rounded-md border border-slate-warm bg-carrara/70 p-3 text-xs text-carbon-muted">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span class="rounded-sm border border-slate-warm bg-chalk px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider text-carbon-body">
+                        Versi {{ $versiSebelumnya->versi }} · {{ $labelBadgeSebelumnya }}
+                    </span>
+                </div>
+                <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                    <span class="font-medium text-carbon break-all">{{ $versiSebelumnya->nama_asli }}</span>
+                    <span class="font-mono text-carbon-muted tabular-nums">({{ number_format(((int) $versiSebelumnya->ukuran) / 1024 / 1024, 2) }} MB)</span>
+                </div>
+                <x-aksi-berkas
+                    :lihat-url="route('berkas.lihat', $versiSebelumnya->id)"
+                    :unduh-url="route('berkas.unduh', $versiSebelumnya->id)"
+                    :label-lihat="$labelLihatSebelumnya"
+                    sekunder
+                />
             </div>
-        @endforeach
+        @endif
 
         @if($versiAktif)
-            <div class="flex flex-wrap items-center gap-2 text-xs text-neutral-600">
-                @if((int) $versiAktif->versi > 1)
-                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#EAF5ED] text-[#1E6B37] border border-[#B6DFCA]">
-                        Versi {{ $versiAktif->versi }} · Direvisi pemohon
-                    </span>
-                @else
-                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#E8E5DF] text-neutral-600 border border-[#C9C5BE]">
-                        Versi {{ $versiAktif->versi }}
-                    </span>
-                @endif
-                <span class="font-medium text-[#191919]">{{ $versiAktif->nama_asli }}</span>
-                <span class="font-mono text-neutral-500">({{ number_format(((int) $versiAktif->ukuran) / 1024 / 1024, 2) }} MB)</span>
-                <a href="{{ route('berkas.lihat', $versiAktif->id) }}" target="_blank" class="text-[#1B4D89] font-bold hover:underline">[ Buka Dokumen ]</a>
-                <a href="{{ route('berkas.unduh', $versiAktif->id) }}" class="text-neutral-600 hover:underline">Unduh</a>
+            <div class="space-y-2 rounded-md border {{ $versiSebelumnya ? 'border-status-success-border bg-status-success-bg/30' : 'border-slate-subtle bg-surface' }} p-3 text-xs text-carbon-muted">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    @if($versiSebelumnya)
+                        <span class="rounded-sm border border-status-success-border bg-status-success-bg px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider text-status-success">
+                            Versi {{ $versiAktif->versi }} · {{ $labelBadgeAktifRevisi }}
+                        </span>
+                    @else
+                        <span class="rounded-sm border border-slate-warm bg-chalk px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider text-carbon-muted">
+                            Versi {{ $versiAktif->versi }}
+                        </span>
+                    @endif
+                </div>
+                <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                    <span class="font-medium text-carbon break-all">{{ $versiAktif->nama_asli }}</span>
+                    <span class="font-mono text-carbon-muted tabular-nums">({{ number_format(((int) $versiAktif->ukuran) / 1024 / 1024, 2) }} MB)</span>
+                </div>
+                <x-aksi-berkas
+                    :lihat-url="route('berkas.lihat', $versiAktif->id)"
+                    :unduh-url="route('berkas.unduh', $versiAktif->id)"
+                    :label-lihat="$labelLihatAktif"
+                />
             </div>
         @endif
     </div>

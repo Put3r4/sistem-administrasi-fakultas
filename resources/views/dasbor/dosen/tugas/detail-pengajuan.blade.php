@@ -19,15 +19,9 @@
         ];
         $formData = $snapshot['data_form'] ?? [];
         $rincianForm = $rincianForm ?? $pengajuan->rincianFormUntukTampilan(['kontak_simpan', 'whatsapp_simpan']);
-        $linimasaData = $pengajuan->linimasa->map(function ($l) {
-            return [
-                'status' => $l->status_ke ?? 'Proses',
-                'judul' => $l->aksi,
-                'waktu' => $l->created_at ? $l->created_at->setTimezone('Asia/Makassar')->format('d/m/Y · H:i').' WITA' : '-',
-                'aktor' => $l->pelaku?->name ?? 'Sistem FRS',
-                'catatan' => $l->catatan,
-            ];
-        })->toArray();
+        $linimasaData = $pengajuan->linimasa
+            ->map(fn ($l) => $pengajuan->formatEntriLinimasa($l))
+            ->toArray();
     @endphp
 
     <div class="space-y-6 max-w-5xl mx-auto">
@@ -129,23 +123,28 @@
                                     $berkasItem = $berkasAktif[$syarat->id] ?? null;
                                     $statusItem = $statusPersyaratan[$syarat->id] ?? null;
                                 @endphp
-                                <div class="p-3.5 rounded-xl border border-[#C9C5BE] flex items-center justify-between gap-3">
-                                    <div>
-                                        <div class="font-bold text-[#191919]">{{ $syarat->nama_persyaratan }}</div>
-                                        <div class="text-[11px] text-neutral-500 mt-0.5">
+                                <div class="p-3.5 rounded-xl border border-slate-warm bg-surface flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div class="min-w-0 space-y-0.5">
+                                        <div class="font-bold text-carbon">{{ $syarat->nama_persyaratan }}</div>
+                                        <div class="text-[11px] text-carbon-muted">
                                             Status: {{ $statusItem?->status?->value ?? 'Menunggu' }}
                                         </div>
+                                        @if($berkasItem)
+                                            <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[11px] text-carbon-muted pt-0.5">
+                                                <span class="font-medium text-carbon break-all">{{ $berkasItem->nama_asli }}</span>
+                                                <span class="font-mono tabular-nums">({{ $berkasItem->ukuranTerformat() }})</span>
+                                            </div>
+                                        @endif
                                     </div>
                                     @if($berkasItem)
-                                        <a
-                                            href="{{ route('berkas.lihat', $berkasItem->id) }}"
-                                            target="_blank"
-                                            class="px-3 py-1.5 rounded-xl bg-[#191919] hover:bg-[#BB080B] text-white font-semibold shrink-0 transition-colors"
-                                        >
-                                            Lihat Berkas
-                                        </a>
+                                        <x-aksi-berkas
+                                            :lihat-url="route('berkas.lihat', $berkasItem->id)"
+                                            :unduh-url="route('berkas.unduh', $berkasItem->id)"
+                                            label-lihat="Lihat Berkas"
+                                            class="shrink-0"
+                                        />
                                     @else
-                                        <span class="text-neutral-400 italic">Belum diunggah</span>
+                                        <span class="text-carbon-muted italic shrink-0">Belum diunggah</span>
                                     @endif
                                 </div>
                             @endforeach
@@ -159,23 +158,29 @@
                 <div class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4">
                     <h2 class="text-base font-bold text-[#191919] border-b border-[#C9C5BE]/60 pb-2.5">Catatan Internal &amp; Rekomendasi</h2>
 
-                    <form action="{{ route('dasbor.dosen.tugas.pengajuan.catatan', $pengajuan->id) }}" method="POST" class="space-y-3 text-xs">
-                        @csrf
-                        <textarea
-                            name="catatan"
-                            rows="3"
-                            required
-                            minlength="3"
-                            placeholder="Tambahkan catatan rekomendasi/tindak lanjut internal untuk Admin Fakultas..."
-                            class="w-full p-3 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
-                        ></textarea>
-                        <button
-                            type="submit"
-                            class="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#191919] hover:bg-[#BB080B] text-white font-semibold transition-colors"
-                        >
-                            Simpan Catatan Internal
-                        </button>
-                    </form>
+                    @if($pengajuan->status === \App\Enums\StatusPengajuan::Draf)
+                        <p class="text-xs text-neutral-500">
+                            Catatan internal untuk Admin Fakultas dapat ditambahkan setelah pengajuan diajukan ke fakultas.
+                        </p>
+                    @else
+                        <form action="{{ route('dasbor.dosen.tugas.pengajuan.catatan', $pengajuan->id) }}" method="POST" class="space-y-3 text-xs">
+                            @csrf
+                            <textarea
+                                name="catatan"
+                                rows="3"
+                                required
+                                minlength="3"
+                                placeholder="Tambahkan catatan rekomendasi/tindak lanjut internal untuk Admin Fakultas..."
+                                class="w-full p-3 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
+                            ></textarea>
+                            <button
+                                type="submit"
+                                class="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#191919] hover:bg-[#BB080B] text-white font-semibold transition-colors"
+                            >
+                                Simpan Catatan Internal
+                            </button>
+                        </form>
+                    @endif
 
                     @if($pengajuan->catatanInternal->isNotEmpty())
                         <div class="space-y-2 pt-2 border-t border-[#C9C5BE]/60">

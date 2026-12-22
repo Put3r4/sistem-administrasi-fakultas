@@ -26,6 +26,21 @@
     $ruteTolak = route("{$prefix}.{$jenis}.tolak", $peminjaman);
     $ruteBatalkan = route("{$prefix}.{$jenis}.batalkan", $peminjaman);
     $tampilkanSeksi = $slots !== [] || $bisaNilai;
+    $semuaBerkasSlotIds = collect($slots)
+        ->flatMap(function (array $slot) use ($penilaian): array {
+            $item = PenilaianBerkasPeminjaman::ambilSlot($penilaian, $slot['kunci']);
+
+            return array_values(array_filter([
+                (int) $slot['berkas_id'],
+                isset($item['berkas_id']) ? (int) $item['berkas_id'] : null,
+            ]));
+        })
+        ->unique()
+        ->values()
+        ->all();
+    $petaBerkasSlot = $semuaBerkasSlotIds !== []
+        ? \App\Models\Berkas::query()->whereIn('id', $semuaBerkasSlotIds)->get()->keyBy('id')
+        : collect();
 @endphp
 
 @if($tampilkanSeksi)
@@ -62,7 +77,7 @@
                             || ($statusSlot === PenilaianBerkasPeminjaman::STATUS_DIKEMBALIKAN && ! $direvisiPemohon && $berkasLamaId === $berkasBaruId);
                     @endphp
                     <div class="p-4 rounded-xl border border-[#C9C5BE] bg-white flex flex-col md:flex-row md:items-start justify-between gap-4">
-                        <div class="space-y-1.5 flex-1">
+                        <div class="space-y-1.5 flex-1 min-w-0">
                             <div class="flex flex-wrap items-center gap-2">
                                 <strong class="text-xs text-[#191919]">{{ $slot['label'] }}</strong>
                                 @if($statusSlot === 'revisi')
@@ -79,32 +94,94 @@
                                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#F0EDE8] text-neutral-600 border border-[#C9C5BE]">Belum Ditandai</span>
                                 @endif
                             </div>
-                            <div class="space-y-2 pt-1">
+                            <div class="space-y-2.5 pt-1">
+                                @php
+                                    $berkasLamaModel = $berkasLamaId ? ($petaBerkasSlot[$berkasLamaId] ?? null) : null;
+                                    $berkasBaruModel = $petaBerkasSlot[$berkasBaruId] ?? null;
+                                @endphp
                                 @if($adaVersiDikembalikan)
-                                    <div class="flex flex-wrap items-center gap-2 text-xs text-neutral-600 p-2 rounded-lg bg-[#F0EDE8]/70 border border-[#C9C5BE]">
-                                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-neutral-200 text-neutral-700">Dikembalikan</span>
-                                        <a href="{{ route('berkas.lihat', $berkasLamaId) }}" target="_blank" class="text-[#1B4D89] font-bold hover:underline">[ Buka versi lama ]</a>
-                                        <a href="{{ route('berkas.unduh', $berkasLamaId) }}" class="text-neutral-600 hover:underline">Unduh</a>
+                                    <div class="space-y-2 rounded-md border border-slate-warm bg-carrara/70 p-3 text-xs text-carbon-muted">
+                                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                            <span class="rounded-sm border border-slate-warm bg-chalk px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider text-carbon-body">
+                                                @if($berkasLamaModel)
+                                                    Versi {{ $berkasLamaModel->versi }} · Dikembalikan
+                                                @else
+                                                    Dikembalikan
+                                                @endif
+                                            </span>
+                                        </div>
+                                        @if($berkasLamaModel)
+                                            <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                                                <span class="font-medium text-carbon break-all">{{ $berkasLamaModel->nama_asli }}</span>
+                                                <span class="font-mono text-carbon-muted tabular-nums">({{ number_format(((int) $berkasLamaModel->ukuran) / 1024 / 1024, 2) }} MB)</span>
+                                            </div>
+                                        @endif
+                                        <x-aksi-berkas
+                                            :lihat-url="route('berkas.lihat', $berkasLamaId)"
+                                            :unduh-url="route('berkas.unduh', $berkasLamaId)"
+                                            label-lihat="Buka Versi Lama"
+                                            sekunder
+                                        />
                                     </div>
                                 @elseif($statusSlot === 'tetap' && $berkasLamaId && $berkasLamaId !== $berkasBaruId)
-                                    <div class="flex flex-wrap items-center gap-2 text-xs text-neutral-600 p-2 rounded-lg bg-[#E8EEF5]/70 border border-[#B7C9DE]">
-                                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#1B4D89]/10 text-[#1B4D89]">Versi sebelumnya</span>
-                                        <a href="{{ route('berkas.lihat', $berkasLamaId) }}" target="_blank" class="text-[#1B4D89] font-bold hover:underline">[ Buka ]</a>
-                                        <a href="{{ route('berkas.unduh', $berkasLamaId) }}" class="text-neutral-600 hover:underline">Unduh</a>
+                                    <div class="space-y-2 rounded-md border border-status-info-border bg-status-info-bg/70 p-3 text-xs text-carbon-muted">
+                                        <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                            <span class="rounded-sm border border-status-info-border bg-status-info-bg px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider text-status-info">
+                                                @if($berkasLamaModel)
+                                                    Versi {{ $berkasLamaModel->versi }} · Versi sebelumnya
+                                                @else
+                                                    Versi sebelumnya
+                                                @endif
+                                            </span>
+                                        </div>
+                                        @if($berkasLamaModel)
+                                            <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                                                <span class="font-medium text-carbon break-all">{{ $berkasLamaModel->nama_asli }}</span>
+                                                <span class="font-mono text-carbon-muted tabular-nums">({{ number_format(((int) $berkasLamaModel->ukuran) / 1024 / 1024, 2) }} MB)</span>
+                                            </div>
+                                        @endif
+                                        <x-aksi-berkas
+                                            :lihat-url="route('berkas.lihat', $berkasLamaId)"
+                                            :unduh-url="route('berkas.unduh', $berkasLamaId)"
+                                            label-lihat="Buka"
+                                            sekunder
+                                        />
                                     </div>
                                 @endif
-                                <div class="flex items-center gap-3 text-xs text-neutral-600">
-                                    @if($direvisiPemohon)
-                                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#EAF5ED] text-[#1E6B37] border border-[#B6DFCA]">Unggahan baru</span>
-                                    @elseif($statusSlot === 'tetap')
-                                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#E8EEF5] text-[#1B4D89] border border-[#B7C9DE]">Tetap dipakai</span>
+                                <div class="space-y-2 rounded-md border {{ $direvisiPemohon ? 'border-status-success-border bg-status-success-bg/30' : 'border-slate-subtle bg-surface' }} p-3 text-xs text-carbon-muted">
+                                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                        @if($direvisiPemohon)
+                                            <span class="rounded-sm border border-status-success-border bg-status-success-bg px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider text-status-success">
+                                                @if($berkasBaruModel)
+                                                    Versi {{ $berkasBaruModel->versi }} · Unggahan baru
+                                                @else
+                                                    Unggahan baru
+                                                @endif
+                                            </span>
+                                        @elseif($statusSlot === 'tetap')
+                                            <span class="rounded-sm border border-status-info-border bg-status-info-bg px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider text-status-info">
+                                                Tetap dipakai
+                                            </span>
+                                        @elseif($berkasBaruModel)
+                                            <span class="rounded-sm border border-slate-warm bg-chalk px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider text-carbon-muted">
+                                                Versi {{ $berkasBaruModel->versi }}
+                                            </span>
+                                        @endif
+                                    </div>
+                                    @if($berkasBaruModel)
+                                        <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                                            <span class="font-medium text-carbon break-all">{{ $berkasBaruModel->nama_asli }}</span>
+                                            <span class="font-mono text-carbon-muted tabular-nums">({{ number_format(((int) $berkasBaruModel->ukuran) / 1024 / 1024, 2) }} MB)</span>
+                                        </div>
                                     @endif
-                                    <a href="{{ route('berkas.lihat', $berkasBaruId) }}" target="_blank" class="text-[#1B4D89] font-bold hover:underline">[ Buka Dokumen ]</a>
-                                    <a href="{{ route('berkas.unduh', $berkasBaruId) }}" class="text-neutral-600 hover:underline">Unduh</a>
+                                    <x-aksi-berkas
+                                        :lihat-url="route('berkas.lihat', $berkasBaruId)"
+                                        :unduh-url="route('berkas.unduh', $berkasBaruId)"
+                                    />
                                 </div>
                             </div>
                             @if(($item['catatan'] ?? null) && in_array($statusSlot, ['revisi', 'dikembalikan'], true))
-                                <div class="mt-2 text-xs p-2.5 rounded-lg bg-[#FEF7E8] text-[#945B00] border border-[#F7DCB0]">
+                                <div class="rounded-md border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning">
                                     <strong>Catatan Revisi:</strong> {{ $item['catatan'] }}
                                 </div>
                             @endif

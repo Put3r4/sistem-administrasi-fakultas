@@ -7,6 +7,7 @@ use App\Enums\PeranKode;
 use App\Enums\StatusPrestasi;
 use App\Enums\TingkatPrestasi;
 use App\Models\AuditLog;
+use App\Models\Berkas;
 use App\Models\PrestasiMahasiswa;
 use App\Models\PrestasiRiwayat;
 use App\Models\Prodi;
@@ -16,9 +17,11 @@ use App\Notifications\PrestasiDiverifikasi;
 use App\Services\BerkasService;
 use App\Services\PrestasiEksporService;
 use App\Support\DaftarDosenPilihan;
+use App\Support\NotifikasiAdministrasi;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -140,6 +143,19 @@ class PrestasiMahasiswaController extends Controller
             'berkas_dokumentasi_id' => $berkasDokumentasi?->id,
         ]);
 
+        $berkasService->perbaruiMetadataBerkas((int) $berkasSertifikat->id, [
+            'prestasi_id' => (int) $prestasi->id,
+            'slot' => 'sertifikat',
+            BerkasService::META_PERNAH_DIAJUKAN => false,
+        ]);
+        if ($berkasDokumentasi) {
+            $berkasService->perbaruiMetadataBerkas((int) $berkasDokumentasi->id, [
+                'prestasi_id' => (int) $prestasi->id,
+                'slot' => 'dokumentasi',
+                BerkasService::META_PERNAH_DIAJUKAN => false,
+            ]);
+        }
+
         // Catat riwayat pengajuan awal
         PrestasiRiwayat::create([
             'prestasi_id' => $prestasi->id,
@@ -162,11 +178,8 @@ class PrestasiMahasiswaController extends Controller
             pelaku: $user
         );
 
-        // Kirim notifikasi lonceng ke Admin Fakultas
-        $daftarAdmin = User::whereHas('perans', fn ($q) => $q->whereIn('kode', [PeranKode::AdminFakultas->value, PeranKode::SuperAdmin->value]))->get();
-        foreach ($daftarAdmin as $admin) {
-            $admin->notify(new PrestasiDiajukan($prestasi, 'diajukan'));
-        }
+        // Kirim notifikasi lonceng ke Admin Fakultas & Super Admin aktif
+        NotifikasiAdministrasi::kirimKeStafAktif(new PrestasiDiajukan($prestasi, 'diajukan'));
 
         return redirect()->route('dasbor.mahasiswa.prestasi')
             ->with('status', 'Pencatatan prestasi berhasil diajukan dan sedang menunggu verifikasi Admin Fakultas.');
@@ -254,60 +267,103 @@ class PrestasiMahasiswaController extends Controller
             ]);
         }
 
-        if ($request->hasFile('sertifikat')) {
-            $berkasSertifikat = $berkasService->simpanBerkasPrestasi($request->file('sertifikat'), 'sertifikat', $user);
-            $prestasi->berkas_sertifikat_id = $berkasSertifikat->id;
-        }
+        $berkasSertifikatBaru = $request->hasFile('sertifikat')
+            ? $berkasService->simpanBerkasPrestasi($request->file('sertifikat'), 'sertifikat', $user)
+            : null;
 
-        if ($request->hasFile('dokumentasi')) {
-            $berkasDokumentasi = $berkasService->simpanBerkasPrestasi($request->file('dokumentasi'), 'dokumentasi', $user);
-            $prestasi->berkas_dokumentasi_id = $berkasDokumentasi->id;
-        }
+        $berkasDokumentasiBaru = $request->hasFile('dokumentasi')
+            ? $berkasService->simpanBerkasPrestasi($request->file('dokumentasi'), 'dokumentasi', $user)
+            : null;
 
-        $statusSebelumnya = $prestasi->status;
-        $prestasi->nama_kompetisi = $validated['nama_kompetisi'];
-        $prestasi->jenis_prestasi = $validated['jenis_prestasi'];
-        $prestasi->tingkat_prestasi = $validated['tingkat_prestasi'];
-        $prestasi->capaian = $validated['capaian'];
-        $prestasi->nama_kegiatan = $validated['nama_kegiatan'];
-        $prestasi->tanggal_kompetisi = $validated['tanggal_kompetisi'];
-        $prestasi->tempat = $validated['tempat'] ?? null;
-        $pembimbing = $this->susunPembimbing($validated['dosen_pembimbing_id'] ?? null, $prestasi);
-        $prestasi->dosen_pembimbing_id = $pembimbing['dosen_pembimbing_id'];
-        $prestasi->nama_pembimbing = $pembimbing['nama_pembimbing'];
-        $prestasi->url_kegiatan = $validated['url_kegiatan'] ?? null;
-        $prestasi->nomor_wa = $validated['nomor_wa'] ?? $prestasi->nomor_wa;
-        $prestasi->status = StatusPrestasi::Menunggu;
-        $prestasi->save();
+        $statusSebelumnya = DB::transaction(function () use (
+            $prestasi,
+            $validated,
+            $berkasSertifikatBaru,
+            $berkasDokumentasiBaru,
+            $berkasService,
+            $user
+        ): StatusPrestasi {
+            $locked = PrestasiMahasiswa::query()->lockForUpdate()->findOrFail($prestasi->id);
+            $statusSebelumnya = $locked->status;
+            $sertifikatLamaId = $locked->berkas_sertifikat_id !== null ? (int) $locked->berkas_sertifikat_id : null;
+            $dokumentasiLamaId = $locked->berkas_dokumentasi_id !== null ? (int) $locked->berkas_dokumentasi_id : null;
 
-        // Tambah riwayat kronologis perbaikan
-        PrestasiRiwayat::create([
-            'prestasi_id' => $prestasi->id,
-            'aksi' => $statusSebelumnya === StatusPrestasi::Ditolak ? 'direvisi' : 'diperbarui',
-            'catatan' => $statusSebelumnya === StatusPrestasi::Ditolak
-                ? 'Mahasiswa telah memperbaiki berkas/data yang sebelumnya ditolak.'
-                : 'Pembaruan data prestasi oleh mahasiswa.',
-            'aktor_id' => $user->id,
-            'waktu' => now(),
-        ]);
+            if ($berkasSertifikatBaru !== null) {
+                $locked->berkas_sertifikat_id = $berkasSertifikatBaru->id;
+            }
 
-        AuditLog::catat(
-            aksi: 'perbaikan_prestasi_mahasiswa',
-            objekTipe: 'prestasi_mahasiswa',
-            objekId: (string) $prestasi->id,
-            data: [
-                'nama_kompetisi' => $prestasi->nama_kompetisi,
-                'status_sebelum' => $statusSebelumnya->value,
-                'status_sesudah' => StatusPrestasi::Menunggu->value,
-            ],
-            pelaku: $user
-        );
+            if ($berkasDokumentasiBaru !== null) {
+                $locked->berkas_dokumentasi_id = $berkasDokumentasiBaru->id;
+            }
 
-        // Notifikasi ke Admin Fakultas bahwa ada data perbaikan
-        $daftarAdmin = User::whereHas('perans', fn ($q) => $q->whereIn('kode', [PeranKode::AdminFakultas->value, PeranKode::SuperAdmin->value]))->get();
-        foreach ($daftarAdmin as $admin) {
-            $admin->notify(new PrestasiDiajukan($prestasi, 'direvisi'));
-        }
+            $locked->nama_kompetisi = $validated['nama_kompetisi'];
+            $locked->jenis_prestasi = $validated['jenis_prestasi'];
+            $locked->tingkat_prestasi = $validated['tingkat_prestasi'];
+            $locked->capaian = $validated['capaian'];
+            $locked->nama_kegiatan = $validated['nama_kegiatan'];
+            $locked->tanggal_kompetisi = $validated['tanggal_kompetisi'];
+            $locked->tempat = $validated['tempat'] ?? null;
+            $pembimbing = $this->susunPembimbing($validated['dosen_pembimbing_id'] ?? null, $locked);
+            $locked->dosen_pembimbing_id = $pembimbing['dosen_pembimbing_id'];
+            $locked->nama_pembimbing = $pembimbing['nama_pembimbing'];
+            $locked->url_kegiatan = $validated['url_kegiatan'] ?? null;
+            $locked->nomor_wa = $validated['nomor_wa'] ?? $locked->nomor_wa;
+            $locked->status = StatusPrestasi::Menunggu;
+            $locked->save();
+
+            // Pangkas berkas lama SETELAH FK prestasi_mahasiswa diperbarui agar tidak memicu cascadeOnDelete.
+            if ($berkasSertifikatBaru !== null) {
+                $this->sinkronkanDuaBerkasPrestasi(
+                    berkasService: $berkasService,
+                    prestasiId: (int) $locked->id,
+                    slot: 'sertifikat',
+                    berkasBaruId: (int) $berkasSertifikatBaru->id,
+                    berkasLamaId: $sertifikatLamaId,
+                    dariPenolakan: $statusSebelumnya === StatusPrestasi::Ditolak,
+                );
+            }
+
+            if ($berkasDokumentasiBaru !== null) {
+                $this->sinkronkanDuaBerkasPrestasi(
+                    berkasService: $berkasService,
+                    prestasiId: (int) $locked->id,
+                    slot: 'dokumentasi',
+                    berkasBaruId: (int) $berkasDokumentasiBaru->id,
+                    berkasLamaId: $dokumentasiLamaId,
+                    dariPenolakan: $statusSebelumnya === StatusPrestasi::Ditolak,
+                );
+            }
+
+            // Tambah riwayat kronologis perbaikan
+            PrestasiRiwayat::create([
+                'prestasi_id' => $locked->id,
+                'aksi' => $statusSebelumnya === StatusPrestasi::Ditolak ? 'direvisi' : 'diperbarui',
+                'catatan' => $statusSebelumnya === StatusPrestasi::Ditolak
+                    ? 'Mahasiswa telah memperbaiki berkas/data yang sebelumnya ditolak.'
+                    : 'Pembaruan data prestasi oleh mahasiswa.',
+                'aktor_id' => $user->id,
+                'waktu' => now(),
+            ]);
+
+            AuditLog::catat(
+                aksi: 'perbaikan_prestasi_mahasiswa',
+                objekTipe: 'prestasi_mahasiswa',
+                objekId: (string) $locked->id,
+                data: [
+                    'nama_kompetisi' => $locked->nama_kompetisi,
+                    'status_sebelum' => $statusSebelumnya->value,
+                    'status_sesudah' => StatusPrestasi::Menunggu->value,
+                ],
+                pelaku: $user
+            );
+
+            return $statusSebelumnya;
+        });
+
+        $prestasi->refresh();
+
+        // Notifikasi ke Admin Fakultas & Super Admin aktif bahwa ada data perbaikan
+        NotifikasiAdministrasi::kirimKeStafAktif(new PrestasiDiajukan($prestasi, 'direvisi'));
 
         return redirect()->route('dasbor.mahasiswa.prestasi')
             ->with('status', 'Perbaikan data prestasi berhasil disimpan dan status kembali Menunggu Verifikasi.');
@@ -375,7 +431,23 @@ class PrestasiMahasiswaController extends Controller
 
         $prestasi->load(['user.profilMahasiswa', 'prodi', 'sertifikat', 'dokumentasi', 'verifikator', 'riwayat.aktor']);
 
-        return view('dasbor.admin-fakultas.prestasi.show', compact('prestasi'));
+        $ambilSebelumnyaSlot = static function (int $prestasiId, string $slot, ?Berkas $aktif): ?Berkas {
+            $kandidat = Berkas::query()
+                ->where('metadata->prestasi_id', $prestasiId)
+                ->where('metadata->slot', $slot)
+                ->orderByDesc('versi')
+                ->orderByDesc('id')
+                ->get();
+
+            return BerkasService::ringkasDuaVersiSlot($kandidat, $aktif)['sebelumnya'];
+        };
+
+        $berkasSebelumnyaPerSlot = [
+            'sertifikat' => $ambilSebelumnyaSlot((int) $prestasi->id, 'sertifikat', $prestasi->sertifikat),
+            'dokumentasi' => $ambilSebelumnyaSlot((int) $prestasi->id, 'dokumentasi', $prestasi->dokumentasi),
+        ];
+
+        return view('dasbor.admin-fakultas.prestasi.show', compact('prestasi', 'berkasSebelumnyaPerSlot'));
     }
 
     /**
@@ -442,6 +514,22 @@ class PrestasiMahasiswaController extends Controller
         $prestasi->diverifikasi_oleh = $user->id;
         $prestasi->diverifikasi_pada = now();
         $prestasi->save();
+
+        $berkasService = app(BerkasService::class);
+        if ($prestasi->berkas_sertifikat_id) {
+            $berkasService->perbaruiMetadataBerkas((int) $prestasi->berkas_sertifikat_id, [
+                'prestasi_id' => (int) $prestasi->id,
+                'slot' => 'sertifikat',
+                BerkasService::META_PERNAH_DIAJUKAN => true,
+            ]);
+        }
+        if ($prestasi->berkas_dokumentasi_id) {
+            $berkasService->perbaruiMetadataBerkas((int) $prestasi->berkas_dokumentasi_id, [
+                'prestasi_id' => (int) $prestasi->id,
+                'slot' => 'dokumentasi',
+                BerkasService::META_PERNAH_DIAJUKAN => true,
+            ]);
+        }
 
         PrestasiRiwayat::create([
             'prestasi_id' => $prestasi->id,
@@ -531,6 +619,78 @@ class PrestasiMahasiswaController extends Controller
             'Content-Disposition' => "attachment; filename=\"{$fileName}\"",
             'Cache-Control' => 'max-age=0, private, no-store',
         ]);
+    }
+
+    /**
+     * Pertahankan maksimal 2 berkas unik per slot prestasi (berkas ditolak tepat sebelumnya + terbaru).
+     */
+    private function sinkronkanDuaBerkasPrestasi(
+        BerkasService $berkasService,
+        int $prestasiId,
+        string $slot,
+        int $berkasBaruId,
+        ?int $berkasLamaId,
+        bool $dariPenolakan,
+    ): void {
+        $idsTambahan = array_values(array_unique(array_filter([$berkasBaruId, $berkasLamaId])));
+
+        $kandidat = Berkas::query()
+            ->where(function ($query) use ($prestasiId, $slot, $idsTambahan): void {
+                $query->where(function ($sub) use ($prestasiId, $slot): void {
+                    $sub->where('metadata->prestasi_id', $prestasiId)
+                        ->where('metadata->slot', $slot);
+                });
+
+                if ($idsTambahan !== []) {
+                    $query->orWhereIn('id', $idsTambahan);
+                }
+            })
+            ->orderByDesc('versi')
+            ->orderByDesc('id')
+            ->get();
+
+        $kandidatLama = $kandidat->reject(static fn (Berkas $item): bool => (int) $item->id === $berkasBaruId);
+
+        if ($dariPenolakan) {
+            $berkasSebelumnya = ($berkasLamaId !== null ? $kandidatLama->firstWhere('id', $berkasLamaId) : null)
+                ?? $kandidatLama->first();
+        } else {
+            $berkasSebelumnya = $kandidatLama->first(
+                static fn (Berkas $item): bool => (bool) ($item->metadata[BerkasService::META_PERNAH_DIAJUKAN] ?? false) === true
+            );
+        }
+
+        $metaDasar = [
+            'prestasi_id' => $prestasiId,
+            'slot' => $slot,
+        ];
+
+        $berkasSebelumnyaId = null;
+        $versiBaru = 1;
+
+        if ($berkasSebelumnya instanceof Berkas) {
+            $berkasSebelumnyaId = (int) $berkasSebelumnya->id;
+            $versiBaru = ((int) $berkasSebelumnya->versi) + 1;
+
+            $berkasService->perbaruiMetadataBerkas(
+                $berkasSebelumnyaId,
+                array_merge($metaDasar, [BerkasService::META_PERNAH_DIAJUKAN => true]),
+                aktif: false
+            );
+        }
+
+        $berkasService->perbaruiMetadataBerkas(
+            $berkasBaruId,
+            array_merge($metaDasar, [BerkasService::META_PERNAH_DIAJUKAN => false]),
+            aktif: true,
+            versi: $versiBaru
+        );
+
+        $berkasService->pangkasKeMaksimalDuaBerkas(
+            kandidat: $kandidat,
+            berkasAktifId: $berkasBaruId,
+            berkasSebelumnyaId: $berkasSebelumnyaId,
+        );
     }
 
     /**

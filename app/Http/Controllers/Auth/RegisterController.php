@@ -154,15 +154,22 @@ class RegisterController extends Controller
                 ]);
             }
 
-            // 4. Simpan Berkas Identitas di Penyimpanan Privat (bila ada)
-            $file = $request->file('mhs_foto_ktm')
-                ?? $request->file('foto_ktm')
-                ?? $request->file('dosen_identitas')
-                ?? $request->file('identitas')
-                ?? $request->file('admin_sk')
-                ?? $request->file('pimpinan_sk')
-                ?? $request->file('sk_jabatan')
-                ?? $request->file('berkas');
+            // 4. Simpan Berkas Identitas di Penyimpanan Privat (bila ada), dipetakan ketat per peran
+            $file = match ($peran) {
+                'mahasiswa' => $request->file('mhs_foto_ktm')
+                    ?? $request->file('foto_ktm')
+                    ?? $request->file('berkas'),
+                'dosen' => $request->file('dosen_identitas')
+                    ?? $request->file('identitas')
+                    ?? $request->file('berkas'),
+                'admin_fakultas' => $request->file('admin_sk')
+                    ?? $request->file('sk_jabatan')
+                    ?? $request->file('berkas'),
+                'dekan', 'wakil_dekan' => $request->file('pimpinan_sk')
+                    ?? $request->file('sk_jabatan')
+                    ?? $request->file('berkas'),
+                default => null,
+            };
 
             if ($file) {
                 $jenisBerkas = match ($peran) {

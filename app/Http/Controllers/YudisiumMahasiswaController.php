@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\JenisJabatan;
 use App\Enums\StatusPengajuan;
 use App\Enums\TahapYudisium;
 use App\Enums\TipeKolom;
+use App\Models\Dokumen;
 use App\Models\KolomLayanan;
 use App\Models\Layanan;
 use App\Models\Pengajuan;
+use App\Models\User;
 use App\Services\PengajuanService;
 use App\Services\RelasiAkademikService;
 use App\Services\YudisiumService;
@@ -39,7 +42,17 @@ class YudisiumMahasiswaController extends Controller
         $layanan?->load(['kolom' => fn ($q) => $q->orderBy('urutan')]);
 
         $pengajuan = $layanan ? $user->pengajuan()->where('layanan_id', $layanan->id)->latest('created_at')->first() : null;
-        $pengajuan?->loadMissing(['yudisium.dokumenPersetujuan.berkas', 'yudisium.dosenPa', 'layanan.persyaratan', 'berkasAktif.persyaratan', 'linimasa.pelaku']);
+        $pengajuan?->loadMissing([
+            'yudisium.dokumenPersetujuan.berkas',
+            'yudisium.dosenPa',
+            'dokumenSah.berkas',
+            'layanan.persyaratan',
+            'berkasAktif.persyaratan',
+            'linimasa.pelaku',
+        ]);
+        $dokumenSkl = $pengajuan?->dokumenSah;
+        $sudahDiajukanFakultas = $pengajuan !== null
+            && ! in_array($pengajuan->status, [StatusPengajuan::Draf, StatusPengajuan::PerluRevisi, StatusPengajuan::Ditolak], true);
 
         $tahapEnum = $pengajuan?->yudisium?->tahap instanceof TahapYudisium
             ? $pengajuan->yudisium->tahap
@@ -52,6 +65,16 @@ class YudisiumMahasiswaController extends Controller
             ? $pengajuan?->berkasAktif?->firstWhere('persyaratan_id', $persyaratanTranskrip->id)
             : null;
 
+        $kaprodiProdi = $pengajuan
+            ? $this->yudisiumService->cariKaprodi($pengajuan)
+            : ($user->profilMahasiswa?->prodi_id
+                ? User::query()
+                    ->whereHas('jabatanDosen', fn ($q) => $q->where('jenis', JenisJabatan::Kaprodi->value)
+                        ->where('prodi_id', $user->profilMahasiswa->prodi_id)
+                        ->aktif())
+                    ->first()
+                : null);
+
         $kolomIsian = $layanan
             ? $layanan->kolom->reject(fn (KolomLayanan $kolom) => in_array($kolom->nama_kolom, self::KOLOM_OTOMATIS, true))->values()
             : collect();
@@ -60,11 +83,15 @@ class YudisiumMahasiswaController extends Controller
             'layanan' => $layanan,
             'pengajuan' => $pengajuan,
             'pendaftaran' => $pengajuan?->yudisium,
+            'dokumenSkl' => $dokumenSkl,
+            'sudahDiajukanFakultas' => $sudahDiajukanFakultas,
             'tahapEnum' => $tahapEnum,
             'bolehKirimPa' => in_array($tahapEnum, [TahapYudisium::Persiapan, TahapYudisium::RevisiMahasiswa], true),
             'siapFakultas' => $tahapEnum === TahapYudisium::SiapDiajukan,
             'dosenPaAktif' => $dosenPaAktif,
             'relasiPaMenunggu' => $relasiPaMenunggu,
+            'kaprodiProdi' => $kaprodiProdi,
+            'kaprodiBelumDitetapkan' => $kaprodiProdi === null,
             'persyaratanTranskrip' => $persyaratanTranskrip,
             'berkasTranskrip' => $berkasTranskrip,
             'kolomIsian' => $kolomIsian,
@@ -95,7 +122,8 @@ class YudisiumMahasiswaController extends Controller
             'pesan_kesan.max' => 'Pesan & kesan maksimal 1000 karakter.',
         ]);
 
-        if (! $this->relasiAkademikService->dosenPaAktifMahasiswa($user)) {
+        $dosenPaAktif = $this->relasiAkademikService->dosenPaAktifMahasiswa($user);
+        if (! $dosenPaAktif) {
             $pesan = $this->relasiAkademikService->relasiPaMenungguMahasiswa($user)
                 ? 'Permintaan relasi Dosen PA Anda masih menunggu konfirmasi dosen. Tunggu konfirmasi sebelum mengirim data yudisium.'
                 : 'Anda belum memiliki relasi Dosen PA yang dikonfirmasi. Ajukan relasi ke dosen yang dituju terlebih dahulu sebelum mengirim data yudisium.';
@@ -129,6 +157,7 @@ class YudisiumMahasiswaController extends Controller
         }
 
         $dataForm = array_merge($validated, [
+            'dosen_pa_id' => $dosenPaAktif->id,
             'no_hp' => $validated['no_hp'] ?? $user->no_wa,
         ]);
 
@@ -145,7 +174,7 @@ class YudisiumMahasiswaController extends Controller
 
         $pendaftaran = $pengajuan->yudisium;
         if (! $pendaftaran || $pendaftaran->tahap !== TahapYudisium::SiapDiajukan) {
-            return back()->withErrors(['tahap' => 'Surat Persetujuan Yudisium hanya tersedia setelah Dosen PA menyetujui.']);
+            return back()->withErrors(['tahap' => 'Surat Persetujuan Yudisium hanya tersedia setelah Dosen PA dan Ketua Program Studi menyetujui.']);
         }
 
         $dokumen = $pendaftaran->dokumenPersetujuan;
@@ -155,7 +184,7 @@ class YudisiumMahasiswaController extends Controller
 
         return Storage::disk('local')->download(
             $dokumen->path_berkas,
-            'Surat-Persetujuan-Yudisium-Siap-Cetak.pdf',
+            Dokumen::namaFileSuratPersetujuanYudisium($pengajuan),
             ['Content-Type' => 'application/pdf']
         );
     }

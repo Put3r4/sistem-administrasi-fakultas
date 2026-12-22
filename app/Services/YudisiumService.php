@@ -3,11 +3,13 @@
 namespace App\Services;
 
 use App\Enums\JenisJabatan;
+use App\Enums\KelasBerkas;
 use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
 use App\Enums\StatusPersyaratan;
 use App\Enums\TahapYudisium;
 use App\Models\AuditLog;
+use App\Models\Dokumen;
 use App\Models\KolomLayanan;
 use App\Models\Layanan;
 use App\Models\LinimasaPengajuan;
@@ -16,11 +18,17 @@ use App\Models\Pengajuan;
 use App\Models\PenilaianPersyaratanPa;
 use App\Models\PersetujuanDosenPaYudisium;
 use App\Models\PersyaratanLayanan;
+use App\Models\StatusPersyaratanPengajuan;
 use App\Models\User;
+use App\Notifications\YudisiumKeputusanKaprodi;
+use App\Notifications\YudisiumMenungguKaprodi;
+use App\Notifications\YudisiumMenungguPa;
 use App\Support\DaftarDosenPilihan;
+use App\Support\LencanaMenu;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class YudisiumService
@@ -29,6 +37,40 @@ class YudisiumService
 
     /** Slot berkas wajib pada tahap Isi Data (sebelum kirim ke Dosen PA). */
     public const KODE_SLOT_TRANSKRIP_PA = 'transkrip_nilai_sementara';
+
+    /** Slot berkas Surat Persetujuan Yudisium yang terisi otomatis setelah PA & Kaprodi menyetujui. */
+    public const KODE_SLOT_SURAT_PERSETUJUAN = 'surat_persetujuan_yudisium_ttd';
+
+    /**
+     * Ambil persyaratan Surat Persetujuan Yudisium untuk pengisian otomatis setelah pengesahan Kaprodi.
+     */
+    public function persyaratanSuratPersetujuan(?Layanan $layanan = null): ?PersyaratanLayanan
+    {
+        $layanan ??= Layanan::query()->where('kode', self::KODE_LAYANAN_YUDISIUM)->first();
+        if (! $layanan) {
+            return null;
+        }
+
+        return PersyaratanLayanan::query()
+            ->where('layanan_id', $layanan->id)
+            ->where('kode_slot', self::KODE_SLOT_SURAT_PERSETUJUAN)
+            ->first();
+    }
+
+    /**
+     * Pastikan program studi mahasiswa sudah memiliki Ketua Program Studi aktif.
+     */
+    public function pastikanKaprodiTersedia(Pengajuan $pengajuan): User
+    {
+        $kaprodi = $this->cariKaprodi($pengajuan);
+        if (! $kaprodi) {
+            throw ValidationException::withMessages([
+                'kaprodi' => 'Kaprodi belum ditetapkan untuk program studi ini.',
+            ]);
+        }
+
+        return $kaprodi;
+    }
 
     /**
      * Ambil persyaratan Transkrip Nilai untuk fase Isi Data yudisium.
@@ -168,8 +210,9 @@ class YudisiumService
     /** Kaprodi Prodi mahasiswa (dari jabatan dosen aktif), null bila belum ada. */
     public function cariKaprodi(Pengajuan $pengajuan): ?User
     {
-        $pemohon = $pengajuan->pemohon;
-        $prodiId = $pemohon?->profilMahasiswa()->first()?->prodi_id;
+        $pengajuan->loadMissing('user.profilMahasiswa');
+        $pemohon = $pengajuan->user;
+        $prodiId = $pemohon?->profilMahasiswa?->prodi_id;
         if (! $prodiId) {
             return null;
         }
@@ -177,11 +220,8 @@ class YudisiumService
         $dosen = User::query()
             ->whereHas('jabatanDosen', fn ($q) => $q->where('jenis', JenisJabatan::Kaprodi->value)
                 ->where('prodi_id', $prodiId)
-                ->where('is_active', true)
-                ->where(function ($w) {
-                    $w->whereNull('berakhir')->orWhere('berakhir', '>=', now()->toDateString());
-                }))
-            ->with(['jabatanDosen' => fn ($q) => $q->where('jenis', JenisJabatan::Kaprodi->value)->where('prodi_id', $prodiId)])
+                ->aktif())
+            ->with(['jabatanDosen' => fn ($q) => $q->where('jenis', JenisJabatan::Kaprodi->value)->where('prodi_id', $prodiId)->aktif()])
             ->first();
 
         return $dosen;
@@ -300,11 +340,21 @@ class YudisiumService
 
         $this->pastikanBerkasTranskripPa($pengajuan);
 
-        return DB::transaction(function () use ($pengajuan, $pendaftaran, $pemohon) {
+        $hasil = DB::transaction(function () use ($pengajuan, $pendaftaran, $pemohon) {
             $pendaftaran->update([
                 'tahap' => TahapYudisium::VerifikasiPa->value,
                 'status_pa' => 'Menunggu',
+                'status_kaprodi' => 'Menunggu',
+                'catatan_kaprodi' => null,
+                'ttd_kaprodi_nama' => null,
+                'ttd_kaprodi_jabatan' => null,
+                'ttd_kaprodi_nidn' => null,
+                'ttd_kaprodi_waktu' => null,
+                'token_qr_pa' => null,
+                'token_qr_kaprodi' => null,
             ]);
+
+            app(BerkasService::class)->tandaiBerkasPengajuanDiajukan($pengajuan);
 
             LinimasaPengajuan::create([
                 'pengajuan_id' => $pengajuan->id,
@@ -320,6 +370,11 @@ class YudisiumService
 
             return $pendaftaran->fresh();
         });
+
+        $dosenPaRelasi->notify(new YudisiumMenungguPa($pengajuan->fresh(['user.profilMahasiswa', 'yudisium'])));
+        LencanaMenu::bersihkanDosen((int) $dosenPaRelasi->id);
+
+        return $hasil;
     }
 
     /** Dosen PA menilai satu berkas (Revisi / batalkan tanda). Sesuai massal saat Setujui. */
@@ -419,6 +474,7 @@ class YudisiumService
         if ($pa->id !== (int) $pendaftaran->dosen_pa_id && ! $pa->punyaPeran([PeranKode::SuperAdmin])) {
             throw new AuthorizationException('Hanya Dosen PA mahasiswa yang bersangkutan yang dapat menilai berkas yudisium.');
         }
+        $this->pastikanKaprodiTersedia($pengajuan);
     }
 
     /** Reset penilaian beriringan saat berkas baru diunggah untuk slot yang telah dinilai. */
@@ -431,7 +487,7 @@ class YudisiumService
             ->delete();
     }
 
-    /** Keputusan PA (Ya/Tidak) + checklist Surat Persetujuan Yudisium; setuju → SiapDiajukan + PDF cetak TTD basah. */
+    /** Keputusan PA (Ya/Tidak) + checklist Surat Persetujuan Yudisium; setuju → MenungguKaprodi untuk pengesahan digital. */
     public function putusPa(Pengajuan $pengajuan, User $pa, array $checklist, bool $setujui, ?string $catatan = null, ?PenerbitanService $penerbitan = null): PersetujuanDosenPaYudisium
     {
         $pendaftaran = $pengajuan->yudisium;
@@ -445,13 +501,15 @@ class YudisiumService
             throw new AuthorizationException('Hanya Dosen PA mahasiswa yang bersangkutan yang dapat memutus persetujuan PA.');
         }
 
+        $kaprodi = $this->pastikanKaprodiTersedia($pengajuan);
+
         if (! $setujui && trim((string) $catatan) === '') {
             throw ValidationException::withMessages([
                 'catatan' => 'Catatan wajib diisi saat mengembalikan data yudisium kepada mahasiswa.',
             ]);
         }
 
-        return DB::transaction(function () use ($pengajuan, $pendaftaran, $pa, $checklist, $setujui, $catatan, $penerbitan) {
+        $persetujuan = DB::transaction(function () use ($pengajuan, $pendaftaran, $pa, $kaprodi, $checklist, $setujui, $catatan) {
             $persetujuan = $this->simpanChecklistPa($pengajuan, $pendaftaran, $pa, $checklist, $setujui, $catatan);
 
             $this->sinkronChecklistKePendaftaran($pendaftaran, [
@@ -473,36 +531,167 @@ class YudisiumService
             ]);
 
             if ($setujui) {
-                $kaprodi = $this->cariKaprodi($pengajuan);
                 $pendaftaran->update([
-                    'tahap' => TahapYudisium::SiapDiajukan->value,
+                    'tahap' => TahapYudisium::MenungguKaprodi->value,
                     'status_pa' => 'Disetujui',
                     'status_kaprodi' => 'Menunggu',
-                    'kaprodi_id' => $kaprodi?->id ?? $pendaftaran->kaprodi_id,
+                    'kaprodi_id' => $kaprodi->id,
                     'ttd_pa_nama' => $pa->name,
                     'ttd_pa_jabatan' => 'Dosen Pembimbing Akademik',
                     'ttd_pa_nidn' => $pa->profilDosen?->nidn ?? $pa->profilDosen?->nbm ?? null,
                     'ttd_pa_waktu' => now(),
+                    'token_qr_pa' => Str::random(32),
+                    'ttd_kaprodi_nama' => null,
+                    'ttd_kaprodi_jabatan' => null,
+                    'ttd_kaprodi_nidn' => null,
+                    'ttd_kaprodi_waktu' => null,
+                    'token_qr_kaprodi' => null,
+                    'catatan_kaprodi' => null,
                     'diverifikasi_pa_pada' => now(),
                 ]);
-                $this->catatLinimasa($pengajuan, $pa, 'Keputusan PA: Disetujui → siap cetak Surat Persetujuan Yudisium (TTD basah)', $catatan ?? 'Dosen PA menyetujui Surat Persetujuan Yudisium. Mahasiswa dapat mencetak surat untuk TTD basah PA dan Kaprodi, lalu unggah berkas fakultas.');
-                AuditLog::catat('keputusan_pa_yudisium', 'pengajuan', (string) $pengajuan->id, ['keputusan' => 'Disetujui', 'checklist' => $checklist], $pa);
-
-                $penerbitan ??= app(PenerbitanService::class);
-                $penerbitan->terbitkanSuratPersetujuanYudisium($pengajuan->fresh(['yudisium', 'user.profilMahasiswa.prodi', 'layanan']), $kaprodi ?? $pa);
+                $this->catatLinimasa(
+                    $pengajuan,
+                    $pa,
+                    'Keputusan PA: Disetujui → menunggu verifikasi Kaprodi',
+                    $catatan ?? 'Dosen PA menyetujui checklist akademik dan meneruskan Surat Persetujuan Yudisium ke Ketua Program Studi untuk verifikasi serta pengesahan digital.'
+                );
+                AuditLog::catat('keputusan_pa_yudisium', 'pengajuan', (string) $pengajuan->id, ['keputusan' => 'Disetujui', 'tahap_berikut' => TahapYudisium::MenungguKaprodi->value, 'kaprodi_id' => $kaprodi->id, 'checklist' => $checklist], $pa);
             } else {
                 $pendaftaran->update([
                     'tahap' => TahapYudisium::RevisiMahasiswa->value,
                     'status_pa' => 'Ditolak',
                     'catatan_pa' => $catatan,
+                    'token_qr_pa' => null,
                     'diverifikasi_pa_pada' => now(),
                 ]);
+                app(BerkasService::class)->tandaiBerkasPengajuanDikembalikan($pengajuan);
                 $this->catatLinimasa($pengajuan, $pa, 'Keputusan PA: Ditolak (perlu revisi)', $catatan);
                 AuditLog::catat('keputusan_pa_yudisium', 'pengajuan', (string) $pengajuan->id, ['keputusan' => 'Ditolak', 'checklist' => $checklist, 'catatan' => $catatan], $pa);
             }
 
             return $persetujuan;
         });
+
+        LencanaMenu::bersihkanDosen((int) $pa->id);
+        LencanaMenu::bersihkanDosen((int) $kaprodi->id);
+        LencanaMenu::bersihkanMahasiswa((int) $pengajuan->user_id);
+
+        if ($setujui) {
+            $kaprodi->notify(new YudisiumMenungguKaprodi($pengajuan->fresh(['user.profilMahasiswa', 'yudisium'])));
+        }
+
+        return $persetujuan;
+    }
+
+    /**
+     * Keputusan Kaprodi atas Surat Persetujuan Yudisium:
+     * setuju → terbit PDF ber-QR terpisah PA & Kaprodi lalu masuk otomatis ke slot berkas;
+     * tolak → kembali langsung ke Mahasiswa untuk revisi.
+     */
+    public function putusKaprodi(
+        Pengajuan $pengajuan,
+        User $kaprodi,
+        bool $setujui,
+        ?string $catatan = null,
+        ?PenerbitanService $penerbitan = null
+    ): PendaftaranYudisium {
+        $pendaftaran = $pengajuan->yudisium;
+        if (! $pendaftaran) {
+            throw ValidationException::withMessages(['yudisium' => 'Data pendaftaran yudisium tidak ditemukan.']);
+        }
+        if ($pendaftaran->tahap !== TahapYudisium::MenungguKaprodi) {
+            throw ValidationException::withMessages(['tahap' => 'Pengajuan tidak sedang menunggu verifikasi Ketua Program Studi.']);
+        }
+
+        $kaprodiProdi = $this->pastikanKaprodiTersedia($pengajuan);
+        if ((int) $kaprodi->id !== (int) $kaprodiProdi->id && ! $kaprodi->punyaPeran([PeranKode::SuperAdmin])) {
+            throw new AuthorizationException('Hanya Ketua Program Studi aktif untuk program studi mahasiswa yang dapat memutus pengesahan ini.');
+        }
+
+        if (! $setujui && trim((string) $catatan) === '') {
+            throw ValidationException::withMessages([
+                'catatan' => 'Catatan wajib diisi saat mengembalikan data yudisium kepada mahasiswa.',
+            ]);
+        }
+
+        $hasil = DB::transaction(function () use ($pengajuan, $pendaftaran, $kaprodi, $kaprodiProdi, $setujui, $catatan, $penerbitan) {
+            if ($setujui) {
+                $kaprodi->loadMissing('profilDosen');
+                $tokenQrPa = $pendaftaran->token_qr_pa ?: Str::random(32);
+                $tokenQrKaprodi = Str::random(32);
+
+                $pendaftaran->update([
+                    'tahap' => TahapYudisium::SiapDiajukan->value,
+                    'kaprodi_id' => $kaprodiProdi->id,
+                    'status_kaprodi' => 'Disetujui',
+                    'catatan_kaprodi' => $catatan,
+                    'ttd_kaprodi_nama' => $kaprodi->name,
+                    'ttd_kaprodi_jabatan' => 'Ketua Program Studi',
+                    'ttd_kaprodi_nidn' => $kaprodi->profilDosen?->nidn ?? $kaprodi->profilDosen?->nbm ?? null,
+                    'ttd_kaprodi_waktu' => now(),
+                    'token_qr_pa' => $tokenQrPa,
+                    'token_qr_kaprodi' => $tokenQrKaprodi,
+                ]);
+
+                $this->catatLinimasa(
+                    $pengajuan,
+                    $kaprodi,
+                    'Keputusan Kaprodi: Disetujui → Surat Persetujuan Yudisium terbit otomatis',
+                    $catatan ?? 'Ketua Program Studi menyetujui dan mengesahkan Surat Persetujuan Yudisium dengan QR Code digital. Berkas masuk otomatis ke daftar persyaratan.'
+                );
+                AuditLog::catat('keputusan_kaprodi_yudisium', 'pengajuan', (string) $pengajuan->id, [
+                    'keputusan' => 'Disetujui',
+                    'tahap_berikut' => TahapYudisium::SiapDiajukan->value,
+                    'kaprodi_id' => $kaprodi->id,
+                ], $kaprodi);
+
+                $penerbitan ??= app(PenerbitanService::class);
+                $penerbitan->terbitkanSuratPersetujuanYudisium(
+                    $pengajuan->fresh(['yudisium', 'user.profilMahasiswa.prodi', 'layanan.persyaratan']),
+                    $kaprodi,
+                    true
+                );
+            } else {
+                $pendaftaran->update([
+                    'tahap' => TahapYudisium::RevisiMahasiswa->value,
+                    'status_kaprodi' => 'Ditolak',
+                    'catatan_kaprodi' => $catatan,
+                    'ttd_kaprodi_waktu' => null,
+                    'token_qr_kaprodi' => null,
+                ]);
+                app(BerkasService::class)->tandaiBerkasPengajuanDikembalikan($pengajuan);
+
+                $this->catatLinimasa(
+                    $pengajuan,
+                    $kaprodi,
+                    'Keputusan Kaprodi: Dikembalikan ke Mahasiswa (perlu revisi)',
+                    $catatan
+                );
+                AuditLog::catat('keputusan_kaprodi_yudisium', 'pengajuan', (string) $pengajuan->id, [
+                    'keputusan' => 'Ditolak',
+                    'tahap_berikut' => TahapYudisium::RevisiMahasiswa->value,
+                    'catatan' => $catatan,
+                ], $kaprodi);
+            }
+
+            return $pendaftaran->fresh();
+        });
+
+        LencanaMenu::bersihkanDosen((int) $kaprodiProdi->id);
+        LencanaMenu::bersihkanDosen((int) $kaprodi->id);
+        LencanaMenu::bersihkanDosen((int) $pendaftaran->dosen_pa_id);
+        LencanaMenu::bersihkanMahasiswa((int) $pengajuan->user_id);
+
+        $mahasiswa = $pengajuan->user;
+        if ($mahasiswa) {
+            $mahasiswa->notify(new YudisiumKeputusanKaprodi(
+                $pengajuan->fresh(['user.profilMahasiswa', 'yudisium']),
+                $setujui,
+                $catatan
+            ));
+        }
+
+        return $hasil;
     }
 
     /** @param  array<string, mixed>  $checklist */
@@ -854,6 +1043,7 @@ class YudisiumService
             ]);
 
             // Sinkronkan ke snapshot data pengajuan
+            $statusDari = $pengajuan->status->value;
             $snapshot = $pengajuan->snapshot_data ?? [];
             $snapshot['data_form']['ipk'] = $ipk;
             $snapshot['data_form']['total_sks'] = $totalSks;
@@ -864,7 +1054,7 @@ class YudisiumService
 
             LinimasaPengajuan::create([
                 'pengajuan_id' => $pengajuan->id,
-                'status_dari' => $pengajuan->getOriginal('status')?->value ?? $pengajuan->status->value,
+                'status_dari' => $statusDari,
                 'status_ke' => StatusPengajuan::Disetujui->value,
                 'pelaku_id' => $admin->id,
                 'peran_pelaku' => 'admin_fakultas',
@@ -887,5 +1077,96 @@ class YudisiumService
 
             return $pendaftaran;
         });
+    }
+
+    /**
+     * Tandai seluruh persyaratan berkas pemohon pada pengajuan yudisium sebagai Sesuai.
+     */
+    public function tandaiPersyaratanYudisiumSesuai(Pengajuan $pengajuan, User $admin): void
+    {
+        $pengajuan->loadMissing('layanan.persyaratan');
+
+        foreach ($pengajuan->layanan?->persyaratan ?? [] as $syarat) {
+            if ($syarat->kelas_berkas === KelasBerkas::Admin) {
+                continue;
+            }
+
+            StatusPersyaratanPengajuan::updateOrCreate(
+                [
+                    'pengajuan_id' => $pengajuan->id,
+                    'persyaratan_id' => $syarat->id,
+                ],
+                [
+                    'status' => StatusPersyaratan::Sesuai,
+                    'catatan_revisi' => null,
+                    'diverifikasi_oleh' => $admin->id,
+                    'diverifikasi_pada' => now(),
+                ]
+            );
+        }
+    }
+
+    /**
+     * Simpan data kelulusan resmi, setujui seluruh berkas persyaratan, dan terbitkan SKL secara atomik (1 langkah).
+     *
+     * @return array{pendaftaran: PendaftaranYudisium, dokumen: Dokumen}
+     */
+    public function simpanDanTerbitkanSkl(
+        Pengajuan $pengajuan,
+        User $admin,
+        float $ipk,
+        int $totalSks,
+        string $tanggalLulus,
+        ?PenerbitanService $penerbitanService = null
+    ): array {
+        if (! $admin->punyaPeran([PeranKode::AdminFakultas, PeranKode::Dekan, PeranKode::SuperAdmin])) {
+            throw new AuthorizationException('Hanya Admin Fakultas, Dekan, atau Super Admin yang berwenang menyetujui dan menerbitkan SKL.');
+        }
+
+        $pendaftaran = $pengajuan->yudisium;
+        if (! $pendaftaran) {
+            throw ValidationException::withMessages([
+                'yudisium' => 'Data yudisium pengajuan tidak ditemukan.',
+            ]);
+        }
+
+        if ($pendaftaran->status_pa !== 'Disetujui') {
+            throw ValidationException::withMessages([
+                'dosen_pa' => 'Penerbitan SKL tidak dapat diproses sebelum Dosen PA menyetujui Surat Persetujuan Yudisium.',
+            ]);
+        }
+
+        if ($pendaftaran->status_kaprodi !== 'Disetujui') {
+            throw ValidationException::withMessages([
+                'yudisium' => 'Penerbitan SKL tidak dapat diproses sebelum Ketua Program Studi menyetujui Surat Persetujuan Yudisium.',
+            ]);
+        }
+
+        $penerbitanService ??= app(PenerbitanService::class);
+
+        $hasil = DB::transaction(function () use ($pengajuan, $admin, $ipk, $totalSks, $tanggalLulus, $penerbitanService) {
+            $pendaftaranTersimpan = $this->inputManualKelulusanAdmin($pengajuan, $admin, $ipk, $totalSks, $tanggalLulus);
+
+            $pengajuan->refresh();
+            $pengajuan->disetujui_oleh = $pengajuan->disetujui_oleh ?? $admin->id;
+            $pengajuan->disetujui_pada = $pengajuan->disetujui_pada ?? now();
+            $pengajuan->save();
+
+            $this->tandaiPersyaratanYudisiumSesuai($pengajuan, $admin);
+
+            $dokumen = $penerbitanService->terbitkan($pengajuan->fresh(), $admin);
+
+            return [
+                'pendaftaran' => $pendaftaranTersimpan->fresh(),
+                'dokumen' => $dokumen,
+            ];
+        });
+
+        LencanaMenu::bersihkanStafAdministrasi();
+        if ($pengajuan->user) {
+            LencanaMenu::bersihkanUntukUser($pengajuan->user);
+        }
+
+        return $hasil;
     }
 }

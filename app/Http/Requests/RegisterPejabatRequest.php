@@ -77,10 +77,10 @@ class RegisterPejabatRequest extends FormRequest
             ],
             'jabatan_struktural' => ['required', 'string', 'max:100'],
             'no_wa' => ['required', 'string', 'regex:/^08[0-9]{10,11}$/', IdentitasAkunUnik::aturanNoWa()],
-            'admin_sk' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
-            'pimpinan_sk' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
-            'sk_jabatan' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
-            'berkas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
+            'admin_sk' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
+            'pimpinan_sk' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
+            'sk_jabatan' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
+            'berkas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
         ];
     }
 
@@ -108,13 +108,13 @@ class RegisterPejabatRequest extends FormRequest
             'no_wa.required' => 'Nomor WhatsApp wajib diisi.',
             'no_wa.regex' => 'Nomor WhatsApp wajib diawali 08 dan berjumlah tepat 12–13 digit angka.',
             'admin_sk.mimes' => 'Berkas identitas / SK harus berformat JPG, JPEG, PNG, atau PDF.',
-            'admin_sk.max' => 'Ukuran berkas SK maksimal 10 MB.',
+            'admin_sk.max' => 'Ukuran berkas SK maksimal 2 MB.',
             'pimpinan_sk.mimes' => 'Berkas SK harus berformat JPG, JPEG, PNG, atau PDF.',
-            'pimpinan_sk.max' => 'Ukuran berkas SK maksimal 10 MB.',
+            'pimpinan_sk.max' => 'Ukuran berkas SK maksimal 2 MB.',
             'sk_jabatan.mimes' => 'Berkas SK harus berformat JPG, JPEG, PNG, atau PDF.',
-            'sk_jabatan.max' => 'Ukuran berkas SK maksimal 10 MB.',
+            'sk_jabatan.max' => 'Ukuran berkas SK maksimal 2 MB.',
             'berkas.mimes' => 'Berkas SK harus berformat JPG, JPEG, PNG, atau PDF.',
-            'berkas.max' => 'Ukuran berkas SK maksimal 10 MB.',
+            'berkas.max' => 'Ukuran berkas SK maksimal 2 MB.',
         ];
     }
 }

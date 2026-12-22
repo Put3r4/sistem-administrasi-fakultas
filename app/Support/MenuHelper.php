@@ -289,6 +289,15 @@ class MenuHelper
             return Request::routeIs('dasbor.pengumuman.*');
         }
 
+        if ($rute === 'dasbor.cuti-akademik') {
+            return Request::routeIs([
+                'dasbor.cuti-akademik',
+                'dasbor.cuti-akademik.*',
+                'dasbor.super-admin.cuti-akademik',
+                'dasbor.super-admin.cuti-akademik.*',
+            ]);
+        }
+
         if (
             $rute === 'dasbor.super-admin.master-data'
             && in_array(static::peranAktif(), ['admin_fakultas', 'super_admin'], true)

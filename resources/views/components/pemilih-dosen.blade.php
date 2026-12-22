@@ -176,16 +176,13 @@
                     }
 
                     // Beritahu form induk agar disable opsi saling eksklusif diterapkan ulang
-                    // setelah rebuild (filter prodi / lintas prodi) — lewati paint pertama
-                    // karena form induk sudah memanggil sync di init.
-                    if (! paintPertama) {
-                        this.$nextTick(() => {
-                            this.$dispatch('dosen-opsi-digambar', {
-                                name: select.getAttribute('name') || '',
-                                value: select.value || '',
-                            });
+                    // setelah rebuild (termasuk paint pertama, filter prodi, dan lintas prodi).
+                    this.$nextTick(() => {
+                        this.$dispatch('dosen-opsi-digambar', {
+                            name: select.getAttribute('name') || '',
+                            value: select.value || '',
                         });
-                    }
+                    });
                 },
             };
         };

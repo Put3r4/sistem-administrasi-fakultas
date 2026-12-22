@@ -6,7 +6,9 @@ use App\Enums\JenisJabatan;
 use App\Enums\JenisRelasi;
 use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
+use App\Enums\StatusPengajuan;
 use App\Enums\StatusRelasi;
+use App\Enums\TahapYudisium;
 use App\Notifications\ResetKataSandi;
 use App\Services\RelasiAkademikService;
 use Database\Factories\UserFactory;
@@ -348,7 +350,8 @@ class User extends Authenticatable
         }
 
         return PendaftaranYudisium::where('dosen_pa_id', $this->id)
-            ->whereHas('pengajuan', fn (Builder $q) => $q->bukanDrafAtauDibatalkan())
+            ->where('tahap', '!=', TahapYudisium::Persiapan->value)
+            ->whereHas('pengajuan', fn (Builder $q) => $q->where('status', '!=', StatusPengajuan::Dibatalkan->value))
             ->exists();
     }
 

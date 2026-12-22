@@ -68,6 +68,10 @@ class DokumenPolicy
      */
     public function batalkan(User $user, Dokumen $dokumen): bool
     {
+        if ($dokumen->isSuratPersetujuanYudisium()) {
+            return false;
+        }
+
         return $user->punyaPeran([PeranKode::AdminFakultas, PeranKode::Dekan, PeranKode::SuperAdmin]);
     }
 }

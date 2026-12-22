@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\LencanaMenu;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -46,6 +47,7 @@ class NotifikasiController extends Controller
         $notifikasi = $request->user()->notifications()->where('id', $id)->firstOrFail();
 
         $notifikasi->markAsRead();
+        LencanaMenu::bersihkanUntukUser($request->user());
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([
@@ -63,6 +65,7 @@ class NotifikasiController extends Controller
     public function tandaiSemuaDibaca(Request $request): JsonResponse|RedirectResponse
     {
         $request->user()->unreadNotifications->markAsRead();
+        LencanaMenu::bersihkanUntukUser($request->user());
 
         if ($request->wantsJson() || $request->ajax()) {
             return response()->json([

@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Enums\JenisJabatan;
 use App\Enums\JenisRelasi;
 use App\Enums\ModePenandatanganan;
 use App\Enums\StatusPengajuan;
 use App\Enums\TahapYudisium;
 use App\Models\Berkas;
+use App\Models\JabatanDosen;
 use App\Models\Layanan;
 use App\Models\Pengajuan;
 use App\Models\PersyaratanLayanan;
@@ -158,6 +160,7 @@ class TahapM77KonsultasiPaYudisiumTest extends TestCase
         $slotUji = [
             'form_01_bebas_perpus_prodi' => DIRECTORY_SEPARATOR.'te.pdf',
             'form_02_tanda_terima_buku_prodi' => DIRECTORY_SEPARATOR.'te.pdf',
+            'cuti_ket_fakultas' => 'surat-keterangan-belum-pernah-cuti.pdf',
             'cuti_formulir_ttd' => 'formulir-cuti-akademik.pdf',
             'turnitin_persetujuan' => 'surat-persetujuan-pembimbing-ta.pdf',
             'remedial_formulir' => 'form-pendaftaran-remedial.pdf',
@@ -394,6 +397,18 @@ class TahapM77KonsultasiPaYudisiumTest extends TestCase
     public function test_alur_kirim_pa_tanpa_berkas_lalu_setujui_langsung_siap_diajukan(): void
     {
         $service = app(YudisiumService::class);
+        $prodiId = $this->mahasiswa->profilMahasiswa?->prodi_id ?? Prodi::factory()->create()->id;
+        if (! $this->mahasiswa->profilMahasiswa) {
+            ProfilMahasiswa::factory()->create(['user_id' => $this->mahasiswa->id, 'prodi_id' => $prodiId]);
+        }
+        $kaprodi = User::factory()->dosen()->create();
+        JabatanDosen::create([
+            'dosen_id' => $kaprodi->id,
+            'prodi_id' => $prodiId,
+            'jenis' => JenisJabatan::Kaprodi->value,
+            'mulai' => now()->subMonth()->toDateString(),
+        ]);
+
         $pengajuan = $this->pengajuan->fresh(['yudisium', 'layanan.persyaratan', 'berkas']);
         $this->unggahTranskripUntuk($pengajuan, $this->mahasiswa);
 
@@ -416,12 +431,18 @@ class TahapM77KonsultasiPaYudisiumTest extends TestCase
         $pengajuan = $pengajuan->fresh(['yudisium']);
         $service->putusPa($pengajuan, $this->pa, $this->checklistLengkap(), true);
 
+        $pendaftaranMenunggu = $pengajuan->fresh('yudisium')->yudisium;
+        $this->assertSame(TahapYudisium::MenungguKaprodi, $pendaftaranMenunggu->tahap);
+        $this->assertNull($pendaftaranMenunggu->dokumen_persetujuan_id);
+
+        $service->putusKaprodi($pengajuan->fresh(['yudisium', 'user.profilMahasiswa', 'layanan.persyaratan']), $kaprodi, true);
+
         $pendaftaran = $pengajuan->fresh('yudisium')->yudisium;
         $this->assertSame(TahapYudisium::SiapDiajukan, $pendaftaran->tahap);
         $this->assertNotNull($pendaftaran->dokumen_persetujuan_id);
-        $this->assertFalse(
+        $this->assertTrue(
             Route::has('dasbor.dosen.tugas.yudisium.putus-kaprodi'),
-            'Rute putusan digital Kaprodi harus sudah dihapus.'
+            'Rute pengesahan digital Kaprodi harus tersedia.'
         );
     }
 

@@ -204,36 +204,30 @@
                         <h3 class="font-bold text-sm text-[#191919]">Berkas Bukti Identitas</h3>
                     </div>
 
-                    @forelse($berkasList as $berkas)
-                        <div class="p-4 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE] space-y-3 text-xs">
-                            <div class="flex items-start justify-between gap-2">
-                                <div>
-                                    <span class="font-bold text-[10px] uppercase tracking-wider text-[#BB080B] block">
-                                        {{ $berkas->jenis->label() }}
-                                    </span>
-                                    <h4 class="font-bold text-[#191919] mt-0.5 truncate max-w-xs">{{ $berkas->nama_asli }}</h4>
-                                    <p class="text-[11px] text-neutral-500">
-                                        {{ number_format($berkas->ukuran / 1024, 1) }} KB &bull; {{ $berkas->mime }}
-                                    </p>
-                                </div>
-                                <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-[#E8E5DF] text-neutral-700">
-                                    v{{ $berkas->versi }}
-                                </span>
-                            </div>
-
-                            <div class="pt-2 border-t border-[#C9C5BE]/60">
-                                <a 
-                                    href="{{ route('berkas.lihat', $berkas->id) }}" 
-                                    target="_blank" 
-                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#191919] text-white font-semibold text-xs hover:bg-neutral-800 transition-all"
-                                >
-                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                                    <span>Buka Dokumen Resmi</span>
-                                </a>
-                            </div>
+                    @php
+                        $berkasPerJenis = collect($berkasList ?? [])
+                            ->filter()
+                            ->unique('id')
+                            ->groupBy(static fn ($item): string => $item->jenis instanceof \BackedEnum ? $item->jenis->value : (string) $item->jenis);
+                    @endphp
+                    @forelse($berkasPerJenis as $grupBerkas)
+                        @php
+                            $contohBerkas = $grupBerkas->first();
+                        @endphp
+                        <div class="p-4 rounded-xl border border-slate-warm bg-surface space-y-2">
+                            <span class="block text-xs font-bold uppercase tracking-wider text-milano">
+                                {{ $contohBerkas->jenis->label() }}
+                            </span>
+                            <x-daftar-versi-berkas-penilaian
+                                :berkas-versi="$grupBerkas"
+                                label-lihat-sebelumnya="Buka Versi Sebelumnya"
+                                label-lihat-aktif="Buka Dokumen Resmi"
+                                label-badge-sebelumnya="Sebelumnya"
+                                label-badge-aktif-revisi="Diperbaiki pendaftar"
+                            />
                         </div>
                     @empty
-                        <div class="p-4 rounded-2xl bg-[#FEF7E8] border border-[#F7DCB0] text-xs text-[#945B00]">
+                        <div class="p-4 rounded-xl border border-status-warning-border bg-status-warning-bg text-xs text-status-warning">
                             Tidak ada berkas bukti identitas yang dilampirkan oleh pendaftar.
                         </div>
                     @endforelse

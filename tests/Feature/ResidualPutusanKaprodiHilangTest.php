@@ -18,6 +18,7 @@ use Database\Seeders\PeranSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class ResidualPutusanKaprodiHilangTest extends TestCase
@@ -34,13 +35,13 @@ class ResidualPutusanKaprodiHilangTest extends TestCase
         ]);
     }
 
-    public function test_rute_dan_method_putusan_digital_kaprodi_sudah_dihapus(): void
+    public function test_rute_dan_method_putusan_digital_kaprodi_tersedia(): void
     {
-        $this->assertFalse(Route::has('dasbor.dosen.tugas.yudisium.putus-kaprodi'));
-        $this->assertFalse(method_exists(YudisiumService::class, 'putusKaprodi'));
+        $this->assertTrue(Route::has('dasbor.dosen.tugas.yudisium.putus-kaprodi'));
+        $this->assertTrue(method_exists(YudisiumService::class, 'putusKaprodi'));
     }
 
-    public function test_admin_boleh_mulai_verifikasi_tanpa_status_kaprodi_disetujui(): void
+    public function test_admin_wajib_menunggu_status_kaprodi_disetujui(): void
     {
         $mahasiswa = User::factory()->create(['status_akun' => StatusAkun::Aktif]);
         $mahasiswa->tetapkanPeran(PeranKode::Mahasiswa);
@@ -59,7 +60,7 @@ class ResidualPutusanKaprodiHilangTest extends TestCase
             'status' => StatusPengajuan::Diajukan,
         ]);
 
-        PendaftaranYudisium::query()->create([
+        $pendaftaran = PendaftaranYudisium::query()->create([
             'pengajuan_id' => $pengajuan->id,
             'dosen_pa_id' => $dosenPa->id,
             'tahap' => TahapYudisium::SiapDiajukan,
@@ -68,6 +69,14 @@ class ResidualPutusanKaprodiHilangTest extends TestCase
             'judul_skripsi' => 'Judul Residual Kaprodi',
         ]);
 
+        try {
+            app(TransisiStatusService::class)->mulaiVerifikasi($pengajuan->fresh(['yudisium', 'layanan']), $admin);
+            $this->fail('Verifikasi admin seharusnya ditolak sebelum Kaprodi menyetujui.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('tahap_yudisium', $e->errors());
+        }
+
+        $pendaftaran->update(['status_kaprodi' => 'Disetujui']);
         $hasil = app(TransisiStatusService::class)->mulaiVerifikasi($pengajuan->fresh(['yudisium', 'layanan']), $admin);
 
         $this->assertSame(StatusPengajuan::DalamVerifikasi, $hasil->status);

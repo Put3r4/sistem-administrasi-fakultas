@@ -1,23 +1,40 @@
 <x-layouts.app>
     <x-slot:title>Detail Dokumen Resmi - FRS UTS</x-slot:title>
 
-    <x-slot:breadcrumbs>
-        [
+    <x-slot:breadcrumb>
+        <x-breadcrumb :items="[
             ['label' => 'Dasbor', 'url' => route('dasbor')],
-            ['label' => 'Arsip Dokumen'],
-            ['label' => $dokumen->nomor_surat]
-        ]
-    </x-slot:breadcrumbs>
+            ['label' => $dokumen->isSuratPersetujuanYudisium() ? 'Pendaftaran Yudisium' : 'Arsip Dokumen'],
+            ['label' => $dokumen->nomor_surat],
+        ]" />
+    </x-slot:breadcrumb>
 
     @php
         $user = Auth::user();
-        $bolehBatalkan = $user->punyaPeran([\App\Enums\PeranKode::AdminFakultas, \App\Enums\PeranKode::Dekan, \App\Enums\PeranKode::SuperAdmin]);
+        $isSuratPersetujuan = $dokumen->isSuratPersetujuanYudisium();
+        $bolehBatalkan = ! $isSuratPersetujuan
+            && $user->punyaPeran([\App\Enums\PeranKode::AdminFakultas, \App\Enums\PeranKode::Dekan, \App\Enums\PeranKode::SuperAdmin]);
         $pemohon = $dokumen->pemohonUtama();
         $judulDokumen = $dokumen->labelJenisDokumen();
         $identitasLabel = $pemohon?->profilDosen ? 'NIDN' : ($pemohon?->profilMahasiswa ? 'NIM' : null);
         $identitasNilai = $pemohon?->profilDosen?->nidn ?? $pemohon?->profilMahasiswa?->nim ?? null;
         $prodiPemohon = $pemohon?->profilDosen?->prodi?->nama ?? $pemohon?->profilMahasiswa?->prodi?->nama ?? '-';
         $bisaUnduhPdf = $dokumen->punyaBerkasFisik() && ($dokumen->isSah() || $user->punyaPeran([\App\Enums\PeranKode::AdminFakultas, \App\Enums\PeranKode::Dekan, \App\Enums\PeranKode::WakilDekan, \App\Enums\PeranKode::SuperAdmin]));
+        $snapshot = $dokumen->penandatangan_snapshot ?? [];
+        $pendaftaranYudisium = $dokumen->pengajuan?->yudisium;
+        $tokenQrPa = $snapshot['token_qr_pa'] ?? $pendaftaranYudisium?->token_qr_pa;
+        $tokenQrKaprodi = $snapshot['token_qr_kaprodi'] ?? $pendaftaranYudisium?->token_qr_kaprodi;
+        $formatWaktuSnapshot = static function (mixed $raw): string {
+            if (! filled($raw)) {
+                return 'Menunggu pengesahan';
+            }
+
+            try {
+                return \Illuminate\Support\Carbon::parse($raw)->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA';
+            } catch (\Throwable) {
+                return '-';
+            }
+        };
     @endphp
 
     <div class="space-y-6 max-w-5xl mx-auto" x-data="{
@@ -30,11 +47,13 @@
                     <span class="font-mono text-xs font-bold text-[#BB080B]">{{ $dokumen->nomor_surat }}</span>
                     <x-badge :status="$dokumen->status->value" ukuran="sm" />
                 </div>
-                <h1 class="text-lg sm:text-xl font-extrabold text-[#191919] tracking-tight">
+                <h1 class="text-lg sm:text-xl font-extrabold text-carbon tracking-tight">
                     {{ $judulDokumen }}
                 </h1>
-                <p class="text-xs text-neutral-500">
-                    Diterbitkan pada: <strong class="text-[#191919] tabular-nums">{{ $dokumen->diterbitkan_pada ? $dokumen->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-' }}</strong> oleh {{ $dokumen->diterbitkanOleh?->name ?? 'Admin FRS' }}
+                <p class="text-xs text-carbon-muted">
+                    {{ $isSuratPersetujuan ? 'Disahkan pada:' : 'Diterbitkan pada:' }}
+                    <strong class="text-carbon tabular-nums">{{ $dokumen->diterbitkan_pada ? $dokumen->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-' }}</strong>
+                    oleh {{ $dokumen->diterbitkanOleh?->name ?? 'Admin FRS' }}
                 </p>
             </div>
 
@@ -112,13 +131,31 @@
                 </h3>
                 <dl class="space-y-3">
                     <div>
-                        <dt class="text-neutral-500 text-[11px]">Nomor Surat:</dt>
-                        <dd class="font-mono font-bold text-sm text-[#191919]">{{ $dokumen->nomor_surat }}</dd>
+                        <dt class="text-carbon-muted text-[11px]">{{ $isSuratPersetujuan ? 'Nomor Dokumen:' : 'Nomor Surat:' }}</dt>
+                        <dd class="font-mono font-bold text-sm text-carbon">{{ $dokumen->nomor_surat }}</dd>
                     </div>
                     <div>
-                        <dt class="text-neutral-500 text-[11px]">Kode Klasifikasi:</dt>
-                        <dd class="font-mono font-semibold text-[#191919]">{{ $dokumen->kode_surat->value ?? $dokumen->kode_surat }}</dd>
+                        <dt class="text-carbon-muted text-[11px]">Kode Klasifikasi:</dt>
+                        <dd class="font-mono font-semibold text-carbon">{{ $dokumen->kode_surat->value ?? $dokumen->kode_surat }}</dd>
                     </div>
+                    @if($isSuratPersetujuan)
+                        <div>
+                            <dt class="text-carbon-muted text-[11px]">Jenis Dokumen:</dt>
+                            <dd class="pt-0.5">
+                                <span class="inline-flex items-center rounded-md border border-status-info-border bg-status-info-bg px-2 py-0.5 text-[11px] font-semibold text-status-info">
+                                    Formulir Prasyarat Yudisium (PA &amp; Kaprodi)
+                                </span>
+                            </dd>
+                        </div>
+                        @if($pendaftaranYudisium)
+                            <div>
+                                <dt class="text-carbon-muted text-[11px]">Status Verifikasi PA / Kaprodi:</dt>
+                                <dd class="text-carbon font-medium">
+                                    PA: {{ $pendaftaranYudisium->status_pa ?? '-' }} &middot; Kaprodi: {{ $pendaftaranYudisium->status_kaprodi ?? '-' }}
+                                </dd>
+                            </div>
+                        @endif
+                    @endif
                     @if($kategoriDok = $dokumen->kategoriNomorEfektif())
                         @php
                             $kelasKategoriDok = match ($kategoriDok) {
@@ -153,22 +190,65 @@
             </div>
 
             <!-- Sisi Kanan: Integritas Digital & Kriptografi -->
-            <div class="p-6 rounded-2xl bg-white border border-[#C9C5BE] shadow-xs space-y-4 text-xs">
-                <h3 class="font-bold text-sm text-[#191919] uppercase tracking-wider border-b border-[#C9C5BE]/60 pb-2">
+            <div class="p-6 rounded-2xl bg-surface border border-slate-warm shadow-xs space-y-4 text-xs">
+                <h3 class="font-bold text-sm text-carbon uppercase tracking-wider border-b border-slate-warm/60 pb-2">
                     Integritas Digital &amp; QR
                 </h3>
                 <dl class="space-y-3">
                     <div>
-                        <dt class="text-neutral-500 text-[11px]">Token QR (32 Karakter):</dt>
-                        <dd class="font-mono font-bold text-xs text-[#1B4D89] break-all bg-[#F0EDE8] p-2 rounded-lg border border-[#C9C5BE]/60">{{ $dokumen->token_qr }}</dd>
+                        <dt class="text-carbon-muted text-[11px]">Token Dokumen (32 Karakter):</dt>
+                        <dd class="font-mono font-bold text-xs text-status-info break-all bg-carrara p-2 rounded-lg border border-slate-warm/60">{{ $dokumen->token_qr }}</dd>
+                    </div>
+                    @if($isSuratPersetujuan)
+                        @if($tokenQrKaprodi)
+                            <div>
+                                <dt class="text-carbon-muted text-[11px]">Token QR Ketua Program Studi:</dt>
+                                <dd class="font-mono font-bold text-xs text-status-success break-all bg-status-success-bg p-2 rounded-lg border border-status-success-border">
+                                    <a href="{{ url('/verifikasi/' . $tokenQrKaprodi) }}" target="_blank" class="hover:underline">{{ $tokenQrKaprodi }}</a>
+                                </dd>
+                            </div>
+                        @endif
+                        @if($tokenQrPa)
+                            <div>
+                                <dt class="text-carbon-muted text-[11px]">Token QR Dosen PA:</dt>
+                                <dd class="font-mono font-bold text-xs text-status-success break-all bg-status-success-bg p-2 rounded-lg border border-status-success-border">
+                                    <a href="{{ url('/verifikasi/' . $tokenQrPa) }}" target="_blank" class="hover:underline">{{ $tokenQrPa }}</a>
+                                </dd>
+                            </div>
+                        @endif
+                    @endif
+                    <div>
+                        <dt class="text-carbon-muted text-[11px]">Sidik Jari SHA-256 File PDF:</dt>
+                        <dd class="font-mono text-[10px] text-carbon-body break-all bg-carrara p-2 rounded-lg border border-slate-warm/60">{{ $dokumen->hash_sha256 }}</dd>
                     </div>
                     <div>
-                        <dt class="text-neutral-500 text-[11px]">Sidik Jari SHA-256 File PDF:</dt>
-                        <dd class="font-mono text-[10px] text-neutral-700 break-all bg-[#F0EDE8] p-2 rounded-lg border border-[#C9C5BE]/60">{{ $dokumen->hash_sha256 }}</dd>
-                    </div>
-                    <div>
-                        <dt class="text-neutral-500 text-[11px]">Penandatangan Digital:</dt>
-                        <dd class="font-semibold text-[#191919]">{{ $dokumen->penandatangan_snapshot['nama'] ?? 'Dekan FRS UTS' }}</dd>
+                        <dt class="text-carbon-muted text-[11px]">Penandatangan Digital:</dt>
+                        @if($isSuratPersetujuan)
+                            <dd class="mt-1 space-y-2 text-carbon">
+                                <div class="p-2.5 rounded-lg bg-carrara/70 border border-slate-warm/60">
+                                    <p class="font-semibold">{{ $snapshot['kaprodi_nama'] ?: 'Ketua Program Studi' }}</p>
+                                    <p class="text-[11px] text-carbon-muted">
+                                        Ketua Program Studi
+                                        @if(!empty($snapshot['kaprodi_nidn']))
+                                            &middot; NIDN {{ $snapshot['kaprodi_nidn'] }}
+                                        @endif
+                                        &middot; {{ $formatWaktuSnapshot($snapshot['kaprodi_waktu_setuju'] ?? null) }}
+                                    </p>
+                                </div>
+                                <div class="p-2.5 rounded-lg bg-carrara/70 border border-slate-warm/60">
+                                    <p class="font-semibold">{{ $snapshot['pa_nama'] ?: 'Dosen Pembimbing Akademik' }}</p>
+                                    <p class="text-[11px] text-carbon-muted">
+                                        Dosen Pembimbing Akademik
+                                        @if(!empty($snapshot['pa_nidn']))
+                                            &middot; NIDN {{ $snapshot['pa_nidn'] }}
+                                        @endif
+                                        &middot; {{ $formatWaktuSnapshot($snapshot['pa_waktu_setuju'] ?? null) }}
+                                    </p>
+                                </div>
+                            </dd>
+                        @else
+                            <dd class="font-semibold text-carbon">{{ $snapshot['nama'] ?? 'Dekan FRS UTS' }}</dd>
+                        @endif
                     </div>
                 </dl>
             </div>

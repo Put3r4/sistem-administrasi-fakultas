@@ -42,15 +42,9 @@
             }
         }
 
-        $linimasaData = $pengajuan->linimasa->map(function($l) {
-            return [
-                'status' => $l->status_ke ?? 'Proses',
-                'judul' => $l->aksi,
-                'waktu' => $l->created_at ? $l->created_at->setTimezone('Asia/Makassar')->format('d/m/Y · H:i').' WITA' : '-',
-                'aktor' => $l->pelaku?->name ?? 'Sistem FRS',
-                'catatan' => $l->catatan,
-            ];
-        })->toArray();
+        $linimasaData = $pengajuan->linimasa
+            ->map(fn ($l) => $pengajuan->formatEntriLinimasa($l))
+            ->toArray();
     @endphp
 
     <div class="space-y-6 max-w-5xl mx-auto">
@@ -58,6 +52,12 @@
             $isTurnitin = $pengajuan->adalahLayananTurnitin();
             $sedangDiprosesTurnitin = $pengajuan->sedangDiprosesTurnitin();
             $sudahSelesaiTurnitin = $pengajuan->sudahSelesaiTurnitin();
+            $isYudisium = $pengajuan->layanan?->kode === '15_16' || $pengajuan->layanan?->slug === 'yudisium';
+            $pendaftaranYudisium = $isYudisium ? $pengajuan->yudisium : null;
+            $kelulusanYudisiumLengkap = $pendaftaranYudisium
+                && ! empty($pendaftaranYudisium->ipk_kumulatif)
+                && ! empty($pendaftaranYudisium->total_sks_lulus)
+                && ! empty($pendaftaranYudisium->tanggal_lulus);
             $badgeHeader = $pengajuan->badgeStatusTampilan();
         @endphp
         <!-- Header Pengajuan & Status Penguncian -->
@@ -115,8 +115,9 @@
                 ->unique()
                 ->values()
                 ->all();
+            $kunciErrorYudisium = $isYudisium ? ['ipk', 'total_sks', 'tanggal_lulus', 'dosen_pa', 'yudisium'] : [];
             $errorUmum = collect($errors->messages())
-                ->except(array_merge($kunciErrorPenerima, $kunciErrorIsian))
+                ->except(array_merge($kunciErrorPenerima, $kunciErrorIsian, $kunciErrorYudisium))
                 ->flatten()
                 ->values();
         @endphp
@@ -778,9 +779,9 @@
                         @if($sedangDiprosesTurnitin)
                             Berkas telah disetujui. Tandai <strong>Revisi Berkas</strong> jika ditemukan kendala berkas saat uji Turnitin.
                         @elseif($bisaNilaiBerkas)
-                            Periksa dokumen. Berkas yang pernah dikembalikan tetap ditampilkan lengkap; unggahan revisi dari pemohon ditandai. Tandai Revisi Berkas hanya pada butir bermasalah (catatan wajib). {{ $isTurnitin ? 'Setujui Berkas di bawah menandai semua Sesuai.' : 'Setujui di akhir menandai semua Sesuai otomatis.' }}
+                            Periksa dokumen. Saat ada revisi, maksimal dua berkas ditampilkan per slot (dokumen pengajuan tepat sebelumnya dan dokumen terbaru). Tandai Revisi Berkas hanya pada butir bermasalah (catatan wajib). {{ $isTurnitin ? 'Setujui Berkas di bawah menandai semua Sesuai.' : 'Setujui di akhir menandai semua Sesuai otomatis.' }}
                         @else
-                            Status penilaian berkas bersifat baca-saja untuk status pengajuan saat ini. Riwayat versi berkas yang dikembalikan tetap ditampilkan.
+                            Status penilaian berkas bersifat baca-saja untuk status pengajuan saat ini. Dokumen pengajuan tepat sebelumnya dan dokumen terbaru tetap ditampilkan bila ada revisi.
                         @endif
                     </p>
                 </div>
@@ -795,21 +796,19 @@
                             $statusItem = $statusPersyaratan[$syarat->id] ?? null;
                             $berkasItem = $berkasAktif[$syarat->id] ?? null;
                             $berkasVersiSlot = ($berkasPerSlot[$syarat->id] ?? collect());
+                            $ringkasVersiSlot = \App\Services\BerkasService::ringkasDuaVersiSlot($berkasVersiSlot, $berkasItem);
                             $currentStatus = $statusItem?->status?->value ?? 'Menunggu';
                             $badgeStatus = $currentStatus === 'Ditolak' ? 'perlu_revisi' : $currentStatus;
-                            $adaRevisiPemohon = $berkasItem && (int) $berkasItem->versi > 1;
+                            $adaRevisiPemohon = $ringkasVersiSlot['aktif'] !== null && $ringkasVersiSlot['sebelumnya'] !== null;
                         @endphp
-                        <div class="p-4 rounded-xl border border-[#C9C5BE] bg-white flex flex-col md:flex-row md:items-start justify-between gap-4">
-                            <div class="space-y-1.5 flex-1">
+                        <div class="p-4 rounded-xl border border-slate-warm bg-surface flex flex-col md:flex-row md:items-start justify-between gap-4">
+                            <div class="space-y-2 flex-1 min-w-0">
                                 <div class="flex flex-wrap items-center gap-2">
-                                    <strong class="text-xs text-[#191919]">{{ $syarat->nama_persyaratan }}</strong>
+                                    <strong class="text-xs text-carbon">{{ $syarat->nama_persyaratan }}</strong>
                                     @if($syarat->wajib)
-                                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-neutral-200 text-neutral-700">Wajib</span>
+                                        <span class="rounded-sm border border-slate-warm bg-chalk px-1.5 py-0.5 text-xs font-semibold text-carbon-body">Wajib</span>
                                     @endif
                                     <x-badge :status="$badgeStatus" ukuran="sm" />
-                                    @if($adaRevisiPemohon && $currentStatus !== 'Ditolak')
-                                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-[#EAF5ED] text-[#1E6B37] border border-[#B6DFCA]">Direvisi pemohon</span>
-                                    @endif
                                 </div>
 
                                 <x-daftar-versi-berkas-penilaian
@@ -818,7 +817,7 @@
                                 />
 
                                 @if($statusItem && $statusItem->catatan_revisi)
-                                    <div class="mt-2 text-xs p-2.5 rounded-lg bg-[#FEF7E8] text-[#945B00] border border-[#F7DCB0]">
+                                    <div class="rounded-md border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning">
                                         <strong>Catatan Revisi:</strong> {{ $statusItem->catatan_revisi }}
                                     </div>
                                 @endif
@@ -888,6 +887,439 @@
                         </div>
                     @endforeach
                 </div>
+            </div>
+        @endif
+
+        @if($isYudisium && $pendaftaranYudisium)
+            @php
+                $bolehInputKelulusan = ! in_array($pengajuan->status->value, ['Diterbitkan', 'Selesai', 'Ditolak'], true)
+                    && auth()->user()?->punyaPeran([\App\Enums\PeranKode::AdminFakultas, \App\Enums\PeranKode::Dekan, \App\Enums\PeranKode::SuperAdmin]);
+                $statusPaTeks = $pendaftaranYudisium->status_pa ?? 'Menunggu';
+                $statusKaprodiTeks = $pendaftaranYudisium->status_kaprodi ?? 'Menunggu';
+                $siapTerbitSkl = $statusPaTeks === 'Disetujui' && $statusKaprodiTeks === 'Disetujui';
+                $kelasBadgePa = match ($statusPaTeks) {
+                    'Disetujui' => 'bg-status-success-bg text-status-success border-status-success-border',
+                    'Revisi', 'Ditolak' => 'bg-status-danger-bg text-status-danger border-status-danger-border',
+                    default => 'bg-status-warning-bg text-status-warning border-status-warning-border',
+                };
+                $kelasBadgeKaprodi = match ($statusKaprodiTeks) {
+                    'Disetujui' => 'bg-status-success-bg text-status-success border-status-success-border',
+                    'Revisi', 'Ditolak' => 'bg-status-danger-bg text-status-danger border-status-danger-border',
+                    default => 'bg-status-warning-bg text-status-warning border-status-warning-border',
+                };
+                $daftarErrorYudisium = collect(['ipk', 'total_sks', 'tanggal_lulus', 'dosen_pa', 'yudisium'])
+                    ->flatMap(fn (string $kunci) => $errors->get($kunci))
+                    ->values();
+                $sksTaYudisium = \App\Models\PendaftaranYudisium::SKS_TUGAS_AKHIR;
+                $ipkRiilAngkaYudisium = $pendaftaranYudisium->ipk_riil !== null ? (float) $pendaftaranYudisium->ipk_riil : null;
+                $sksRiilAngkaYudisium = $pendaftaranYudisium->sks_riil !== null ? (int) $pendaftaranYudisium->sks_riil : null;
+                $nilaiTaAngkaYudisium = \App\Models\PendaftaranYudisium::konversiNilaiTaAngka($pendaftaranYudisium->nilai_ta);
+                $sksAwalDefaultYudisium = $pendaftaranYudisium->total_sks_lulus ?? $sksRiilAngkaYudisium;
+                $sksAwalYudisium = old('total_sks', $sksAwalDefaultYudisium);
+                $estimasiIpkYudisium = $pendaftaranYudisium->estimasiIpkKumulatif(
+                    is_numeric($sksAwalYudisium) ? (int) $sksAwalYudisium : null
+                );
+                $estimasiIpkFormat = $estimasiIpkYudisium !== null ? number_format($estimasiIpkYudisium, 2, '.', '') : null;
+                $ipkAwalYudisium = old(
+                    'ipk',
+                    $pendaftaranYudisium->ipk_kumulatif !== null
+                        ? number_format((float) $pendaftaranYudisium->ipk_kumulatif, 2, '.', '')
+                        : ($estimasiIpkFormat ?? '')
+                );
+                $tanggalLulusAwalYudisium = old('tanggal_lulus', $pendaftaranYudisium->tanggal_lulus?->format('Y-m-d') ?? '');
+                $urlPratinjauDasarSkl = route('dasbor.admin-fakultas.antrean.pratinjau', $pengajuan->id);
+                $queryPratinjauAwalSkl = array_filter([
+                    'ipk' => $ipkAwalYudisium !== '' ? $ipkAwalYudisium : null,
+                    'tanggal_lulus' => $tanggalLulusAwalYudisium !== '' ? $tanggalLulusAwalYudisium : null,
+                ], fn ($val) => $val !== null && $val !== '');
+                $urlPratinjauAwalSkl = ! empty($queryPratinjauAwalSkl)
+                    ? $urlPratinjauDasarSkl.'?'.http_build_query($queryPratinjauAwalSkl)
+                    : $urlPratinjauDasarSkl;
+            @endphp
+            <div
+                id="seksi-yudisium"
+                class="bg-surface p-5 sm:p-6 rounded-2xl {{ ! $kelulusanYudisiumLengkap ? 'border-2 border-status-info' : 'border border-slate-warm' }} shadow-xs space-y-4 scroll-mt-24"
+                x-data="{
+                    ipk: @js((string) $ipkAwalYudisium),
+                    totalSks: @js((string) ($sksAwalYudisium ?? '')),
+                    tanggalLulus: @js((string) $tanggalLulusAwalYudisium),
+                    ipkRiil: @js($ipkRiilAngkaYudisium),
+                    sksRiil: @js($sksRiilAngkaYudisium),
+                    nilaiTa: @js($nilaiTaAngkaYudisium),
+                    sksTa: @js($sksTaYudisium),
+                    ipkDiubahManual: @js($pendaftaranYudisium->ipk_kumulatif !== null || old('ipk') !== null),
+                    siapTerbitSkl: @js($siapTerbitSkl),
+                    bukaKonfirmasiTerbitkanSkl: false,
+                    sedangMengirim: false,
+                    urlPratinjauDasar: @js($urlPratinjauDasarSkl),
+                    totalSksEfektif() {
+                        const angka = parseInt(this.totalSks, 10);
+                        if (!Number.isNaN(angka) && angka > this.sksTa) {
+                            return angka;
+                        }
+                        return (this.sksRiil !== null && Number(this.sksRiil) > this.sksTa) ? Number(this.sksRiil) : null;
+                    },
+                    ipkRumus() {
+                        if (this.ipkRiil === null) {
+                            return null;
+                        }
+                        if (this.nilaiTa === null) {
+                            return Number(this.ipkRiil).toFixed(2);
+                        }
+                        const totalSks = this.totalSksEfektif();
+                        if (totalSks === null || totalSks <= this.sksTa) {
+                            return null;
+                        }
+                        const sksNonTa = totalSks - this.sksTa;
+                        const hasil = ((Number(this.ipkRiil) * sksNonTa) + (Number(this.nilaiTa) * this.sksTa)) / totalSks;
+                        return Math.min(4, Math.max(2, hasil)).toFixed(2);
+                    },
+                    urlPratinjauLive() {
+                        const params = new URLSearchParams();
+                        const ipkBersih = String(this.ipk ?? '').trim();
+                        const tglBersih = String(this.tanggalLulus ?? '').trim();
+                        if (ipkBersih !== '') {
+                            params.set('ipk', ipkBersih);
+                        }
+                        if (tglBersih !== '') {
+                            params.set('tanggal_lulus', tglBersih);
+                        }
+                        const qs = params.toString();
+                        return qs ? `${this.urlPratinjauDasar}?${qs}` : this.urlPratinjauDasar;
+                    },
+                    formatTanggalRingkas() {
+                        const tgl = String(this.tanggalLulus ?? '').trim();
+                        const cocok = /^(\d{4})-(\d{2})-(\d{2})$/.exec(tgl);
+                        if (!cocok) {
+                            return 'Belum diisi';
+                        }
+                        const bulan = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+                        const idx = parseInt(cocok[2], 10) - 1;
+                        return `${parseInt(cocok[3], 10)} ${bulan[idx] ?? cocok[2]} ${cocok[1]}`;
+                    },
+                    kirimPerubahanKePanelLain() {
+                        window.dispatchEvent(new CustomEvent('yudisium-skl-ubah', {
+                            detail: {
+                                ipk: this.ipk,
+                                totalSks: this.totalSks,
+                                tanggalLulus: this.tanggalLulus,
+                                urlPratinjau: this.urlPratinjauLive(),
+                            },
+                        }));
+                    },
+                    ubahSks() {
+                        const estimasi = this.ipkRumus();
+                        if (!this.ipkDiubahManual && estimasi !== null) {
+                            this.ipk = estimasi;
+                        }
+                        this.kirimPerubahanKePanelLain();
+                    },
+                    pakaiRumusIpk() {
+                        const estimasi = this.ipkRumus();
+                        if (estimasi !== null) {
+                            this.ipk = estimasi;
+                            this.ipkDiubahManual = false;
+                            this.kirimPerubahanKePanelLain();
+                        }
+                    },
+                    bukaModalTerbitkanSkl() {
+                        if (!this.siapTerbitSkl || !this.$refs.formKelulusan) {
+                            return;
+                        }
+                        if (!this.$refs.formKelulusan.checkValidity()) {
+                            document.getElementById('seksi-yudisium')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            this.$refs.formKelulusan.reportValidity();
+                            return;
+                        }
+                        this.bukaKonfirmasiTerbitkanSkl = true;
+                    },
+                    kirimKelulusan(aksi) {
+                        if (!this.$refs.formKelulusan || this.sedangMengirim) {
+                            return;
+                        }
+                        if (!this.$refs.formKelulusan.reportValidity()) {
+                            return;
+                        }
+                        this.sedangMengirim = true;
+                        this.$refs.inputAksiYudisium.value = aksi;
+                        this.$refs.formKelulusan.submit();
+                    }
+                }"
+                x-init="kirimPerubahanKePanelLain()"
+                @buka-terbitkan-skl.window="bukaModalTerbitkanSkl()"
+                @keydown.escape.window="bukaKonfirmasiTerbitkanSkl = false"
+            >
+                <div class="border-b border-slate-subtle pb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-bold text-carbon">Data Yudisium &amp; Kelulusan (SKL)</h2>
+                        <p class="text-xs text-carbon-muted mt-0.5">Lengkapi data kelulusan akhir, cek pratinjau SKL, lalu setujui dan terbitkan SKL resmi.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold border {{ $kelasBadgePa }}">
+                            PA: {{ $statusPaTeks }}
+                        </span>
+                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold border {{ $kelasBadgeKaprodi }}">
+                            Kaprodi: {{ $statusKaprodiTeks }}
+                        </span>
+                    </div>
+                </div>
+
+                @if(session('status_yudisium'))
+                    <x-alert tipe="sukses" :pesan="session('status_yudisium')" bisa-ditutup />
+                @endif
+
+                @if($daftarErrorYudisium->isNotEmpty())
+                    <div class="p-3.5 rounded-xl bg-status-danger-bg border border-status-danger-border text-xs text-status-danger space-y-1" role="alert">
+                        <div class="font-bold">Data kelulusan belum dapat diproses:</div>
+                        <ul class="list-disc list-inside space-y-0.5">
+                            @foreach($daftarErrorYudisium as $errYudisium)
+                                <li>{{ $errYudisium }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+
+                <dl class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                    <div class="p-3.5 rounded-xl bg-carrara/50 border border-slate-warm">
+                        <dt class="font-semibold text-carbon-muted">IPK Riil (PA)</dt>
+                        <dd class="mt-1 text-sm font-bold text-carbon tabular-nums">{{ $pendaftaranYudisium->ipk_riil ?? '-' }}</dd>
+                        <dd class="mt-0.5 text-xs text-carbon-muted">Belum termasuk nilai TA</dd>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-carrara/50 border border-slate-warm">
+                        <dt class="font-semibold text-carbon-muted">SKS Riil (PA)</dt>
+                        <dd class="mt-1 text-sm font-bold text-carbon tabular-nums">{{ $pendaftaranYudisium->sks_riil ?? '-' }}</dd>
+                        <dd class="mt-0.5 text-xs text-carbon-muted">Sudah termasuk TA {{ $sksTaYudisium }} SKS</dd>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-carrara/50 border border-slate-warm">
+                        <dt class="font-semibold text-carbon-muted">Nilai Tugas Akhir</dt>
+                        <dd class="mt-1 text-sm font-bold text-carbon tabular-nums">{{ $pendaftaranYudisium->nilai_ta ?? '-' }}</dd>
+                        <dd class="mt-0.5 text-xs text-carbon-muted">Bobot {{ $sksTaYudisium }} SKS</dd>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-carrara/50 border border-slate-warm">
+                        <dt class="font-semibold text-carbon-muted">Ukuran Toga</dt>
+                        <dd class="mt-1 text-sm font-bold text-carbon">{{ $pendaftaranYudisium->ukuran_toga ?? '-' }}</dd>
+                    </div>
+                    <div class="sm:col-span-2 p-3.5 rounded-xl bg-carrara/50 border border-slate-warm">
+                        <dt class="font-semibold text-carbon-muted">Judul Skripsi (ID)</dt>
+                        <dd class="mt-1 font-semibold text-carbon leading-relaxed">{{ $pendaftaranYudisium->judul_skripsi_id ?? '-' }}</dd>
+                    </div>
+                    <div class="sm:col-span-2 p-3.5 rounded-xl bg-carrara/50 border border-slate-warm">
+                        <dt class="font-semibold text-carbon-muted">Judul Skripsi (EN)</dt>
+                        <dd class="mt-1 font-medium text-carbon leading-relaxed">{{ filled($pendaftaranYudisium->judul_skripsi_en) ? $pendaftaranYudisium->judul_skripsi_en : '-' }}</dd>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-carrara/50 border border-slate-warm">
+                        <dt class="font-semibold text-carbon-muted">Dosen Pembimbing</dt>
+                        <dd class="mt-1 font-semibold text-carbon">{{ $pendaftaranYudisium->pembimbing_nama ?? '-' }}</dd>
+                    </div>
+                    <div class="p-3.5 rounded-xl bg-carrara/50 border border-slate-warm">
+                        <dt class="font-semibold text-carbon-muted">Dosen Penguji 1</dt>
+                        <dd class="mt-1 font-semibold text-carbon">{{ $pendaftaranYudisium->penguji_1_nama ?? '-' }}</dd>
+                    </div>
+                    <div class="sm:col-span-2 p-3.5 rounded-xl bg-carrara/50 border border-slate-warm">
+                        <dt class="font-semibold text-carbon-muted">Dosen Penguji 2</dt>
+                        <dd class="mt-1 font-semibold text-carbon">{{ $pendaftaranYudisium->penguji_2_nama ?? '-' }}</dd>
+                    </div>
+                </dl>
+
+                @if($bolehInputKelulusan)
+                    <form
+                        id="form-kelulusan-yudisium"
+                        x-ref="formKelulusan"
+                        method="POST"
+                        action="{{ route('dasbor.admin-fakultas.antrean.yudisium-kelulusan', $pengajuan->id) }}"
+                        class="pt-4 border-t border-slate-subtle space-y-4"
+                    >
+                        @csrf
+                        <input type="hidden" name="aksi" x-ref="inputAksiYudisium" value="simpan">
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div class="space-y-1.5">
+                                <label for="yudisium_ipk" class="block text-xs font-bold text-carbon">
+                                    IPK Kumulatif <span class="text-milano" aria-hidden="true">*</span>
+                                </label>
+                                <input
+                                    id="yudisium_ipk"
+                                    type="text"
+                                    name="ipk"
+                                    inputmode="decimal"
+                                    required
+                                    x-model="ipk"
+                                    @input="ipkDiubahManual = true; kirimPerubahanKePanelLain()"
+                                    value="{{ $ipkAwalYudisium }}"
+                                    placeholder="Contoh: 3.75"
+                                    @if($errors->has('ipk')) aria-invalid="true" @endif
+                                    class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border {{ $errors->has('ipk') ? 'border-status-danger bg-status-danger-bg/20' : 'border-slate-warm bg-surface' }} text-sm text-carbon tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
+                                >
+                                @error('ipk')
+                                    <p class="text-xs font-medium text-status-danger">{{ $message }}</p>
+                                @enderror
+                            </div>
+                            <div class="space-y-1.5">
+                                <label for="yudisium_total_sks" class="block text-xs font-bold text-carbon">
+                                    Total SKS Lulus <span class="text-milano" aria-hidden="true">*</span>
+                                </label>
+                                <input
+                                    id="yudisium_total_sks"
+                                    type="number"
+                                    name="total_sks"
+                                    min="144"
+                                    step="1"
+                                    required
+                                    x-model="totalSks"
+                                    @input="ubahSks()"
+                                    value="{{ $sksAwalYudisium }}"
+                                    placeholder="Minimal 144"
+                                    @if($errors->has('total_sks')) aria-invalid="true" @endif
+                                    class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border {{ $errors->has('total_sks') ? 'border-status-danger bg-status-danger-bg/20' : 'border-slate-warm bg-surface' }} text-sm text-carbon tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
+                                >
+                                @error('total_sks')
+                                    <p class="text-xs font-medium text-status-danger">{{ $message }}</p>
+                                @enderror
+                            </div>
+                            <div class="space-y-1.5">
+                                <label for="yudisium_tanggal_lulus" class="block text-xs font-bold text-carbon">
+                                    Tanggal Lulus <span class="text-milano" aria-hidden="true">*</span>
+                                </label>
+                                <input
+                                    id="yudisium_tanggal_lulus"
+                                    type="date"
+                                    name="tanggal_lulus"
+                                    required
+                                    x-model="tanggalLulus"
+                                    @input="kirimPerubahanKePanelLain()"
+                                    @change="kirimPerubahanKePanelLain()"
+                                    value="{{ $tanggalLulusAwalYudisium }}"
+                                    @if($errors->has('tanggal_lulus')) aria-invalid="true" @endif
+                                    class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border {{ $errors->has('tanggal_lulus') ? 'border-status-danger bg-status-danger-bg/20' : 'border-slate-warm bg-surface' }} text-sm text-carbon tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
+                                >
+                                @error('tanggal_lulus')
+                                    <p class="text-xs font-medium text-status-danger">{{ $message }}</p>
+                                @enderror
+                            </div>
+                        </div>
+
+                        <!-- Pratinjau Ringkas Isian SKL -->
+                        <div class="p-3.5 rounded-xl bg-carrara/60 border border-slate-warm flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                            <div class="space-y-0.5">
+                                <span class="font-bold uppercase tracking-wider text-carbon-muted block">Pratinjau Isian SKL Akhir</span>
+                                <p class="text-carbon-body tabular-nums">
+                                    IPK: <strong class="text-carbon" x-text="String(ipk ?? '').trim() !== '' ? ipk : 'Diisi Admin Fakultas'">{{ $ipkAwalYudisium !== '' ? $ipkAwalYudisium : 'Diisi Admin Fakultas' }}</strong>
+                                    &bull; Total SKS: <strong class="text-carbon" x-text="String(totalSks ?? '').trim() !== '' ? totalSks : '-'">{{ $sksAwalYudisium ?: '-' }}</strong>
+                                    &bull; Tanggal Lulus: <strong class="text-carbon" x-text="formatTanggalRingkas()">{{ $pendaftaranYudisium->tanggal_lulus?->format('d/m/Y') ?? 'Belum diisi' }}</strong>
+                                </p>
+                            </div>
+                            <a
+                                href="{{ $urlPratinjauAwalSkl }}"
+                                :href="urlPratinjauLive()"
+                                target="_blank"
+                                class="min-h-[44px] px-4 py-2 rounded-xl border border-status-info bg-surface text-status-info text-xs font-semibold hover:bg-status-info-bg transition-colors inline-flex items-center justify-center gap-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
+                            >
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                <span>Pratinjau PDF SKL</span>
+                            </a>
+                        </div>
+
+                        @if(! $siapTerbitSkl)
+                            <div class="p-3 rounded-xl bg-status-warning-bg border border-status-warning-border text-xs text-status-warning">
+                                @if($statusPaTeks !== 'Disetujui')
+                                    Menunggu persetujuan <strong>Dosen PA</strong> sebelum data kelulusan dapat disimpan dan SKL diterbitkan.
+                                @else
+                                    Menunggu persetujuan <strong>Ketua Program Studi</strong> sebelum SKL resmi dapat diterbitkan.
+                                @endif
+                            </div>
+                        @endif
+
+                        <div class="flex flex-wrap items-center gap-3">
+                            <button
+                                type="submit"
+                                :disabled="sedangMengirim"
+                                class="min-h-[44px] px-4 py-2.5 rounded-xl border border-status-info bg-surface text-status-info text-xs font-semibold hover:bg-status-info-bg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info disabled:cursor-not-allowed disabled:opacity-50"
+                            >
+                                Simpan Data Kelulusan
+                            </button>
+
+                            @if(! $pengajuan->dokumenSah)
+                                <button
+                                    type="button"
+                                    @click="bukaModalTerbitkanSkl()"
+                                    @disabled(! $siapTerbitSkl)
+                                    :disabled="!siapTerbitSkl || sedangMengirim"
+                                    class="min-h-[44px] px-5 py-2.5 rounded-xl bg-status-success text-white text-xs font-semibold hover:bg-status-success/90 transition-colors inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-success focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                                >
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                    <span>Setujui &amp; Terbitkan SKL</span>
+                                </button>
+                            @endif
+                        </div>
+
+                        @if(! $pengajuan->dokumenSah)
+                            <div
+                                x-show="bukaKonfirmasiTerbitkanSkl"
+                                x-cloak
+                                role="dialog"
+                                aria-modal="true"
+                                aria-labelledby="judul-modal-terbitkan-skl"
+                                @click.self="bukaKonfirmasiTerbitkanSkl = false"
+                                class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-2xs"
+                            >
+                                <div class="bg-surface rounded-2xl border border-slate-warm p-6 max-w-md w-full shadow-lg space-y-4">
+                                    <h3 id="judul-modal-terbitkan-skl" class="text-sm font-bold text-carbon">
+                                        Konfirmasi Persetujuan &amp; Penerbitan SKL
+                                    </h3>
+                                    <p class="text-xs text-carbon-body leading-relaxed">
+                                        Data kelulusan akan disimpan, seluruh berkas persyaratan ditandai <strong>Sesuai</strong>, dan Surat Keterangan Lulus (SKL) resmi bertanda tangan digital QR Code akan langsung diterbitkan ke mahasiswa.
+                                    </p>
+                                    <dl class="p-3.5 rounded-xl bg-carrara/60 border border-slate-warm grid grid-cols-3 gap-2 text-xs">
+                                        <div>
+                                            <dt class="text-carbon-muted">IPK Kumulatif</dt>
+                                            <dd class="font-bold text-carbon tabular-nums mt-0.5" x-text="ipk || '-'"></dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-carbon-muted">Total SKS</dt>
+                                            <dd class="font-bold text-carbon tabular-nums mt-0.5" x-text="totalSks || '-'"></dd>
+                                        </div>
+                                        <div>
+                                            <dt class="text-carbon-muted">Tanggal Lulus</dt>
+                                            <dd class="font-bold text-carbon mt-0.5" x-text="formatTanggalRingkas()"></dd>
+                                        </div>
+                                    </dl>
+                                    <div class="flex items-center justify-end gap-2 pt-2">
+                                        <button
+                                            type="button"
+                                            @click="bukaKonfirmasiTerbitkanSkl = false"
+                                            class="min-h-[44px] px-4 py-2 text-xs rounded-xl border border-slate-warm text-carbon-body font-semibold hover:bg-carrara transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-success"
+                                        >
+                                            Batal
+                                        </button>
+                                        <button
+                                            type="button"
+                                            @click="kirimKelulusan('terbitkan')"
+                                            :disabled="sedangMengirim"
+                                            class="min-h-[44px] px-5 py-2 text-xs rounded-xl bg-status-success text-white font-semibold hover:bg-status-success/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-success disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                            <span x-text="sedangMengirim ? 'Menerbitkan...' : 'Ya, Setujui & Terbitkan SKL'">Ya, Setujui &amp; Terbitkan SKL</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        @endif
+                    </form>
+                @elseif($kelulusanYudisiumLengkap)
+                    <dl class="pt-2 border-t border-slate-subtle grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                        <div class="p-3.5 rounded-xl bg-status-success-bg/60 border border-status-success-border">
+                            <dt class="font-semibold text-status-success">IPK Kumulatif</dt>
+                            <dd class="mt-1 text-sm font-bold text-carbon tabular-nums">{{ $pendaftaranYudisium->ipk_kumulatif }}</dd>
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-status-success-bg/60 border border-status-success-border">
+                            <dt class="font-semibold text-status-success">Total SKS Lulus</dt>
+                            <dd class="mt-1 text-sm font-bold text-carbon tabular-nums">{{ $pendaftaranYudisium->total_sks_lulus }}</dd>
+                        </div>
+                        <div class="p-3.5 rounded-xl bg-status-success-bg/60 border border-status-success-border">
+                            <dt class="font-semibold text-status-success">Tanggal Lulus</dt>
+                            <dd class="mt-1 text-sm font-bold text-carbon">{{ $pendaftaranYudisium->tanggal_lulus?->format('d/m/Y') ?? '-' }}</dd>
+                        </div>
+                    </dl>
+                @endif
             </div>
         @endif
 
@@ -1462,39 +1894,67 @@
                     </div>
 
                     @if($pengajuan->layanan?->kerangka_pdf !== 'tanpa_dokumen' && ! $isTurnitin)
-                    <a 
-                        href="{{ route('dasbor.admin-fakultas.antrean.pratinjau', $pengajuan->id) }}" 
+                    <a
+                        href="{{ $isYudisium && isset($urlPratinjauAwalSkl) ? $urlPratinjauAwalSkl : route('dasbor.admin-fakultas.antrean.pratinjau', $pengajuan->id) }}"
+                        @if($isYudisium && $pendaftaranYudisium)
+                            x-data="{ urlPratinjau: @js($urlPratinjauAwalSkl ?? route('dasbor.admin-fakultas.antrean.pratinjau', $pengajuan->id)) }"
+                            @yudisium-skl-ubah.window="urlPratinjau = $event.detail.urlPratinjau"
+                            :href="urlPratinjau"
+                        @endif
                         target="_blank"
-                        class="min-h-[44px] px-3.5 py-2 rounded-xl border border-[#1B4D89] text-[#1B4D89] text-xs font-semibold hover:bg-blue-50 transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4D89]"
+                        class="min-h-[44px] px-3.5 py-2 rounded-xl border border-status-info text-status-info text-xs font-semibold hover:bg-status-info-bg transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
                     >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
                         <span>Pratinjau Dokumen</span>
                     </a>
                     @endif
                 </div>
 
                 @if($daftarButirRevisi->isNotEmpty())
-                    <div class="p-3.5 rounded-xl bg-[#FEF7E8] border border-[#F7DCB0] text-xs text-[#945B00] space-y-1">
+                    <div class="p-3.5 rounded-xl bg-status-warning-bg border border-status-warning-border text-xs text-status-warning space-y-1">
                         <div class="font-bold">Terdapat {{ $daftarButirRevisi->count() }} butir berkas bertanda Perlu Revisi.</div>
                         <p class="leading-relaxed">Catatan revisi per berkas akan dirangkum otomatis saat Anda menekan <strong>Kembalikan untuk Revisi</strong>.</p>
                     </div>
                 @elseif($sedangDiprosesTurnitin)
-                    <p class="text-[11px] text-neutral-500">
+                    <p class="text-[11px] text-carbon-muted">
                         Tandai minimal satu <strong>Revisi Berkas</strong> di atas sebelum mengembalikan ke pemohon.
                     </p>
                 @elseif($isTurnitin)
-                    <p class="text-[11px] text-neutral-500">
+                    <p class="text-[11px] text-carbon-muted">
                         <strong>Setujui Berkas &amp; Proses Turnitin</strong> menandai semua berkas Sesuai untuk dilanjutkan ke uji Turnitin.
                     </p>
+                @elseif($isYudisium && $pendaftaranYudisium && ! ($siapTerbitSkl ?? false))
+                    <p class="text-xs text-status-warning bg-status-warning-bg border border-status-warning-border p-3 rounded-xl">
+                        Penerbitan SKL menunggu persetujuan <strong>Dosen PA</strong> dan <strong>Ketua Program Studi</strong> pada Surat Persetujuan Yudisium.
+                    </p>
+                @elseif($isYudisium && ! $kelulusanYudisiumLengkap)
+                    <p class="text-xs text-status-info bg-status-info-bg border border-status-info-border p-3 rounded-xl">
+                        Isi <strong>IPK Kumulatif</strong>, <strong>Total SKS Lulus</strong>, dan <strong>Tanggal Lulus</strong> pada panel <strong>Data Yudisium &amp; Kelulusan (SKL)</strong>, lalu klik <strong>Setujui &amp; Terbitkan SKL</strong> (atau simpan dulu untuk mengecek pratinjau PDF).
+                    </p>
+                @elseif($isYudisium)
+                    <p class="text-xs text-status-success bg-status-success-bg border border-status-success-border p-3 rounded-xl">
+                        Data kelulusan resmi sudah lengkap. Klik <strong>Setujui &amp; Terbitkan SKL</strong> untuk menerbitkan SKL resmi bertanda tangan digital QR Code.
+                    </p>
                 @else
-                    <p class="text-[11px] text-neutral-500">
+                    <p class="text-[11px] text-carbon-muted">
                         <strong>Setujui</strong> menandai semua berkas Sesuai sekaligus.
                         Untuk mengembalikan ke pemohon, tandai minimal satu <strong>Revisi Berkas</strong> terlebih dahulu.
                     </p>
                 @endif
 
                 <div class="flex flex-wrap items-center gap-3 pt-1">
-                    @if(! $sedangDiprosesTurnitin)
+                    @if($isYudisium && $pendaftaranYudisium && ($bolehInputKelulusan ?? false) && ! $pengajuan->dokumenSah)
+                        <button
+                            type="button"
+                            x-data="{}"
+                            @click="window.dispatchEvent(new CustomEvent('buka-terbitkan-skl'))"
+                            @disabled(! ($siapTerbitSkl ?? false))
+                            class="min-h-[44px] px-5 py-2.5 rounded-xl bg-status-success text-white text-xs font-semibold hover:bg-status-success/90 transition-colors inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-success focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                            <span>Setujui &amp; Terbitkan SKL</span>
+                        </button>
+                    @elseif(! $sedangDiprosesTurnitin && ! $isYudisium)
                     <div x-data="{ bukaSetujui: false }">
                         <button 
                             type="button" 

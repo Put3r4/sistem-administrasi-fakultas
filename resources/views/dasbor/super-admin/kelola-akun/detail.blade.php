@@ -592,7 +592,7 @@
                                     <span>{{ $log->created_at ? $log->created_at->format('d/m/Y H:i') : '-' }} WITA</span>
                                     <span>{{ $log->ip_address }}</span>
                                 </div>
-                                <p class="font-bold text-[#191919]">{{ $log->aksi }}</p>
+                                <p class="font-bold text-carbon">{{ $log->aksi_label }}</p>
                                 @if(!empty($log->data))
                                     <p class="text-[11px] text-neutral-600 font-mono truncate">
                                         {{ json_encode($log->data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) }}

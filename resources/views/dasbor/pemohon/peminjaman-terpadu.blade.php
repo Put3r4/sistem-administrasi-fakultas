@@ -27,9 +27,6 @@
             <h1 class="text-2xl sm:text-3xl font-extrabold text-[#191919] tracking-tight mt-1">
                 Peminjaman Ruangan &amp; Fasilitas/Inventaris
             </h1>
-            <p class="text-sm text-neutral-600 mt-2 max-w-2xl leading-relaxed">
-                Pintu masuk terpadu sirkulasi fasilitas Fakultas Rekayasa Sistem. Silakan tentukan jenis fasilitas yang ingin dipinjam sebelum melanjutkan pengisian formulir dan verifikasi jadwal.
-            </p>
         </div>
 
         <!-- Seleksi Radio Fasilitas -->

@@ -375,15 +375,16 @@
                     </div>
 
                     <!-- Foto KTM Opsional -->
-                    <div>
+                    <div data-field-error="{{ $errors->hasAny(['mhs_foto_ktm', 'foto_ktm', 'berkas']) ? 'true' : 'false' }}">
                         <label class="font-bold text-[#191919] block mb-1">
                             Unggah Foto Kartu Tanda Mahasiswa (KTM) <span class="text-[#66625C] font-normal">(Opsional)</span>
                         </label>
                         <x-unggah-berkas 
                             name="mhs_foto_ktm" 
                             label=""
-                            bantuan="Format JPG, JPEG, PNG, atau PDF (Maks. 10 MB). Opsional — dapat ditambahkan nanti di halaman Profil."
-                            :galat="$errors->first('mhs_foto_ktm') ?: $errors->first('foto_ktm')"
+                            :max-mb="2"
+                            bantuan="Format JPG, JPEG, PNG, atau PDF (Maks. 2 MB). Opsional — dapat ditambahkan nanti di halaman Profil."
+                            :galat="$errors->first('mhs_foto_ktm') ?: ($errors->first('foto_ktm') ?: $errors->first('berkas'))"
                         />
                     </div>
 
@@ -488,14 +489,15 @@
                         </div>
                     </div>
 
-                    <div>
+                    <div data-field-error="{{ $errors->hasAny(['dosen_identitas', 'identitas', 'berkas']) ? 'true' : 'false' }}">
                         <label class="font-bold text-[#191919] block mb-1">
                             Bukti Identitas / Kartu Pegawai <span class="text-[#66625C] font-normal">(Opsional)</span>
                         </label>
                         <x-unggah-berkas 
                             name="dosen_identitas" 
                             label=""
-                            bantuan="Format JPG, JPEG, PNG, atau PDF (Maks. 10 MB)" 
+                            :max-mb="2"
+                            bantuan="Format JPG, JPEG, PNG, atau PDF (Maks. 2 MB)" 
                             :galat="$errors->first('dosen_identitas') ?: ($errors->first('identitas') ?: $errors->first('berkas'))"
                         />
                     </div>
@@ -585,14 +587,15 @@
                         </div>
                     </div>
 
-                    <div>
+                    <div data-field-error="{{ $errors->hasAny(['admin_sk', 'sk_jabatan', 'berkas']) ? 'true' : 'false' }}">
                         <label class="font-bold text-[#191919] block mb-1">
                             Bukti Identitas / SK Penugasan <span class="text-[#66625C] font-normal">(Disarankan)</span>
                         </label>
                         <x-unggah-berkas 
                             name="admin_sk" 
                             label=""
-                            bantuan="Format JPG, JPEG, PNG, atau PDF (Maks. 10 MB)" 
+                            :max-mb="2"
+                            bantuan="Format JPG, JPEG, PNG, atau PDF (Maks. 2 MB)" 
                             :galat="$errors->first('admin_sk') ?: ($errors->first('sk_jabatan') ?: $errors->first('berkas'))"
                         />
                     </div>
@@ -678,14 +681,15 @@
                         </div>
                     </div>
 
-                    <div>
+                    <div data-field-error="{{ $errors->hasAny(['pimpinan_sk', 'sk_jabatan', 'berkas']) ? 'true' : 'false' }}">
                         <label class="font-bold text-[#191919] block mb-1">
                             Salinan SK Pengangkatan Jabatan <span class="text-[#66625C] font-normal">(Disarankan)</span>
                         </label>
                         <x-unggah-berkas 
                             name="pimpinan_sk" 
                             label=""
-                            bantuan="Format PDF SK Rektor (Maks. 10 MB)" 
+                            :max-mb="2"
+                            bantuan="Format JPG, JPEG, PNG, atau PDF SK Rektor (Maks. 2 MB)" 
                             :galat="$errors->first('pimpinan_sk') ?: ($errors->first('sk_jabatan') ?: $errors->first('berkas'))"
                         />
                     </div>
@@ -899,19 +903,33 @@
                         this.$watch('password', (val) => {
                             this.kekuatanKataSandi = this.hitungKekuatan(val);
                         });
-                        this.$watch('peran', () => {
+                        this.$watch('peran', (baru, lama) => {
                             Object.keys(this.sentuh).forEach((k) => { this.sentuh[k] = false; });
                             this.sudahSubmit = false;
+                            if (lama && this.kelompokUntuk(baru) !== this.kelompokUntuk(lama)) {
+                                const slotAktif = {
+                                    mhs: 'mhs_foto_ktm',
+                                    dosen: 'dosen_identitas',
+                                    admin: 'admin_sk',
+                                    pimpinan: 'pimpinan_sk',
+                                }[this.kelompokUntuk(baru)];
+                                this.$dispatch('reset-berkas-lokal', {
+                                    names: ['mhs_foto_ktm', 'dosen_identitas', 'admin_sk', 'pimpinan_sk'].filter((n) => n !== slotAktif),
+                                });
+                            }
                         });
                         @if($errors->any())
                             setTimeout(() => this.gulirKeGalatPertama(), 200);
                         @endif
                     },
-                    get kelompok() {
-                        if (this.peran === 'mahasiswa') return 'mhs';
-                        if (this.peran === 'dosen') return 'dosen';
-                        if (this.peran === 'admin_fakultas') return 'admin';
+                    kelompokUntuk(peranKode) {
+                        if (peranKode === 'mahasiswa') return 'mhs';
+                        if (peranKode === 'dosen') return 'dosen';
+                        if (peranKode === 'admin_fakultas') return 'admin';
                         return 'pimpinan';
+                    },
+                    get kelompok() {
+                        return this.kelompokUntuk(this.peran);
                     },
                     hitungKekuatan(pass) {
                         let skor = 0;

@@ -248,6 +248,25 @@ class AppServiceProvider extends ServiceProvider
             ]);
         });
 
+        // 14b. Penomoran Surat: Lihat (Dekan, Wadek, Super Admin, Admin Fak)
+        Gate::define('lihat-penomoran-surat', function (User $user): bool {
+            return $user->punyaPeran([
+                PeranKode::Dekan,
+                PeranKode::WakilDekan,
+                PeranKode::SuperAdmin,
+                PeranKode::AdminFakultas,
+            ]);
+        });
+
+        // 14c. Penomoran Surat: Ubah nomor urut terakhir (Dekan, Super Admin, Admin Fakultas)
+        Gate::define('kelola-penomoran-surat', function (User $user): bool {
+            return $user->punyaPeran([
+                PeranKode::Dekan,
+                PeranKode::SuperAdmin,
+                PeranKode::AdminFakultas,
+            ]);
+        });
+
         // 15. Tugas Jabatan & Penugasan Dosen
         Gate::define('tugas-kaprodi', function (User $user) {
             return $user->punyaPeran(PeranKode::Dosen) && $user->punyaJabatan(JenisJabatan::Kaprodi);
@@ -301,6 +320,24 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::define('kelola-master-tagihan', function (User $user): bool {
             return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas]);
+        });
+
+        // 17. Modul Cuti Akademik (Lihat: Super Admin, Admin Fak, Dekan, Wadek; Kelola: Super Admin, Admin Fak, Dekan)
+        Gate::define('lihat-cuti-akademik', function (User $user): bool {
+            return $user->punyaPeran([
+                PeranKode::SuperAdmin,
+                PeranKode::AdminFakultas,
+                PeranKode::Dekan,
+                PeranKode::WakilDekan,
+            ]);
+        });
+
+        Gate::define('kelola-cuti-akademik', function (User $user): bool {
+            return $user->punyaPeran([
+                PeranKode::SuperAdmin,
+                PeranKode::AdminFakultas,
+                PeranKode::Dekan,
+            ]);
         });
     }
 }

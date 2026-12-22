@@ -73,9 +73,9 @@ class RegisterDosenRequest extends FormRequest
             'prodi_id' => ['required', 'exists:prodi,id'],
             'gelar' => ['nullable', 'string', 'max:50'],
             'no_wa' => ['required', 'string', 'regex:/^08[0-9]{10,11}$/', IdentitasAkunUnik::aturanNoWa()],
-            'dosen_identitas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
-            'identitas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
-            'berkas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
+            'dosen_identitas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
+            'identitas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
+            'berkas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
         ];
     }
 
@@ -102,11 +102,11 @@ class RegisterDosenRequest extends FormRequest
             'no_wa.required' => 'Nomor WhatsApp wajib diisi.',
             'no_wa.regex' => 'Nomor WhatsApp wajib diawali 08 dan berjumlah tepat 12–13 digit angka.',
             'dosen_identitas.mimes' => 'Berkas identitas harus berformat JPG, JPEG, PNG, atau PDF.',
-            'dosen_identitas.max' => 'Ukuran berkas identitas maksimal 10 MB.',
+            'dosen_identitas.max' => 'Ukuran berkas identitas maksimal 2 MB.',
             'identitas.mimes' => 'Berkas identitas harus berformat JPG, JPEG, PNG, atau PDF.',
-            'identitas.max' => 'Ukuran berkas identitas maksimal 10 MB.',
+            'identitas.max' => 'Ukuran berkas identitas maksimal 2 MB.',
             'berkas.mimes' => 'Berkas identitas harus berformat JPG, JPEG, PNG, atau PDF.',
-            'berkas.max' => 'Ukuran berkas identitas maksimal 10 MB.',
+            'berkas.max' => 'Ukuran berkas identitas maksimal 2 MB.',
         ];
     }
 }

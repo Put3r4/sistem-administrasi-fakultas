@@ -21,6 +21,8 @@ use App\Notifications\PengajuanDiproses;
 use App\Notifications\PengajuanDisetujui;
 use App\Notifications\PengajuanDitolak;
 use App\Notifications\PerluRevisi;
+use App\Support\LencanaMenu;
+use App\Support\NotifikasiAdministrasi;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -46,8 +48,7 @@ class TransisiStatusService
                 ]);
             }
 
-            // Yudisium: admin hanya memverifikasi setelah Dosen PA menyetujui Surat Persetujuan Yudisium.
-            // Persetujuan Kaprodi diwakili TTD basah pada scan yang diunggah mahasiswa.
+            // Yudisium: admin hanya memverifikasi setelah Dosen PA dan Kaprodi menyetujui Surat Persetujuan Yudisium.
             $locked->loadMissing(['yudisium', 'layanan']);
             if ($locked->layanan?->kode === '15_16' && $locked->yudisium) {
                 $tahapMentah = $locked->yudisium->tahap ?? TahapYudisium::Persiapan;
@@ -57,6 +58,11 @@ class TransisiStatusService
                 if ($tahap !== TahapYudisium::Persiapan->value && $locked->yudisium->status_pa !== 'Disetujui') {
                     throw ValidationException::withMessages([
                         'tahap_yudisium' => 'Verifikasi admin belum dapat dimulai sebelum Dosen PA menyetujui Surat Persetujuan Yudisium.',
+                    ]);
+                }
+                if ($tahap !== TahapYudisium::Persiapan->value && $locked->yudisium->status_kaprodi !== 'Disetujui') {
+                    throw ValidationException::withMessages([
+                        'tahap_yudisium' => 'Verifikasi admin belum dapat dimulai sebelum Ketua Program Studi menyetujui Surat Persetujuan Yudisium.',
                     ]);
                 }
             }
@@ -104,6 +110,7 @@ class TransisiStatusService
 
                 // Kirim notifikasi ke pemohon bahwa permohonan sedang diperiksa
                 $locked->user?->notify(new PengajuanDiproses($locked));
+                LencanaMenu::bersihkanStafAdministrasi();
             } else {
                 $locked->save();
             }
@@ -259,6 +266,8 @@ class TransisiStatusService
             $locked->disetujui_pada = null;
             $locked->save();
 
+            app(BerkasService::class)->tandaiBerkasPengajuanDikembalikan($locked);
+
             LinimasaPengajuan::create([
                 'pengajuan_id' => $locked->id,
                 'status_dari' => $statusAwal,
@@ -283,6 +292,10 @@ class TransisiStatusService
 
             // Kirim notifikasi lonceng ke pemohon
             $locked->user?->notify(new PerluRevisi($locked, $alasanBersih));
+            LencanaMenu::bersihkanStafAdministrasi();
+            if ($locked->user) {
+                LencanaMenu::bersihkanUntukUser($locked->user);
+            }
 
             return $locked;
         });
@@ -321,6 +334,8 @@ class TransisiStatusService
             $locked->ditolak_pada = null;
             $locked->save();
 
+            app(BerkasService::class)->tandaiBerkasPengajuanDiajukan($locked);
+
             LinimasaPengajuan::create([
                 'pengajuan_id' => $locked->id,
                 'status_dari' => $statusAwal,
@@ -340,11 +355,8 @@ class TransisiStatusService
                 $pemohon
             );
 
-            // Beritahu Admin Fakultas bahwa berkas telah diperbarui
-            $admins = User::whereHas('perans', fn ($q) => $q->where('kode', PeranKode::AdminFakultas->value))->get();
-            foreach ($admins as $adm) {
-                $adm->notify(new BerkasDiunggahUlang($locked));
-            }
+            // Beritahu Admin Fakultas & Super Admin aktif bahwa berkas telah diperbarui
+            NotifikasiAdministrasi::kirimKeStafAktif(new BerkasDiunggahUlang($locked));
 
             return $locked;
         });
@@ -390,6 +402,10 @@ class TransisiStatusService
             $harusTerbitkan = $layanan?->kerangka_pdf !== 'tanpa_dokumen';
 
             if ($pengajuan->status === StatusPengajuan::Disetujui && $harusTerbitkan) {
+                if ($layanan?->kode === YudisiumService::KODE_LAYANAN_YUDISIUM || $layanan?->slug === 'yudisium') {
+                    app(YudisiumService::class)->tandaiPersyaratanYudisiumSesuai($pengajuan, $penyetuju);
+                }
+
                 $dokumen = $penerbitanService->terbitkan($pengajuan, $penyetuju);
 
                 return [
@@ -433,6 +449,12 @@ class TransisiStatusService
             }
 
             if (($locked->layanan?->kode === '10' || $locked->layanan?->slug === 'cuti-akademik') && $locked->user !== null) {
+                if (app(CutiMahasiswaService::class)->sedangCuti($locked->user, $locked->id)) {
+                    throw ValidationException::withMessages([
+                        'status' => 'Mahasiswa ini masih berstatus sedang cuti akademik yang berlangsung. Catat Aktif Akademik Kembali terlebih dahulu sebelum menyetujui cuti baru.',
+                    ]);
+                }
+
                 $pengajuanService = app(PengajuanService::class);
                 $kuotaCuti = $pengajuanService->ringkasanKuotaCuti($locked->user, $locked->layanan, $locked->id);
                 if ($kuotaCuti['batas_maksimal'] !== null) {
@@ -516,6 +538,10 @@ class TransisiStatusService
             } elseif ($kirimNotifikasi) {
                 $locked->user?->notify(new PengajuanDisetujui($locked));
             }
+            LencanaMenu::bersihkanStafAdministrasi();
+            if ($locked->user) {
+                LencanaMenu::bersihkanUntukUser($locked->user);
+            }
 
             return $locked;
         });
@@ -556,6 +582,8 @@ class TransisiStatusService
             $locked->diproses_pada = null;
             $locked->save();
 
+            app(BerkasService::class)->tandaiBerkasPengajuanDikembalikan($locked);
+
             LinimasaPengajuan::create([
                 'pengajuan_id' => $locked->id,
                 'status_dari' => $statusAwal,
@@ -580,6 +608,10 @@ class TransisiStatusService
 
             // Beritahu pemohon
             $locked->user?->notify(new PengajuanDitolak($locked, $alasanBersih));
+            LencanaMenu::bersihkanStafAdministrasi();
+            if ($locked->user) {
+                LencanaMenu::bersihkanUntukUser($locked->user);
+            }
 
             return $locked;
         });

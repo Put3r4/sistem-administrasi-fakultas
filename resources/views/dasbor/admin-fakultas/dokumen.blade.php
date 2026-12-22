@@ -1,12 +1,12 @@
 <x-layouts.app>
     <x-slot:title>Dokumen Terbit Ber-QR Code - FRS UTS</x-slot:title>
 
-    <x-slot:breadcrumbs>
-        [
+    <x-slot:breadcrumb>
+        <x-breadcrumb :items="[
             ['label' => 'Dasbor', 'url' => route('dasbor')],
-            ['label' => 'Dokumen Terbit']
-        ]
-    </x-slot:breadcrumbs>
+            ['label' => 'Dokumen Terbit'],
+        ]" />
+    </x-slot:breadcrumb>
 
     <div
         class="space-y-4"

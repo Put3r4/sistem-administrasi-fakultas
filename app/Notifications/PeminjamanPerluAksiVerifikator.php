@@ -21,6 +21,8 @@ class PeminjamanPerluAksiVerifikator extends Notification
 
     public const AKSI_MULAI_RUANGAN = 'mulai_ruangan';
 
+    public const AKSI_REVISI_DIKIRIM_ULANG = 'revisi_dikirim_ulang';
+
     public function __construct(
         public PeminjamanRuangan|PeminjamanInventaris $peminjaman,
         public string $aksi,
@@ -60,6 +62,10 @@ class PeminjamanPerluAksiVerifikator extends Notification
             self::AKSI_VERIFIKASI_SELESAI_RUANGAN => [
                 'Swafoto Selesai Ruangan Menunggu Verifikasi',
                 "Peminjam mengunggah swafoto selesai untuk {$nomor}. Silakan periksa dan verifikasi penyelesaian.",
+            ],
+            self::AKSI_REVISI_DIKIRIM_ULANG => [
+                $isRuangan ? 'Revisi Peminjaman Ruangan Dikirim Ulang' : 'Revisi Peminjaman Inventaris Dikirim Ulang',
+                "Peminjam mengirim ulang perbaikan berkas untuk {$nomor}. Permohonan kembali menunggu verifikasi.",
             ],
             default => [
                 'Peminjaman Memerlukan Pemeriksaan',

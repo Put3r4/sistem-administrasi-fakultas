@@ -8,6 +8,7 @@ use App\Enums\KodeSurat;
 use App\Enums\StatusDokumen;
 use Database\Factories\DokumenFactory;
 use DomainException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,6 +22,8 @@ class Dokumen extends Model
     use HasFactory;
 
     protected $table = 'dokumen';
+
+    public const JENIS_SURAT_PERSETUJUAN_YUDISIUM = 'surat_persetujuan_yudisium';
 
     protected $fillable = [
         'uuid',
@@ -181,11 +184,54 @@ class Dokumen extends Model
     }
 
     /**
+     * Cek apakah dokumen ini merupakan formulir prasyarat Surat Persetujuan Yudisium (PA & Kaprodi).
+     */
+    public function isSuratPersetujuanYudisium(): bool
+    {
+        $kodeRaw = $this->kode_surat instanceof KodeSurat
+            ? $this->kode_surat->value
+            : (string) ($this->getRawOriginal('kode_surat') ?? '');
+        $kode = strtoupper($kodeRaw);
+        $jenis = strtolower((string) ($this->jenis_dokumen ?? ''));
+        $nomor = (string) ($this->nomor_surat ?? '');
+
+        return $jenis === self::JENIS_SURAT_PERSETUJUAN_YUDISIUM
+            || $kode === KodeSurat::SPY->value
+            || str_starts_with($nomor, 'FORM-PERSETUJUAN-YUDISIUM/')
+            || str_contains($nomor, '/UTS/FRS/SPY/');
+    }
+
+    /**
+     * Kecualikan form prasyarat Surat Persetujuan Yudisium dari arsip dan status dokumen terbit resmi fakultas.
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeBukanSuratPersetujuanYudisium(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q): void {
+            $q->whereNull('jenis_dokumen')
+                ->orWhere('jenis_dokumen', '!=', self::JENIS_SURAT_PERSETUJUAN_YUDISIUM);
+        })
+            ->where(function (Builder $q): void {
+                $q->whereNull('kode_surat')
+                    ->orWhere('kode_surat', '!=', KodeSurat::SPY->value);
+            })
+            ->where(function (Builder $q): void {
+                $q->whereNull('nomor_surat')
+                    ->orWhere(function (Builder $nomor): void {
+                        $nomor->where('nomor_surat', 'not like', 'FORM-PERSETUJUAN-YUDISIUM%')
+                            ->where('nomor_surat', 'not like', '%/UTS/FRS/SPY/%');
+                    });
+            });
+    }
+
+    /**
      * Tentukan kategori deret nomor surat efektif untuk dokumen bernomor.
      */
     public function kategoriNomorEfektif(): ?KategoriNomorSurat
     {
-        if (! filled($this->nomor_surat)) {
+        if (! filled($this->nomor_surat) || $this->isSuratPersetujuanYudisium()) {
             return null;
         }
 
@@ -206,9 +252,6 @@ class Dokumen extends Model
         }
 
         $kode = strtoupper((string) $this->getRawOriginal('kode_surat'));
-        if ($kode === 'SPY') {
-            return null;
-        }
 
         return KodeSurat::tryFrom($kode)?->kategoriNomor() ?? KategoriNomorSurat::Permohonan;
     }
@@ -226,6 +269,10 @@ class Dokumen extends Model
      */
     public function labelJenisDokumen(): string
     {
+        if ($this->isSuratPersetujuanYudisium()) {
+            return 'Surat Persetujuan Yudisium';
+        }
+
         if ($this->peminjamanRuangan) {
             return 'Lembar Disposisi Peminjaman Ruangan - '.($this->peminjamanRuangan->ruangan?->nama ?? 'Sarpras');
         }
@@ -317,6 +364,34 @@ class Dokumen extends Model
         }
 
         return 'Pemohon';
+    }
+
+    /**
+     * Nama berkas unduhan aman untuk Surat Persetujuan Yudisium yang memuat nama akun & NIM.
+     */
+    public static function namaFileSuratPersetujuanYudisium(Pengajuan $pengajuan): string
+    {
+        $pengajuan->loadMissing('user.profilMahasiswa');
+        $pemohon = $pengajuan->user;
+
+        $bersih = static function (string $teks): string {
+            $teks = preg_replace('/[<>:"\/\\\\|?*\x00-\x1F]+/u', ' ', $teks) ?? $teks;
+            $teks = str_replace('-', ' ', $teks);
+            $teks = preg_replace('/\s+/u', ' ', trim($teks)) ?? trim($teks);
+
+            return trim($teks, " ._\t\n\r\0\x0B");
+        };
+
+        $nama = $bersih((string) ($pemohon?->nama ?: $pemohon?->name ?: 'Mahasiswa'));
+        $nim = $bersih((string) ($pemohon?->profilMahasiswa?->nim ?? ''));
+
+        $bagian = array_values(array_filter([
+            'Surat Persetujuan Yudisium',
+            $nama !== '' ? $nama : 'Mahasiswa',
+            $nim,
+        ], static fn (string $nilai): bool => $nilai !== ''));
+
+        return implode(' ', $bagian).'.pdf';
     }
 
     /**

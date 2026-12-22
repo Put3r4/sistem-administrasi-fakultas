@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Enums\JenisJabatan;
-use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
 use App\Enums\StatusPeminjamanInventaris;
 use App\Models\AuditLog;
@@ -12,6 +11,8 @@ use App\Models\RiwayatPeminjaman;
 use App\Models\User;
 use App\Notifications\PeminjamanTerlambatPemohon;
 use App\Notifications\PeminjamanTerlambatStaf;
+use App\Support\LencanaMenu;
+use App\Support\NotifikasiAdministrasi;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -96,10 +97,8 @@ class CekKeterlambatanPeminjaman extends Command
                 // 4. Notifikasi ke Admin Fakultas aktif & Kepala Lab dalam cakupan
                 $stafList = collect();
 
-                // Admin Fakultas
-                $admins = User::whereHas('perans', fn ($q) => $q->where('kode', PeranKode::AdminFakultas->value))
-                    ->where('status_akun', StatusAkun::Aktif)
-                    ->get();
+                // Admin Fakultas & Super Admin aktif
+                $admins = NotifikasiAdministrasi::penerimaAktif();
                 $stafList = $stafList->merge($admins);
 
                 // Kepala Lab terkait
@@ -117,6 +116,7 @@ class CekKeterlambatanPeminjaman extends Command
                 foreach ($stafList->unique('id') as $staf) {
                     $staf->notify(new PeminjamanTerlambatStaf($locked));
                 }
+                LencanaMenu::bersihkanStafAdministrasi($admins);
 
                 $jumlahDiproses++;
             });

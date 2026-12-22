@@ -172,20 +172,19 @@
                             <span class="text-[11px] text-neutral-500">{{ $dok->diunggahOleh?->nama ?? $dok->diunggahOleh?->name ?? 'Sistem' }}</span>
                         </td>
                         <td class="px-4 py-3.5 text-right whitespace-nowrap">
-                            <div class="inline-flex items-center justify-end gap-1.5">
+                            <div class="inline-flex flex-wrap items-center justify-end gap-2">
                                 @if($dok->berkas)
-                                    <a href="{{ route('berkas.lihat', $dok->berkas_id) }}" target="_blank" class="px-2.5 py-1.5 rounded-lg border border-[#1B4D89]/40 text-[#1B4D89] hover:bg-blue-50 text-xs font-semibold transition-colors">
-                                        Lihat
-                                    </a>
-                                    <a href="{{ route('berkas.unduh', $dok->berkas_id) }}" class="px-2.5 py-1.5 rounded-lg border border-[#1E6B37]/40 text-[#1E6B37] hover:bg-[#EAF5ED] text-xs font-semibold transition-colors">
-                                        Unduh
-                                    </a>
+                                    <x-aksi-berkas
+                                        :lihat-url="route('berkas.lihat', $dok->berkas_id)"
+                                        :unduh-url="route('berkas.unduh', $dok->berkas_id)"
+                                        label-lihat="Lihat Berkas"
+                                    />
                                 @endif
                                 @if($bisaKelola)
                                     <form method="POST" action="{{ route('dasbor.super-admin.master-data.ormawa.dokumen.destroy', [$ormawa, $dok]) }}" onsubmit="return confirm('Hapus dokumen ini dari arsip Ormawa?')">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="px-2.5 py-1.5 rounded-lg border border-[#BB080B]/40 text-[#BB080B] hover:bg-[#FDE8E8] text-xs font-semibold transition-colors cursor-pointer">
+                                        <button type="submit" class="inline-flex min-h-10 sm:min-h-9 items-center justify-center rounded-md border border-status-danger-border bg-surface px-3 py-1.5 text-xs font-semibold text-status-danger hover:bg-status-danger-bg transition-colors cursor-pointer">
                                             Hapus
                                         </button>
                                     </form>
@@ -251,14 +250,14 @@
                             @if(is_array($rw->daftar_dokumen) && count($rw->daftar_dokumen) > 0)
                                 <ul class="space-y-1.5">
                                     @foreach($rw->daftar_dokumen as $dok)
-                                        <li class="p-2 rounded-xl bg-[#F0EDE8]/40 border border-[#C9C5BE]/60 text-[11px] space-y-0.5">
-                                            <div class="font-semibold text-[#191919]">{{ $dok['nama_dokumen'] ?? ($dok['nama_asli'] ?? 'Dokumen') }}</div>
+                                        <li class="p-2.5 rounded-xl bg-carrara/50 border border-slate-warm/60 text-xs space-y-2">
+                                            <div class="font-semibold text-carbon break-all">{{ $dok['nama_dokumen'] ?? ($dok['nama_asli'] ?? 'Dokumen') }}</div>
                                             @if(! empty($dok['berkas_id']))
-                                                <div class="flex items-center gap-2">
-                                                    <a href="{{ route('berkas.lihat', $dok['berkas_id']) }}" target="_blank" class="text-[#1B4D89] font-semibold hover:underline">Lihat</a>
-                                                    <span class="text-neutral-300">|</span>
-                                                    <a href="{{ route('berkas.unduh', $dok['berkas_id']) }}" class="text-[#1E6B37] font-semibold hover:underline">Unduh</a>
-                                                </div>
+                                                <x-aksi-berkas
+                                                    :lihat-url="route('berkas.lihat', $dok['berkas_id'])"
+                                                    :unduh-url="route('berkas.unduh', $dok['berkas_id'])"
+                                                    label-lihat="Lihat Berkas"
+                                                />
                                             @endif
                                         </li>
                                     @endforeach

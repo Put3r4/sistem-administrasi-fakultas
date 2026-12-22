@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\KategoriNomorSurat;
+use App\Http\Requests\SimpanPenomoranSuratRequest;
 use App\Models\AgendaKalender;
 use App\Models\AuditLog;
 use App\Models\JadwalLayanan;
@@ -48,6 +49,8 @@ class PeriodeAkademikController extends Controller
             : collect();
 
         $bisaUbah = Gate::allows('kelola-periode-akademik');
+        $bisaLihatPenomoran = Gate::allows('lihat-penomoran-surat');
+        $bisaKelolaPenomoran = Gate::allows('kelola-penomoran-surat');
         $penomoran = app(PenomoranService::class);
         $tahunDasar = (int) now('Asia/Makassar')->year;
         $daftarTahun = collect(range($tahunDasar - 1, $tahunDasar + 4))
@@ -77,6 +80,13 @@ class PeriodeAkademikController extends Controller
             ];
         }
 
+        $ringkasanPenomoran = $bisaLihatPenomoran
+            ? $penomoran->ringkasanPenghitungPerTahun($tahunDipilih)
+            : [];
+        $riwayatPenomoran = $bisaLihatPenomoran
+            ? $penomoran->riwayatPenyesuaianNomor($tahunDipilih)
+            : collect();
+
         return view('dasbor.periode-akademik.index', [
             'semuaPeriode' => $semuaPeriode,
             'periodeAktif' => $periodeAktif,
@@ -85,10 +95,14 @@ class PeriodeAkademikController extends Controller
             'jadwalMap' => $jadwalMap,
             'agendaList' => $agendaList,
             'bisaUbah' => $bisaUbah,
+            'bisaLihatPenomoran' => $bisaLihatPenomoran,
+            'bisaKelolaPenomoran' => $bisaKelolaPenomoran,
             'daftarTahun' => $daftarTahun,
             'tahunDipilih' => $tahunDipilih,
             'periodePadaTahun' => $semuaPeriode->where('tahun_mulai', $tahunDipilih)->values(),
             'nomorBerikutnyaPerTahun' => $nomorBerikutnyaPerTahun,
+            'ringkasanPenomoran' => $ringkasanPenomoran,
+            'riwayatPenomoran' => $riwayatPenomoran,
         ]);
     }
 
@@ -388,6 +402,47 @@ class PeriodeAkademikController extends Controller
     }
 
     /**
+     * Simpan penyesuaian nomor urut surat terakhir untuk tahun akademik dan kategori tertentu.
+     */
+    public function simpanPenomoranSurat(SimpanPenomoranSuratRequest $request, PenomoranService $penomoran): RedirectResponse
+    {
+        Gate::authorize('kelola-penomoran-surat');
+
+        $validated = $request->validated();
+        $tahunAkademik = (int) $validated['tahun_akademik'];
+        $kategori = KategoriNomorSurat::from((string) $validated['kategori_nomor']);
+        $nomorTerakhir = (int) $validated['nomor_terakhir'];
+        $alasan = trim((string) $validated['alasan']);
+
+        $hasil = $penomoran->aturNomorTerakhir(
+            kategori: $kategori,
+            tahunAkademik: $tahunAkademik,
+            nomorTerakhir: $nomorTerakhir,
+            pelaku: Auth::user(),
+            alasan: $alasan
+        );
+
+        $parameter = [
+            'tahun' => $tahunAkademik,
+            'tab' => 'penomoran',
+        ];
+        if (! empty($validated['periode_id'])) {
+            $parameter['periode_id'] = (int) $validated['periode_id'];
+        }
+
+        $labelTa = $tahunAkademik.'/'.($tahunAkademik + 1);
+        $nomorBaruFmt = $penomoran->formatNomorUrut($hasil['nomor_baru']);
+        $nomorBerikutnyaFmt = $penomoran->formatNomorUrut($hasil['nomor_berikutnya']);
+
+        return redirect()
+            ->route($this->rutePeriodeAktif(), $parameter)
+            ->with(
+                'status',
+                "Nomor urut terakhir {$kategori->label()} TA {$labelTa} berhasil ditetapkan ke {$nomorBaruFmt}. Surat berikutnya dimulai dari {$nomorBerikutnyaFmt}."
+            );
+    }
+
+    /**
      * Tolak pengaktifan periode bila kata KONFIRMASI tidak diisi persis.
      */
     protected function pastikanKonfirmasiPeriodeBerjalan(Request $request, bool $wajib): void
@@ -405,18 +460,24 @@ class PeriodeAkademikController extends Controller
     }
 
     /**
-     * Kembalikan pengguna ke halaman periode sesuai peran yang sedang aktif.
+     * Dapatkan nama rute halaman periode sesuai peran yang sedang aktif.
      */
-    protected function redirectPeriode(PeriodeAkademik $periode, string $status, string $tab = 'periode'): RedirectResponse
+    protected function rutePeriodeAktif(): string
     {
-        $rute = match (MenuHelper::peranAktif()) {
+        return match (MenuHelper::peranAktif()) {
             'super_admin' => 'dasbor.super-admin.periode-akademik',
             'admin_fakultas' => 'dasbor.admin-fakultas.periode-akademik',
             'wakil_dekan' => 'dasbor.wakil-dekan.periode-akademik',
             default => 'dasbor.dekan.periode-akademik',
         };
+    }
 
-        return redirect()->route($rute, [
+    /**
+     * Kembalikan pengguna ke halaman periode sesuai peran yang sedang aktif.
+     */
+    protected function redirectPeriode(PeriodeAkademik $periode, string $status, string $tab = 'periode'): RedirectResponse
+    {
+        return redirect()->route($this->rutePeriodeAktif(), [
             'periode_id' => $periode->id,
             'tahun' => $periode->tahun_mulai,
             'tab' => $tab,

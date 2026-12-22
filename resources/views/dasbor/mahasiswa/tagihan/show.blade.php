@@ -215,26 +215,27 @@
                 @endif
 
                 @if($tagihanMahasiswa->berkasKrs || $tagihanMahasiswa->berkasBuktiTransfer || $tagihanMahasiswa->berkasBuktiSiakad)
-                    <div class="pt-3 border-t border-[#C9C5BE]/60 space-y-2 text-xs">
-                        <p class="font-bold text-[#191919]">Berkas Terakhir Diunggah:</p>
-                        @if($tagihanMahasiswa->berkasKrs)
-                            <div class="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#C9C5BE]">
-                                <span class="truncate">KRS: {{ $tagihanMahasiswa->berkasKrs->nama_asli }}</span>
-                                <a href="{{ route('berkas.lihat', $tagihanMahasiswa->berkasKrs) }}" target="_blank" class="text-[#BB080B] font-bold shrink-0 ml-2">Lihat</a>
-                            </div>
-                        @endif
-                        @if($tagihanMahasiswa->berkasBuktiTransfer)
-                            <div class="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#C9C5BE]">
-                                <span class="truncate">Bukti Transfer: {{ $tagihanMahasiswa->berkasBuktiTransfer->nama_asli }}</span>
-                                <a href="{{ route('berkas.lihat', $tagihanMahasiswa->berkasBuktiTransfer) }}" target="_blank" class="text-[#BB080B] font-bold shrink-0 ml-2">Lihat</a>
-                            </div>
-                        @endif
-                        @if($tagihanMahasiswa->berkasBuktiSiakad)
-                            <div class="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF8F5] border border-[#C9C5BE]">
-                                <span class="truncate">Bukti SIAKAD: {{ $tagihanMahasiswa->berkasBuktiSiakad->nama_asli }}</span>
-                                <a href="{{ route('berkas.lihat', $tagihanMahasiswa->berkasBuktiSiakad) }}" target="_blank" class="text-[#BB080B] font-bold shrink-0 ml-2">Lihat</a>
-                            </div>
-                        @endif
+                    <div class="pt-3 border-t border-slate-warm/60 space-y-2.5 text-xs">
+                        <p class="font-bold text-carbon">Berkas Terakhir Diunggah:</p>
+                        @foreach([
+                            ['label' => 'KRS', 'berkas' => $tagihanMahasiswa->berkasKrs],
+                            ['label' => 'Bukti Transfer', 'berkas' => $tagihanMahasiswa->berkasBuktiTransfer],
+                            ['label' => 'Bukti SIAKAD', 'berkas' => $tagihanMahasiswa->berkasBuktiSiakad],
+                        ] as $itemBerkasTagihan)
+                            @if($itemBerkasTagihan['berkas'])
+                                <div class="space-y-2 rounded-md border border-slate-warm bg-carrara/50 p-3">
+                                    <div class="min-w-0">
+                                        <span class="block text-[11px] font-semibold text-carbon-muted">{{ $itemBerkasTagihan['label'] }}</span>
+                                        <span class="block font-medium text-carbon break-all">{{ $itemBerkasTagihan['berkas']->nama_asli }}</span>
+                                    </div>
+                                    <x-aksi-berkas
+                                        :lihat-url="route('berkas.lihat', $itemBerkasTagihan['berkas'])"
+                                        :unduh-url="route('berkas.unduh', $itemBerkasTagihan['berkas'])"
+                                        label-lihat="Lihat Berkas"
+                                    />
+                                </div>
+                            @endif
+                        @endforeach
                     </div>
                 @endif
             </div>

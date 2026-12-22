@@ -13,6 +13,7 @@ use App\Models\BerkasProfil;
 use App\Models\RelasiAkademik;
 use App\Models\User;
 use App\Notifications\RelasiDiminta;
+use App\Services\BerkasService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -78,9 +79,19 @@ class VerifikasiAkunController extends Controller
 
         $berkasList = BerkasProfil::where('user_id', $user->id)
             ->with('berkas')
-            ->latest()
+            ->orderByDesc('id')
             ->get()
-            ->pluck('berkas');
+            ->groupBy('jenis')
+            ->flatMap(static function ($grup) {
+                $ringkas = BerkasService::ringkasDuaVersiSlot($grup->pluck('berkas'));
+
+                return array_values(array_filter([
+                    $ringkas['aktif'],
+                    $ringkas['sebelumnya'],
+                ]));
+            })
+            ->unique('id')
+            ->values();
 
         $riwayatPenolakan = AuditLog::where('aksi', 'verifikasi_akun_ditolak')
             ->where('objek_tipe', 'User')

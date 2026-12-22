@@ -323,7 +323,7 @@ class DataDasborNyata
             $jumlahYudisium = PendaftaranYudisium::where('dosen_pa_id', $user->id)
                 ->where('status_pa', 'Menunggu')
                 ->where('tahap', TahapYudisium::VerifikasiPa)
-                ->whereHas('pengajuan', fn ($q) => $q->bukanDrafAtauDibatalkan())
+                ->whereHas('pengajuan', fn ($q) => $q->where('status', '!=', StatusPengajuan::Dibatalkan->value))
                 ->count();
 
             $chips[] = [
@@ -368,7 +368,7 @@ class DataDasborNyata
             ->where('dosen_pa_id', $user->id)
             ->where('status_pa', 'Menunggu')
             ->where('tahap', TahapYudisium::VerifikasiPa)
-            ->whereHas('pengajuan', fn ($q) => $q->bukanDrafAtauDibatalkan())
+            ->whereHas('pengajuan', fn ($q) => $q->where('status', '!=', StatusPengajuan::Dibatalkan->value))
             ->latest('id')
             ->take(10)
             ->get()
@@ -379,7 +379,7 @@ class DataDasborNyata
                 return [
                     'id' => $yudisium->id,
                     'pengajuan_id' => $pengajuan?->id,
-                    'nomor_tiket' => $pengajuan?->nomor_tiket ?? '-',
+                    'nomor_tiket' => $pengajuan?->nomor_tiket ?: 'Menunggu PA',
                     'mahasiswa' => $mhs?->nama ?? 'Mahasiswa',
                     'nim' => $mhs?->profilMahasiswa?->nim ?? '-',
                     'prodi' => $mhs?->profilMahasiswa?->prodi?->nama ?? '-',

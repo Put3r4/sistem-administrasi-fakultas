@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\AuditVerifikasiQr;
 use App\Models\Dokumen;
+use App\Models\PendaftaranYudisium;
 use App\Models\Pengajuan;
 use App\Services\NormalisasiService;
 use App\Support\DataDummyUi;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
@@ -74,6 +76,25 @@ class VerifikasiPublikController extends Controller
             ->where('token_qr', $tokenInput)
             ->orWhere('nomor_surat', $tokenInput)
             ->first();
+
+        $jenisTokenYudisium = null;
+        if (! $dokumen && Schema::hasTable('pendaftaran_yudisium') && Schema::hasColumn('pendaftaran_yudisium', 'token_qr_pa')) {
+            $yudisiumToken = PendaftaranYudisium::query()
+                ->with([
+                    'dokumenPersetujuan.pengajuan.layanan',
+                    'dokumenPersetujuan.pengajuan.user.profilMahasiswa.prodi',
+                    'dokumenPersetujuan.diterbitkanOleh',
+                    'dokumenPersetujuan.dibatalkanOleh',
+                ])
+                ->where('token_qr_pa', $tokenInput)
+                ->orWhere('token_qr_kaprodi', $tokenInput)
+                ->first();
+
+            if ($yudisiumToken?->dokumenPersetujuan) {
+                $dokumen = $yudisiumToken->dokumenPersetujuan;
+                $jenisTokenYudisium = $yudisiumToken->token_qr_kaprodi === $tokenInput ? 'kaprodi' : 'pa';
+            }
+        }
 
         // Fallback backward-compatible untuk token demo simulasi UI (misal FRS-2026-AKT-0459 pada pengujian awal)
         if (! $dokumen && in_array($tokenInput, ['FRS-2026-AKT-0459', 'contoh-sah'])) {
@@ -234,7 +255,106 @@ class VerifikasiPublikController extends Controller
                         'token' => $dokumen->token_qr,
                     ];
                 }
-                // D. Dokumen Pengajuan Persuratan M3 (Legacy & Bawaan)
+                // D. Surat Persetujuan Yudisium (QR terpisah PA & Kaprodi, atau format lama QR PA + TTD basah Kaprodi)
+                elseif (in_array($penandatanganSnapshot['mode'] ?? '', ['qr_pa_dan_qr_kaprodi', 'qr_pa_dan_ttd_basah_kaprodi', 'ttd_basah_cetak'], true)) {
+                    $pengajuanYudisium = $dokumen->pengajuan;
+                    $pengajuanYudisium?->loadMissing(['yudisium', 'user.profilMahasiswa.prodi']);
+                    $py = $pengajuanYudisium?->yudisium;
+                    $pemohon = $pengajuanYudisium?->user;
+                    $adalahDualQr = ($penandatanganSnapshot['mode'] ?? '') === 'qr_pa_dan_qr_kaprodi';
+
+                    $namaAsli = $pemohon?->name ?? 'Mahasiswa FRS';
+                    $nimAsli = $pemohon?->profilMahasiswa?->nim ?? '-';
+                    $prodiAsli = $pemohon?->profilMahasiswa?->prodi?->nama ?? 'Fakultas Rekayasa Sistem';
+
+                    $formatWaktu = static function (mixed $raw, mixed $fallback): string {
+                        if ($raw) {
+                            try {
+                                return Carbon::parse($raw)->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA';
+                            } catch (\Throwable) {
+                                return '-';
+                            }
+                        }
+
+                        return $fallback
+                            ? $fallback->copy()->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA'
+                            : '-';
+                    };
+
+                    $waktuPaTeks = $formatWaktu($penandatanganSnapshot['pa_waktu_setuju'] ?? null, $py?->ttd_pa_waktu);
+                    $waktuKaprodiTeks = $formatWaktu($penandatanganSnapshot['kaprodi_waktu_setuju'] ?? null, $py?->ttd_kaprodi_waktu);
+
+                    $checklistLengkap = (bool) (
+                        ($py?->syarat_tidak_ada_de ?? false)
+                        && ($py?->syarat_keuangan_lunas ?? false)
+                        && ($py?->kurikulum_universitas ?? false)
+                        && ($py?->kurikulum_fakultas ?? false)
+                        && ($py?->kurikulum_prodi ?? false)
+                        && ($py?->kurikulum_peminatan ?? false)
+                        && ($py?->kurikulum_pilihan ?? false)
+                        && ($py?->kurikulum_pkl_ppl_magang ?? false)
+                    );
+
+                    $paNama = $penandatanganSnapshot['pa_nama'] ?? ($py?->ttd_pa_nama ?? 'Dosen Pembimbing Akademik');
+                    $kaprodiNama = $penandatanganSnapshot['kaprodi_nama'] ?? ($py?->ttd_kaprodi_nama ?? 'Ketua Program Studi');
+
+                    if ($jenisTokenYudisium === 'kaprodi') {
+                        $statusBadgeYudisium = 'PENGESAHAN KAPRODI SAH';
+                        $penandatanganTampil = $kaprodiNama;
+                        $jabatanTampil = 'Ketua Program Studi';
+                        $keteranganPenerbit = 'Disetujui dan ditandatangani secara digital melalui QR Code oleh Ketua Program Studi (terpisah dari QR Code Dosen Pembimbing Akademik).';
+                    } elseif ($jenisTokenYudisium === 'pa') {
+                        $statusBadgeYudisium = 'PERSETUJUAN DOSEN PA SAH';
+                        $penandatanganTampil = $paNama;
+                        $jabatanTampil = 'Dosen Pembimbing Akademik';
+                        $keteranganPenerbit = $adalahDualQr
+                            ? 'Disetujui dan ditandatangani secara digital melalui QR Code oleh Dosen Pembimbing Akademik (terpisah dari QR Code Ketua Program Studi).'
+                            : 'Disetujui dan ditandatangani secara digital melalui QR Code oleh Dosen Pembimbing Akademik. Pengesahan Ketua Program Studi menggunakan tanda tangan basah pada dokumen cetak.';
+                    } else {
+                        $statusBadgeYudisium = $adalahDualQr ? 'PERSETUJUAN YUDISIUM SAH' : 'PERSETUJUAN DOSEN PA SAH';
+                        $penandatanganTampil = $adalahDualQr ? "{$paNama} & {$kaprodiNama}" : $paNama;
+                        $jabatanTampil = $adalahDualQr ? 'Dosen PA & Ketua Program Studi' : 'Dosen Pembimbing Akademik';
+                        $keteranganPenerbit = $adalahDualQr
+                            ? 'Disetujui dan ditandatangani secara digital melalui dua QR Code terpisah oleh Dosen Pembimbing Akademik dan Ketua Program Studi.'
+                            : 'Disetujui dan ditandatangani secara digital melalui QR Code oleh Dosen Pembimbing Akademik. Pengesahan Ketua Program Studi menggunakan tanda tangan basah pada dokumen cetak.';
+                    }
+
+                    $hasil = [
+                        'status' => 'sah',
+                        'status_badge' => $statusBadgeYudisium,
+                        'waktu_verifikasi' => now()->setTimezone('Asia/Makassar')->format('d/m/Y H:i:s').' WITA',
+                        'nomor_dokumen' => $dokumen->nomor_surat,
+                        'jenis_dokumen' => 'Surat Persetujuan Yudisium',
+                        'perihal' => 'Persetujuan Akademik Pendaftaran Yudisium',
+                        'tanggal_terbit' => $dokumen->diterbitkan_pada ? $dokumen->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y') : '-',
+                        'pemohon' => [
+                            'nama' => $this->samarkanNama($namaAsli),
+                            'nim' => $this->samarkanNim($nimAsli),
+                            'prodi' => $prodiAsli,
+                        ],
+                        'yudisium_ringkasan' => [
+                            'mode_kaprodi_digital' => $adalahDualQr,
+                            'status_pa' => $py?->status_pa ?? 'Disetujui',
+                            'status_kaprodi' => $py?->status_kaprodi ?? ($adalahDualQr ? 'Disetujui' : 'Menunggu'),
+                            'ipk_riil' => $py?->ipk_riil !== null ? number_format((float) $py->ipk_riil, 2, ',', '.') : '-',
+                            'sks_riil' => $py?->sks_riil !== null ? (string) (int) $py->sks_riil : '-',
+                            'checklist_lengkap' => $checklistLengkap,
+                            'waktu_pa' => $waktuPaTeks,
+                            'waktu_kaprodi' => $waktuKaprodiTeks,
+                            'pa_nama' => $paNama,
+                            'pa_nidn' => $penandatanganSnapshot['pa_nidn'] ?? ($py?->ttd_pa_nidn ?? '-'),
+                            'kaprodi_nama' => $kaprodiNama,
+                            'kaprodi_nidn' => $penandatanganSnapshot['kaprodi_nidn'] ?? ($py?->ttd_kaprodi_nidn ?? '-'),
+                        ],
+                        'penandatangan' => $penandatanganTampil,
+                        'jabatan' => $jabatanTampil,
+                        'keterangan_penerbit' => $keteranganPenerbit,
+                        'hash_potongan' => substr($dokumen->hash_sha256, 0, 16).'...',
+                        'hash_lengkap' => $dokumen->hash_sha256,
+                        'token' => $tokenInput,
+                    ];
+                }
+                // E. Dokumen Pengajuan Persuratan M3 (Legacy & Bawaan)
                 else {
                     $snapshotPemohon = $dokumen->pengajuan?->snapshot_data['pemohon'] ?? [];
                     $dataForm = $dokumen->pengajuan?->snapshot_data['data_form'] ?? [];

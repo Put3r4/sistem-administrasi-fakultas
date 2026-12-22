@@ -16,6 +16,7 @@ use App\Models\PrestasiMahasiswa;
 use App\Models\TagihanMahasiswa;
 use App\Models\User;
 use App\Services\PerubahanDataService;
+use App\Services\YudisiumService;
 use Illuminate\Support\Facades\Schema;
 
 class BerkasPolicy
@@ -136,11 +137,18 @@ class BerkasPolicy
             }
         }
 
-        // 4. Hak akses untuk berkas pendataan prestasi mahasiswa
+        // 4. Hak akses untuk berkas pendataan prestasi mahasiswa (aktif maupun riwayat tepat sebelumnya)
         if (Schema::hasTable('prestasi_mahasiswa')) {
             $prestasi = PrestasiMahasiswa::where('berkas_sertifikat_id', $berkas->id)
                 ->orWhere('berkas_dokumentasi_id', $berkas->id)
                 ->first();
+
+            if (! $prestasi) {
+                $prestasiId = (int) ($berkas->metadata['prestasi_id'] ?? 0);
+                if ($prestasiId > 0) {
+                    $prestasi = PrestasiMahasiswa::find($prestasiId);
+                }
+            }
 
             if ($prestasi) {
                 if ((int) $prestasi->user_id === (int) $user->id) {
@@ -202,7 +210,7 @@ class BerkasPolicy
     private function bolehLihatBerkasPeminjaman(User $user, Berkas $berkas): ?bool
     {
         $inventaris = PeminjamanInventaris::query()
-            ->where(function ($query) use ($berkas) {
+            ->where(function ($query) use ($berkas): void {
                 $query->where('selfie_mulai_berkas_id', $berkas->id)
                     ->orWhere('selfie_selesai_berkas_id', $berkas->id)
                     ->orWhere('surat_pengantar_berkas_id', $berkas->id);
@@ -214,7 +222,7 @@ class BerkasPolicy
         }
 
         $ruangan = PeminjamanRuangan::query()
-            ->where(function ($query) use ($berkas) {
+            ->where(function ($query) use ($berkas): void {
                 $query->where('selfie_mulai_berkas_id', $berkas->id)
                     ->orWhere('selfie_selesai_berkas_id', $berkas->id)
                     ->orWhere('surat_pengantar_berkas_id', $berkas->id);
@@ -223,6 +231,51 @@ class BerkasPolicy
 
         if ($ruangan) {
             return $user->can('view', $ruangan);
+        }
+
+        // Riwayat berkas revisi peminjaman via metadata
+        $jenisPeminjaman = $berkas->metadata['peminjaman_jenis'] ?? null;
+        $peminjamanId = (int) ($berkas->metadata['peminjaman_id'] ?? 0);
+        if ($peminjamanId > 0) {
+            if ($jenisPeminjaman === 'inventaris') {
+                $inventarisMeta = PeminjamanInventaris::find($peminjamanId);
+                if ($inventarisMeta) {
+                    return $user->can('view', $inventarisMeta);
+                }
+            } elseif ($jenisPeminjaman === 'ruangan') {
+                $ruanganMeta = PeminjamanRuangan::find($peminjamanId);
+                if ($ruanganMeta) {
+                    return $user->can('view', $ruanganMeta);
+                }
+            }
+        }
+
+        // Fallback data lama: berkas dikembalikan yang tercatat di JSON penilaian_berkas
+        $berkasIdInt = (int) $berkas->id;
+        $inventarisRiwayat = PeminjamanInventaris::query()
+            ->whereNotNull('penilaian_berkas')
+            ->where(function ($query) use ($berkasIdInt): void {
+                $query->where('penilaian_berkas->surat_pengantar->berkas_id', $berkasIdInt)
+                    ->orWhere('penilaian_berkas->selfie_mulai->berkas_id', $berkasIdInt)
+                    ->orWhere('penilaian_berkas->selfie_selesai->berkas_id', $berkasIdInt);
+            })
+            ->first();
+
+        if ($inventarisRiwayat) {
+            return $user->can('view', $inventarisRiwayat);
+        }
+
+        $ruanganRiwayat = PeminjamanRuangan::query()
+            ->whereNotNull('penilaian_berkas')
+            ->where(function ($query) use ($berkasIdInt): void {
+                $query->where('penilaian_berkas->surat_pengantar->berkas_id', $berkasIdInt)
+                    ->orWhere('penilaian_berkas->selfie_mulai->berkas_id', $berkasIdInt)
+                    ->orWhere('penilaian_berkas->selfie_selesai->berkas_id', $berkasIdInt);
+            })
+            ->first();
+
+        if ($ruanganRiwayat) {
+            return $user->can('view', $ruanganRiwayat);
         }
 
         return null;
@@ -250,19 +303,34 @@ class BerkasPolicy
      */
     public function delete(User $user, Berkas $berkas): bool
     {
+        $jenisValue = $berkas->jenis instanceof JenisBerkas ? $berkas->jenis->value : (string) $berkas->jenis;
+        $berkas->loadMissing('persyaratan');
+
+        // Surat Persetujuan Yudisium terbit otomatis (PA & Kaprodi) tidak boleh dihapus manual.
+        if (
+            $jenisValue === JenisBerkas::DokumenTerbit->value
+            && $berkas->persyaratan?->kode_slot === YudisiumService::KODE_SLOT_SURAT_PERSETUJUAN
+        ) {
+            return false;
+        }
+
         // Hanya pengunggah atau Super Admin yang dapat menghapus berkas draf
         if ((int) $user->id !== (int) $berkas->diunggah_oleh && ! $user->punyaPeran(PeranKode::SuperAdmin)) {
             return false;
         }
 
-        // Jika berkas terikat pada pengajuan: hanya boleh dihapus saat status Draf, Perlu Revisi, atau Ditolak
+        // Jika berkas terikat pada pengajuan: hanya boleh dihapus saat berkas aktif dan status Draf, Perlu Revisi, atau Ditolak
         if ($berkas->pengajuan_id) {
+            if (! $berkas->aktif) {
+                return false;
+            }
+
             $pengajuan = $berkas->pengajuan;
             if (! $pengajuan) {
                 return true;
             }
 
-            if ($pengajuan->yudisium?->tahap === TahapYudisium::VerifikasiPa) {
+            if (in_array($pengajuan->yudisium?->tahap, [TahapYudisium::VerifikasiPa, TahapYudisium::MenungguKaprodi], true)) {
                 return false;
             }
 

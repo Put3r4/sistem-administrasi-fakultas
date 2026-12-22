@@ -347,6 +347,12 @@ $formulirUnduh = [
         'keterangan_an' => null,
         'nomor_surat' => null,
     ]],
+    'surat-keterangan-belum-pernah-cuti' => ['pdf.formulir-keterangan-belum-pernah-cuti', [
+        'judul_dokumen' => 'Surat Keterangan Belum Pernah Cuti Akademik FRS UTS',
+        'qr_base64' => '',
+        'keterangan_an' => null,
+        'nomor_surat' => null,
+    ]],
     'formulir-aktif-kembali' => ['pdf.layanan-11-aktif-kembali', [
         'judul_dokumen' => 'Formulir Aktif Kuliah Kembali FRS UTS',
         'is_formulir_kosong' => true,

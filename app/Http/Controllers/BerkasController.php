@@ -13,6 +13,7 @@ use App\Models\PersyaratanLayanan;
 use App\Models\User;
 use App\Services\BerkasService;
 use App\Services\PengajuanService;
+use App\Services\YudisiumService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -93,6 +94,10 @@ class BerkasController extends Controller
             abort(403, 'Slot berkas ini khusus diunggah oleh Admin Fakultas pada panel hasil layanan.');
         }
 
+        if ($persyaratan->kode_slot === YudisiumService::KODE_SLOT_SURAT_PERSETUJUAN) {
+            abort(403, 'Surat Persetujuan Yudisium diterbitkan otomatis setelah persetujuan Dosen PA dan Ketua Program Studi.');
+        }
+
         $persyaratan->loadMissing('layanan');
         $layanan = $persyaratan->layanan;
         abort_unless($layanan instanceof Layanan, 404);
@@ -160,9 +165,9 @@ class BerkasController extends Controller
                 ]);
             }
 
-            if ($pengajuan->yudisium?->tahap === TahapYudisium::VerifikasiPa) {
+            if (in_array($pengajuan->yudisium?->tahap, [TahapYudisium::VerifikasiPa, TahapYudisium::MenungguKaprodi], true)) {
                 throw ValidationException::withMessages([
-                    'berkas' => 'Berkas dikunci sementara Dosen PA memverifikasi data yudisium Anda.',
+                    'berkas' => 'Berkas dikunci sementara pendaftaran yudisium sedang diverifikasi Dosen PA atau Ketua Program Studi.',
                 ]);
             }
 

@@ -69,8 +69,10 @@ class AuditLogController extends Controller
         // Pencarian Bebas (Aksi, Objek, ID, IP)
         if ($request->filled('q')) {
             $cari = trim($request->input('q'));
-            $query->where(function ($sub) use ($cari) {
+            $cariAksi = preg_replace('/\s+/', '_', mb_strtolower($cari, 'UTF-8')) ?? '';
+            $query->where(function ($sub) use ($cari, $cariAksi) {
                 $sub->where('aksi', 'like', "%{$cari}%")
+                    ->when($cariAksi !== '' && $cariAksi !== $cari, fn ($q) => $q->orWhere('aksi', 'like', "%{$cariAksi}%"))
                     ->orWhere('nama_pelaku', 'like', "%{$cari}%")
                     ->orWhere('objek_tipe', 'like', "%{$cari}%")
                     ->orWhere('objek_id', 'like', "%{$cari}%")
@@ -89,12 +91,13 @@ class AuditLogController extends Controller
 
         $logs = $query->paginate($perPage)->withQueryString();
 
-        // Daftar aksi unik untuk dropdown filter
+        // Daftar aksi unik [kode => label] untuk dropdown filter, diurutkan menurut label tampilan
         $daftarAksi = AuditLog::select('aksi')
             ->when(! $bolehLihatLogKhusus, fn ($q) => $q->where('aksi', '!=', PerubahanDataService::AKSI_UBAH_LANGSUNG))
             ->distinct()
-            ->orderBy('aksi')
-            ->pluck('aksi');
+            ->pluck('aksi')
+            ->mapWithKeys(fn (string $aksi): array => [$aksi => AuditLog::formatAksi($aksi)])
+            ->sort(SORT_NATURAL | SORT_FLAG_CASE);
 
         return view('dasbor.audit-log.index', [
             'logs' => $logs,

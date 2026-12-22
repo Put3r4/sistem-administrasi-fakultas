@@ -9,9 +9,6 @@
                 <h1 class="text-xl sm:text-2xl font-black text-[#191919] tracking-tight mt-0.5">
                     Pengaturan Terpusat Institusi & Tata Usaha
                 </h1>
-                <p class="text-xs text-[#66625C] mt-1">
-                    Kelola nama instansi, nomor saluran kontak resmi, koordinat peta kampus, dan teks footer dokumen.
-                </p>
             </div>
 
             <div class="inline-flex p-1 rounded-xl bg-[#E8E5DF] border border-[#C9C5BE] shrink-0">
@@ -80,6 +77,40 @@
             </div>
         </div>
 
+        <!-- Panel Ringkas Tautan Pintas Penomoran Surat -->
+        <div class="bg-surface rounded-2xl border border-slate-warm p-5 sm:p-6 space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-milano">Penomoran Surat Dinas</span>
+                    <h3 class="text-sm font-bold text-carbon mt-0.5">Titik Mulai &amp; Nomor Urut Terakhir Surat</h3>
+                    <p class="text-xs text-carbon-muted mt-0.5">
+                        Atur nomor surat terakhir dari buku agenda manual untuk melanjutkan deret surat pada periode akademik berjalan.
+                    </p>
+                </div>
+                <a
+                    href="{{ route('dasbor.super-admin.periode-akademik', array_filter(['tab' => 'penomoran', 'tahun' => $periodeAktif?->tahun_mulai])) }}"
+                    class="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-slate-warm bg-carrara text-xs font-semibold text-carbon hover:bg-chalk transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-milano"
+                >
+                    <span>Atur Penomoran Surat</span>
+                    <svg class="w-4 h-4 text-carbon-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
+                    </svg>
+                </a>
+            </div>
+
+            @if(! empty($ringkasanPenomoran))
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-subtle text-xs">
+                    @foreach($ringkasanPenomoran as $item)
+                        <div class="p-3 rounded-xl bg-carrara border border-slate-subtle space-y-0.5">
+                            <span class="block text-[11px] font-semibold text-carbon-muted">{{ $item['label_singkat'] }} (TA {{ $periodeAktif->tahun_mulai }}/{{ $periodeAktif->tahun_mulai + 1 }})</span>
+                            <p class="font-mono text-xs font-bold text-carbon tabular-nums">Berikutnya: {{ $item['nomor_berikutnya_format'] }}</p>
+                            <p class="font-mono text-[11px] text-carbon-muted break-all">{{ $item['pratinjau_surat'] }}</p>
+                        </div>
+                    @endforeach
+                </div>
+            @endif
+        </div>
+
         <!-- Formulir Pembaruan Pengaturan Sistem -->
         <form method="POST" action="{{ route('dasbor.super-admin.pengaturan-sistem.update') }}" class="space-y-6">
             @csrf
@@ -130,8 +161,8 @@
 
                 <div class="pt-4 border-t border-[#C9C5BE]/60 space-y-4">
                     <div>
-                        <h3 class="text-xs font-bold uppercase tracking-wider text-[#191919]">Rekening Default Fakultas (Tagihan Skripsi)</h3>
-                        <p class="text-[11px] text-[#66625C]">Otomatis digunakan dan dikunci pada setiap pembuatan tagihan kategori Skripsi.</p>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-[#191919]">Rekening Default Fakultas (Tagihan Skripsi &amp; Yudisium)</h3>
+                        <p class="text-[11px] text-[#66625C]">Otomatis digunakan pada pembuatan tagihan kategori Skripsi dan formulir pembayaran Yudisium.</p>
                     </div>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div>
@@ -169,6 +200,50 @@
                                 value="{{ old('rekening_fakultas_atas_nama', $pengaturan['rekening_fakultas_atas_nama'] ?? 'Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa') }}"
                                 class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                             >
+                        </div>
+                    </div>
+                </div>
+
+                <div class="pt-4 border-t border-[#C9C5BE]/60 space-y-4">
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-[#191919]">Biaya &amp; Keterangan Pembayaran Yudisium</h3>
+                        <p class="text-[11px] text-[#66625C]">Perubahan otomatis memperbarui label, keterangan, dan nominal bawaan pada formulir Yudisium mahasiswa.</p>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                        <div>
+                            <label for="yudisium_biaya" class="block text-xs font-bold text-[#191919] mb-1.5">
+                                Biaya Yudisium (Rp)
+                            </label>
+                            <input
+                                type="text"
+                                inputmode="numeric"
+                                id="yudisium_biaya"
+                                name="yudisium_biaya"
+                                value="{{ old('yudisium_biaya', $pengaturan['yudisium_biaya'] ?? $service->biayaYudisium()) }}"
+                                placeholder="500000"
+                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs font-mono tabular-nums text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                            >
+                            <p class="text-[11px] text-[#66625C] mt-1">
+                                Saat ini: <strong class="text-[#191919] tabular-nums">Rp {{ number_format($service->biayaYudisium(), 0, ',', '.') }}</strong>
+                            </p>
+                            @error('yudisium_biaya')
+                                <p class="text-[11px] text-[#BB080B] mt-1">{{ $message }}</p>
+                            @enderror
+                        </div>
+                        <div class="sm:col-span-2">
+                            <label for="yudisium_keterangan_pembayaran" class="block text-xs font-bold text-[#191919] mb-1.5">
+                                Keterangan / Penjelasan Pembayaran
+                            </label>
+                            <textarea
+                                id="yudisium_keterangan_pembayaran"
+                                name="yudisium_keterangan_pembayaran"
+                                rows="2"
+                                maxlength="500"
+                                class="w-full px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                            >{{ old('yudisium_keterangan_pembayaran', $pengaturan['yudisium_keterangan_pembayaran'] ?? $service->keteranganBayarYudisium()) }}</textarea>
+                            @error('yudisium_keterangan_pembayaran')
+                                <p class="text-[11px] text-[#BB080B] mt-1">{{ $message }}</p>
+                            @enderror
                         </div>
                     </div>
                 </div>

@@ -478,4 +478,79 @@ class TahapM26MasterDataNotifikasiAuditTest extends TestCase
         $this->assertSame(1, $responseCari->viewData('logs')->total());
         $responseCari->assertSee('Laboratorium Khusus Filter');
     }
+
+    /**
+     * Uji 12: Aksi audit log dinormalisasi tanpa underscore (spasi & huruf awal kapital) pada dropdown, tabel, pencarian, dan ringkasan dasbor.
+     */
+    public function test_normalisasi_label_aksi_audit_log_tampil_di_dropdown_tabel_dan_pencarian(): void
+    {
+        $this->assertSame('-', AuditLog::formatAksi(null));
+        $this->assertSame('-', AuditLog::formatAksi('   '));
+        $this->assertSame('Ajukan Relasi', AuditLog::formatAksi('ajukan_relasi'));
+        $this->assertSame('Keputusan PA Yudisium', AuditLog::formatAksi('keputusan_pa_yudisium'));
+        $this->assertSame('Kirim Berkas Yudisium ke PA', AuditLog::formatAksi('kirim_berkas_yudisium_ke_pa'));
+        $this->assertSame('Login Sukses 2FA', AuditLog::formatAksi('login_sukses_2fa'));
+        $this->assertSame('Logout', AuditLog::formatAksi('logout'));
+        $this->assertSame('Unggah KTM Profil', AuditLog::formatAksi('unggah_ktm_profil'));
+
+        $superAdmin = $this->buatPengguna(PeranKode::SuperAdmin->value);
+
+        foreach ([
+            'ajukan_relasi',
+            'keputusan_pa_yudisium',
+            'kirim_berkas_yudisium_ke_pa',
+            'login_sukses_2fa',
+            'logout',
+        ] as $kodeAksi) {
+            AuditLog::catat(
+                aksi: $kodeAksi,
+                objekTipe: 'User',
+                objekId: (string) $superAdmin->id,
+                data: [],
+                pelaku: $superAdmin,
+                ip: '127.0.0.1'
+            );
+        }
+
+        // Halaman Audit Log: dropdown & tabel menampilkan label ternormalisasi, value dropdown tetap kode asli
+        $response = $this->actingAs($superAdmin)->get(route('dasbor.super-admin.audit-log'));
+        $response->assertOk();
+        $response->assertSee('<option value="ajukan_relasi" >Ajukan Relasi</option>', false);
+        $response->assertSee('<option value="keputusan_pa_yudisium" >Keputusan PA Yudisium</option>', false);
+        $response->assertSee('<option value="kirim_berkas_yudisium_ke_pa" >Kirim Berkas Yudisium ke PA</option>', false);
+        $response->assertSee('<option value="login_sukses_2fa" >Login Sukses 2FA</option>', false);
+        $response->assertSee('<option value="logout" >Logout</option>', false);
+        $response->assertSee('Keputusan PA Yudisium');
+        $response->assertSee('Kirim Berkas Yudisium ke PA');
+        $response->assertDontSee('>keputusan_pa_yudisium<', false);
+
+        // Filter dropdown tetap bekerja memakai kode asli
+        $responseFilter = $this->actingAs($superAdmin)->get(route('dasbor.super-admin.audit-log', [
+            'aksi' => 'kirim_berkas_yudisium_ke_pa',
+        ]));
+        $responseFilter->assertOk();
+        $this->assertSame(1, $responseFilter->viewData('logs')->total());
+        $this->assertSame('Kirim Berkas Yudisium ke PA', $responseFilter->viewData('logs')->first()->aksi_label);
+
+        // Pencarian bebas dengan format spasi + kapital tetap menemukan log
+        $responseCariSpasi = $this->actingAs($superAdmin)->get(route('dasbor.super-admin.audit-log', [
+            'q' => 'Keputusan PA Yudisium',
+        ]));
+        $responseCariSpasi->assertOk();
+        $this->assertSame(1, $responseCariSpasi->viewData('logs')->total());
+        $this->assertSame('keputusan_pa_yudisium', $responseCariSpasi->viewData('logs')->first()->aksi);
+
+        // Ringkasan dasbor Super Admin & detail kelola akun juga menampilkan label ternormalisasi
+        $this->actingAs($superAdmin)
+            ->get(route('dasbor.super-admin'))
+            ->assertOk()
+            ->assertSee('Kirim Berkas Yudisium ke PA')
+            ->assertDontSee('kirim_berkas_yudisium_ke_pa');
+
+        $this->actingAs($superAdmin)
+            ->get(route('dasbor.super-admin.kelola-akun.detail', $superAdmin))
+            ->assertOk()
+            ->assertSee('Keputusan PA Yudisium')
+            ->assertDontSee('keputusan_pa_yudisium');
+    }
 }

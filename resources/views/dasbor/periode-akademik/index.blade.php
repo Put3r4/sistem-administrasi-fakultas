@@ -9,7 +9,16 @@
     </x-slot:breadcrumbs>
 
     @php
-        $tabAwal = in_array(request('tab'), ['periode', 'jadwal', 'agenda'], true) ? request('tab') : 'periode';
+        $bisaLihatPenomoran = $bisaLihatPenomoran ?? false;
+        $bisaKelolaPenomoran = $bisaKelolaPenomoran ?? false;
+        $adaErrorPenomoran = old('kategori_nomor') !== null
+            && $errors->hasAny(['tahun_akademik', 'kategori_nomor', 'nomor_terakhir', 'alasan', 'konfirmasi']);
+        $tabDiizinkan = $bisaLihatPenomoran
+            ? ['periode', 'jadwal', 'agenda', 'penomoran']
+            : ['periode', 'jadwal', 'agenda'];
+        $tabAwal = $adaErrorPenomoran && $bisaLihatPenomoran
+            ? 'penomoran'
+            : (in_array(request('tab'), $tabDiizinkan, true) ? request('tab') : 'periode');
     @endphp
 
     <div 
@@ -133,7 +142,7 @@
                 <svg class="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 <div class="text-xs text-[#78350F]">
                     <span class="font-bold block">Mode Pemantauan (Hanya Lihat):</span>
-                    <span>Anda berada dalam mode peninjauan. Perubahan konfigurasi periode akademik dan jadwal operasional layanan memerlukan otorisasi Dekan Fakultas atau Super Administrator.</span>
+                    <span>Anda berada dalam mode peninjauan. Perubahan konfigurasi periode akademik, jadwal operasional layanan, dan penomoran surat memerlukan otorisasi Dekan, Admin Fakultas, atau Super Admin.</span>
                 </div>
             </div>
         @endif
@@ -193,31 +202,49 @@
         </div>
 
         <!-- Navigasi Tab -->
-        <div class="flex flex-wrap items-center justify-center gap-2 border-b border-[#C9C5BE] pb-2">
+        <div role="tablist" aria-label="Bagian Pengaturan Periode Akademik" class="flex flex-wrap items-center justify-center gap-2 border-b border-[#C9C5BE] pb-2">
             <button 
-                type="button" 
+                type="button"
+                role="tab"
+                :aria-selected="tabAktif === 'periode'"
                 @click="tabAktif = 'periode'"
                 :class="tabAktif === 'periode' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-white border border-[#C9C5BE] text-[#191919] hover:bg-[#E8E5DF]'"
-                class="px-4 py-2 rounded-xl text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
+                class="min-h-[40px] px-4 py-2 rounded-xl text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
             >
                 Daftar Periode Akademik
             </button>
             <button 
-                type="button" 
+                type="button"
+                role="tab"
+                :aria-selected="tabAktif === 'jadwal'"
                 @click="tabAktif = 'jadwal'"
                 :class="tabAktif === 'jadwal' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-white border border-[#C9C5BE] text-[#191919] hover:bg-[#E8E5DF]'"
-                class="px-4 py-2 rounded-xl text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
+                class="min-h-[40px] px-4 py-2 rounded-xl text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
             >
                 Jadwal Operasional Layanan
             </button>
             <button 
-                type="button" 
+                type="button"
+                role="tab"
+                :aria-selected="tabAktif === 'agenda'"
                 @click="tabAktif = 'agenda'"
                 :class="tabAktif === 'agenda' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-white border border-[#C9C5BE] text-[#191919] hover:bg-[#E8E5DF]'"
-                class="px-4 py-2 rounded-xl text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
+                class="min-h-[40px] px-4 py-2 rounded-xl text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
             >
                 Agenda Kalender Resmi
             </button>
+            @if($bisaLihatPenomoran)
+                <button
+                    type="button"
+                    role="tab"
+                    :aria-selected="tabAktif === 'penomoran'"
+                    @click="tabAktif = 'penomoran'"
+                    :class="tabAktif === 'penomoran' ? 'bg-[#BB080B] text-white font-semibold' : 'bg-white border border-[#C9C5BE] text-[#191919] hover:bg-[#E8E5DF]'"
+                    class="min-h-[40px] px-4 py-2 rounded-xl text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
+                >
+                    Penomoran Surat
+                </button>
+            @endif
         </div>
 
         <!-- TAB 1: DAFTAR PERIODE AKADEMIK -->
@@ -510,6 +537,11 @@
                 </table>
             </div>
         </div>
+
+        @if($bisaLihatPenomoran)
+            <!-- TAB 4: PENOMORAN SURAT -->
+            @include('dasbor.periode-akademik._tab-penomoran')
+        @endif
 
         @if($bisaUbah)
             <!-- MODAL KONFIRMASI PERIODE BERJALAN -->

@@ -19,6 +19,8 @@
     'templateLihatPostUrl' => null,
     'templateUnduhPostUrl' => null,
     'dapatDiedit' => true,
+    'maxMb' => null,
+    'tampilkanDeskripsi' => true,
 ])
 
 @php
@@ -40,7 +42,8 @@
             $accept = implode(',', $formatList);
         }
     } else {
-        $bantuan = $bantuan ?? 'Format file PDF, JPG, atau PNG. Maks. 10 MB';
+        $maksDefaultMb = $maxMb !== null ? (string) (float) $maxMb : '10';
+        $bantuan = $bantuan ?? "Format file PDF, JPG, atau PNG. Maks. {$maksDefaultMb} MB";
         $accept = $accept ?? '.pdf,.jpg,.jpeg,.png';
     }
 
@@ -59,6 +62,9 @@
     } elseif ($contohFile) {
         $fileAwal = $contohFile;
     }
+    $batasMbEfektif = $maxMb !== null
+        ? (float) $maxMb
+        : ($persyaratan?->ukuran_maks_mb !== null ? (float) $persyaratan->ukuran_maks_mb : null);
 @endphp
 
 <div 
@@ -67,6 +73,7 @@
         data-slot="{{ $persyaratan->kode_slot }}"
     @endif
     @pengajuan-tersimpan.window="sematkanPengajuan($event.detail)"
+    @reset-berkas-lokal.window="if (!unggahUrl && $event.detail && Array.isArray($event.detail.names) && $event.detail.names.includes(namaInput)) { resetBerkasLokal(true); }"
     x-data="{
         dragOver: false,
         file: @js($fileAwal),
@@ -77,7 +84,10 @@
         hapusUrl: @js($hapusUrl),
         unggahUrl: @js($unggahUrl),
         csrf: @js(csrf_token()),
+        namaInput: @js($name),
         slot: @js($persyaratan?->kode_slot),
+        maxMb: @js($batasMbEfektif),
+        timerSimulasi: null,
         galatUnggah: '',
         dapatDiedit: {{ $dapatDiedit ? 'true' : 'false' }},
         tokenCsrf() {
@@ -156,6 +166,16 @@
             if (this.uploading) {
                 return;
             }
+            if (this.maxMb && f.size > this.maxMb * 1024 * 1024) {
+                this.galatUnggah = 'Ukuran berkas maksimal ' + this.maxMb + ' MB.';
+                if (!this.unggahUrl) {
+                    this.resetBerkasLokal(false);
+                } else {
+                    this.bersihkanInputBerkas();
+                }
+                return;
+            }
+            this.galatUnggah = '';
             if (this.unggahUrl) {
                 this.unggahKeServer(f);
                 return;
@@ -255,11 +275,15 @@
                 lihat_url: null,
                 unduh_url: null
             };
-            const timer = setInterval(() => {
+            if (this.timerSimulasi) {
+                clearInterval(this.timerSimulasi);
+            }
+            this.timerSimulasi = setInterval(() => {
                 if (this.progress < 100) {
                     this.progress += 20;
                 } else {
-                    clearInterval(timer);
+                    clearInterval(this.timerSimulasi);
+                    this.timerSimulasi = null;
                     this.uploading = false;
                 }
             }, 100);
@@ -284,6 +308,21 @@
             if (this.$refs.fileInput) {
                 this.$refs.fileInput.value = '';
             }
+        },
+        resetBerkasLokal(hapusGalat = false) {
+            if (this.timerSimulasi) {
+                clearInterval(this.timerSimulasi);
+                this.timerSimulasi = null;
+            }
+            this.file = null;
+            this.progress = 0;
+            this.uploading = false;
+            this.pratinjauTampil = false;
+            if (hapusGalat) {
+                this.galatUnggah = '';
+            }
+            this.bersihkanPreviewLokal();
+            this.bersihkanInputBerkas();
         },
         removeFile() {
             if (!this.dapatDiedit || this.uploading || this.deleting) return;
@@ -318,12 +357,7 @@
                 });
                 return;
             }
-            this.file = null;
-            this.progress = 0;
-            this.uploading = false;
-            this.pratinjauTampil = false;
-            this.bersihkanPreviewLokal();
-            this.bersihkanInputBerkas();
+            this.resetBerkasLokal(true);
         }
     }"
 >
@@ -334,10 +368,12 @@
                     {{ $label }}
                     @if($wajib)
                         <span class="text-[#BB080B] font-semibold" aria-hidden="true">*</span>
+                    @elseif($persyaratan && ! str_contains(strtolower((string) $label), 'opsional'))
+                        <span class="ml-1 text-[11px] font-medium text-neutral-500">(Opsional)</span>
                     @endif
                 </label>
             @endif
-            @if($deskripsiPersyaratan)
+            @if($tampilkanDeskripsi && $deskripsiPersyaratan)
                 <p class="text-xs text-neutral-500 leading-relaxed">{{ $deskripsiPersyaratan }}</p>
             @endif
         </div>

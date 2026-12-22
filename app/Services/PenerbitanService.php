@@ -67,8 +67,10 @@ class PenerbitanService
     /**
      * Hasilkan pratinjau PDF dokumen dengan tanda watermark "PRATINJAU".
      * Pratinjau TIDAK menaikkan counter nomor surat.
+     *
+     * @param  array{ipk?: float|string|null, tanggal_lulus?: string|CarbonInterface|null}  $overrideData
      */
-    public function pratinjau(Pengajuan $pengajuan, User $admin): \Barryvdh\DomPDF\PDF
+    public function pratinjau(Pengajuan $pengajuan, User $admin, array $overrideData = []): \Barryvdh\DomPDF\PDF
     {
         if (! $admin->punyaPeran([PeranKode::AdminFakultas, PeranKode::SuperAdmin, PeranKode::Dekan])) {
             abort(403, 'Hanya Admin Fakultas, Dekan, atau Super Admin yang berwenang menghasilkan pratinjau dokumen.');
@@ -115,6 +117,14 @@ class PenerbitanService
             isPratinjau: true,
             pejabat: $pejabat
         );
+
+        if (isset($overrideData['ipk']) && $overrideData['ipk'] !== '') {
+            $dataView['ipk'] = number_format((float) $overrideData['ipk'], 2, '.', '');
+        }
+
+        if (isset($overrideData['tanggal_lulus']) && $overrideData['tanggal_lulus'] !== '') {
+            $dataView['tanggal_lulus'] = $this->normalisasiService->formatTanggalPanjang($overrideData['tanggal_lulus']);
+        }
 
         $view = $izinSajaGedung
             ? 'pdf.gedung-izin-kegiatan'
@@ -824,6 +834,11 @@ class PenerbitanService
                         'yudisium' => 'Penerbitan SKL tidak dapat diproses sebelum Dosen PA menyetujui Surat Persetujuan Yudisium.',
                     ]);
                 }
+                if ($pendaftaranYudisium->status_kaprodi !== 'Disetujui') {
+                    throw ValidationException::withMessages([
+                        'yudisium' => 'Penerbitan SKL tidak dapat diproses sebelum Ketua Program Studi menyetujui Surat Persetujuan Yudisium.',
+                    ]);
+                }
                 if (empty($pendaftaranYudisium->ipk_kumulatif) || empty($pendaftaranYudisium->tanggal_lulus)) {
                     throw ValidationException::withMessages([
                         'yudisium' => 'Penerbitan SKL tidak dapat diproses sebelum Admin Fakultas mengisi IPK dan Tanggal Kelulusan.',
@@ -1041,25 +1056,32 @@ class PenerbitanService
     }
 
     /**
-     * Terbitkan Surat Persetujuan Yudisium siap cetak (TTD basah, tanpa QR e-sign).
-     * Dipanggil setelah Dosen PA menyetujui checklist; Kaprodi hanya dicantumkan namanya untuk TTD basah.
+     * Terbitkan Surat Persetujuan Yudisium ber-QR verifikasi PA & Ketua Program Studi serta masukkan ke berkas persyaratan.
      */
-    public function terbitkanSuratPersetujuanYudisium(Pengajuan $pengajuan, ?User $kaprodiAtauAktor = null): Dokumen
+    public function terbitkanSuratPersetujuanYudisium(Pengajuan $pengajuan, ?User $kaprodiAtauAktor = null, bool $paksaCetakUlang = false): Dokumen
     {
         $pendaftaran = $pengajuan->yudisium;
         if (! $pendaftaran) {
             throw ValidationException::withMessages(['yudisium' => 'Data pendaftaran yudisium tidak ditemukan.']);
         }
-        if ($pendaftaran->dokumen_persetujuan_id && $pendaftaran->dokumenPersetujuan) {
+        if (! $paksaCetakUlang && $pendaftaran->dokumen_persetujuan_id && $pendaftaran->dokumenPersetujuan) {
             return $pendaftaran->dokumenPersetujuan;
         }
 
-        // Cetak ulang: batalkan form lama agar tidak bentrok UNIQUE nomor_surat.
+        // Cetak ulang: batalkan form lama agar tidak bentrok UNIQUE nomor_surat dan token lama tidak lagi sah.
         Dokumen::query()
             ->where('pengajuan_id', $pengajuan->id)
-            ->where('nomor_surat', 'like', 'FORM-PERSETUJUAN-YUDISIUM%')
             ->where('status', StatusDokumen::Sah->value)
-            ->update(['status' => StatusDokumen::Dibatalkan->value]);
+            ->where(function ($query): void {
+                $query->where('kode_surat', KodeSurat::SPY->value)
+                    ->orWhere('jenis_dokumen', Dokumen::JENIS_SURAT_PERSETUJUAN_YUDISIUM)
+                    ->orWhere('nomor_surat', 'like', 'FORM-PERSETUJUAN-YUDISIUM%');
+            })
+            ->update([
+                'status' => StatusDokumen::Dibatalkan->value,
+                'dibatalkan_pada' => now(),
+                'alasan_pembatalan' => 'Diterbitkan ulang dengan format dan QR verifikasi terbaru.',
+            ]);
 
         $pemohon = $pengajuan->user;
         $pemohon?->loadMissing(['profilMahasiswa.prodi']);
@@ -1072,6 +1094,38 @@ class PenerbitanService
             $kaprodi = $kaprodiDariProdi ?? $kaprodi;
         }
         $kaprodi?->loadMissing('profilDosen');
+
+        $waktuTerbit = now();
+        $tahun = $waktuTerbit->year;
+        $bulan = sprintf('%02d', $waktuTerbit->month);
+        $nomorSurat = $this->penomoranService->alokasiNomorSuratPersetujuanYudisium($waktuTerbit);
+        $nomorParts = explode('/', $nomorSurat);
+        $nomorUrut = (int) ($nomorParts[0] ?? 1);
+        $tokenQr = Str::random(32);
+        $tokenQrPa = $pendaftaran->token_qr_pa ?: Str::random(32);
+        $kaprodiSudahSetuju = $pendaftaran->status_kaprodi === 'Disetujui' && $pendaftaran->ttd_kaprodi_waktu !== null;
+        $tokenQrKaprodi = $kaprodiSudahSetuju
+            ? ($pendaftaran->token_qr_kaprodi ?: Str::random(32))
+            : null;
+
+        if ($pendaftaran->token_qr_pa !== $tokenQrPa || ($tokenQrKaprodi !== null && $pendaftaran->token_qr_kaprodi !== $tokenQrKaprodi)) {
+            $pendaftaran->update([
+                'token_qr_pa' => $tokenQrPa,
+                'token_qr_kaprodi' => $tokenQrKaprodi,
+            ]);
+        }
+
+        $qrPaBase64 = $this->renderQrCode(url('/verifikasi/'.$tokenQrPa));
+        $qrKaprodiBase64 = $tokenQrKaprodi
+            ? $this->renderQrCode(url('/verifikasi/'.$tokenQrKaprodi))
+            : null;
+        $waktuPa = $pendaftaran->ttd_pa_waktu ?? $pendaftaran->diverifikasi_pa_pada ?? now();
+        $tanggalPersetujuanPa = $waktuPa->copy()->setTimezone('Asia/Makassar')->locale('id')->translatedFormat('d F Y');
+        $waktuKaprodi = $pendaftaran->ttd_kaprodi_waktu;
+        $tanggalPersetujuanKaprodi = $waktuKaprodi
+            ? $waktuKaprodi->copy()->setTimezone('Asia/Makassar')->locale('id')->translatedFormat('d F Y')
+            : null;
+        $modeDokumen = $kaprodiSudahSetuju ? 'qr_pa_dan_qr_kaprodi' : 'qr_pa_dan_ttd_basah_kaprodi';
 
         $dataView = [
             'pengajuan' => $pengajuan,
@@ -1092,74 +1146,122 @@ class PenerbitanService
                 'nidn' => $kaprodi?->profilDosen?->nidn ?? $kaprodi?->profilDosen?->nbm ?? $pendaftaran->ttd_kaprodi_nidn ?? '',
                 'jabatan' => 'Ketua Program Studi',
             ],
-            'qr_base64' => '',
-            'tampilkan_qr' => false,
-            'sembunyikan_ttd' => true,
+            'nomor_surat' => $nomorSurat,
+            'token_qr' => $tokenQr,
+            'token_qr_pa' => $tokenQrPa,
+            'token_qr_kaprodi' => $tokenQrKaprodi,
+            'url_verifikasi' => url('/verifikasi/'.$tokenQr),
+            'tanggal_persetujuan_pa' => $tanggalPersetujuanPa,
+            'tanggal_persetujuan_kaprodi' => $tanggalPersetujuanKaprodi,
+            'qr_pa_base64' => $qrPaBase64,
+            'qr_kaprodi_base64' => $qrKaprodiBase64,
+            'qr_base64' => $qrPaBase64,
+            'tampilkan_qr' => true,
+            'tampilkan_qr_kaprodi' => $kaprodiSudahSetuju && $qrKaprodiBase64 !== null,
+            'sembunyikan_ttd' => false,
+            'diterbitkan_pada' => $waktuTerbit,
         ];
 
         $dompdf = Pdf::loadView('pdf.surat-persetujuan-yudisium', $dataView)
             ->setPaper('a4', 'portrait')
-            ->setOptions(['isRemoteEnabled' => true, 'isHtml5ParserEnabled' => true, 'dpi' => 96, 'defaultFont' => 'Times-Roman']);
+            ->setOptions(['isRemoteEnabled' => true, 'isHtml5ParserEnabled' => true, 'dpi' => 96, 'defaultFont' => 'DejaVu Serif']);
         $pdfBinary = $dompdf->output();
 
-        $tahun = now()->year;
-        $bulan = sprintf('%02d', now()->month);
         $namaFileAcak = 'FORM_PERSETUJUAN_YUDISIUM_'.strtoupper(Str::random(8)).'.pdf';
         $relPath = "dokumen-perizinan-yudisium/{$tahun}/{$bulan}/{$namaFileAcak}";
         Storage::disk('local')->put($relPath, $pdfBinary);
 
-        $aktorId = $pendaftaran->dosen_pa_id ?? $kaprodiAtauAktor?->id ?? $pemohon?->id;
+        $aktorId = $kaprodiSudahSetuju
+            ? ($kaprodi?->id ?? $pendaftaran->kaprodi_id ?? $pendaftaran->dosen_pa_id ?? $pemohon?->id)
+            : ($pendaftaran->dosen_pa_id ?? $kaprodiAtauAktor?->id ?? $pemohon?->id);
+        $namaAsliUnduh = Dokumen::namaFileSuratPersetujuanYudisium($pengajuan);
 
         $dokumen = Dokumen::create([
             'uuid' => (string) Str::uuid(),
             'pengajuan_id' => $pengajuan->id,
-            'nomor_surat' => sprintf(
-                'FORM-PERSETUJUAN-YUDISIUM/%s/%d-%s',
-                $pengajuan->id,
-                $tahun,
-                Str::lower(Str::random(8))
-            ),
-            'kode_surat' => KodeSurat::PA,
-            'nomor_urut' => 0,
+            'jenis_dokumen' => Dokumen::JENIS_SURAT_PERSETUJUAN_YUDISIUM,
+            'nomor_surat' => $nomorSurat,
+            'kode_surat' => KodeSurat::SPY,
+            'kategori_nomor' => null,
+            'nomor_urut' => $nomorUrut,
             'tahun' => $tahun,
             'tahun_akademik' => $this->penomoranService->tahunAkademikAktif(),
-            'token_qr' => Str::random(32),
+            'token_qr' => $tokenQr,
             'hash_sha256' => hash('sha256', $pdfBinary),
             'path_berkas' => $relPath,
             'ukuran_bita' => strlen($pdfBinary),
             'mime_type' => 'application/pdf',
             'penandatangan_snapshot' => [
-                'mode' => 'ttd_basah_cetak',
-                'pa_nama' => $pendaftaran->ttd_pa_nama,
-                'pa_jabatan' => $pendaftaran->ttd_pa_jabatan,
-                'pa_nidn' => $pendaftaran->ttd_pa_nidn,
-                'kaprodi_nama' => $kaprodi?->name,
+                'mode' => $modeDokumen,
+                'pa_nama' => $pendaftaran->ttd_pa_nama ?? $dosenPa?->name,
+                'pa_jabatan' => $pendaftaran->ttd_pa_jabatan ?? 'Dosen Pembimbing Akademik',
+                'pa_nidn' => $pendaftaran->ttd_pa_nidn ?? $dosenPa?->profilDosen?->nidn ?? $dosenPa?->profilDosen?->nbm,
+                'pa_waktu_setuju' => $waktuPa->toIso8601String(),
+                'token_qr_pa' => $tokenQrPa,
+                'kaprodi_nama' => $kaprodi?->name ?? $pendaftaran->ttd_kaprodi_nama,
                 'kaprodi_jabatan' => 'Ketua Program Studi',
-                'kaprodi_nidn' => $kaprodi?->profilDosen?->nidn ?? $kaprodi?->profilDosen?->nbm,
+                'kaprodi_nidn' => $kaprodi?->profilDosen?->nidn ?? $kaprodi?->profilDosen?->nbm ?? $pendaftaran->ttd_kaprodi_nidn,
+                'kaprodi_waktu_setuju' => $waktuKaprodi?->toIso8601String(),
+                'token_qr_kaprodi' => $tokenQrKaprodi,
             ],
             'tembusan' => [],
             'status' => 'Sah',
             'diterbitkan_oleh' => $aktorId,
-            'diterbitkan_pada' => now(),
+            'diterbitkan_pada' => $waktuTerbit,
         ]);
 
-        Berkas::create([
+        $syaratSurat = app(YudisiumService::class)->persyaratanSuratPersetujuan($pengajuan->layanan);
+        $berkasSlotSurat = Berkas::query()
+            ->where('pengajuan_id', $pengajuan->id)
+            ->when(
+                $syaratSurat !== null,
+                fn ($query) => $query->where('persyaratan_id', $syaratSurat->id),
+                fn ($query) => $query
+                    ->where('jenis', JenisBerkas::DokumenTerbit->value)
+                    ->where('metadata->otomatis_surat_persetujuan_yudisium', true)
+            )
+            ->orderByDesc('versi')
+            ->orderByDesc('id')
+            ->get();
+
+        $berkasSebelumnya = $berkasSlotSurat->firstWhere('aktif', true) ?? $berkasSlotSurat->first();
+        $versiBaru = $berkasSebelumnya instanceof Berkas ? ((int) $berkasSebelumnya->versi) + 1 : 1;
+
+        if ($berkasSebelumnya instanceof Berkas) {
+            $metadataLama = is_array($berkasSebelumnya->metadata) ? $berkasSebelumnya->metadata : [];
+            $metadataLama[BerkasService::META_PERNAH_DIAJUKAN] = true;
+            $berkasSebelumnya->aktif = false;
+            $berkasSebelumnya->metadata = $metadataLama;
+            $berkasSebelumnya->save();
+        }
+
+        $berkasBaru = Berkas::create([
             'pengajuan_id' => $pengajuan->id,
-            'persyaratan_id' => null,
+            'persyaratan_id' => $syaratSurat?->id,
             'jenis' => JenisBerkas::DokumenTerbit->value,
-            'nama_asli' => 'Surat-Persetujuan-Yudisium-Siap-Cetak.pdf',
+            'nama_asli' => $namaAsliUnduh,
             'path_privat' => $relPath,
             'mime' => 'application/pdf',
             'ukuran' => strlen($pdfBinary),
             'hash_sha256' => $dokumen->hash_sha256,
-            'versi' => $pengajuan->berkas()->count() + 1,
+            'versi' => $versiBaru,
             'aktif' => true,
             'sensitif' => false,
             'diunggah_oleh' => $aktorId,
+            'metadata' => [
+                'otomatis_surat_persetujuan_yudisium' => true,
+                BerkasService::META_PERNAH_DIAJUKAN => true,
+            ],
         ]);
 
+        app(BerkasService::class)->pangkasKeMaksimalDuaBerkas(
+            kandidat: $berkasSlotSurat,
+            berkasAktifId: (int) $berkasBaru->id,
+            berkasSebelumnyaId: $berkasSebelumnya instanceof Berkas ? (int) $berkasSebelumnya->id : null,
+        );
+
         $pendaftaran->update(['dokumen_persetujuan_id' => $dokumen->id]);
-        AuditLog::catat('terbitkan_surat_persetujuan_yudisium', 'pengajuan', (string) $pengajuan->id, ['dokumen_id' => $dokumen->id, 'mode' => 'ttd_basah_cetak'], $kaprodiAtauAktor);
+        AuditLog::catat('terbitkan_surat_persetujuan_yudisium', 'pengajuan', (string) $pengajuan->id, ['dokumen_id' => $dokumen->id, 'mode' => $modeDokumen], $kaprodiAtauAktor);
 
         return $dokumen;
     }
@@ -1734,6 +1836,12 @@ class PenerbitanService
                 ]);
             }
 
+            if ($lockedDokumen->isSuratPersetujuanYudisium()) {
+                throw ValidationException::withMessages([
+                    'dokumen' => 'Surat Persetujuan Yudisium merupakan formulir prasyarat PA dan Kaprodi. Gunakan menu Verifikasi Yudisium jika perlu revisi.',
+                ]);
+            }
+
             $lockedDokumen->status = StatusDokumen::Dibatalkan;
             $lockedDokumen->dibatalkan_oleh = $pejabat->id;
             $lockedDokumen->dibatalkan_pada = now();
@@ -1764,6 +1872,8 @@ class PenerbitanService
                     $pengajuan->disetujui_oleh = null;
                     $pengajuan->disetujui_pada = null;
                     $pengajuan->save();
+
+                    app(BerkasService::class)->tandaiBerkasPengajuanDikembalikan($pengajuan);
 
                     LinimasaPengajuan::create([
                         'pengajuan_id' => $pengajuan->id,

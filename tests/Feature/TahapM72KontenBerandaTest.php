@@ -382,7 +382,10 @@ class TahapM72KontenBerandaTest extends TestCase
         // A. Kondisi bawaan (seperti setelah migrasi, diperbarui_oleh = null): hanya tampilkan Bagan Visual Bertingkat
         $respDefault = $this->get(route('tentang', ['tab' => 'struktur']));
         $respDefault->assertOk();
-        $respDefault->assertSee('Garis Komando (Tegas Hitam)');
+        $respDefault->assertSee('Unsur Pelaksana Akademik (4 Program Studi)');
+        $respDefault->assertDontSee('Petunjuk Relasi Bagan Organisasi:');
+        $respDefault->assertDontSee('Garis Komando (Tegas Hitam)');
+        $respDefault->assertDontSee('Garis Koordinasi (Putus-Putus Merah)');
         $respDefault->assertSee('Muhamad Hidayat, Ph.D');
         $respDefault->assertSee('Ulfaturrahmi, S.T., M.T.');
         $respDefault->assertDontSee('Struktur Pimpinan &amp; Tata Pamong', false);
@@ -407,7 +410,7 @@ class TahapM72KontenBerandaTest extends TestCase
         $respKustom = $this->get(route('tentang', ['tab' => 'struktur']));
         $respKustom->assertOk();
         $respKustom->assertSee('Bagan Pimpinan Resmi 2026');
-        $respKustom->assertDontSee('Garis Komando (Tegas Hitam)');
+        $respKustom->assertDontSee('Unsur Pelaksana Akademik (4 Program Studi)');
         $this->assertSame(1, substr_count($respKustom->getContent(), 'Muhamad Hidayat, Ph.D'));
     }
 

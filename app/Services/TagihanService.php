@@ -9,6 +9,7 @@ use App\Enums\StatusAkun;
 use App\Enums\StatusTagihan;
 use App\Enums\StatusTagihanMahasiswa;
 use App\Models\AuditLog;
+use App\Models\Berkas;
 use App\Models\ItemTagihan;
 use App\Models\Prodi;
 use App\Models\ProfilMahasiswa;
@@ -21,12 +22,12 @@ use App\Notifications\AksesTagihanDibukaKembali;
 use App\Notifications\PembayaranTagihanDikirim;
 use App\Notifications\PembayaranTagihanPerluRevisi;
 use App\Notifications\TagihanDiterbitkan;
+use App\Support\NotifikasiAdministrasi;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\ValidationException;
 
 class TagihanService
@@ -1029,12 +1030,53 @@ class TagihanService
             $locked = TagihanMahasiswa::with(['tagihan', 'user'])->lockForUpdate()->findOrFail($tm->id);
             $statusLama = $locked->status->value;
 
+            $krsSebelumnyaId = $locked->berkas_krs_id !== null ? (int) $locked->berkas_krs_id : null;
+            $buktiSebelumnyaId = $locked->berkas_bukti_transfer_id !== null ? (int) $locked->berkas_bukti_transfer_id : null;
+            $siakadSebelumnyaId = $locked->berkas_bukti_siakad_id !== null ? (int) $locked->berkas_bukti_siakad_id : null;
+
+            $ambilKandidatSlot = static function (int $tagihanMahasiswaId, string $slot, ?int $sebelumnyaId) {
+                return Berkas::query()
+                    ->where(function ($query) use ($tagihanMahasiswaId, $slot, $sebelumnyaId): void {
+                        $query->where(function ($sub) use ($tagihanMahasiswaId, $slot): void {
+                            $sub->where('metadata->tagihan_mahasiswa_id', $tagihanMahasiswaId)
+                                ->where('metadata->slot', $slot);
+                        });
+                        if ($sebelumnyaId !== null) {
+                            $query->orWhere('id', $sebelumnyaId);
+                        }
+                    })
+                    ->orderByDesc('versi')
+                    ->orderByDesc('id')
+                    ->get();
+            };
+
+            $kandidatKrs = $ambilKandidatSlot((int) $locked->id, 'krs', $krsSebelumnyaId);
+            $kandidatBukti = $ambilKandidatSlot((int) $locked->id, 'bukti_transfer', $buktiSebelumnyaId);
+            $kandidatSiakad = $fileSiakad !== null
+                ? $ambilKandidatSlot((int) $locked->id, 'bukti_siakad', $siakadSebelumnyaId)
+                : collect();
+
+            $versiKrs = ($krsSebelumnyaId !== null
+                ? (int) ($kandidatKrs->firstWhere('id', $krsSebelumnyaId)?->versi ?? 1)
+                : 0) + 1;
+            $versiBukti = ($buktiSebelumnyaId !== null
+                ? (int) ($kandidatBukti->firstWhere('id', $buktiSebelumnyaId)?->versi ?? 1)
+                : 0) + 1;
+            $versiSiakad = ($siakadSebelumnyaId !== null
+                ? (int) ($kandidatSiakad->firstWhere('id', $siakadSebelumnyaId)?->versi ?? 1)
+                : 0) + 1;
+
             $berkasKrs = $this->berkasService->simpanBerkasTagihan(
                 file: $fileKrs,
                 jenis: JenisBerkas::Krs,
                 slot: 'krs',
                 pengunggah: $mahasiswa,
-                metadata: ['tagihan_mahasiswa_id' => $locked->id, 'slot' => 'krs'],
+                metadata: [
+                    'tagihan_mahasiswa_id' => (int) $locked->id,
+                    'slot' => 'krs',
+                    BerkasService::META_PERNAH_DIAJUKAN => true,
+                ],
+                versi: $versiKrs,
             );
 
             $berkasBukti = $this->berkasService->simpanBerkasTagihan(
@@ -1042,7 +1084,12 @@ class TagihanService
                 jenis: JenisBerkas::BuktiPembayaranTagihan,
                 slot: 'bukti_transfer',
                 pengunggah: $mahasiswa,
-                metadata: ['tagihan_mahasiswa_id' => $locked->id, 'slot' => 'bukti_transfer'],
+                metadata: [
+                    'tagihan_mahasiswa_id' => (int) $locked->id,
+                    'slot' => 'bukti_transfer',
+                    BerkasService::META_PERNAH_DIAJUKAN => true,
+                ],
+                versi: $versiBukti,
             );
 
             $berkasSiakad = null;
@@ -1052,7 +1099,12 @@ class TagihanService
                     jenis: JenisBerkas::BuktiPembayaranTagihan,
                     slot: 'bukti_siakad',
                     pengunggah: $mahasiswa,
-                    metadata: ['tagihan_mahasiswa_id' => $locked->id, 'slot' => 'bukti_siakad'],
+                    metadata: [
+                        'tagihan_mahasiswa_id' => (int) $locked->id,
+                        'slot' => 'bukti_siakad',
+                        BerkasService::META_PERNAH_DIAJUKAN => true,
+                    ],
+                    versi: $versiSiakad,
                 );
             }
 
@@ -1065,6 +1117,47 @@ class TagihanService
                 'status' => StatusTagihanMahasiswa::MenungguVerifikasi,
                 'catatan_verifikasi' => null,
             ]);
+
+            if ($krsSebelumnyaId !== null) {
+                $this->berkasService->perbaruiMetadataBerkas($krsSebelumnyaId, [
+                    'tagihan_mahasiswa_id' => (int) $locked->id,
+                    'slot' => 'krs',
+                    BerkasService::META_PERNAH_DIAJUKAN => true,
+                ], aktif: false);
+            }
+            $this->berkasService->pangkasKeMaksimalDuaBerkas(
+                kandidat: $kandidatKrs,
+                berkasAktifId: (int) $berkasKrs->id,
+                berkasSebelumnyaId: $krsSebelumnyaId,
+            );
+
+            if ($buktiSebelumnyaId !== null) {
+                $this->berkasService->perbaruiMetadataBerkas($buktiSebelumnyaId, [
+                    'tagihan_mahasiswa_id' => (int) $locked->id,
+                    'slot' => 'bukti_transfer',
+                    BerkasService::META_PERNAH_DIAJUKAN => true,
+                ], aktif: false);
+            }
+            $this->berkasService->pangkasKeMaksimalDuaBerkas(
+                kandidat: $kandidatBukti,
+                berkasAktifId: (int) $berkasBukti->id,
+                berkasSebelumnyaId: $buktiSebelumnyaId,
+            );
+
+            if ($berkasSiakad !== null) {
+                if ($siakadSebelumnyaId !== null) {
+                    $this->berkasService->perbaruiMetadataBerkas($siakadSebelumnyaId, [
+                        'tagihan_mahasiswa_id' => (int) $locked->id,
+                        'slot' => 'bukti_siakad',
+                        BerkasService::META_PERNAH_DIAJUKAN => true,
+                    ], aktif: false);
+                }
+                $this->berkasService->pangkasKeMaksimalDuaBerkas(
+                    kandidat: $kandidatSiakad,
+                    berkasAktifId: (int) $berkasSiakad->id,
+                    berkasSebelumnyaId: $siakadSebelumnyaId,
+                );
+            }
 
             $adalahSkripsi = $locked->tagihan?->kategori === KategoriTagihan::Skripsi;
             RiwayatTagihanMahasiswa::create([
@@ -1098,14 +1191,9 @@ class TagihanService
             $fresh = $locked->fresh(['tagihan', 'user', 'berkasKrs', 'berkasBuktiTransfer', 'berkasBuktiSiakad']);
 
             DB::afterCommit(function () use ($fresh, $adalahRevisi): void {
-                $admins = User::query()
-                    ->where('status_akun', StatusAkun::Aktif->value)
-                    ->whereHas('perans', fn ($q) => $q->where('kode', PeranKode::AdminFakultas->value))
-                    ->get();
-
-                if ($admins->isNotEmpty()) {
-                    Notification::send($admins, new PembayaranTagihanDikirim($fresh, $adalahRevisi));
-                }
+                NotifikasiAdministrasi::kirimKeStafAktif(
+                    new PembayaranTagihanDikirim($fresh, $adalahRevisi)
+                );
             });
 
             return $fresh;

@@ -11,6 +11,9 @@ class PendaftaranYudisium extends Model
 {
     use HasFactory;
 
+    /** Bobot SKS standar Tugas Akhir / Skripsi program sarjana. */
+    public const SKS_TUGAS_AKHIR = 6;
+
     protected $table = 'pendaftaran_yudisium';
 
     protected $guarded = ['id'];
@@ -63,5 +66,88 @@ class PendaftaranYudisium extends Model
     public function dokumenPersetujuan(): BelongsTo
     {
         return $this->belongsTo(Dokumen::class, 'dokumen_persetujuan_id');
+    }
+
+    /**
+     * Konversi nilai Tugas Akhir (angka 2.00–4.00 atau huruf mutu lama) menjadi bobot angka skala 4.00.
+     */
+    public static function konversiNilaiTaAngka(mixed $nilaiTa): ?float
+    {
+        if ($nilaiTa === null) {
+            return null;
+        }
+
+        $teks = strtoupper(trim(str_replace(',', '.', (string) $nilaiTa)));
+        if ($teks === '') {
+            return null;
+        }
+
+        if (is_numeric($teks)) {
+            $angka = (float) $teks;
+
+            return ($angka >= 0.0 && $angka <= 4.0) ? $angka : null;
+        }
+
+        return match ($teks) {
+            'A' => 4.00,
+            'A-' => 3.75,
+            'B+' => 3.50,
+            'B' => 3.00,
+            'B-' => 2.75,
+            'C+' => 2.50,
+            'C' => 2.00,
+            'D' => 1.00,
+            'E' => 0.00,
+            default => null,
+        };
+    }
+
+    /**
+     * Hitung estimasi IPK Kumulatif dari IPK Riil (sebelum TA), Nilai Tugas Akhir (bobot 6 SKS), dan Total SKS Lulus (sudah termasuk TA).
+     * Rumus: ((IPK Riil × (Total SKS − 6)) + (Nilai TA × 6)) / Total SKS.
+     */
+    public static function hitungEstimasiIpkKumulatif(
+        ?float $ipkRiil,
+        mixed $nilaiTa,
+        ?int $totalSks = null,
+        int $sksTa = self::SKS_TUGAS_AKHIR
+    ): ?float {
+        if ($ipkRiil === null) {
+            return null;
+        }
+
+        $angkaTa = self::konversiNilaiTaAngka($nilaiTa);
+        if ($angkaTa === null) {
+            return round($ipkRiil, 2);
+        }
+
+        if ($totalSks === null || $totalSks <= $sksTa) {
+            return null;
+        }
+
+        $sksNonTa = $totalSks - $sksTa;
+        $hasil = (($ipkRiil * $sksNonTa) + ($angkaTa * $sksTa)) / $totalSks;
+
+        return round(max(2.0, min(4.0, $hasil)), 2);
+    }
+
+    /**
+     * Ambil estimasi IPK Kumulatif untuk pendaftaran yudisium ini.
+     */
+    public function estimasiIpkKumulatif(?int $totalSksLulus = null): ?float
+    {
+        if ($this->ipk_riil === null) {
+            return null;
+        }
+
+        $sksTotal = ($totalSksLulus !== null && $totalSksLulus > self::SKS_TUGAS_AKHIR)
+            ? $totalSksLulus
+            : ($this->total_sks_lulus !== null ? (int) $this->total_sks_lulus : ($this->sks_riil !== null ? (int) $this->sks_riil : null));
+
+        return self::hitungEstimasiIpkKumulatif(
+            (float) $this->ipk_riil,
+            $this->nilai_ta,
+            $sksTotal
+        );
     }
 }

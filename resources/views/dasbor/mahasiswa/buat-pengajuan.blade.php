@@ -147,6 +147,7 @@
         }
         $isLayananCuti = ($layanan->kode ?? null) === '10';
         $isLayananAktifKembali = ($layanan->kode ?? null) === '11';
+        $isLayananRemedial = ($layanan->kode ?? null) === '17_18' || ($layanan->slug ?? null) === 'remedial';
         $kolomTahunAkademik = match ($layanan->kode ?? null) {
             '10' => 'tahun_akademik_mulai',
             '11' => 'tahun_akademik_aktif',
@@ -227,6 +228,38 @@
             }
         }
 
+        if (! is_array($rincianMkAwal) || $rincianMkAwal === []) {
+            $rincianMkAwal = [['nama' => '', 'kode' => '', 'sks' => '']];
+        } else {
+            $rincianMkAwal = collect($rincianMkAwal)
+                ->filter(fn ($item) => is_array($item))
+                ->map(fn (array $item) => [
+                    'nama' => is_scalar($item['nama'] ?? $item['nama_mk'] ?? null) ? (string) ($item['nama'] ?? $item['nama_mk']) : '',
+                    'kode' => is_scalar($item['kode'] ?? $item['kode_mk'] ?? null) ? (string) ($item['kode'] ?? $item['kode_mk']) : '',
+                    'sks' => is_scalar($item['sks'] ?? null) ? (string) $item['sks'] : '',
+                ])
+                ->values()
+                ->all();
+
+            if ($rincianMkAwal === []) {
+                $rincianMkAwal = [['nama' => '', 'kode' => '', 'sks' => '']];
+            }
+        }
+
+        if ($isLayananRemedial) {
+            $totalSksRemedialAwal = collect($rincianMkAwal)->sum(function (array $item): int {
+                $sksTeks = trim((string) ($item['sks'] ?? ''));
+                if (! preg_match('/^\d+$/', $sksTeks)) {
+                    return 0;
+                }
+                $sksInt = (int) $sksTeks;
+
+                return ($sksInt >= 1 && $sksInt <= 3) ? $sksInt : 0;
+            });
+            $nilaiAwal['total_sks'] = (string) $totalSksRemedialAwal;
+            $nilaiAwal['mata_kuliah'] = json_encode($rincianMkAwal, JSON_UNESCAPED_UNICODE);
+        }
+
         $galatServer = collect($errors->messages())->map(fn ($pesan) => $pesan[0] ?? '')->all();
         $galatUmum = collect($galatServer)->except(array_keys($aturanKlien))->values();
         $adaGalatBerkas = collect($galatServer)->keys()->contains(fn ($kunci) => str_starts_with($kunci, 'berkas_'));
@@ -247,6 +280,7 @@
             'rincianMkList' => array_values($rincianMkAwal),
             'batasAnggota' => $layanan->batasAnggota(),
             'isLayananCuti' => $isLayananCuti,
+            'isLayananRemedial' => $isLayananRemedial,
             'tahunAkademikAwal' => $tahunAkademikAwal,
             'pengajuanId' => $pengajuan?->id,
         ];
@@ -282,17 +316,9 @@
         <!-- Header Formulir -->
         <div class="border-b border-[#C9C5BE] pb-5 flex flex-col md:flex-row md:items-end justify-between gap-4">
             <div>
-                <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#BB080B]">
-                    <span>{{ $layanan->kode_surat_bawaan?->value ? 'Surat ' . $layanan->kode_surat_bawaan->value : 'Layanan Administrasi' }}</span>
-                    <span>&bull;</span>
-                    <span>{{ strtoupper($layanan->kelompok) }}</span>
-                </div>
-                <h1 class="text-2xl font-extrabold text-[#191919] tracking-tight mt-1">
+                <h1 class="text-2xl font-extrabold text-[#191919] tracking-tight">
                     Formulir {{ $layanan->nama }}
                 </h1>
-                <p class="text-xs sm:text-sm text-neutral-600 mt-1 max-w-2xl">
-                    {{ $layanan->deskripsi }}
-                </p>
             </div>
             @if(app(\App\Services\ContohDokumenRegistry::class)->punya($layanan))
                 @php
@@ -333,35 +359,74 @@
         </div>
 
         @if($adalahYudisium)
-            <div class="p-4 rounded-2xl bg-[#FEF7E8] border-2 border-[#F7DCB0] text-xs text-[#945B00] space-y-2">
-                <div class="font-bold">Yudisium — {{ $tahapYudisiumEnum?->label() ?? 'Persiapan' }}</div>
-                <p class="text-neutral-700">
+            <div class="p-4 sm:p-5 rounded-2xl bg-[#FEF7E8] border-2 border-[#F7DCB0] text-xs text-[#945B00] space-y-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="text-sm font-bold text-[#191919]">Yudisium</h2>
+                    <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#945B00]/10 text-[#945B00] border border-[#F7DCB0]">
+                        {{ $tahapYudisiumEnum?->label() ?? 'Persiapan' }}
+                    </span>
+                </div>
+                <p class="text-neutral-700 leading-relaxed">
                     @if(! $yudisiumSiapFakultas)
-                        Halaman ini untuk <strong>unggah Daftar Persyaratan</strong> dan <strong>Ajukan ke Fakultas</strong> setelah Dosen PA menyetujui Surat Persetujuan Yudisium.
-                        Selesaikan dulu alur di menu
-                        <a href="{{ route('dasbor.mahasiswa.yudisium') }}" class="font-semibold underline hover:text-[#7A4500]">Pendaftaran Yudisium</a>
-                        (kirim ke PA → cetak TTD basah).
+                        Halaman ini digunakan untuk <strong>unggah Daftar Persyaratan</strong> dan <strong>Ajukan ke Fakultas</strong> setelah Dosen PA dan Kaprodi menyetujui Surat Persetujuan Yudisium.
+                        Selesaikan terlebih dahulu alur di menu
+                        <a href="{{ route('dasbor.mahasiswa.yudisium') }}" class="font-semibold underline hover:text-[#7A4500]">Pendaftaran Yudisium</a>.
                         @if(! $dosenPaRelasiNama && ! $dosenPaNama)
-                            Anda belum memiliki relasi Dosen PA yang dikonfirmasi —
-                            <a href="{{ route('dasbor.mahasiswa.ajukan-relasi') }}" class="font-semibold underline hover:text-[#7A4500]">ajukan relasi dulu</a>.
+                            Anda belum memiliki relasi Dosen PA yang dikonfirmasi. Silakan
+                            <a href="{{ route('dasbor.mahasiswa.ajukan-relasi') }}" class="font-semibold underline hover:text-[#7A4500]">ajukan relasi terlebih dahulu</a>.
                         @endif
                     @else
-                        PA telah menyetujui Surat Persetujuan Yudisium. Data formulir sudah terkunci dari menu Pendaftaran Yudisium — di sini cukup unggah Daftar Persyaratan (termasuk scan Surat Persetujuan Yudisium bertanda tangan basah), lalu Ajukan ke Fakultas.
-                        @if($pengajuan)
-                            <a href="{{ route('dasbor.mahasiswa.yudisium.unduh-surat', $pengajuan) }}" class="font-semibold underline hover:text-[#7A4500]">Unduh surat siap cetak</a>
-                            ·
-                            <a href="{{ route('dasbor.mahasiswa.yudisium') }}" class="font-semibold underline hover:text-[#7A4500]">Lihat status di menu Pendaftaran</a>
-                        @endif
+                        Dosen PA dan Ketua Program Studi telah menyetujui Surat Persetujuan Yudisium. Data formulir sudah terkunci dari menu Pendaftaran Yudisium dan Surat Persetujuan Yudisium otomatis masuk ke berkas persyaratan. Lengkapi sisa berkas lalu ajukan ke fakultas.
                     @endif
                 </p>
+                @if($yudisiumSiapFakultas && $pengajuan)
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <a
+                            href="{{ route('dasbor.mahasiswa.yudisium.unduh-surat', $pengajuan) }}"
+                            class="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#945B00] text-white text-xs font-semibold hover:bg-[#7A4500] transition-colors shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#945B00]"
+                        >
+                            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                            </svg>
+                            <span>Unduh Surat Persetujuan</span>
+                        </a>
+                        <a
+                            href="{{ route('dasbor.mahasiswa.yudisium') }}"
+                            class="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-[#C9C5BE] text-[#191919] text-xs font-semibold hover:bg-[#F0EDE8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#945B00]"
+                        >
+                            <svg class="w-4 h-4 shrink-0 text-neutral-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/>
+                            </svg>
+                            <span>Lihat Status di Menu Pendaftaran</span>
+                        </a>
+                    </div>
+                @endif
                 @if($yudisiumSiapFakultas && $pendaftaranYudisium)
-                    <dl class="grid sm:grid-cols-2 gap-2 pt-2 border-t border-[#F7DCB0] text-[11px] text-[#403E3B]">
-                        <div><dt class="text-[#945B00] font-semibold">Judul (ID)</dt><dd class="text-[#191919]">{{ $pendaftaranYudisium->judul_skripsi_id ?: '—' }}</dd></div>
-                        <div><dt class="text-[#945B00] font-semibold">Judul (EN)</dt><dd class="text-[#191919]">{{ $pendaftaranYudisium->judul_skripsi_en ?: '—' }}</dd></div>
-                        <div><dt class="text-[#945B00] font-semibold">Nilai TA</dt><dd class="text-[#191919]">{{ $pendaftaranYudisium->nilai_ta ?: '—' }}</dd></div>
-                        <div><dt class="text-[#945B00] font-semibold">Ukuran toga</dt><dd class="text-[#191919]">{{ $pendaftaranYudisium->ukuran_toga ?: '—' }}</dd></div>
-                        <div><dt class="text-[#945B00] font-semibold">Pembimbing</dt><dd class="text-[#191919]">{{ $pendaftaranYudisium->pembimbing_nama ?: '—' }}</dd></div>
-                        <div><dt class="text-[#945B00] font-semibold">Penguji</dt><dd class="text-[#191919]">{{ trim(($pendaftaranYudisium->penguji_1_nama ?? '').' / '.($pendaftaranYudisium->penguji_2_nama ?? ''), ' /') ?: '—' }}</dd></div>
+                    <dl class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-3 border-t border-[#F7DCB0] text-xs">
+                        <div class="sm:col-span-2 lg:col-span-4 p-3 rounded-xl bg-white/80 border border-[#F7DCB0]">
+                            <dt class="text-[11px] font-semibold text-[#945B00]">Judul (ID)</dt>
+                            <dd class="mt-0.5 font-semibold text-[#191919] leading-relaxed">{{ $pendaftaranYudisium->judul_skripsi_id ?: '-' }}</dd>
+                        </div>
+                        <div class="sm:col-span-2 lg:col-span-4 p-3 rounded-xl bg-white/80 border border-[#F7DCB0]">
+                            <dt class="text-[11px] font-semibold text-[#945B00]">Judul (EN)</dt>
+                            <dd class="mt-0.5 font-medium text-[#191919] leading-relaxed">{{ $pendaftaranYudisium->judul_skripsi_en ?: '-' }}</dd>
+                        </div>
+                        <div class="p-3 rounded-xl bg-white/80 border border-[#F7DCB0]">
+                            <dt class="text-[11px] font-semibold text-[#945B00]">Nilai TA</dt>
+                            <dd class="mt-0.5 font-semibold text-[#191919] tabular-nums">{{ $pendaftaranYudisium->nilai_ta ?: '-' }}</dd>
+                        </div>
+                        <div class="p-3 rounded-xl bg-white/80 border border-[#F7DCB0]">
+                            <dt class="text-[11px] font-semibold text-[#945B00]">Ukuran Toga</dt>
+                            <dd class="mt-0.5 font-semibold text-[#191919]">{{ $pendaftaranYudisium->ukuran_toga ?: '-' }}</dd>
+                        </div>
+                        <div class="p-3 rounded-xl bg-white/80 border border-[#F7DCB0]">
+                            <dt class="text-[11px] font-semibold text-[#945B00]">Pembimbing</dt>
+                            <dd class="mt-0.5 font-semibold text-[#191919]">{{ $pendaftaranYudisium->pembimbing_nama ?: '-' }}</dd>
+                        </div>
+                        <div class="p-3 rounded-xl bg-white/80 border border-[#F7DCB0]">
+                            <dt class="text-[11px] font-semibold text-[#945B00]">Penguji</dt>
+                            <dd class="mt-0.5 font-semibold text-[#191919]">{{ trim(($pendaftaranYudisium->penguji_1_nama ?? '').' / '.($pendaftaranYudisium->penguji_2_nama ?? ''), ' /') ?: '-' }}</dd>
+                        </div>
                     </dl>
                 @endif
             </div>
@@ -724,27 +789,96 @@
 
                             <!-- Kolom Teks Panjang (Area Teks) -->
                             @elseif($kolom->tipe_kolom->value === 'area_teks' || $kolom->tipe_kolom->value === 'teks_panjang')
-                                @if($namaKolom === 'mata_kuliah' && ($layanan->kode === '17_18' || $layanan->slug === 'remedial'))
-                                    <div class="space-y-3 md:col-span-2 border-t border-[#C9C5BE]/60 pt-4" {!! $atributKondisi !!} :data-field-error="galat('{{ $namaKolom }}') ? 'true' : 'false'">
-                                        <div class="flex items-center justify-between gap-3">
+                                @if($namaKolom === 'mata_kuliah' && $isLayananRemedial)
+                                    <div class="space-y-3 md:col-span-2 border-t border-slate-warm/60 pt-4" {!! $atributKondisi !!} :data-field-error="galat('{{ $namaKolom }}') ? 'true' : 'false'">
+                                        <div class="flex flex-wrap items-center justify-between gap-3">
                                             <div>
-                                                <label class="block text-xs font-bold text-[#191919]">
+                                                <label class="block text-xs font-bold text-carbon">
                                                     {{ $kolom->label }}
-                                                    @if($kolom->wajib) <span class="text-[#BB080B] font-bold">*</span> @endif
+                                                    @if($kolom->wajib) <span class="text-milano font-bold" aria-hidden="true">*</span> @endif
                                                 </label>
-                                                <p class="text-[11px] text-neutral-500">Tambah baris untuk setiap mata kuliah remedial yang diajukan.</p>
+                                                <p class="text-[11px] text-carbon-muted">
+                                                    Isi nama mata kuliah dan bobot SKS (bilangan bulat 1 sampai 3 per mata kuliah, maksimal 4 mata kuliah / 9 SKS).
+                                                </p>
                                             </div>
-                                            <button type="button" @click="tambahRincianMk('{{ $namaKolom }}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-[#1B4D89] text-white hover:bg-[#153D6D]">
-                                                + Tambah
+                                            <button
+                                                type="button"
+                                                @click="tambahRincianMk('{{ $namaKolom }}')"
+                                                x-show="rincianMkList.length < 4"
+                                                class="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold bg-status-info text-surface hover:bg-status-info/90 transition-colors"
+                                            >
+                                                + Tambah Mata Kuliah
                                             </button>
                                         </div>
                                         <div class="space-y-3">
                                             <template x-for="(mk, idx) in rincianMkList" :key="idx">
-                                                <div class="p-3 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/30 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
-                                                    <input type="text" :name="'rincian_mk[' + idx + '][nama]'" x-model="mk.nama" @input="sinkronRincianMk('{{ $namaKolom }}')" placeholder="Nama mata kuliah" class="sm:col-span-6 px-3 py-1.5 rounded-lg border border-[#C9C5BE] bg-white text-xs">
-                                                    <input type="text" :name="'rincian_mk[' + idx + '][kode]'" x-model="mk.kode" @input="sinkronRincianMk('{{ $namaKolom }}')" placeholder="Kode (opsional)" class="sm:col-span-3 px-3 py-1.5 rounded-lg border border-[#C9C5BE] bg-white text-xs font-mono">
-                                                    <input type="number" min="1" max="6" :name="'rincian_mk[' + idx + '][sks]'" x-model="mk.sks" @input="sinkronRincianMk('{{ $namaKolom }}')" placeholder="SKS" class="sm:col-span-2 px-3 py-1.5 rounded-lg border border-[#C9C5BE] bg-white text-xs">
-                                                    <button type="button" @click="hapusRincianMk(idx, '{{ $namaKolom }}')" x-show="rincianMkList.length > 1" class="sm:col-span-1 text-xs text-red-600 hover:underline">Hapus</button>
+                                                <div class="p-3 rounded-xl border border-slate-warm bg-carrara/30 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-start">
+                                                    <div class="sm:col-span-6 space-y-1">
+                                                        <label :for="'rincian-mk-nama-' + idx" class="block text-[11px] font-semibold text-carbon-body">
+                                                            Nama Mata Kuliah <span class="text-milano" aria-hidden="true">*</span>
+                                                        </label>
+                                                        <input
+                                                            :id="'rincian-mk-nama-' + idx"
+                                                            type="text"
+                                                            :name="'rincian_mk[' + idx + '][nama]'"
+                                                            x-model="mk.nama"
+                                                            @input="sinkronRincianMk('{{ $namaKolom }}', false)"
+                                                            @blur="sentuhField('{{ $namaKolom }}')"
+                                                            placeholder="Contoh: Kalkulus Dasar"
+                                                            :aria-invalid="(galat('{{ $namaKolom }}') && kosong(mk.nama)) ? 'true' : 'false'"
+                                                            :class="(galat('{{ $namaKolom }}') && kosong(mk.nama)) ? 'border-milano bg-milano-subtle/20' : 'border-slate-warm bg-surface'"
+                                                            class="w-full min-h-[38px] px-3 py-2 rounded-lg border text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
+                                                        >
+                                                    </div>
+                                                    <div class="sm:col-span-3 space-y-1">
+                                                        <label :for="'rincian-mk-kode-' + idx" class="block text-[11px] font-semibold text-carbon-body">
+                                                            Kode MK <span class="text-carbon-muted font-normal">(Opsional)</span>
+                                                        </label>
+                                                        <input
+                                                            :id="'rincian-mk-kode-' + idx"
+                                                            type="text"
+                                                            :name="'rincian_mk[' + idx + '][kode]'"
+                                                            x-model="mk.kode"
+                                                            @input="sinkronRincianMk('{{ $namaKolom }}', false)"
+                                                            placeholder="Contoh: MTK101"
+                                                            class="w-full min-h-[38px] px-3 py-2 rounded-lg border border-slate-warm bg-surface text-xs font-mono text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
+                                                        >
+                                                    </div>
+                                                    <div class="sm:col-span-2 space-y-1">
+                                                        <label :for="'rincian-mk-sks-' + idx" class="block text-[11px] font-semibold text-carbon-body">
+                                                            SKS (1&ndash;3) <span class="text-milano" aria-hidden="true">*</span>
+                                                        </label>
+                                                        <input
+                                                            :id="'rincian-mk-sks-' + idx"
+                                                            type="number"
+                                                            min="1"
+                                                            max="3"
+                                                            step="1"
+                                                            inputmode="numeric"
+                                                            autocomplete="off"
+                                                            :name="'rincian_mk[' + idx + '][sks]'"
+                                                            x-model="mk.sks"
+                                                            @keydown="blokirNonAngkaBulat($event)"
+                                                            @input="ubahSksRincianMk(idx, '{{ $namaKolom }}')"
+                                                            @change="ubahSksRincianMk(idx, '{{ $namaKolom }}')"
+                                                            @blur="sentuhField('{{ $namaKolom }}'); sentuhField('total_sks')"
+                                                            placeholder="1-3"
+                                                            :aria-invalid="sksBarisTidakSah(mk, '{{ $namaKolom }}') ? 'true' : 'false'"
+                                                            :class="sksBarisTidakSah(mk, '{{ $namaKolom }}') ? 'border-milano bg-milano-subtle/20' : 'border-slate-warm bg-surface'"
+                                                            class="w-full min-h-[38px] px-3 py-2 rounded-lg border text-xs tabular-nums text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
+                                                        >
+                                                    </div>
+                                                    <div class="sm:col-span-1 flex sm:flex-col sm:items-center justify-end sm:pt-5">
+                                                        <button
+                                                            type="button"
+                                                            @click="hapusRincianMk(idx, '{{ $namaKolom }}')"
+                                                            x-show="rincianMkList.length > 1"
+                                                            :aria-label="'Hapus mata kuliah baris ' + (idx + 1)"
+                                                            class="min-h-[38px] px-2 text-xs font-semibold text-milano hover:underline"
+                                                        >
+                                                            Hapus
+                                                        </button>
+                                                    </div>
                                                 </div>
                                             </template>
                                         </div>
@@ -858,6 +992,27 @@
 
                             <!-- Kolom Angka -->
                             @elseif($kolom->tipe_kolom->value === 'angka')
+                                @if($isLayananRemedial && $namaKolom === 'total_sks')
+                                    <div class="space-y-1.5" {!! $atributKondisi !!} :data-field-error="galat('{{ $namaKolom }}') ? 'true' : 'false'">
+                                        <label for="kolom-{{ $namaKolom }}" class="block text-xs font-semibold text-carbon-body">
+                                            {{ $kolom->label }}
+                                            @if($kolom->wajib) <span class="text-milano font-bold" aria-hidden="true">*</span> @endif
+                                            <span class="text-[11px] text-carbon-muted font-normal">(Otomatis dari Rincian MK)</span>
+                                        </label>
+                                        <input
+                                            id="kolom-{{ $namaKolom }}"
+                                            type="number"
+                                            name="{{ $namaKolom }}"
+                                            x-model="nilai['{{ $namaKolom }}']"
+                                            readonly
+                                            aria-readonly="true"
+                                            :aria-invalid="galat('{{ $namaKolom }}') ? 'true' : 'false'"
+                                            :class="galat('{{ $namaKolom }}') ? 'border-milano bg-milano-subtle/30 text-milano' : 'border-slate-warm bg-carrara/60 text-carbon'"
+                                            class="w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold tabular-nums cursor-not-allowed focus:outline-none"
+                                        >
+                                        <x-galat-kolom :nama="$namaKolom" />
+                                    </div>
+                                @else
                                 @php
                                     $ringkasanAngka = $kolom->ringkasanAturan();
                                     $minAngka = $namaKolom === 'jumlah_anggota' ? $layanan->batasAnggota()['min'] : $ringkasanAngka['min'];
@@ -887,6 +1042,7 @@
                                     >
                                     <x-galat-kolom :nama="$namaKolom" />
                                 </div>
+                                @endif
 
                             <!-- Kolom Tanggal -->
                             {{-- Jangan pakai x-model bersama Flatpickr altInput: Alpine menimpa nilai Y-m-d menjadi kosong saat submit draf. --}}
@@ -1137,27 +1293,122 @@
                                             || ($syarat->kode_slot === 'cuti_formulir_ttd' && $layanan->kode === '10')
                                             || ($syarat->kode_slot === 'pindah_formulir_paraf' && $layanan->kode === '12')
                                         );
+                                        $adalahSlotSuratPersetujuan = $adalahYudisium
+                                            && $syarat->kode_slot === \App\Services\YudisiumService::KODE_SLOT_SURAT_PERSETUJUAN;
+                                        $adalahSuratPersetujuanSiapUnduh = $adalahSlotSuratPersetujuan
+                                            && $yudisiumSiapFakultas
+                                            && $pengajuan
+                                            && $tahapYudisiumAwal === \App\Enums\TahapYudisium::SiapDiajukan->value;
                                         $punyaTemplate = $isTemplateDinamis || $syarat->templateUntuk($user) !== null;
                                         $punyaPratinjauTemplate = $isTemplateDinamis || ($punyaTemplate && $syarat->templatePratinjauUntuk($user) !== null);
                                         $paramTemplate = ($isTemplateDinamis && $pengajuan)
                                             ? ['persyaratan' => $syarat, 'pengajuan' => $pengajuan->id]
                                             : $syarat;
+                                        $urlTemplateUnduh = $adalahSuratPersetujuanSiapUnduh
+                                            ? route('dasbor.mahasiswa.yudisium.unduh-surat', $pengajuan)
+                                            : ($punyaTemplate ? route('layanan.template-unduh', $paramTemplate) : null);
+                                        $urlTemplateLihat = $adalahSuratPersetujuanSiapUnduh
+                                            ? null
+                                            : ($punyaPratinjauTemplate ? route('layanan.template-lihat', $paramTemplate) : null);
                                     @endphp
-                                    <x-unggah-berkas 
-                                        :persyaratan="$syarat"
-                                        :berkas="$berkasSyarat"
-                                        :dapat-diedit="true"
-                                        :template-dinamis="$isTemplateDinamis"
-                                        :template-lihat-url="$punyaPratinjauTemplate ? route('layanan.template-lihat', $paramTemplate) : null"
-                                        :template-url="$punyaTemplate ? route('layanan.template-unduh', $paramTemplate) : null"
-                                        :template-lihat-post-url="$isTemplateDinamis ? route('layanan.template-lihat.dinamis', $syarat) : null"
-                                        :template-unduh-post-url="$isTemplateDinamis ? route('layanan.template-unduh.dinamis', $syarat) : null"
-                                        :unggah-url="route('berkas.unggah', array_filter([
-                                            'persyaratan' => $syarat->id,
-                                            'pengajuan' => $pengajuan?->id,
-                                        ]))"
-                                        :hapus-url="$berkasSyarat ? route('berkas.hapus', $berkasSyarat) : null"
-                                    />
+                                    @if($adalahSlotSuratPersetujuan)
+                                        <div class="rounded-2xl border {{ $berkasSyarat ? 'border-[#B6DFCA] bg-[#EAF5ED]/60' : 'border-[#F7DCB0] bg-[#FEF7E8]/60' }} p-4 space-y-2">
+                                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                                <div class="flex items-center gap-2">
+                                                    <span class="text-sm font-bold text-[#191919]">{{ $syarat->nama_persyaratan }}</span>
+                                                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold {{ $berkasSyarat ? 'bg-[#EAF5ED] text-[#1E6B37] border border-[#B6DFCA]' : 'bg-[#FEF7E8] text-[#945B00] border border-[#F7DCB0]' }}">
+                                                        {{ $berkasSyarat ? 'Terisi Otomatis' : 'Menunggu Pengesahan' }}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                            <p class="text-xs text-[#403E3B]">{{ $syarat->deskripsi }}</p>
+                                            @if($berkasSyarat)
+                                                <x-unggah-berkas
+                                                    :persyaratan="$syarat"
+                                                    :berkas="$berkasSyarat"
+                                                    label=""
+                                                    :tampilkan-deskripsi="false"
+                                                    :dapat-diedit="false"
+                                                    :template-dinamis="false"
+                                                    :template-lihat-url="null"
+                                                    :template-url="null"
+                                                />
+                                            @endif
+                                        </div>
+                                    @elseif($adalahYudisium && $syarat->kode_slot === 'bukti_bayar_yudisium')
+                                        @php
+                                            $pengaturanBayarYudisium = app(\App\Services\PengaturanService::class);
+                                            $biayaYudisiumAktif = $pengaturanBayarYudisium->biayaYudisium();
+                                            $rekeningFakultasYudisium = $pengaturanBayarYudisium->rekeningFakultas();
+                                            $keteranganBayarYudisium = $pengaturanBayarYudisium->keteranganBayarYudisium();
+                                        @endphp
+                                        <div class="rounded-2xl border border-[#C9C5BE] bg-white p-4 space-y-3">
+                                            <div class="space-y-0.5">
+                                                <label class="block text-sm font-medium text-[#191919]">
+                                                    Bukti Struk Bayar Yudisium Rp {{ number_format($biayaYudisiumAktif, 0, ',', '.') }}
+                                                    @if($syarat->wajib)
+                                                        <span class="text-[#BB080B] font-semibold" aria-hidden="true">*</span>
+                                                    @endif
+                                                </label>
+                                                <p class="text-xs text-neutral-500 leading-relaxed">{{ $keteranganBayarYudisium }}</p>
+                                            </div>
+
+                                            <div class="p-4 rounded-xl bg-[#FAF8F5] border border-[#C9C5BE] space-y-2.5 text-xs">
+                                                <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#C9C5BE]/60">
+                                                    <span class="text-[11px] font-bold uppercase tracking-wider text-[#66625C]">Nominal Pembayaran</span>
+                                                    <span class="text-sm sm:text-base font-extrabold text-[#191919] tabular-nums">
+                                                        Rp {{ number_format($biayaYudisiumAktif, 0, ',', '.') }}
+                                                    </span>
+                                                </div>
+
+                                                <div class="space-y-1">
+                                                    <p class="text-[11px] font-bold uppercase tracking-wider text-[#66625C]">Transfer ke Rekening Fakultas</p>
+                                                    <p class="font-bold text-[#191919] text-sm">{{ $rekeningFakultasYudisium['nama_bank'] }}</p>
+                                                    <div class="flex flex-wrap items-center gap-2.5">
+                                                        <span class="font-mono font-extrabold text-sm sm:text-base text-[#191919] tabular-nums">{{ $rekeningFakultasYudisium['nomor_rekening'] }}</span>
+                                                        <x-tombol-salin
+                                                            :nilai="$rekeningFakultasYudisium['nomor_rekening']"
+                                                            :hanya-angka="true"
+                                                            aria-label="Salin nomor rekening fakultas"
+                                                        />
+                                                    </div>
+                                                    <p class="text-[#403E3B]">Atas Nama: <strong class="text-[#191919]">{{ $rekeningFakultasYudisium['atas_nama_rekening'] }}</strong></p>
+                                                </div>
+                                            </div>
+
+                                            <x-unggah-berkas
+                                                :persyaratan="$syarat"
+                                                :berkas="$berkasSyarat"
+                                                label=""
+                                                :tampilkan-deskripsi="false"
+                                                :dapat-diedit="true"
+                                                :template-dinamis="false"
+                                                :template-lihat-url="null"
+                                                :template-url="null"
+                                                :unggah-url="route('berkas.unggah', array_filter([
+                                                    'persyaratan' => $syarat->id,
+                                                    'pengajuan' => $pengajuan?->id,
+                                                ]))"
+                                                :hapus-url="$berkasSyarat ? route('berkas.hapus', $berkasSyarat) : null"
+                                            />
+                                        </div>
+                                    @else
+                                        <x-unggah-berkas 
+                                            :persyaratan="$syarat"
+                                            :berkas="$berkasSyarat"
+                                            :dapat-diedit="true"
+                                            :template-dinamis="$isTemplateDinamis"
+                                            :template-lihat-url="$urlTemplateLihat"
+                                            :template-url="$urlTemplateUnduh"
+                                            :template-lihat-post-url="$isTemplateDinamis ? route('layanan.template-lihat.dinamis', $syarat) : null"
+                                            :template-unduh-post-url="$isTemplateDinamis ? route('layanan.template-unduh.dinamis', $syarat) : null"
+                                            :unggah-url="route('berkas.unggah', array_filter([
+                                                'persyaratan' => $syarat->id,
+                                                'pengajuan' => $pengajuan?->id,
+                                            ]))"
+                                            :hapus-url="$berkasSyarat ? route('berkas.hapus', $berkasSyarat) : null"
+                                        />
+                                    @endif
                                     @endif
                                     <x-galat-kolom :nama="$kunciBerkas" />
                                 </div>
@@ -1335,6 +1586,7 @@
                     rincianMkList: konfigurasi.rincianMkList || [{ nama: '', kode: '', sks: '' }],
                     batasAnggota: konfigurasi.batasAnggota,
                     isLayananCuti: Boolean(konfigurasi.isLayananCuti),
+                    isLayananRemedial: Boolean(konfigurasi.isLayananRemedial),
                     tahunAkademikAwal: konfigurasi.tahunAkademikAwal ?? '',
                     pengajuanId: konfigurasi.pengajuanId ?? null,
                     sentuh: {},
@@ -1343,6 +1595,9 @@
                     init() {
                         if (this.aturan.jumlah_anggota) {
                             this.nilai.jumlah_anggota = String(this.anggotaList.length);
+                        }
+                        if (this.isLayananRemedial) {
+                            this.sinkronTotalSksRemedial();
                         }
                         this.$nextTick(() => this.sinkronEksklusifDosen());
                         if (Object.keys(this.galatServer).length > 0) {
@@ -1422,6 +1677,10 @@
                                 return aturan.wajib && this.kosong(this.nilai[nama])
                                     ? `${aturan.label} belum terisi pada profil akun Anda. Lengkapi profil Anda terlebih dahulu.`
                                     : '';
+                        }
+
+                        if (this.isLayananRemedial && nama === 'mata_kuliah') {
+                            return this.galatRincianMk();
                         }
 
                         const nilai = this.nilai[nama];
@@ -1796,26 +2055,124 @@
                         }
                     },
 
+                    parseSksRemedial(nilai) {
+                        const teks = String(nilai ?? '').trim();
+                        if (!/^\d+$/.test(teks)) {
+                            return null;
+                        }
+                        const angka = Number(teks);
+                        if (!Number.isInteger(angka) || angka < 1 || angka > 3) {
+                            return null;
+                        }
+
+                        return angka;
+                    },
+
+                    hitungTotalSksRemedial() {
+                        const daftar = Array.isArray(this.rincianMkList) ? this.rincianMkList : [];
+
+                        return daftar.reduce((acc, mk) => {
+                            const sks = this.parseSksRemedial(mk?.sks);
+
+                            return acc + (sks ?? 0);
+                        }, 0);
+                    },
+
+                    sinkronTotalSksRemedial() {
+                        this.nilai.mata_kuliah = JSON.stringify(this.rincianMkList);
+                        if (this.nilai.total_sks !== undefined) {
+                            this.nilai.total_sks = String(this.hitungTotalSksRemedial());
+                        }
+                    },
+
+                    sksBarisTidakSah(mk, nama) {
+                        const sksRaw = String(mk?.sks ?? '').trim();
+                        if (sksRaw !== '' && this.parseSksRemedial(sksRaw) === null) {
+                            return true;
+                        }
+
+                        return Boolean(this.galat(nama)) && this.parseSksRemedial(sksRaw) === null;
+                    },
+
+                    galatRincianMk() {
+                        const daftar = Array.isArray(this.rincianMkList) ? this.rincianMkList : [];
+                        if (daftar.length === 0) {
+                            return 'Minimal satu mata kuliah remedial wajib diisi.';
+                        }
+                        if (daftar.length > 4) {
+                            return 'Pendaftaran ujian remedial maksimal 4 mata kuliah.';
+                        }
+
+                        let jumlahTerisi = 0;
+                        for (let i = 0; i < daftar.length; i++) {
+                            const baris = i + 1;
+                            const namaMk = String(daftar[i]?.nama ?? '').trim();
+                            const kodeMk = String(daftar[i]?.kode ?? '').trim();
+                            const sksRaw = String(daftar[i]?.sks ?? '').trim();
+
+                            if (namaMk === '' && kodeMk === '' && sksRaw === '') {
+                                if (daftar.length > 1) {
+                                    return `Baris ${baris} masih kosong. Lengkapi atau hapus baris tersebut.`;
+                                }
+
+                                continue;
+                            }
+
+                            jumlahTerisi++;
+                            if (sksRaw !== '' && this.parseSksRemedial(sksRaw) === null) {
+                                return `SKS pada baris ${baris} hanya bisa diambil di rentang 1-3.`;
+                            }
+                            if (namaMk === '') {
+                                return `Nama mata kuliah pada baris ${baris} wajib diisi.`;
+                            }
+                            if (sksRaw === '') {
+                                return `SKS pada baris ${baris} wajib diisi (rentang 1-3).`;
+                            }
+                        }
+
+                        if (jumlahTerisi === 0) {
+                            return 'Minimal satu mata kuliah remedial wajib diisi.';
+                        }
+
+                        return '';
+                    },
+
                     tambahRincianMk(nama) {
+                        if (this.rincianMkList.length >= 4) {
+                            return;
+                        }
                         this.rincianMkList.push({ nama: '', kode: '', sks: '' });
-                        this.sinkronRincianMk(nama);
+                        this.sinkronRincianMk(nama, false);
                     },
 
                     hapusRincianMk(indeks, nama) {
                         if (this.rincianMkList.length > 1) {
                             this.rincianMkList.splice(indeks, 1);
-                            this.sinkronRincianMk(nama);
+                            this.sinkronRincianMk(nama, false);
                         }
                     },
 
-                    sinkronRincianMk(nama) {
-                        this.nilai[nama] = JSON.stringify(this.rincianMkList);
-                        const total = this.rincianMkList.reduce((acc, mk) => acc + (Number(mk.sks) || 0), 0);
-                        if (this.nilai.total_sks !== undefined) {
-                            this.nilai.total_sks = total > 0 ? String(total) : this.nilai.total_sks;
-                        }
+                    sinkronRincianMk(nama, tandaiSentuh = false) {
+                        this.sinkronTotalSksRemedial();
                         this.ubahField(nama);
-                        this.sentuhField(nama);
+                        this.ubahField('total_sks');
+                        if (tandaiSentuh) {
+                            this.sentuhField(nama);
+                        }
+                    },
+
+                    ubahSksRincianMk(indeks, nama) {
+                        this.sinkronTotalSksRemedial();
+                        this.ubahField(nama);
+                        this.ubahField('total_sks');
+
+                        const sksRaw = String(this.rincianMkList[indeks]?.sks ?? '').trim();
+                        if (sksRaw !== '' && this.parseSksRemedial(sksRaw) === null) {
+                            this.sentuhField(nama);
+                        }
+                        if (Number(this.nilai.total_sks) > 9) {
+                            this.sentuhField('total_sks');
+                        }
                     },
 
                     menitDariJam(jam) {
@@ -1951,6 +2308,10 @@
                     },
 
                     validasiSubmit(event) {
+                        if (this.isLayananRemedial) {
+                            this.sinkronTotalSksRemedial();
+                        }
+
                         // Pratinjau tidak boleh jadi navigasi POST: penampil PDF Chrome
                         // memuat ulang URL itu lewat GET dan menampilkan "Failed to load PDF document".
                         if (this.adalahPratinjau(event)) {

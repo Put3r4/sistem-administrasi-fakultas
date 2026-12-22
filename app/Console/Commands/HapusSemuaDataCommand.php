@@ -141,7 +141,10 @@ class HapusSemuaDataCommand extends Command
 
         // Reset counter penomoran
         if (Schema::hasTable('penghitung_nomor_surat')) {
-            DB::table('penghitung_nomor_surat')->update(['nomor_terakhir' => 0]);
+            DB::table('penghitung_nomor_surat')->update([
+                'nomor_terakhir' => 0,
+                'nomor_awal' => 1,
+            ]);
         }
         if (Schema::hasTable('penghitung_nomor_tiket')) {
             DB::table('penghitung_nomor_tiket')->update(['nomor_terakhir' => 0]);

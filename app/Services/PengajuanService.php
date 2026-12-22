@@ -24,7 +24,10 @@ use App\Models\User;
 use App\Notifications\BerkasDiunggahUlang;
 use App\Notifications\NotifikasiTurnitinMahasiswa;
 use App\Notifications\PengajuanDiajukan;
+use App\Notifications\PengajuanDibatalkan;
 use App\Support\DaftarDosenPilihan;
+use App\Support\LencanaMenu;
+use App\Support\NotifikasiAdministrasi;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -116,6 +119,10 @@ class PengajuanService
             }
         }
 
+        if ($this->adalahLayananRemedial($layanan)) {
+            $dataForm = $this->sinkronisasiTotalSksDrafRemedial($dataForm);
+        }
+
         $galatIpk = $this->validasiIpkTerisi($layanan, $dataForm);
         if ($galatIpk !== []) {
             throw ValidationException::withMessages($galatIpk);
@@ -134,6 +141,9 @@ class PengajuanService
 
             $currentSnapshot = $pengajuan->snapshot_data ?? [];
             $currentSnapshot['data_form'] = array_merge($currentSnapshot['data_form'] ?? [], $dataForm);
+            if ($this->adalahLayananRemedial($layanan)) {
+                $currentSnapshot['data_form'] = $this->sinkronisasiTotalSksDrafRemedial($currentSnapshot['data_form']);
+            }
             if (($layanan->kode === '13' || $layanan->slug === 'cek-turnitin') && empty($pengajuan->pengajuan_sebelumnya_id)) {
                 unset($currentSnapshot['data_form']['pengajuan_sebelumnya_id']);
             }
@@ -218,11 +228,11 @@ class PengajuanService
 
                 if (! $kirimUlangFakultas && $tahapYudisium !== TahapYudisium::SiapDiajukan->value) {
                     $pesan = match ($tahapYudisium) {
-                        TahapYudisium::Persiapan->value => 'Kirim data yudisium ke Dosen PA lewat menu Pendaftaran Yudisium. Setelah PA menyetujui, cetak Surat Persetujuan Yudisium untuk TTD basah lalu unggah Daftar Persyaratan.',
-                        TahapYudisium::VerifikasiPa->value => 'Pengajuan yudisium sedang menunggu checklist Surat Persetujuan Yudisium Dosen PA. Ajukan ke Fakultas setelah PA menyetujui.',
-                        TahapYudisium::MenungguKaprodi->value => 'Pengajuan yudisium masih menunggu kelengkapan Surat Persetujuan Yudisium. Selesaikan checklist Dosen PA di menu Pendaftaran Yudisium.',
-                        TahapYudisium::RevisiMahasiswa->value => 'Perbaiki data yudisium sesuai catatan Dosen PA, lalu kirim ulang ke Dosen PA sebelum unggah berkas fakultas.',
-                        default => 'Pengajuan yudisium wajib disetujui Dosen PA (Surat Persetujuan Yudisium) sebelum diajukan ke Fakultas.',
+                        TahapYudisium::Persiapan->value => 'Kirim data yudisium ke Dosen PA lewat menu Pendaftaran Yudisium. Setelah PA dan Kaprodi menyetujui, Surat Persetujuan Yudisium otomatis masuk ke berkas persyaratan.',
+                        TahapYudisium::VerifikasiPa->value => 'Pengajuan yudisium sedang menunggu checklist Surat Persetujuan Yudisium Dosen PA. Ajukan ke Fakultas setelah PA dan Kaprodi menyetujui.',
+                        TahapYudisium::MenungguKaprodi->value => 'Pengajuan yudisium sedang menunggu verifikasi dan pengesahan Ketua Program Studi (Kaprodi).',
+                        TahapYudisium::RevisiMahasiswa->value => 'Perbaiki data yudisium sesuai catatan Dosen PA atau Kaprodi, lalu kirim ulang ke Dosen PA sebelum unggah berkas fakultas.',
+                        default => 'Pengajuan yudisium wajib disetujui Dosen PA dan Kaprodi (Surat Persetujuan Yudisium) sebelum diajukan ke Fakultas.',
                     };
                     throw ValidationException::withMessages(['tahap_yudisium' => $pesan]);
                 }
@@ -290,9 +300,12 @@ class PengajuanService
                 }
             }
 
-            // Normalisasi rincian MK remedial (format repeater baru) sebelum validasi kolom
-            if ($layanan->kode === '17_18' || $layanan->slug === 'remedial') {
-                $dataForm = $this->normalisasiRincianMkRemedial($dataForm);
+            // Normalisasi, sinkronisasi total_sks, dan validasi rincian MK remedial sebelum validasi kolom
+            $galatRemedial = [];
+            if ($this->adalahLayananRemedial($layanan)) {
+                $hasilRemedial = $this->prosesDanValidasiRemedial($dataForm);
+                $dataForm = $hasilRemedial['dataForm'];
+                $galatRemedial = $hasilRemedial['errors'];
             }
 
             if ($layanan->kode === '12' || $layanan->slug === 'pindah-universitas') {
@@ -310,6 +323,30 @@ class PengajuanService
                     $dataForm['pengajuan_sebelumnya_id'] = $pengajuan->pengajuan_sebelumnya_id;
                 } else {
                     unset($dataForm['pengajuan_sebelumnya_id']);
+                }
+            }
+
+            $dosenPaRelasiYudisium = null;
+            if ($layanan->kode === '15_16' || $layanan->slug === 'yudisium') {
+                $dosenPaRelasiYudisium = app(RelasiAkademikService::class)->dosenPaAktifMahasiswa($pemohon);
+                if ($dosenPaRelasiYudisium) {
+                    $dataForm['dosen_pa_id'] = $dosenPaRelasiYudisium->id;
+                }
+
+                $pengajuan->loadMissing('yudisium');
+                if ($pengajuan->yudisium) {
+                    $dataForm['judul_skripsi'] = filled($dataForm['judul_skripsi'] ?? null)
+                        ? $dataForm['judul_skripsi']
+                        : ($pengajuan->yudisium->judul_skripsi_id ?? null);
+                    $dataForm['judul_skripsi_en'] = filled($dataForm['judul_skripsi_en'] ?? null)
+                        ? $dataForm['judul_skripsi_en']
+                        : ($pengajuan->yudisium->judul_skripsi_en ?? null);
+                    $dataForm['nilai_ta'] = filled($dataForm['nilai_ta'] ?? null)
+                        ? $dataForm['nilai_ta']
+                        : ($pengajuan->yudisium->nilai_ta ?? null);
+                    $dataForm['ukuran_toga'] = filled($dataForm['ukuran_toga'] ?? null)
+                        ? $dataForm['ukuran_toga']
+                        : ($pengajuan->yudisium->ukuran_toga ?? null);
                 }
             }
 
@@ -362,26 +399,6 @@ class PengajuanService
                 && $dtMulai->isSameDay($dtSelesai)
             ) {
                 $errors['waktu_selesai'] = 'Jam selesai harus lebih akhir dari jam mulai pada hari yang sama.';
-            }
-
-            // Pra-perhitungan Remedial: Hitung total_sks otomatis jika ada mata_kuliah
-            if ($layanan->kode === '17_18' || $layanan->slug === 'remedial') {
-                $mataKuliahList = $dataForm['mata_kuliah'] ?? $dataForm['daftar_mata_kuliah'] ?? [];
-                if (is_string($mataKuliahList)) {
-                    $decoded = json_decode($mataKuliahList, true);
-                    if (is_array($decoded)) {
-                        $mataKuliahList = $decoded;
-                    }
-                }
-                if (! empty($mataKuliahList) && is_array($mataKuliahList) && empty($dataForm['total_sks'])) {
-                    $sumSks = 0;
-                    foreach ($mataKuliahList as $mk) {
-                        $sumSks += (int) ($mk['sks'] ?? 0);
-                    }
-                    if ($sumSks > 0) {
-                        $dataForm['total_sks'] = $sumSks;
-                    }
-                }
             }
 
             // 1. Validasi Kolom Layanan Dinamis
@@ -526,20 +543,6 @@ class PengajuanService
                 }
             }
 
-            // Validasi minimal satu MK untuk format repeater baru (rincian_mk)
-            if (($layanan->kode === '17_18' || $layanan->slug === 'remedial')) {
-                $dataForm = $this->normalisasiRincianMkRemedial($dataForm);
-                $punyaRincianBaru = is_array($dataForm['rincian_mk'] ?? null)
-                    && collect($dataForm['rincian_mk'])->filter(fn ($b) => filled($b['nama'] ?? null))->isNotEmpty();
-                $punyaLegacy = is_array($dataForm['mata_kuliah'] ?? null)
-                    && collect($dataForm['mata_kuliah'])->filter(fn ($b) => is_array($b) && filled($b['nama_mk'] ?? null))->isNotEmpty();
-                $punyaTeks = is_string($dataForm['mata_kuliah'] ?? null) && trim((string) $dataForm['mata_kuliah']) !== '';
-
-                if (! $punyaRincianBaru && ! $punyaLegacy && ! $punyaTeks) {
-                    $errors['mata_kuliah'] = 'Minimal satu mata kuliah remedial wajib diisi.';
-                }
-            }
-
             // Validasi Ormawa terverifikasi untuk pengajuan atas nama Ormawa (Gedung dll.)
             if (! empty($dataForm['ormawa_id'])) {
                 $ormawaTerpilih = Ormawa::query()
@@ -557,16 +560,16 @@ class PengajuanService
             }
 
             // Yudisium: Dosen PA wajib dari relasi akademik yang sudah dikonfirmasi
-            if ($layanan->kode === '15_16') {
-                $dosenPaRelasi = app(RelasiAkademikService::class)->dosenPaAktifMahasiswa($pemohon);
-                if (! $dosenPaRelasi) {
+            if ($layanan->kode === '15_16' || $layanan->slug === 'yudisium') {
+                if (! $dosenPaRelasiYudisium) {
                     $errors['dosen_pa_id'] = 'Anda belum memiliki relasi Dosen PA yang dikonfirmasi. Ajukan relasi Dosen PA terlebih dahulu sebelum mendaftar yudisium.';
                 } else {
-                    $dataForm['dosen_pa_id'] = $dosenPaRelasi->id;
+                    $dataForm['dosen_pa_id'] = $dosenPaRelasiYudisium->id;
                 }
 
-                $dataForm['nominal_bayar'] = 500000;
-                $dataForm['rekening_tujuan'] = 'Bank Mandiri 610007663755 a.n. FRS UTS';
+                $pengaturanSistem = app(PengaturanService::class);
+                $dataForm['nominal_bayar'] = $pengaturanSistem->biayaYudisium();
+                $dataForm['rekening_tujuan'] = $pengaturanSistem->rekeningFakultasTeks();
             }
 
             // Validasi saling eksklusif Pembimbing / Penguji / Kaprodi / Sekprodi (PA dikecualikan)
@@ -625,62 +628,8 @@ class PengajuanService
             }
 
             // Validasi Khusus Remedial (Layanan 17_18 / slug: remedial)
-            if ($layanan->kode === '17_18' || $layanan->slug === 'remedial') {
-                $mataKuliahList = [];
-                if (is_array($dataForm['rincian_mk'] ?? null) && $dataForm['rincian_mk'] !== []) {
-                    $mataKuliahList = $dataForm['rincian_mk'];
-                } else {
-                    $kandidat = $dataForm['mata_kuliah'] ?? $dataForm['daftar_mata_kuliah'] ?? [];
-                    if (is_string($kandidat)) {
-                        $decoded = json_decode($kandidat, true);
-                        $mataKuliahList = is_array($decoded) ? $decoded : [];
-                    } elseif (is_array($kandidat)) {
-                        $mataKuliahList = $kandidat;
-                    }
-                }
-
-                $nilaiLamaDiizinkan = ['B-', 'C+', 'C', 'D', 'E'];
-                $totalSksHitung = 0;
-
-                if (! empty($mataKuliahList) && is_array($mataKuliahList)) {
-                    $barisTerstruktur = collect($mataKuliahList)->filter(fn ($mk) => is_array($mk))->values();
-                    if ($barisTerstruktur->count() > 4) {
-                        $errors['mata_kuliah'] = 'Pendaftaran ujian remedial maksimal 4 mata kuliah.';
-                    }
-
-                    foreach ($barisTerstruktur as $idx => $mk) {
-                        $sks = (int) ($mk['sks'] ?? 0);
-                        $totalSksHitung += $sks;
-
-                        if (! array_key_exists('nilai_lama', $mk)) {
-                            continue;
-                        }
-
-                        $nilaiLama = strtoupper(trim((string) ($mk['nilai_lama'] ?? '')));
-                        if (! in_array($nilaiLama, $nilaiLamaDiizinkan, true)) {
-                            $namaMk = $mk['nama_mk'] ?? $mk['nama'] ?? 'Mata Kuliah '.($idx + 1);
-                            $errors["mata_kuliah_{$idx}_nilai"] = "Nilai lama {$namaMk} ({$nilaiLama}) tidak memenuhi syarat remedial. Hanya nilai B-, C+, C, D, dan E yang diizinkan.";
-                        }
-                    }
-                }
-
-                $totalSks = (int) ($dataForm['total_sks'] ?? $totalSksHitung);
-                if ($totalSksHitung > 0) {
-                    $totalSks = $totalSksHitung;
-                }
-
-                if ($totalSks <= 0) {
-                    $errors['total_sks'] = 'Total SKS remedial wajib lebih besar dari 0.';
-                } elseif ($totalSks > 9) {
-                    $errors['total_sks'] = 'Total SKS remedial tidak boleh melebihi batas kumulatif 9 SKS.';
-                }
-
-                $tarifPerSks = 75000;
-                $nominalBayar = $totalSks * $tarifPerSks;
-                $dataForm['total_sks'] = $totalSks;
-                $dataForm['nominal_bayar'] = $nominalBayar;
-                $dataForm['biaya_per_sks'] = $tarifPerSks;
-                $dataForm['rekening_tujuan'] = 'Bank Mandiri 610007663755 a.n. FRS UTS';
+            if ($this->adalahLayananRemedial($layanan) && $galatRemedial !== []) {
+                $errors = array_merge($errors, $galatRemedial);
             }
 
             // 2. Validasi Berkas Persyaratan Wajib (dengan evaluasi kondisi)
@@ -930,6 +879,9 @@ class PengajuanService
             }
             $pengajuan->save();
 
+            // Tandai berkas aktif sebagai pernah diajukan dan pangkas setiap slot maksimal 2 berkas unik
+            app(BerkasService::class)->tandaiBerkasPengajuanDiajukan($pengajuan);
+
             // 8. Inisialisasi / Reset Status Persyaratan Pengajuan (hanya berkas pemohon)
             foreach ($layanan->persyaratan as $syarat) {
                 if ($syarat->kelas_berkas === KelasBerkas::Admin) {
@@ -980,14 +932,10 @@ class PengajuanService
                 $pemohon
             );
 
-            // 11. Kirim Notifikasi Lonceng ke Admin Fakultas
-            $admins = User::whereHas('perans', function ($q) {
-                $q->where('kode', PeranKode::AdminFakultas->value);
-            })->get();
-
-            foreach ($admins as $admin) {
-                $admin->notify($adalahKirimUlangRevisi ? new BerkasDiunggahUlang($pengajuan) : new PengajuanDiajukan($pengajuan));
-            }
+            // 11. Kirim Notifikasi Lonceng ke Admin Fakultas & Super Admin aktif
+            NotifikasiAdministrasi::kirimKeStafAktif(
+                $adalahKirimUlangRevisi ? new BerkasDiunggahUlang($pengajuan) : new PengajuanDiajukan($pengajuan)
+            );
 
             // Jika Layanan 13 (Turnitin), kirim notifikasi lonceng ke mahasiswa pemohon
             if ($layanan->kode === '13') {
@@ -1203,6 +1151,14 @@ class PengajuanService
                 $pelaku
             );
 
+            if ($pelaku->id === $pengajuan->user_id && $statusAwal !== StatusPengajuan::Draf->value) {
+                NotifikasiAdministrasi::kirimKeStafAktif(
+                    new PengajuanDibatalkan($pengajuan, $alasan ?: null, 'admin')
+                );
+            } else {
+                LencanaMenu::bersihkanStafAdministrasi();
+            }
+
             return true;
         }
 
@@ -1222,6 +1178,14 @@ class PengajuanService
                 'catatan' => 'Pemohon meminta pembatalan pengajuan. Menunggu konfirmasi verifikator.',
                 'created_at' => now(),
             ]);
+
+            if ($pelaku->id === $pengajuan->user_id) {
+                NotifikasiAdministrasi::kirimKeStafAktif(
+                    new PengajuanDibatalkan($pengajuan, $alasan ?: null, 'admin', true)
+                );
+            } else {
+                LencanaMenu::bersihkanStafAdministrasi();
+            }
 
             return true;
         }
@@ -1282,73 +1246,245 @@ class PengajuanService
     }
 
     /**
-     * Normalisasi format repeater MK remedial (rincian_mk) tanpa merusak payload legacy mata_kuliah.
+     * Tentukan apakah layanan merupakan Pendaftaran Ujian Remedial (17_18).
+     */
+    protected function adalahLayananRemedial(Layanan $layanan): bool
+    {
+        return $layanan->kode === '17_18' || $layanan->slug === 'remedial';
+    }
+
+    /**
+     * Validasi dan parsing bobot SKS per mata kuliah remedial (bilangan bulat > 0 dan <= 3).
+     */
+    protected function parseSksMataKuliahRemedial(mixed $nilai): ?int
+    {
+        if (is_bool($nilai) || is_float($nilai) || ! is_scalar($nilai)) {
+            return null;
+        }
+
+        $teks = trim((string) $nilai);
+        if ($teks === '' || ! preg_match('/^\d+$/', $teks)) {
+            return null;
+        }
+
+        $angka = (int) $teks;
+        if ($angka < 1 || $angka > 3) {
+            return null;
+        }
+
+        return $angka;
+    }
+
+    /**
+     * Ekstrak sumber daftar mata kuliah remedial dari payload modern (rincian_mk) atau legacy (mata_kuliah).
+     *
+     * @param  array<string, mixed>  $dataForm
+     * @return array{format: 'rincian_mk'|'legacy_array'|'teks'|'kosong', baris: list<mixed>}
+     */
+    protected function ekstrakBarisMataKuliahRemedial(array $dataForm): array
+    {
+        $rincianMk = $dataForm['rincian_mk'] ?? null;
+        if (is_string($rincianMk)) {
+            $decoded = json_decode($rincianMk, true);
+            $rincianMk = is_array($decoded) ? $decoded : null;
+        }
+
+        if (is_array($rincianMk)) {
+            return [
+                'format' => 'rincian_mk',
+                'baris' => array_values($rincianMk),
+            ];
+        }
+
+        $kandidat = $dataForm['mata_kuliah'] ?? $dataForm['daftar_mata_kuliah'] ?? null;
+        if (is_string($kandidat)) {
+            $decoded = json_decode($kandidat, true);
+            if (is_array($decoded)) {
+                $kandidat = $decoded;
+            } elseif (trim($kandidat) !== '') {
+                return [
+                    'format' => 'teks',
+                    'baris' => [],
+                ];
+            } else {
+                return [
+                    'format' => 'kosong',
+                    'baris' => [],
+                ];
+            }
+        }
+
+        if (is_array($kandidat)) {
+            $sample = collect($kandidat)->first(fn ($baris): bool => is_array($baris));
+            $adalahRincianBaru = is_array($sample)
+                && array_key_exists('nama', $sample)
+                && ! array_key_exists('nama_mk', $sample);
+
+            return [
+                'format' => $adalahRincianBaru ? 'rincian_mk' : 'legacy_array',
+                'baris' => array_values($kandidat),
+            ];
+        }
+
+        return [
+            'format' => 'kosong',
+            'baris' => [],
+        ];
+    }
+
+    /**
+     * Sinkronkan total_sks otomatis pada penyimpanan draf remedial tanpa membuang isian baris parsial.
      *
      * @param  array<string, mixed>  $dataForm
      * @return array<string, mixed>
      */
-    protected function normalisasiRincianMkRemedial(array $dataForm): array
+    protected function sinkronisasiTotalSksDrafRemedial(array $dataForm): array
     {
-        $sumber = $dataForm['rincian_mk'] ?? null;
-        if ($sumber === null && is_array($dataForm['mata_kuliah'] ?? null)) {
-            $sample = collect($dataForm['mata_kuliah'])->first(fn ($b) => is_array($b));
-            // Format baru memakai kunci "nama"; legacy memakai "nama_mk"
-            if (is_array($sample) && array_key_exists('nama', $sample) && ! array_key_exists('nama_mk', $sample)) {
-                $sumber = $dataForm['mata_kuliah'];
-            }
-        }
-
-        if (is_string($sumber)) {
-            $decoded = json_decode($sumber, true);
-            $sumber = is_array($decoded) ? $decoded : null;
-        }
-
-        if (! is_array($sumber)) {
+        $ekstrak = $this->ekstrakBarisMataKuliahRemedial($dataForm);
+        if (! in_array($ekstrak['format'], ['rincian_mk', 'legacy_array'], true)) {
             return $dataForm;
         }
 
-        $bersih = [];
-        $totalSksHitung = 0;
-        foreach ($sumber as $baris) {
+        $totalSksValid = 0;
+        foreach ($ekstrak['baris'] as $baris) {
             if (! is_array($baris)) {
                 continue;
             }
-            $namaMk = trim((string) ($baris['nama'] ?? ''));
-            if ($namaMk === '') {
-                continue;
+
+            $sksValid = $this->parseSksMataKuliahRemedial($baris['sks'] ?? null);
+            if ($sksValid !== null) {
+                $totalSksValid += $sksValid;
             }
-            $sks = (int) ($baris['sks'] ?? 0);
-            $bersih[] = [
-                'nama' => $namaMk,
-                'kode' => trim((string) ($baris['kode'] ?? $baris['kode_mk'] ?? '')),
-                'sks' => $sks > 0 ? $sks : null,
-            ];
-            $totalSksHitung += max(0, $sks);
         }
 
-        if ($bersih === []) {
-            return $dataForm;
-        }
-
-        $dataForm['rincian_mk'] = $bersih;
-        $dataForm['mata_kuliah'] = collect($bersih)
-            ->map(function (array $b) {
-                $label = $b['nama'];
-                if ($b['kode'] !== '') {
-                    $label .= ' ('.$b['kode'].')';
-                }
-                if (! empty($b['sks'])) {
-                    $label .= ' — '.$b['sks'].' SKS';
-                }
-
-                return $label;
-            })
-            ->implode("\n");
-
-        if ($totalSksHitung > 0 && empty($dataForm['total_sks'])) {
-            $dataForm['total_sks'] = $totalSksHitung;
-        }
+        $dataForm['total_sks'] = $totalSksValid;
 
         return $dataForm;
+    }
+
+    /**
+     * Normalisasi rincian MK remedial, sinkronkan total_sks otomatis dari kolom SKS tiap baris,
+     * dan validasi bobot SKS per MK (bilangan bulat 1-3), jumlah MK (maks 4), nilai lama, serta total SKS (1-9).
+     *
+     * @param  array<string, mixed>  $dataForm
+     * @return array{dataForm: array<string, mixed>, errors: array<string, string>}
+     */
+    protected function prosesDanValidasiRemedial(array $dataForm): array
+    {
+        $ekstrak = $this->ekstrakBarisMataKuliahRemedial($dataForm);
+        $errors = [];
+        $nilaiLamaDiizinkan = ['B-', 'C+', 'C', 'D', 'E'];
+        $totalSksAkumulasi = 0;
+
+        if (in_array($ekstrak['format'], ['rincian_mk', 'legacy_array'], true)) {
+            $barisTerisi = [];
+
+            foreach ($ekstrak['baris'] as $idx => $baris) {
+                if (! is_array($baris)) {
+                    continue;
+                }
+
+                $nomorBaris = $idx + 1;
+                $namaMk = trim((string) ($baris['nama'] ?? $baris['nama_mk'] ?? ''));
+                $kodeMk = trim((string) ($baris['kode'] ?? $baris['kode_mk'] ?? ''));
+                $sksRaw = $baris['sks'] ?? null;
+                $sksTeks = (! is_bool($sksRaw) && is_scalar($sksRaw)) ? trim((string) $sksRaw) : '';
+                $adaNilaiLama = array_key_exists('nilai_lama', $baris) && trim((string) ($baris['nilai_lama'] ?? '')) !== '';
+
+                if ($namaMk === '' && $kodeMk === '' && $sksTeks === '' && ! $adaNilaiLama) {
+                    continue;
+                }
+
+                if ($namaMk === '' && ! isset($errors['mata_kuliah'])) {
+                    $errors['mata_kuliah'] = "Nama mata kuliah pada baris {$nomorBaris} wajib diisi.";
+                }
+
+                $sksValid = $this->parseSksMataKuliahRemedial($sksRaw);
+                if ($sksValid === null) {
+                    if (! isset($errors['mata_kuliah'])) {
+                        $labelMk = $namaMk !== '' ? "mata kuliah {$namaMk} (baris {$nomorBaris})" : "baris {$nomorBaris}";
+                        $errors['mata_kuliah'] = "SKS pada {$labelMk} hanya bisa diambil di rentang 1-3.";
+                    }
+
+                    if (! is_bool($sksRaw) && ! is_float($sksRaw) && is_scalar($sksRaw) && preg_match('/^\d+$/', trim((string) $sksRaw))) {
+                        $sksMentah = (int) trim((string) $sksRaw);
+                        if ($sksMentah > 0) {
+                            $totalSksAkumulasi += $sksMentah;
+                        }
+                    }
+                } else {
+                    $totalSksAkumulasi += $sksValid;
+                }
+
+                if (array_key_exists('nilai_lama', $baris)) {
+                    $nilaiLama = strtoupper(trim((string) ($baris['nilai_lama'] ?? '')));
+                    if (! in_array($nilaiLama, $nilaiLamaDiizinkan, true)) {
+                        $labelNama = $namaMk !== '' ? $namaMk : 'Mata Kuliah '.$nomorBaris;
+                        $errors["mata_kuliah_{$idx}_nilai"] = "Nilai lama {$labelNama} ({$nilaiLama}) tidak memenuhi syarat remedial. Hanya nilai B-, C+, C, D, dan E yang diizinkan.";
+                    }
+                }
+
+                if ($ekstrak['format'] === 'rincian_mk') {
+                    $barisTerisi[] = [
+                        'nama' => $namaMk,
+                        'kode' => $kodeMk,
+                        'sks' => $sksValid,
+                    ];
+                } else {
+                    $barisNormal = $baris;
+                    if ($sksValid !== null) {
+                        $barisNormal['sks'] = $sksValid;
+                    }
+                    $barisTerisi[] = $barisNormal;
+                }
+            }
+
+            if ($barisTerisi === []) {
+                $errors['mata_kuliah'] = 'Minimal satu mata kuliah remedial wajib diisi.';
+            } elseif (count($barisTerisi) > 4) {
+                $errors['mata_kuliah'] = 'Pendaftaran ujian remedial maksimal 4 mata kuliah.';
+            }
+
+            if ($ekstrak['format'] === 'rincian_mk' && $barisTerisi !== []) {
+                $dataForm['rincian_mk'] = $barisTerisi;
+                $dataForm['mata_kuliah'] = collect($barisTerisi)
+                    ->map(function (array $b): string {
+                        $label = $b['nama'];
+                        if ($b['kode'] !== '') {
+                            $label .= ' ('.$b['kode'].')';
+                        }
+                        if (! empty($b['sks'])) {
+                            $label .= ' — '.$b['sks'].' SKS';
+                        }
+
+                        return $label;
+                    })
+                    ->implode("\n");
+            } elseif ($ekstrak['format'] === 'legacy_array' && $barisTerisi !== []) {
+                $dataForm['mata_kuliah'] = $barisTerisi;
+            }
+        } elseif ($ekstrak['format'] === 'teks') {
+            $totalSksAkumulasi = (int) ($dataForm['total_sks'] ?? 0);
+        } else {
+            $errors['mata_kuliah'] = 'Minimal satu mata kuliah remedial wajib diisi.';
+            $totalSksAkumulasi = 0;
+        }
+
+        if ($totalSksAkumulasi <= 0) {
+            $errors['total_sks'] = 'Total SKS remedial wajib lebih besar dari 0.';
+        } elseif ($totalSksAkumulasi > 9) {
+            $errors['total_sks'] = 'Total SKS remedial tidak boleh melebihi batas kumulatif 9 SKS.';
+        }
+
+        $tarifPerSks = 75000;
+        $dataForm['total_sks'] = $totalSksAkumulasi;
+        $dataForm['nominal_bayar'] = self::hitungBiayaRemedial($totalSksAkumulasi);
+        $dataForm['biaya_per_sks'] = $tarifPerSks;
+        $dataForm['rekening_tujuan'] = 'Bank Mandiri 610007663755 a.n. FRS UTS';
+
+        return [
+            'dataForm' => $dataForm,
+            'errors' => $errors,
+        ];
     }
 }

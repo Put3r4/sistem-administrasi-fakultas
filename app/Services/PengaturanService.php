@@ -34,6 +34,8 @@ class PengaturanService
         'rekening_fakultas_bank' => 'Bank Mandiri',
         'rekening_fakultas_nomor' => '161-00-0766375-5',
         'rekening_fakultas_atas_nama' => 'Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa',
+        'yudisium_biaya' => '500000',
+        'yudisium_keterangan_pembayaran' => 'Bukti struk pembayaran yudisium yang diverifikasi melalui Pencatatan & Verifikasi Pembayaran Layanan.',
     ];
 
     /**
@@ -293,6 +295,36 @@ class PengaturanService
             'nomor_rekening' => $nomor !== '' ? $nomor : static::$defaultValues['rekening_fakultas_nomor'],
             'atas_nama_rekening' => $atasNama !== '' ? $atasNama : static::$defaultValues['rekening_fakultas_atas_nama'],
         ];
+    }
+
+    /**
+     * Format rekening default fakultas sebagai satu baris teks ringkas.
+     */
+    public function rekeningFakultasTeks(): string
+    {
+        $rekening = $this->rekeningFakultas();
+
+        return "{$rekening['nama_bank']} {$rekening['nomor_rekening']} a.n. {$rekening['atas_nama_rekening']}";
+    }
+
+    /**
+     * Ambil nominal biaya yudisium aktif dalam Rupiah (default Rp 500.000).
+     */
+    public function biayaYudisium(): int
+    {
+        $nilai = (int) preg_replace('/\D/', '', (string) $this->get('yudisium_biaya', static::$defaultValues['yudisium_biaya']));
+
+        return $nilai > 0 ? $nilai : (int) static::$defaultValues['yudisium_biaya'];
+    }
+
+    /**
+     * Ambil keterangan/penjelasan pembayaran yudisium yang tampil pada formulir mahasiswa.
+     */
+    public function keteranganBayarYudisium(): string
+    {
+        $keterangan = trim((string) $this->get('yudisium_keterangan_pembayaran', static::$defaultValues['yudisium_keterangan_pembayaran']));
+
+        return $keterangan !== '' ? $keterangan : static::$defaultValues['yudisium_keterangan_pembayaran'];
     }
 
     /**

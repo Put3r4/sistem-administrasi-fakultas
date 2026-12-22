@@ -123,16 +123,19 @@
                     </div>
 
                     @if($peminjaman->suratPengantar)
-                        <div class="pt-3 border-t border-[#C9C5BE]/60 text-xs">
-                            <span class="text-neutral-500 font-medium block mb-2">Berkas Surat Pengantar Kegiatan:</span>
-                            <a 
-                                href="{{ route('berkas.unduh', $peminjaman->suratPengantar->id) }}"
-                                class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8] hover:bg-[#E8E5DF] text-xs font-semibold text-[#191919] transition-all"
-                            >
-                                <svg class="w-4 h-4 text-[#BB080B]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                                <span>{{ $peminjaman->suratPengantar->nama_asli }}</span>
-                                <span class="text-[10px] text-neutral-500 font-mono">({{ round($peminjaman->suratPengantar->ukuran / 1024, 1) }} KB)</span>
-                            </a>
+                        <div class="pt-3 border-t border-slate-warm/60 text-xs space-y-2">
+                            <span class="text-carbon-muted font-medium block">Berkas Surat Pengantar Kegiatan:</span>
+                            <div class="space-y-2 rounded-md border border-slate-subtle bg-carrara/50 p-3 text-carbon-muted">
+                                <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                                    <span class="font-medium text-carbon break-all">{{ $peminjaman->suratPengantar->nama_asli }}</span>
+                                    <span class="font-mono text-carbon-muted tabular-nums">({{ round($peminjaman->suratPengantar->ukuran / 1024, 1) }} KB)</span>
+                                </div>
+                                <x-aksi-berkas
+                                    :lihat-url="route('berkas.lihat', $peminjaman->suratPengantar->id)"
+                                    :unduh-url="route('berkas.unduh', $peminjaman->suratPengantar->id)"
+                                    label-lihat="Lihat Berkas"
+                                />
+                            </div>
                         </div>
                     @endif
                 </div>

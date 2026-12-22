@@ -16,6 +16,9 @@
         $krs = $tagihanMahasiswa->berkasKrs;
         $bukti = $tagihanMahasiswa->berkasBuktiTransfer;
         $siakad = $tagihanMahasiswa->berkasBuktiSiakad;
+        $krsSebelumnya = $berkasSebelumnyaPerSlot['krs'] ?? null;
+        $buktiSebelumnya = $berkasSebelumnyaPerSlot['bukti_transfer'] ?? null;
+        $siakadSebelumnya = $berkasSebelumnyaPerSlot['bukti_siakad'] ?? null;
     @endphp
 
     <div class="space-y-6">
@@ -50,71 +53,59 @@
             <!-- Pratinjau Berkas Mahasiswa -->
             <div class="lg:col-span-7 space-y-4">
                 <!-- Berkas 1: KRS -->
-                <div class="p-5 rounded-2xl bg-white border border-[#C9C5BE] shadow-xs space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <h2 class="text-sm font-bold text-[#191919]">
-                            1. Berkas KRS {{ $tagihan?->kategori === \App\Enums\KategoriTagihan::Skripsi ? '(Memuat MK Skripsi)' : '' }}
-                        </h2>
-                        @if($krs)
-                            <div class="flex items-center gap-2 text-xs">
-                                <a href="{{ route('berkas.lihat', $krs) }}" target="_blank" class="text-[#BB080B] font-bold hover:underline">Buka Tab Baru</a>
-                                <a href="{{ route('berkas.unduh', $krs) }}" class="px-2.5 py-1 rounded-lg border border-[#C9C5BE] font-semibold">Unduh</a>
-                            </div>
-                        @endif
-                    </div>
+                <div class="p-5 rounded-2xl bg-surface border border-slate-warm shadow-xs space-y-3">
+                    <h2 class="text-sm font-bold text-carbon">
+                        1. Berkas KRS {{ $tagihan?->kategori === \App\Enums\KategoriTagihan::Skripsi ? '(Memuat MK Skripsi)' : '' }}
+                    </h2>
+                    <x-daftar-versi-berkas-penilaian
+                        :berkas-aktif="$krs"
+                        :berkas-versi="array_values(array_filter([$krsSebelumnya, $krs]))"
+                        label-lihat-sebelumnya="Buka Versi Lama"
+                        pesan-kosong="Berkas KRS belum diunggah."
+                    />
                     @if($krs)
                         @if(str_starts_with((string) $krs->mime, 'image/'))
-                            <img src="{{ route('berkas.lihat', $krs) }}" alt="KRS Mahasiswa" class="w-full max-h-[380px] object-contain rounded-xl border border-[#C9C5BE] bg-[#FAF8F5]">
+                            <img src="{{ route('berkas.lihat', $krs) }}" alt="KRS Mahasiswa" class="w-full max-h-[380px] object-contain rounded-xl border border-slate-warm bg-carrara/40">
                         @else
-                            <iframe src="{{ route('berkas.lihat', $krs) }}" class="w-full h-[360px] rounded-xl border border-[#C9C5BE] bg-[#FAF8F5]"></iframe>
+                            <iframe src="{{ route('berkas.lihat', $krs) }}" class="w-full h-[360px] rounded-xl border border-slate-warm bg-carrara/40"></iframe>
                         @endif
-                    @else
-                        <p class="text-xs text-[#66625C]">Berkas KRS belum diunggah.</p>
                     @endif
                 </div>
 
                 <!-- Berkas 2: Bukti Transfer -->
-                <div class="p-5 rounded-2xl bg-white border border-[#C9C5BE] shadow-xs space-y-3">
-                    <div class="flex items-center justify-between gap-2">
-                        <h2 class="text-sm font-bold text-[#191919]">2. Bukti Transfer / Nota Bank Langsung</h2>
-                        @if($bukti)
-                            <div class="flex items-center gap-2 text-xs">
-                                <a href="{{ route('berkas.lihat', $bukti) }}" target="_blank" class="text-[#BB080B] font-bold hover:underline">Buka Tab Baru</a>
-                                <a href="{{ route('berkas.unduh', $bukti) }}" class="px-2.5 py-1 rounded-lg border border-[#C9C5BE] font-semibold">Unduh</a>
-                            </div>
-                        @endif
-                    </div>
+                <div class="p-5 rounded-2xl bg-surface border border-slate-warm shadow-xs space-y-3">
+                    <h2 class="text-sm font-bold text-carbon">2. Bukti Transfer / Nota Bank Langsung</h2>
+                    <x-daftar-versi-berkas-penilaian
+                        :berkas-aktif="$bukti"
+                        :berkas-versi="array_values(array_filter([$buktiSebelumnya, $bukti]))"
+                        label-lihat-sebelumnya="Buka Versi Lama"
+                        pesan-kosong="Bukti transfer belum diunggah."
+                    />
                     @if($bukti)
                         @if(str_starts_with((string) $bukti->mime, 'image/'))
-                            <img src="{{ route('berkas.lihat', $bukti) }}" alt="Bukti Transfer Bank" class="w-full max-h-[380px] object-contain rounded-xl border border-[#C9C5BE] bg-[#FAF8F5]">
+                            <img src="{{ route('berkas.lihat', $bukti) }}" alt="Bukti Transfer Bank" class="w-full max-h-[380px] object-contain rounded-xl border border-slate-warm bg-carrara/40">
                         @else
-                            <iframe src="{{ route('berkas.lihat', $bukti) }}" class="w-full h-[360px] rounded-xl border border-[#C9C5BE] bg-[#FAF8F5]"></iframe>
+                            <iframe src="{{ route('berkas.lihat', $bukti) }}" class="w-full h-[360px] rounded-xl border border-slate-warm bg-carrara/40"></iframe>
                         @endif
-                    @else
-                        <p class="text-xs text-[#66625C]">Bukti transfer belum diunggah.</p>
                     @endif
                 </div>
 
                 @if($tagihan?->kategori === \App\Enums\KategoriTagihan::Skripsi || $siakad)
                     <!-- Berkas 3 (Skripsi): Bukti Screenshot Pendaftaran Tugas Akhir di SIAKAD -->
-                    <div class="p-5 rounded-2xl bg-white border border-[#C9C5BE] shadow-xs space-y-3">
-                        <div class="flex items-center justify-between gap-2">
-                            <h2 class="text-sm font-bold text-[#191919]">3. Bukti Screenshot Pendaftaran Tugas Akhir di SIAKAD</h2>
-                            @if($siakad)
-                                <div class="flex items-center gap-2 text-xs">
-                                    <a href="{{ route('berkas.lihat', $siakad) }}" target="_blank" class="text-[#BB080B] font-bold hover:underline">Buka Tab Baru</a>
-                                    <a href="{{ route('berkas.unduh', $siakad) }}" class="px-2.5 py-1 rounded-lg border border-[#C9C5BE] font-semibold">Unduh</a>
-                                </div>
-                            @endif
-                        </div>
+                    <div class="p-5 rounded-2xl bg-surface border border-slate-warm shadow-xs space-y-3">
+                        <h2 class="text-sm font-bold text-carbon">3. Bukti Screenshot Pendaftaran Tugas Akhir di SIAKAD</h2>
+                        <x-daftar-versi-berkas-penilaian
+                            :berkas-aktif="$siakad"
+                            :berkas-versi="array_values(array_filter([$siakadSebelumnya, $siakad]))"
+                            label-lihat-sebelumnya="Buka Versi Lama"
+                            pesan-kosong="Bukti screenshot pendaftaran Tugas Akhir di SIAKAD belum diunggah."
+                        />
                         @if($siakad)
                             @if(str_starts_with((string) $siakad->mime, 'image/'))
-                                <img src="{{ route('berkas.lihat', $siakad) }}" alt="Bukti Pendaftaran Tugas Akhir SIAKAD" class="w-full max-h-[380px] object-contain rounded-xl border border-[#C9C5BE] bg-[#FAF8F5]">
+                                <img src="{{ route('berkas.lihat', $siakad) }}" alt="Bukti Pendaftaran Tugas Akhir SIAKAD" class="w-full max-h-[380px] object-contain rounded-xl border border-slate-warm bg-carrara/40">
                             @else
-                                <iframe src="{{ route('berkas.lihat', $siakad) }}" class="w-full h-[360px] rounded-xl border border-[#C9C5BE] bg-[#FAF8F5]"></iframe>
+                                <iframe src="{{ route('berkas.lihat', $siakad) }}" class="w-full h-[360px] rounded-xl border border-slate-warm bg-carrara/40"></iframe>
                             @endif
-                        @else
-                            <p class="text-xs text-[#66625C]">Bukti screenshot pendaftaran Tugas Akhir di SIAKAD belum diunggah.</p>
                         @endif
                     </div>
                 @endif

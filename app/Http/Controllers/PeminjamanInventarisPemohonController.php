@@ -15,6 +15,8 @@ use App\Notifications\PeminjamanDiajukan;
 use App\Notifications\PeminjamanDibatalkan;
 use App\Services\BerkasService;
 use App\Services\PeminjamanInventarisService;
+use App\Support\LencanaMenu;
+use App\Support\NotifikasiAdministrasi;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -171,14 +173,8 @@ class PeminjamanInventarisPemohonController extends Controller
         // 1. Notifikasi ke pemohon sendiri
         $user->notify(new PeminjamanDiajukan($peminjaman, 'pemohon'));
 
-        // 2. Notifikasi ke seluruh Admin Fakultas aktif
-        $admins = User::whereHas('perans', fn ($q) => $q->where('kode', PeranKode::AdminFakultas->value))
-            ->where('status_akun', StatusAkun::Aktif)
-            ->get();
-
-        foreach ($admins as $admin) {
-            $admin->notify(new PeminjamanDiajukan($peminjaman, 'admin'));
-        }
+        // 2. Notifikasi ke seluruh Admin Fakultas & Super Admin aktif
+        NotifikasiAdministrasi::kirimKeStafAktif(new PeminjamanDiajukan($peminjaman, 'admin'));
 
         // 3. Notifikasi ke Kepala Lab jika barang berasal dari laboratorium dalam cakupan
         $peminjaman->loadMissing('details.inventaris.ruangan.prodis');
@@ -193,6 +189,7 @@ class PeminjamanInventarisPemohonController extends Controller
 
             foreach ($kalabs as $kalab) {
                 $kalab->notify(new PeminjamanDiajukan($peminjaman, 'kalab'));
+                LencanaMenu::bersihkanDosen((int) $kalab->id);
             }
         }
 
@@ -261,14 +258,8 @@ class PeminjamanInventarisPemohonController extends Controller
 
         $this->inventarisService->batalkan($peminjaman, $user, $alasan);
 
-        // Notifikasi ke seluruh Admin Fakultas aktif
-        $admins = User::whereHas('perans', fn ($q) => $q->where('kode', PeranKode::AdminFakultas->value))
-            ->where('status_akun', StatusAkun::Aktif)
-            ->get();
-
-        foreach ($admins as $admin) {
-            $admin->notify(new PeminjamanDibatalkan($peminjaman, $alasan));
-        }
+        // Notifikasi ke seluruh Admin Fakultas & Super Admin aktif
+        NotifikasiAdministrasi::kirimKeStafAktif(new PeminjamanDibatalkan($peminjaman, $alasan));
 
         return back()->with('status', "Permohonan peminjaman inventaris {$peminjaman->nomor_peminjaman} berhasil dibatalkan.");
     }

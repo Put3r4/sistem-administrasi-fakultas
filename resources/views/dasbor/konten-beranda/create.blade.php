@@ -12,9 +12,6 @@
                 <h1 class="text-xl sm:text-2xl font-black text-[#191919] tracking-tight">
                     Buat Pengumuman Resmi Baru
                 </h1>
-                <p class="text-xs text-[#66625C] mt-0.5">
-                    Pilih peran penerima notifikasi, atur rentang waktu tayang format WITA, lampirkan berkas jika perlu, atau simpan sebagai draf terlebih dahulu.
-                </p>
             </div>
         </div>
 

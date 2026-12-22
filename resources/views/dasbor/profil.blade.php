@@ -652,7 +652,8 @@
                             <x-unggah-berkas 
                                 name="foto_ktm"
                                 :label="isset($berkasKtm) && $berkasKtm ? 'Perbarui Foto KTM' : 'Unggah Foto KTM'"
-                                bantuan="Format JPG, JPEG, PNG, atau PDF (Maks. 10 MB)"
+                                :max-mb="2"
+                                bantuan="Format JPG, JPEG, PNG, atau PDF (Maks. 2 MB)"
                                 :wajib="true"
                                 :galat="$errors->first('foto_ktm')"
                             />

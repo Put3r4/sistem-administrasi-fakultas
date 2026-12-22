@@ -40,7 +40,7 @@ class YudisiumMenuInteraktifTest extends TestCase
             ->get(route('dasbor.mahasiswa.yudisium'));
 
         $halaman->assertOk();
-        $halaman->assertSee('Isi data yudisium di sini', false);
+        $halaman->assertDontSee('Isi data yudisium di sini', false);
         $halaman->assertSee('Kirim ke Dosen PA');
         $this->assertMatchesRegularExpression(
             '/<textarea[^>]*id="judul_skripsi"[^>]*>/',
@@ -88,7 +88,7 @@ class YudisiumMenuInteraktifTest extends TestCase
             ->get(route('dasbor.mahasiswa.yudisium'));
 
         $halaman->assertOk();
-        $halaman->assertSee('Menunggu checklist Surat Persetujuan Yudisium', false);
+        $halaman->assertDontSee('Menunggu checklist Surat Persetujuan Yudisium', false);
         $halaman->assertSee('Ringkasan data terkirim');
         $halaman->assertSee('Judul Skripsi Menunggu Verifikasi PA');
         $halaman->assertDontSee('Kirim ke Dosen PA');

@@ -9,9 +9,6 @@
                 <h1 class="text-xl sm:text-2xl font-black text-[#191919] tracking-tight mt-0.5">
                     Halaman Statis Profil & Kontak
                 </h1>
-                <p class="text-xs text-[#66625C] mt-1">
-                    Kelola narasi resmi Visi Misi, Bagan Struktur Organisasi, dan Informasi Kontak Tata Usaha FRS UTS.
-                </p>
             </div>
 
             <a 

@@ -22,7 +22,9 @@ use App\Services\NormalisasiService;
 use App\Services\PenerbitanService;
 use App\Services\PengajuanService;
 use App\Services\TransisiStatusService;
+use App\Services\YudisiumService;
 use Carbon\Carbon;
+use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -61,7 +63,7 @@ class AntreanVerifikasiController extends Controller
         $status = $request->query('status', 'antrean');
         $cari = $request->query('q');
 
-        $query = Pengajuan::with(['user.profilMahasiswa.prodi', 'layanan', 'diprosesOleh'])
+        $query = Pengajuan::with(['user.profilMahasiswa.prodi', 'user.profilDosen.prodi', 'layanan', 'diprosesOleh'])
             ->bukanDrafAtauDibatalkan()
             ->latest();
 
@@ -94,7 +96,8 @@ class AntreanVerifikasiController extends Controller
                 $q->where('nomor_tiket', 'like', "%{$cari}%")
                     ->orWhereHas('user', function ($uq) use ($cari) {
                         $uq->where('nama', 'like', "%{$cari}%")
-                            ->orWhereHas('profilMahasiswa', fn ($pq) => $pq->where('nim', 'like', "%{$cari}%"));
+                            ->orWhereHas('profilMahasiswa', fn ($pq) => $pq->where('nim', 'like', "%{$cari}%"))
+                            ->orWhereHas('profilDosen', fn ($dq) => $dq->where('nidn', 'like', "%{$cari}%"));
                     })
                     ->orWhereHas('layanan', function ($lq) use ($cari) {
                         $lq->where('nama', 'like', "%{$cari}%");
@@ -149,6 +152,7 @@ class AntreanVerifikasiController extends Controller
 
         $pengajuan->load([
             'user.profilMahasiswa.prodi',
+            'user.profilDosen.prodi',
             'layanan.kolom' => fn ($q) => $q->orderBy('urutan'),
             'layanan.persyaratan' => fn ($q) => $q->orderBy('urutan'),
             'pengajuanSebelumnya',
@@ -163,6 +167,7 @@ class AntreanVerifikasiController extends Controller
             'dokumenSahSemua.berkas',
             'diprosesOleh',
             'ditolakOleh',
+            'yudisium.dokumenPersetujuan',
         ]);
 
         $kolomIsianEditable = $this->kolomIsianBolehDieditAdmin($pengajuan);
@@ -189,8 +194,9 @@ class AntreanVerifikasiController extends Controller
             'statusPersyaratan' => $pengajuan->statusPersyaratan->keyBy('persyaratan_id'),
             'berkasAktif' => $pengajuan->berkas->where('aktif', true)->keyBy('persyaratan_id'),
             'berkasPerSlot' => $pengajuan->berkas
-                ->sortBy('versi')
-                ->groupBy('persyaratan_id'),
+                ->whereNotNull('persyaratan_id')
+                ->groupBy('persyaratan_id')
+                ->map(static fn ($grup) => BerkasService::ringkasDuaVersiSlot($grup)['daftar']),
             'laporanTurnitinAktif' => $laporanTurnitin['aktif'],
             'riwayatLaporanTurnitin' => $laporanTurnitin['riwayat'],
             'ukuranMaksLaporanTurnitinMb' => $ukuranMaksLaporanTurnitinMb,
@@ -281,7 +287,8 @@ class AntreanVerifikasiController extends Controller
         $redirect = redirect()->route('dasbor.admin-fakultas.antrean.show', $pengajuan->id);
 
         if ($hasil['dokumen'] !== null) {
-            $pesan = "Pengajuan tiket {$pengajuan->nomor_tiket} berhasil disetujui dan dokumen resmi langsung diterbitkan dengan nomor {$hasil['dokumen']->nomor_dokumen}.";
+            $nomorDokumen = $hasil['dokumen']->nomor_surat ?? $hasil['dokumen']->nomor_dokumen ?? '-';
+            $pesan = "Pengajuan tiket {$pengajuan->nomor_tiket} berhasil disetujui dan dokumen resmi langsung diterbitkan dengan nomor {$nomorDokumen}.";
         } elseif ($pengajuan->adalahLayananTurnitin()) {
             $pesan = "Berkas tiket {$pengajuan->nomor_tiket} telah disetujui (Sesuai). Silakan input hasil uji & unggah laporan Turnitin untuk menerbitkan surat keterangan.";
             $redirect = $redirect->withFragment('seksi-turnitin');
@@ -365,7 +372,7 @@ class AntreanVerifikasiController extends Controller
     /**
      * Tampilkan pratinjau PDF bertanda PRATINJAU sebelum penerbitan resmi.
      */
-    public function pratinjau(Pengajuan $pengajuan): Response
+    public function pratinjau(Request $request, Pengajuan $pengajuan): Response
     {
         $this->pastikanBisaDiverifikasi($pengajuan);
 
@@ -373,8 +380,35 @@ class AntreanVerifikasiController extends Controller
             abort(400, 'Layanan ini berjenis input-only (tanpa dokumen dinas).');
         }
 
+        $overrideData = [];
+        $adalahYudisium = $pengajuan->layanan?->kode === YudisiumService::KODE_LAYANAN_YUDISIUM
+            || $pengajuan->layanan?->slug === 'yudisium';
+
+        if ($adalahYudisium) {
+            if ($request->filled('ipk')) {
+                $ipkMentah = trim((string) $request->query('ipk'));
+                if (KolomLayanan::pesanGalatIpk($ipkMentah, 'IPK Kumulatif', 2.0, 4.0) === null) {
+                    $overrideData['ipk'] = (float) str_replace(',', '.', $ipkMentah);
+                }
+            }
+
+            if ($request->filled('tanggal_lulus')) {
+                $tanggalMentah = trim((string) $request->query('tanggal_lulus'));
+                if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalMentah) === 1) {
+                    try {
+                        $parsed = Carbon::createFromFormat('Y-m-d', $tanggalMentah);
+                        if ($parsed !== false && $parsed->format('Y-m-d') === $tanggalMentah) {
+                            $overrideData['tanggal_lulus'] = $tanggalMentah;
+                        }
+                    } catch (\Throwable) {
+                        // Abaikan tanggal tidak valid untuk pratinjau sementara.
+                    }
+                }
+            }
+        }
+
         try {
-            $binary = $this->penerbitanService->pratinjau($pengajuan, Auth::user())->output();
+            $binary = $this->penerbitanService->pratinjau($pengajuan, Auth::user(), $overrideData)->output();
         } catch (\Throwable $e) {
             report($e);
 
@@ -415,10 +449,22 @@ class AntreanVerifikasiController extends Controller
                 ->with('error', 'Layanan ini berjenis input-only dan tidak menghasilkan dokumen dinas fisik.');
         }
 
-        $dokumen = $this->penerbitanService->terbitkan($pengajuan, Auth::user());
+        $user = Auth::user();
+        $adalahYudisium = $pengajuan->layanan?->kode === YudisiumService::KODE_LAYANAN_YUDISIUM
+            || $pengajuan->layanan?->slug === 'yudisium';
+
+        $dokumen = DB::transaction(function () use ($pengajuan, $user, $adalahYudisium) {
+            if ($adalahYudisium) {
+                app(YudisiumService::class)->tandaiPersyaratanYudisiumSesuai($pengajuan, $user);
+            }
+
+            return $this->penerbitanService->terbitkan($pengajuan, $user);
+        });
+
+        $nomorDokumen = $dokumen->nomor_surat ?? $dokumen->nomor_dokumen ?? '-';
 
         return redirect()->route('dasbor.admin-fakultas.antrean.show', $pengajuan->id)
-            ->with('status', "Dokumen resmi berhasil diterbitkan dengan nomor {$dokumen->nomor_dokumen}.");
+            ->with('status', "Dokumen resmi berhasil diterbitkan dengan nomor {$nomorDokumen}.");
     }
 
     /**
@@ -1223,6 +1269,8 @@ class AntreanVerifikasiController extends Controller
                 $versiBaru = null;
 
                 if ($berkasBaruDiunggah !== null) {
+                    Pengajuan::query()->whereKey($pengajuan->id)->lockForUpdate()->first();
+
                     $idsLama = collect([$laporanEksisting?->id, $hasilAda['laporan_berkas_id'] ?? null])
                         ->filter()
                         ->unique()
@@ -1243,12 +1291,13 @@ class AntreanVerifikasiController extends Controller
                             }
                         });
 
-                    $maxVersi = (int) ((clone $querySlot)->max('versi') ?? 0);
-                    $versiBaru = $maxVersi + 1;
+                    $berkasSlotEksisting = (clone $querySlot)
+                        ->orderByDesc('versi')
+                        ->orderByDesc('id')
+                        ->get();
 
-                    if ($maxVersi > 0) {
-                        (clone $querySlot)->where('aktif', true)->update(['aktif' => false]);
-                    }
+                    $berkasSebelumnya = $berkasSlotEksisting->firstWhere('aktif', true) ?? $berkasSlotEksisting->first();
+                    $versiBaru = $berkasSebelumnya instanceof Berkas ? ((int) $berkasSebelumnya->versi) + 1 : 1;
 
                     $berkas = Berkas::create([
                         'pengajuan_id' => $pengajuan->id,
@@ -1262,8 +1311,17 @@ class AntreanVerifikasiController extends Controller
                         'versi' => $versiBaru,
                         'aktif' => true,
                         'sensitif' => true,
+                        'metadata' => [
+                            BerkasService::META_PERNAH_DIAJUKAN => true,
+                        ],
                         'diunggah_oleh' => $user->id,
                     ]);
+
+                    app(BerkasService::class)->pangkasKeMaksimalDuaBerkas(
+                        kandidat: $berkasSlotEksisting,
+                        berkasAktifId: (int) $berkas->id,
+                        berkasSebelumnyaId: $berkasSebelumnya instanceof Berkas ? (int) $berkasSebelumnya->id : null,
+                    );
 
                     $berkasId = $berkas->id;
                 }
@@ -1374,5 +1432,81 @@ class AntreanVerifikasiController extends Controller
         return back()
             ->with('status_turnitin', "Hasil Turnitin ({$persen}% — {$statusKelolosan} / {$kategori}) berhasil disimpan dan Surat Keterangan resmi {$dokumen->nomor_surat} telah diterbitkan ke mahasiswa.")
             ->withFragment('seksi-turnitin');
+    }
+
+    /**
+     * Simpan data kelulusan resmi yudisium (IPK Kumulatif, Total SKS Lulus, Tanggal Lulus) sebelum penerbitan SKL.
+     */
+    public function simpanKelulusanYudisium(Request $request, Pengajuan $pengajuan, YudisiumService $yudisiumService): RedirectResponse
+    {
+        $this->pastikanBisaDiverifikasi($pengajuan);
+
+        $user = Auth::user();
+        if (! $user || ! $user->punyaPeran([PeranKode::AdminFakultas, PeranKode::Dekan, PeranKode::SuperAdmin])) {
+            abort(403, 'Anda tidak memiliki wewenang untuk menyimpan data kelulusan yudisium.');
+        }
+
+        if ($pengajuan->layanan?->kode !== YudisiumService::KODE_LAYANAN_YUDISIUM && $pengajuan->layanan?->slug !== 'yudisium') {
+            abort(404);
+        }
+
+        if (in_array($pengajuan->status->value, ['Diterbitkan', 'Selesai', 'Ditolak'], true)) {
+            throw ValidationException::withMessages([
+                'yudisium' => 'Data kelulusan tidak dapat diubah karena pengajuan sudah berada pada status akhir.',
+            ]);
+        }
+
+        $validated = $request->validate([
+            'ipk' => [
+                'required',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    $pesan = KolomLayanan::pesanGalatIpk($value, 'IPK Kumulatif', 2.0, 4.0);
+                    if ($pesan !== null) {
+                        $fail($pesan);
+                    }
+                },
+            ],
+            'total_sks' => ['required', 'integer', 'min:144'],
+            'tanggal_lulus' => ['required', 'date'],
+            'aksi' => ['nullable', 'in:simpan,terbitkan'],
+        ], [
+            'ipk.required' => 'IPK Kumulatif wajib diisi.',
+            'total_sks.required' => 'Total SKS Lulus wajib diisi.',
+            'total_sks.integer' => 'Total SKS Lulus harus berupa angka bulat.',
+            'total_sks.min' => 'Total SKS kelulusan program sarjana minimal 144 SKS.',
+            'tanggal_lulus.required' => 'Tanggal Lulus wajib diisi.',
+            'tanggal_lulus.date' => 'Format Tanggal Lulus tidak valid.',
+        ]);
+
+        $ipk = (float) str_replace(',', '.', trim((string) $validated['ipk']));
+        $aksi = (string) ($validated['aksi'] ?? 'simpan');
+
+        if ($aksi === 'terbitkan') {
+            $hasil = $yudisiumService->simpanDanTerbitkanSkl(
+                $pengajuan,
+                $user,
+                $ipk,
+                (int) $validated['total_sks'],
+                (string) $validated['tanggal_lulus'],
+                $this->penerbitanService
+            );
+
+            $nomorDokumen = $hasil['dokumen']->nomor_surat ?? '-';
+
+            return redirect()->route('dasbor.admin-fakultas.antrean.show', $pengajuan->id)
+                ->with('status', "Pengajuan tiket {$pengajuan->nomor_tiket} berhasil disetujui dan SKL resmi diterbitkan dengan nomor {$nomorDokumen}.");
+        }
+
+        $yudisiumService->inputManualKelulusanAdmin(
+            $pengajuan,
+            $user,
+            $ipk,
+            (int) $validated['total_sks'],
+            (string) $validated['tanggal_lulus']
+        );
+
+        return back()
+            ->with('status_yudisium', 'Data kelulusan yudisium berhasil disimpan. Periksa pratinjau SKL lalu klik Setujui & Terbitkan SKL jika sudah sesuai.')
+            ->withFragment('seksi-yudisium');
     }
 }

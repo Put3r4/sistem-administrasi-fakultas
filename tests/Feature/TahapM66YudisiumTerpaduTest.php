@@ -455,7 +455,8 @@ class TahapM66YudisiumTerpaduTest extends TestCase
             true
         );
 
-        // Input Admin
+        // Input Admin & pengesahan Kaprodi sebelum penerbitan SKL
+        $pengajuan->fresh('yudisium')->yudisium->update(['status_kaprodi' => 'Disetujui']);
         $yudisiumService->inputManualKelulusanAdmin($pengajuan, $this->adminFakultas, 3.75, 145, '2026-11-20');
 
         // Terbitkan SKL
@@ -522,6 +523,7 @@ class TahapM66YudisiumTerpaduTest extends TestCase
             true
         );
 
+        $pengajuan->fresh('yudisium')->yudisium->update(['status_kaprodi' => 'Disetujui']);
         $yudisiumService->inputManualKelulusanAdmin($pengajuan, $this->adminFakultas, 3.85, 146, '2026-11-20');
         $penerbitanService->terbitkan($pengajuan->fresh(), $this->adminFakultas);
 

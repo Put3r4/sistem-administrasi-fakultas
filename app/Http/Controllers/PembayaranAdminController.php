@@ -8,12 +8,17 @@ use App\Enums\StatusTagihanMahasiswa;
 use App\Models\AuditLog;
 use App\Models\LinimasaPengajuan;
 use App\Models\Pengajuan;
+use App\Models\PersyaratanLayanan;
 use App\Models\StatusPersyaratanPengajuan;
 use App\Models\TagihanMahasiswa;
-use App\Services\PengajuanService;
+use App\Services\PembayaranEksporService;
+use App\Services\PembayaranLayananService;
+use App\Support\LencanaMenu;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\View\View;
 
 class PembayaranAdminController extends Controller
@@ -23,7 +28,12 @@ class PembayaranAdminController extends Controller
      *
      * @var list<string>
      */
-    public const KODE_LAYANAN_FOKUS = ['17_18', '15_16'];
+    public const KODE_LAYANAN_FOKUS = PembayaranLayananService::KODE_LAYANAN_FOKUS;
+
+    public function __construct(
+        protected PembayaranLayananService $pembayaranService,
+        protected PembayaranEksporService $pembayaranEksporService,
+    ) {}
 
     /**
      * Tampilkan antrean dan rekapitulasi verifikasi bukti pembayaran layanan administrasi
@@ -41,63 +51,29 @@ class PembayaranAdminController extends Controller
             $sumber = 'layanan';
         }
 
-        // Kueri pengajuan berbayar: fokus Remedial & Yudisium
-        $query = Pengajuan::with([
-            'user.profilMahasiswa.prodi',
-            'layanan',
-            'berkas.persyaratan',
-            'statusPersyaratan.persyaratan',
-        ])->bukanDrafAtauDibatalkan()->where(function ($q) {
-            $q->whereHas('layanan', function ($l) {
-                $l->whereIn('kode', self::KODE_LAYANAN_FOKUS)
-                    ->orWhere('slug', 'remedial')
-                    ->orWhere('slug', 'yudisium');
-            })->orWhereHas('statusPersyaratan.persyaratan', function ($p) {
-                $p->whereIn('kode_slot', ['remedial_bukti_bayar', 'bukti_bayar_yudisium'])
-                    ->orWhere('kode_slot', 'like', '%bayar%');
-            });
-        });
-
-        // Filter Pencarian
-        if ($request->filled('q')) {
-            $cari = $request->input('q');
-            $query->where(function ($q) use ($cari) {
-                $q->where('nomor_tiket', 'like', "%{$cari}%")
-                    ->orWhereHas('user', function ($u) use ($cari) {
-                        $u->where('nama', 'like', "%{$cari}%")
-                            ->orWhereHas('profilMahasiswa', fn ($m) => $m->where('nim', 'like', "%{$cari}%"));
-                    });
-            });
+        $statusFilter = (string) $request->input('status', 'semua');
+        if (! in_array($statusFilter, ['semua', 'menunggu', 'lunas', 'ditolak'], true)) {
+            $statusFilter = 'semua';
         }
 
-        // Filter Status Pembayaran
-        $statusFilter = $request->input('status', 'semua');
-        if ($statusFilter === 'menunggu') {
-            $query->whereHas('statusPersyaratan', function ($sp) {
-                $sp->whereHas('persyaratan', fn ($p) => $p->where('kode_slot', 'like', '%bayar%'))
-                    ->where('status', StatusPersyaratan::Menunggu->value);
-            });
-        } elseif ($statusFilter === 'lunas') {
-            $query->whereHas('statusPersyaratan', function ($sp) {
-                $sp->whereHas('persyaratan', fn ($p) => $p->where('kode_slot', 'like', '%bayar%'))
-                    ->where('status', StatusPersyaratan::Sesuai->value);
-            });
-        } elseif ($statusFilter === 'ditolak') {
-            $query->whereHas('statusPersyaratan', function ($sp) {
-                $sp->whereHas('persyaratan', fn ($p) => $p->where('kode_slot', 'like', '%bayar%'))
-                    ->where('status', StatusPersyaratan::Ditolak->value);
-            });
+        $layananFilter = (string) $request->input('layanan', 'semua');
+        if (! in_array($layananFilter, ['semua', 'cuti', 'aktif_kembali', 'remedial', 'yudisium'], true)) {
+            $layananFilter = 'semua';
         }
+
+        $cari = (string) $request->input('q', '');
+
+        $query = $this->pembayaranService->queryDasar();
+        $this->pembayaranService->terapkanFilter($query, [
+            'q' => $cari,
+            'layanan' => $layananFilter,
+            'status' => $statusFilter,
+        ]);
 
         $daftarPengajuan = $query->latest()->paginate(15)->withQueryString();
 
-        // Statistik layanan (Remedial & Yudisium)
-        $semuaPengajuanBayar = Pengajuan::bukanDrafAtauDibatalkan()->where(function ($q) {
-            $q->whereHas('layanan', fn ($l) => $l->whereIn('kode', self::KODE_LAYANAN_FOKUS)
-                ->orWhere('slug', 'remedial')
-                ->orWhere('slug', 'yudisium'))
-                ->orWhereHas('statusPersyaratan.persyaratan', fn ($p) => $p->where('kode_slot', 'like', '%bayar%'));
-        })->with(['statusPersyaratan.persyaratan', 'layanan'])->get();
+        // Statistik keseluruhan layanan pembayaran (Cuti, Aktif Kembali, Remedial & Yudisium)
+        $semuaPengajuanBayar = $this->pembayaranService->queryDasar()->get();
 
         $menungguCount = 0;
         $lunasCount = 0;
@@ -105,8 +81,8 @@ class PembayaranAdminController extends Controller
         $nominalLunasTotal = 0;
 
         foreach ($semuaPengajuanBayar as $p) {
-            $statusBayar = $this->ambilStatusBayar($p);
-            $nominal = $this->nominalPembayaranPengajuan($p);
+            $statusBayar = $this->pembayaranService->statusBayar($p);
+            $nominal = $this->pembayaranService->nominalPembayaran($p);
 
             if ($statusBayar === 'lunas') {
                 $lunasCount++;
@@ -141,11 +117,11 @@ class PembayaranAdminController extends Controller
                     StatusTagihanMahasiswa::MenungguVerifikasi->value,
                     StatusTagihanMahasiswa::PerluRevisi->value,
                 ])
-                ->when($request->filled('q'), function ($q) use ($request) {
-                    $cari = trim((string) $request->input('q'));
-                    $q->whereHas('user', function ($u) use ($cari): void {
-                        $u->where('nama', 'like', "%{$cari}%")
-                            ->orWhereHas('profilMahasiswa', fn ($m) => $m->where('nim', 'like', "%{$cari}%"));
+                ->when($request->filled('q'), function ($q) use ($cari): void {
+                    $cariBersih = trim($cari);
+                    $q->whereHas('user', function ($u) use ($cariBersih): void {
+                        $u->where('nama', 'like', "%{$cariBersih}%")
+                            ->orWhereHas('profilMahasiswa', fn ($m) => $m->where('nim', 'like', "%{$cariBersih}%"));
                     });
                 })
                 ->orderByRaw("CASE WHEN status = 'menunggu_verifikasi' THEN 0 ELSE 1 END")
@@ -156,6 +132,7 @@ class PembayaranAdminController extends Controller
 
         return view('dasbor.admin-fakultas.pembayaran', [
             'daftarPengajuan' => $daftarPengajuan,
+            'pembayaranService' => $this->pembayaranService,
             'menungguCount' => $menungguCount + $tagihanMenungguCount,
             'lunasCount' => $lunasCount + $tagihanLunasCount,
             'ditolakCount' => $ditolakCount,
@@ -165,12 +142,13 @@ class PembayaranAdminController extends Controller
             'antreanTagihan' => $antreanTagihan,
             'sumber' => $sumber,
             'statusFilter' => $statusFilter,
-            'cari' => $request->input('q', ''),
+            'layananFilter' => $layananFilter,
+            'cari' => $cari,
         ]);
     }
 
     /**
-     * Konfirmasi pembayaran telah lunas oleh Admin Fakultas.
+     * Konfirmasi pembayaran telah lunas oleh Admin Fakultas / Super Admin beserta pencatatan nominal masuk.
      */
     public function verifikasi(Request $request, Pengajuan $pengajuan): RedirectResponse
     {
@@ -183,45 +161,108 @@ class PembayaranAdminController extends Controller
             abort(403, 'Pengajuan berstatus Draf atau Dibatalkan tidak dapat diverifikasi pembayarannya.');
         }
 
-        $statusBayar = $this->temukanStatusSyaratBayar($pengajuan);
-        if ($statusBayar) {
-            $statusBayar->update([
-                'status' => StatusPersyaratan::Sesuai,
-                'catatan_revisi' => null,
-                'diverifikasi_oleh' => $user->id,
-                'diverifikasi_pada' => now(),
-            ]);
-        }
-
-        $nominal = $this->nominalPembayaranPengajuan($pengajuan);
-        $nominalFormatted = number_format($nominal, 0, ',', '.');
-
-        $peranPelaku = $user->perans->first()?->kode ?? 'admin_fakultas';
-
-        LinimasaPengajuan::create([
-            'pengajuan_id' => $pengajuan->id,
-            'pelaku_id' => $user->id,
-            'peran_pelaku' => $peranPelaku,
-            'aksi' => 'Verifikasi Pembayaran',
-            'status_dari' => $pengajuan->status->value,
-            'status_ke' => $pengajuan->status->value,
-            'catatan' => "Pembayaran administrasi sebesar Rp {$nominalFormatted} telah diverifikasi lunas oleh {$user->nama}.",
-            'created_at' => now(),
-        ]);
-
-        AuditLog::catat(
-            'verifikasi_pembayaran_lunas',
-            'pengajuan',
-            (string) $pengajuan->id,
-            [
-                'nomor_tiket' => $pengajuan->nomor_tiket,
-                'nominal' => $nominal,
-                'keterangan' => "Memvalidasi lunas bukti pembayaran pengajuan {$pengajuan->nomor_tiket} sebesar Rp {$nominalFormatted}",
-            ],
-            $user
+        $pengajuan->loadMissing(['layanan', 'statusPersyaratan.persyaratan']);
+        $nominalBawaan = $this->pembayaranService->nominalPembayaran($pengajuan);
+        $wajibNominal = $this->pembayaranService->apakahNominalWajibPadaVerifikasi(
+            $pengajuan,
+            $request->exists('nominal_bayar')
         );
 
-        return back()->with('sukses', "Pembayaran untuk tiket {$pengajuan->nomor_tiket} berhasil diverifikasi lunas.");
+        $inputDisiapkan = $request->all();
+        if (array_key_exists('nominal_bayar', $inputDisiapkan)) {
+            $inputDisiapkan['nominal_bayar'] = $this->pembayaranService->normalisasiInputNominal($inputDisiapkan['nominal_bayar']);
+        }
+
+        $aturanNominal = $wajibNominal
+            ? ['required', 'integer', 'min:1', 'max:1000000000']
+            : ['nullable', 'integer', 'min:1', 'max:1000000000'];
+
+        $validated = Validator::make($inputDisiapkan, [
+            'nominal_bayar' => $aturanNominal,
+            'catatan_pembayaran' => ['nullable', 'string', 'max:500'],
+        ], [
+            'nominal_bayar.required' => 'Nominal uang masuk wajib diisi sebelum mengonfirmasi verifikasi pembayaran.',
+            'nominal_bayar.integer' => 'Nominal uang masuk harus berupa angka bulat dalam Rupiah.',
+            'nominal_bayar.min' => 'Nominal uang masuk minimal Rp 1.',
+            'nominal_bayar.max' => 'Nominal uang masuk melebihi batas maksimal yang diizinkan.',
+            'catatan_pembayaran.max' => 'Catatan verifikasi maksimal 500 karakter.',
+        ])->validate();
+
+        $nominalInput = isset($validated['nominal_bayar'])
+            ? (int) $validated['nominal_bayar']
+            : ($nominalBawaan > 0 ? $nominalBawaan : null);
+
+        $nominalTersimpan = $this->pembayaranService->verifikasiLunas(
+            $pengajuan,
+            $user,
+            $nominalInput,
+            $validated['catatan_pembayaran'] ?? null
+        );
+
+        $nominalFormatted = number_format($nominalTersimpan, 0, ',', '.');
+
+        return back()->with(
+            'sukses',
+            "Pembayaran {$this->pembayaranService->labelSumberDana($pengajuan)} untuk tiket {$pengajuan->nomor_tiket} sebesar Rp {$nominalFormatted} berhasil diverifikasi lunas."
+        );
+    }
+
+    /**
+     * Input atau perbarui nominal uang masuk pada pembayaran yang sudah berstatus Lunas Sah.
+     */
+    public function perbaruiNominal(Request $request, Pengajuan $pengajuan): RedirectResponse
+    {
+        $user = $request->user();
+        if (! $user || ! $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas])) {
+            abort(403, 'Akses ditolak.');
+        }
+
+        if ($pengajuan->adalahDrafAtauDibatalkan()) {
+            abort(403, 'Pengajuan berstatus Draf atau Dibatalkan tidak dapat diperbarui nominal pembayarannya.');
+        }
+
+        $pengajuan->loadMissing(['layanan', 'statusPersyaratan.persyaratan']);
+        if ($this->pembayaranService->statusBayar($pengajuan) !== 'lunas') {
+            abort(403, 'Pembaruan nominal hanya tersedia untuk pembayaran yang sudah berstatus Lunas Sah.');
+        }
+
+        $nominalLama = $this->pembayaranService->nominalPembayaran($pengajuan);
+        $inputDisiapkan = $request->all();
+        if (array_key_exists('nominal_bayar', $inputDisiapkan)) {
+            $inputDisiapkan['nominal_bayar'] = $this->pembayaranService->normalisasiInputNominal($inputDisiapkan['nominal_bayar']);
+        }
+
+        $validated = Validator::make($inputDisiapkan, [
+            'nominal_bayar' => ['required', 'integer', 'min:1', 'max:1000000000'],
+            'alasan_koreksi' => $nominalLama > 0
+                ? ['required', 'string', 'min:5', 'max:500']
+                : ['nullable', 'string', 'max:500'],
+            'catatan_pembayaran' => ['nullable', 'string', 'max:500'],
+        ], [
+            'nominal_bayar.required' => 'Nominal uang masuk wajib diisi.',
+            'nominal_bayar.integer' => 'Nominal uang masuk harus berupa angka bulat dalam Rupiah.',
+            'nominal_bayar.min' => 'Nominal uang masuk minimal Rp 1.',
+            'nominal_bayar.max' => 'Nominal uang masuk melebihi batas maksimal yang diizinkan.',
+            'alasan_koreksi.required' => 'Alasan perubahan nominal wajib diisi untuk audit keuangan.',
+            'alasan_koreksi.min' => 'Alasan perubahan nominal minimal 5 karakter.',
+        ])->validate();
+
+        $nominalBaru = (int) $validated['nominal_bayar'];
+
+        $this->pembayaranService->perbaruiNominal(
+            $pengajuan,
+            $user,
+            $nominalBaru,
+            $validated['alasan_koreksi'] ?? null,
+            $validated['catatan_pembayaran'] ?? null
+        );
+
+        $nominalFormatted = number_format($nominalBaru, 0, ',', '.');
+
+        return back()->with(
+            'sukses',
+            "Nominal pembayaran tiket {$pengajuan->nomor_tiket} berhasil disimpan sebesar Rp {$nominalFormatted}."
+        );
     }
 
     /**
@@ -245,8 +286,9 @@ class PembayaranAdminController extends Controller
             'alasan_penolakan.min' => 'Alasan penolakan minimal 5 karakter.',
         ]);
 
+        $pengajuan->loadMissing(['layanan.persyaratan', 'statusPersyaratan.persyaratan']);
         $alasan = $request->input('alasan_penolakan');
-        $statusBayar = $this->temukanStatusSyaratBayar($pengajuan);
+        $statusBayar = $this->pembayaranService->temukanStatusSyaratBayar($pengajuan);
         if ($statusBayar) {
             $statusBayar->update([
                 'status' => StatusPersyaratan::Ditolak,
@@ -254,9 +296,28 @@ class PembayaranAdminController extends Controller
                 'diverifikasi_oleh' => $user->id,
                 'diverifikasi_pada' => now(),
             ]);
+        } else {
+            $persyaratanBayar = $pengajuan->layanan?->persyaratan
+                ?->first(fn (PersyaratanLayanan $p): bool => str_contains($p->kode_slot ?? '', 'bayar'));
+
+            if ($persyaratanBayar) {
+                StatusPersyaratanPengajuan::updateOrCreate(
+                    [
+                        'pengajuan_id' => $pengajuan->id,
+                        'persyaratan_id' => $persyaratanBayar->id,
+                    ],
+                    [
+                        'status' => StatusPersyaratan::Ditolak,
+                        'catatan_revisi' => $alasan,
+                        'diverifikasi_oleh' => $user->id,
+                        'diverifikasi_pada' => now(),
+                    ]
+                );
+            }
         }
 
         $peranPelaku = $user->perans->first()?->kode ?? 'admin_fakultas';
+        $sumberDana = $this->pembayaranService->labelSumberDana($pengajuan);
 
         LinimasaPengajuan::create([
             'pengajuan_id' => $pengajuan->id,
@@ -265,7 +326,7 @@ class PembayaranAdminController extends Controller
             'aksi' => 'Tolak Pembayaran',
             'status_dari' => $pengajuan->status->value,
             'status_ke' => $pengajuan->status->value,
-            'catatan' => "Bukti pembayaran ditolak: {$alasan}. Pemohon diminta mengunggah ulang bukti transfer valid.",
+            'catatan' => "Bukti pembayaran {$sumberDana} ditolak: {$alasan}. Pemohon diminta mengunggah ulang bukti transfer valid.",
             'created_at' => now(),
         ]);
 
@@ -275,61 +336,50 @@ class PembayaranAdminController extends Controller
             (string) $pengajuan->id,
             [
                 'nomor_tiket' => $pengajuan->nomor_tiket,
+                'sumber_dana' => $sumberDana,
                 'alasan' => $alasan,
             ],
             $user
         );
 
+        LencanaMenu::bersihkanStafAdministrasi();
+
         return back()->with('sukses', "Bukti pembayaran tiket {$pengajuan->nomor_tiket} ditolak dan pemohon diminta melakukan revisi.");
     }
 
     /**
-     * Dapatkan model StatusPersyaratanPengajuan untuk slot pembayaran.
+     * Ekspor rekapitulasi pembayaran beserta label sumber dana dalam format Excel (.xlsx).
      */
-    protected function temukanStatusSyaratBayar(Pengajuan $pengajuan): ?StatusPersyaratanPengajuan
+    public function ekspor(Request $request): Response
     {
-        return $pengajuan->statusPersyaratan()->whereHas('persyaratan', function ($p) {
-            $p->where('kode_slot', 'like', '%bayar%');
-        })->first();
-    }
-
-    /**
-     * Tentukan status pembayaran: 'lunas', 'ditolak', atau 'menunggu'.
-     */
-    protected function ambilStatusBayar(Pengajuan $pengajuan): string
-    {
-        $status = $this->temukanStatusSyaratBayar($pengajuan);
-        if (! $status) {
-            return 'menunggu';
+        $user = $request->user();
+        if (! $user || ! $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas])) {
+            abort(403, 'Akses ditolak.');
         }
 
-        if ($status->status === StatusPersyaratan::Sesuai) {
-            return 'lunas';
-        }
-        if ($status->status === StatusPersyaratan::Ditolak) {
-            return 'ditolak';
-        }
+        $scope = (string) $request->input('scope', PembayaranEksporService::SCOPE_SEMUA);
+        $filter = [
+            'q' => $request->input('q'),
+            'status' => $request->input('status', 'semua'),
+            'layanan' => $request->input('layanan', 'semua'),
+        ];
 
-        return 'menunggu';
-    }
+        $binaryXlsx = $this->pembayaranEksporService->eksporXlsx($user, $scope, $filter);
+        $prefix = match ($scope) {
+            PembayaranEksporService::SCOPE_CUTI => 'rekap_pembayaran_cuti_akademik_',
+            PembayaranEksporService::SCOPE_AKTIF_KEMBALI => 'rekap_pembayaran_aktif_kembali_',
+            PembayaranEksporService::SCOPE_REMEDIAL => 'rekap_pembayaran_remedial_',
+            PembayaranEksporService::SCOPE_YUDISIUM => 'rekap_pembayaran_yudisium_',
+            PembayaranEksporService::SCOPE_LAYANAN => 'rekap_pembayaran_layanan_',
+            PembayaranEksporService::SCOPE_TAGIHAN => 'rekap_pembayaran_tagihan_',
+            default => 'rekap_pembayaran_sumber_dana_',
+        };
+        $filename = $prefix.now('Asia/Makassar')->format('Ymd_His').'.xlsx';
 
-    /**
-     * Hitung nominal pembayaran layanan (Remedial dinamis / Yudisium tetap).
-     */
-    protected function nominalPembayaranPengajuan(Pengajuan $pengajuan): int
-    {
-        $kolom = $pengajuan->kolom_kustom ?? [];
-        $snapshot = $pengajuan->snapshot_data['data_form'] ?? [];
-        $nominal = (int) ($kolom['nominal_bayar'] ?? $snapshot['nominal_bayar'] ?? 0);
-
-        if ($nominal === 0 && isset($kolom['total_sks'])) {
-            $nominal = PengajuanService::hitungBiayaRemedial((int) $kolom['total_sks']);
-        }
-
-        if ($nominal === 0 && ($pengajuan->layanan?->kode === '15_16' || $pengajuan->layanan?->slug === 'yudisium')) {
-            $nominal = 500000;
-        }
-
-        return $nominal;
+        return response($binaryXlsx, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'Cache-Control' => 'max-age=0',
+        ]);
     }
 }

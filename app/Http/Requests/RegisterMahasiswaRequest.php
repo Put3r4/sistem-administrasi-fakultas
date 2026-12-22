@@ -139,9 +139,9 @@ class RegisterMahasiswaRequest extends FormRequest
             'tanggal_lahir' => ['required', 'date', "after_or_equal:{$batasTertua}", "before_or_equal:{$batasTermuda}"],
             'alamat' => ['required', 'string', 'min:5', 'max:500'],
             'no_wa' => ['required', 'string', 'regex:/^08[0-9]{10,11}$/', IdentitasAkunUnik::aturanNoWa()],
-            'mhs_foto_ktm' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
-            'foto_ktm' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
-            'berkas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
+            'mhs_foto_ktm' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
+            'foto_ktm' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
+            'berkas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
             'dosen_pa_id' => [
                 'nullable',
                 function (string $attribute, mixed $value, Closure $fail): void {
@@ -195,11 +195,11 @@ class RegisterMahasiswaRequest extends FormRequest
             'no_wa.required' => 'Nomor WhatsApp wajib diisi.',
             'no_wa.regex' => 'Nomor WhatsApp wajib diawali 08 dan berjumlah tepat 12–13 digit angka.',
             'mhs_foto_ktm.mimes' => 'Berkas KTM harus berformat JPG, JPEG, PNG, atau PDF.',
-            'mhs_foto_ktm.max' => 'Ukuran berkas KTM maksimal 10 MB.',
+            'mhs_foto_ktm.max' => 'Ukuran berkas KTM maksimal 2 MB.',
             'foto_ktm.mimes' => 'Berkas KTM harus berformat JPG, JPEG, PNG, atau PDF.',
-            'foto_ktm.max' => 'Ukuran berkas KTM maksimal 10 MB.',
+            'foto_ktm.max' => 'Ukuran berkas KTM maksimal 2 MB.',
             'berkas.mimes' => 'Berkas KTM harus berformat JPG, JPEG, PNG, atau PDF.',
-            'berkas.max' => 'Ukuran berkas KTM maksimal 10 MB.',
+            'berkas.max' => 'Ukuran berkas KTM maksimal 2 MB.',
             'dosen_pa_id.exists' => 'Dosen PA yang dipilih harus akun dosen yang aktif.',
         ];
     }

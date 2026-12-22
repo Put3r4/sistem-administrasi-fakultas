@@ -49,7 +49,7 @@ class PenilaianBerkasRiwayatVersiTest extends TestCase
             'status' => StatusPengajuan::DalamVerifikasi,
         ]);
 
-        Berkas::factory()->create([
+        $berkasLama = Berkas::factory()->create([
             'pengajuan_id' => $pengajuan->id,
             'persyaratan_id' => $syarat->id,
             'jenis' => JenisBerkas::Pengajuan,
@@ -59,7 +59,7 @@ class PenilaianBerkasRiwayatVersiTest extends TestCase
             'diunggah_oleh' => $mahasiswa->id,
         ]);
 
-        Berkas::factory()->create([
+        $berkasAktif = Berkas::factory()->create([
             'pengajuan_id' => $pengajuan->id,
             'persyaratan_id' => $syarat->id,
             'jenis' => JenisBerkas::Pengajuan,
@@ -78,6 +78,69 @@ class PenilaianBerkasRiwayatVersiTest extends TestCase
         $response->assertSee('Dikembalikan', false);
         $response->assertSee('scan-baru-revisi.pdf', false);
         $response->assertSee('Direvisi pemohon', false);
+        $response->assertSee(route('berkas.lihat', $berkasAktif->id), false);
+        $response->assertSee(route('berkas.unduh', $berkasAktif->id), false);
+        $response->assertSee(route('berkas.lihat', $berkasLama->id), false);
+        $response->assertSee(route('berkas.unduh', $berkasLama->id), false);
+        $response->assertSee('<span>Buka Dokumen</span>', false);
+        $response->assertSee('<span>Buka</span>', false);
+        $response->assertSee('<span>Unduh</span>', false);
+        $response->assertDontSee('[ Buka Dokumen ]', false);
+        $response->assertDontSee('[ Buka ]', false);
+    }
+
+    public function test_penilaian_berkas_peminjaman_menampilkan_tombol_aksi_berkas_tanpa_tautan_kurung_siku(): void
+    {
+        $this->seed(PeranSeeder::class);
+
+        $pemohon = User::factory()->create(['status_akun' => StatusAkun::Aktif]);
+        $pemohon->tetapkanPeran(PeranKode::Mahasiswa);
+
+        $admin = User::factory()->create(['status_akun' => StatusAkun::Aktif]);
+        $admin->tetapkanPeran(PeranKode::AdminFakultas);
+
+        $berkasLama = Berkas::factory()->create([
+            'jenis' => JenisBerkas::Lainnya,
+            'diunggah_oleh' => $pemohon->id,
+            'nama_asli' => 'pengantar-lama.pdf',
+        ]);
+
+        $berkasBaru = Berkas::factory()->create([
+            'jenis' => JenisBerkas::Lainnya,
+            'diunggah_oleh' => $pemohon->id,
+            'nama_asli' => 'pengantar-baru.pdf',
+        ]);
+
+        $peminjaman = PeminjamanInventaris::factory()->create([
+            'user_id' => $pemohon->id,
+            'status' => StatusPeminjamanInventaris::Diajukan,
+            'surat_pengantar_berkas_id' => $berkasBaru->id,
+            'penilaian_berkas' => [
+                'surat_pengantar' => [
+                    'status' => PenilaianBerkasPeminjaman::STATUS_DIKEMBALIKAN,
+                    'catatan' => 'Scan buram',
+                    'dinilai_oleh' => $admin->id,
+                    'dinilai_pada' => now()->toIso8601String(),
+                    'berkas_id' => $berkasLama->id,
+                ],
+            ],
+        ]);
+
+        $this->actingAs($admin);
+        session(['peran_aktif' => 'admin_fakultas']);
+
+        $response = $this->get(route('dasbor.sarpras.pemantauan.inventaris', $peminjaman));
+
+        $response->assertOk();
+        $response->assertSee(route('berkas.lihat', $berkasBaru->id), false);
+        $response->assertSee(route('berkas.unduh', $berkasBaru->id), false);
+        $response->assertSee(route('berkas.lihat', $berkasLama->id), false);
+        $response->assertSee(route('berkas.unduh', $berkasLama->id), false);
+        $response->assertSee('<span>Buka Dokumen</span>', false);
+        $response->assertSee('<span>Buka Versi Lama</span>', false);
+        $response->assertSee('<span>Unduh</span>', false);
+        $response->assertDontSee('[ Buka Dokumen ]', false);
+        $response->assertDontSee('[ Buka versi lama ]', false);
     }
 
     public function test_arsipkan_penilaian_peminjaman_setelah_kirim_ulang_menyimpan_berkas_lama(): void

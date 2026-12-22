@@ -2,10 +2,12 @@
 
 namespace App\Services;
 
+use App\Enums\StatusPengajuan;
 use App\Models\AuditLog;
 use App\Models\CutiMahasiswa;
 use App\Models\Pengajuan;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -36,14 +38,23 @@ class CutiMahasiswaService
                 ->lockForUpdate()
                 ->first();
 
+            $durasi = $this->pengajuanService->parseDurasiSemesterCuti($dataForm['durasi_semester'] ?? '1 Semester');
+            $semesterMulai = $this->normalisasiSemester(isset($dataForm['semester_mulai']) ? (string) $dataForm['semester_mulai'] : null)
+                ?? ($dataForm['semester_mulai'] ?? null);
+            $tahunMulai = isset($dataForm['tahun_akademik_mulai']) && trim((string) $dataForm['tahun_akademik_mulai']) !== ''
+                ? ($this->pengajuanService->normalisasiTahunAkademikCuti($dataForm['tahun_akademik_mulai']) ?? $dataForm['tahun_akademik_mulai'])
+                : null;
+            $perkiraanAktif = $this->hitungPerkiraanAktifKembali($semesterMulai, $tahunMulai, $durasi);
+
             $payload = [
                 'user_id' => $pengajuan->user_id,
                 'jenis' => CutiMahasiswa::JENIS_CUTI_MANDIRI,
                 'status' => CutiMahasiswa::STATUS_BERLANGSUNG,
                 'pengajuan_id' => $pengajuan->id,
-                'semester_mulai' => $dataForm['semester_mulai'] ?? null,
-                'tahun_akademik_mulai' => $dataForm['tahun_akademik_mulai'] ?? null,
-                'durasi_semester' => $this->pengajuanService->parseDurasiSemesterCuti($dataForm['durasi_semester'] ?? '1 Semester'),
+                'semester_mulai' => $semesterMulai,
+                'tahun_akademik_mulai' => $tahunMulai,
+                'durasi_semester' => $durasi,
+                'tahun_akademik_aktif' => $existing?->tahun_akademik_aktif ?? ($perkiraanAktif['tahun_akademik'] ?? null),
                 'alasan' => $dataForm['alasan_cuti'] ?? null,
                 'dicatat_oleh' => $pelaku->id,
                 'dimulai_pada' => $pengajuan->disetujui_pada ?? now(),
@@ -83,16 +94,18 @@ class CutiMahasiswaService
             : [];
 
         return DB::transaction(function () use ($pengajuan, $pelaku, $dataForm): CutiMahasiswa {
-            $cutiBerlangsung = CutiMahasiswa::query()
+            $daftarCutiBerlangsung = CutiMahasiswa::query()
                 ->where('user_id', $pengajuan->user_id)
                 ->whereIn('jenis', [CutiMahasiswa::JENIS_CUTI_MANDIRI, CutiMahasiswa::JENIS_DICUTIKAN_KAMPUS])
                 ->where('status', CutiMahasiswa::STATUS_BERLANGSUNG)
                 ->orderByDesc('id')
                 ->lockForUpdate()
-                ->first();
+                ->get();
 
-            if ($cutiBerlangsung) {
-                $cutiBerlangsung->fill([
+            $cutiBerlangsung = $daftarCutiBerlangsung->first();
+
+            foreach ($daftarCutiBerlangsung as $cutiAktifItem) {
+                $cutiAktifItem->fill([
                     'status' => CutiMahasiswa::STATUS_SELESAI,
                     'pengajuan_aktif_kembali_id' => $pengajuan->id,
                     'tahun_akademik_aktif' => $dataForm['tahun_akademik_aktif'] ?? null,
@@ -139,7 +152,49 @@ class CutiMahasiswaService
     }
 
     /**
-     * Entri manual Super Admin (termasuk dicutikan kampus).
+     * Hitung perkiraan semester dan tahun akademik aktif kembali berdasarkan
+     * semester mulai, tahun akademik mulai (YYYY atau YYYY/YYYY), dan durasi cuti (1-2 semester).
+     *
+     * @return array{semester: string, tahun_akademik: string, tahun_awal: int}|null
+     */
+    public function hitungPerkiraanAktifKembali(?string $semesterMulai, ?string $tahunAkademikMulai, int $durasiSemester = 1): ?array
+    {
+        $semesterBersih = $this->normalisasiSemester($semesterMulai);
+        $tahunNormal = $this->pengajuanService->normalisasiTahunAkademikCuti($tahunAkademikMulai);
+
+        if ($semesterBersih === null || $tahunNormal === null) {
+            return null;
+        }
+
+        $durasi = max(1, min(2, $durasiSemester));
+        $tahunAwal = (int) substr($tahunNormal, 0, 4);
+        $offset = $semesterBersih === 'Genap' ? 1 : 0;
+        $indeksAktif = ($tahunAwal * 2) + $offset + $durasi;
+        $tahunAktifAwal = intdiv($indeksAktif, 2);
+
+        return [
+            'semester' => ($indeksAktif % 2) === 0 ? 'Ganjil' : 'Genap',
+            'tahun_akademik' => $tahunAktifAwal.'/'.($tahunAktifAwal + 1),
+            'tahun_awal' => $tahunAktifAwal,
+        ];
+    }
+
+    /**
+     * Normalisasi label semester (Ganjil / Genap).
+     */
+    public function normalisasiSemester(?string $semester): ?string
+    {
+        $bersih = strtolower(trim((string) $semester));
+
+        return match ($bersih) {
+            'ganjil' => 'Ganjil',
+            'genap' => 'Genap',
+            default => null,
+        };
+    }
+
+    /**
+     * Entri manual petugas berwenang (termasuk dicutikan kampus).
      *
      * @param  array<string, mixed>  $data
      */
@@ -156,32 +211,94 @@ class CutiMahasiswaService
             ]);
         }
 
-        return DB::transaction(function () use ($data, $pelaku, $jenis): CutiMahasiswa {
+        $semesterMulai = $this->normalisasiSemester(isset($data['semester_mulai']) ? (string) $data['semester_mulai'] : null);
+        $tahunMulai = isset($data['tahun_akademik_mulai']) && trim((string) $data['tahun_akademik_mulai']) !== ''
+            ? $this->pengajuanService->normalisasiTahunAkademikCuti($data['tahun_akademik_mulai'])
+            : null;
+        $tahunAktif = isset($data['tahun_akademik_aktif']) && trim((string) $data['tahun_akademik_aktif']) !== ''
+            ? $this->pengajuanService->normalisasiTahunAkademikCuti($data['tahun_akademik_aktif'])
+            : null;
+        $durasi = max(1, min(2, (int) ($data['durasi_semester'] ?? 1)));
+
+        if ($jenis !== CutiMahasiswa::JENIS_AKTIF_KEMBALI && $tahunAktif === null) {
+            $perkiraan = $this->hitungPerkiraanAktifKembali($semesterMulai, $tahunMulai, $durasi);
+            $tahunAktif = $perkiraan['tahun_akademik'] ?? null;
+        }
+
+        return DB::transaction(function () use ($data, $pelaku, $jenis, $semesterMulai, $tahunMulai, $tahunAktif, $durasi): CutiMahasiswa {
+            $userId = (int) $data['user_id'];
+
+            if ($jenis !== CutiMahasiswa::JENIS_AKTIF_KEMBALI) {
+                $cutiBerlangsung = CutiMahasiswa::query()
+                    ->with('pengajuan:id,nomor_tiket')
+                    ->where('user_id', $userId)
+                    ->whereIn('jenis', [CutiMahasiswa::JENIS_CUTI_MANDIRI, CutiMahasiswa::JENIS_DICUTIKAN_KAMPUS])
+                    ->where('status', CutiMahasiswa::STATUS_BERLANGSUNG)
+                    ->orderByDesc('id')
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($cutiBerlangsung !== null) {
+                    $detailPeriode = trim(implode(' ', array_filter([
+                        $cutiBerlangsung->semester_mulai,
+                        $cutiBerlangsung->tahun_akademik_mulai,
+                    ])));
+                    $sumber = $cutiBerlangsung->pengajuan?->nomor_tiket
+                        ? 'tiket '.$cutiBerlangsung->pengajuan->nomor_tiket
+                        : 'pencatatan manual';
+
+                    throw ValidationException::withMessages([
+                        'user_id' => 'Mahasiswa ini masih berstatus sedang '.$cutiBerlangsung->labelJenis()
+                            .($detailPeriode !== '' ? " ({$detailPeriode})" : '')
+                            ." dari {$sumber} dan tidak dapat dicutikan ganda. Catat Aktif Akademik Kembali terlebih dahulu sebelum mencatat cuti baru.",
+                    ]);
+                }
+
+                $pengajuanCutiAktif = $this->pengajuanCutiDisetujuiBelumTersinkron($userId);
+                if ($pengajuanCutiAktif !== null) {
+                    throw ValidationException::withMessages([
+                        'user_id' => "Mahasiswa ini sudah memiliki pengajuan Cuti Akademik terverifikasi ({$pengajuanCutiAktif->nomor_tiket}) dan tidak dapat dicutikan ganda.",
+                    ]);
+                }
+
+                if ($jenis === CutiMahasiswa::JENIS_CUTI_MANDIRI) {
+                    $mahasiswa = User::find($userId);
+                    if ($mahasiswa !== null) {
+                        $kuota = $this->pengajuanService->ringkasanKuotaCuti($mahasiswa);
+                        if ($kuota['batas_maksimal'] !== null && ($kuota['total_terpakai'] + $durasi) > $kuota['batas_maksimal']) {
+                            throw ValidationException::withMessages([
+                                'durasi_semester' => "Akumulasi cuti akademik maksimal adalah {$kuota['batas_maksimal']} semester. Riwayat cuti mahasiswa ini sudah mencapai {$kuota['total_terpakai']} semester.",
+                            ]);
+                        }
+                    }
+                }
+            }
+
             if ($jenis === CutiMahasiswa::JENIS_AKTIF_KEMBALI) {
                 CutiMahasiswa::query()
-                    ->where('user_id', (int) $data['user_id'])
+                    ->where('user_id', $userId)
                     ->whereIn('jenis', [CutiMahasiswa::JENIS_CUTI_MANDIRI, CutiMahasiswa::JENIS_DICUTIKAN_KAMPUS])
                     ->where('status', CutiMahasiswa::STATUS_BERLANGSUNG)
                     ->update([
                         'status' => CutiMahasiswa::STATUS_SELESAI,
-                        'tahun_akademik_aktif' => $data['tahun_akademik_aktif'] ?? null,
+                        'tahun_akademik_aktif' => $tahunAktif,
                         'selesai_pada' => now(),
                         'catatan' => trim((string) ($data['catatan'] ?? '')) ?: 'Ditutup melalui entri manual aktif kembali.',
                     ]);
             }
 
             $catatan = CutiMahasiswa::create([
-                'user_id' => (int) $data['user_id'],
+                'user_id' => $userId,
                 'jenis' => $jenis,
                 'status' => $jenis === CutiMahasiswa::JENIS_AKTIF_KEMBALI
                     ? CutiMahasiswa::STATUS_SELESAI
                     : CutiMahasiswa::STATUS_BERLANGSUNG,
-                'semester_mulai' => $data['semester_mulai'] ?? null,
-                'tahun_akademik_mulai' => $data['tahun_akademik_mulai'] ?? null,
-                'durasi_semester' => (int) ($data['durasi_semester'] ?? 1),
-                'tahun_akademik_aktif' => $data['tahun_akademik_aktif'] ?? null,
-                'alasan' => $data['alasan'] ?? null,
-                'catatan' => $data['catatan'] ?? null,
+                'semester_mulai' => $jenis === CutiMahasiswa::JENIS_AKTIF_KEMBALI ? null : $semesterMulai,
+                'tahun_akademik_mulai' => $jenis === CutiMahasiswa::JENIS_AKTIF_KEMBALI ? null : $tahunMulai,
+                'durasi_semester' => $jenis === CutiMahasiswa::JENIS_AKTIF_KEMBALI ? 1 : $durasi,
+                'tahun_akademik_aktif' => $tahunAktif,
+                'alasan' => isset($data['alasan']) && trim((string) $data['alasan']) !== '' ? trim((string) $data['alasan']) : null,
+                'catatan' => isset($data['catatan']) && trim((string) $data['catatan']) !== '' ? trim((string) $data['catatan']) : null,
                 'dicatat_oleh' => $pelaku->id,
                 'dimulai_pada' => now(),
                 'selesai_pada' => $jenis === CutiMahasiswa::JENIS_AKTIF_KEMBALI ? now() : null,
@@ -200,14 +317,51 @@ class CutiMahasiswaService
     }
 
     /**
-     * Apakah mahasiswa sedang dalam status cuti berlangsung.
+     * Cari pengajuan cuti akademik (Layanan 10) yang sudah disetujui/diterbitkan namun belum tercatat di registry.
      */
-    public function sedangCuti(User $mahasiswa): bool
+    public function pengajuanCutiDisetujuiBelumTersinkron(int $userId, ?string $kecualikanPengajuanId = null): ?Pengajuan
     {
-        return CutiMahasiswa::query()
+        $sudahTersinkronIds = CutiMahasiswa::query()
+            ->where('user_id', $userId)
+            ->whereIn('jenis', [CutiMahasiswa::JENIS_CUTI_MANDIRI, CutiMahasiswa::JENIS_DICUTIKAN_KAMPUS])
+            ->whereNotNull('pengajuan_id')
+            ->pluck('pengajuan_id')
+            ->all();
+
+        return Pengajuan::query()
+            ->where('user_id', $userId)
+            ->whereIn('status', [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan])
+            ->whereHas('layanan', function (Builder $layanan) {
+                $layanan->where('kode', '10')->orWhere('slug', 'cuti-akademik');
+            })
+            ->when($kecualikanPengajuanId !== null, fn (Builder $q) => $q->where('id', '!=', $kecualikanPengajuanId))
+            ->when($sudahTersinkronIds !== [], fn (Builder $q) => $q->whereNotIn('id', $sudahTersinkronIds))
+            ->orderByDesc('disetujui_pada')
+            ->first();
+    }
+
+    /**
+     * Apakah mahasiswa sedang dalam status cuti berlangsung (termasuk pengajuan cuti terverifikasi).
+     */
+    public function sedangCuti(User $mahasiswa, ?string $kecualikanPengajuanId = null): bool
+    {
+        $adaDiRegistry = CutiMahasiswa::query()
             ->where('user_id', $mahasiswa->id)
             ->whereIn('jenis', [CutiMahasiswa::JENIS_CUTI_MANDIRI, CutiMahasiswa::JENIS_DICUTIKAN_KAMPUS])
             ->where('status', CutiMahasiswa::STATUS_BERLANGSUNG)
+            ->when(
+                $kecualikanPengajuanId !== null,
+                fn (Builder $q) => $q->where(function (Builder $inner) use ($kecualikanPengajuanId) {
+                    $inner->whereNull('pengajuan_id')
+                        ->orWhere('pengajuan_id', '!=', $kecualikanPengajuanId);
+                })
+            )
             ->exists();
+
+        if ($adaDiRegistry) {
+            return true;
+        }
+
+        return $this->pengajuanCutiDisetujuiBelumTersinkron($mahasiswa->id, $kecualikanPengajuanId) !== null;
     }
 }

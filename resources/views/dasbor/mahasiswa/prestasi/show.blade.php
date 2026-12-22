@@ -140,35 +140,31 @@
             <div class="border-t border-[#C9C5BE] pt-4 space-y-3">
                 <h3 class="text-xs font-bold text-[#191919] uppercase tracking-wider">Berkas Bukti Pendukung</h3>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div class="p-3.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 flex items-center justify-between gap-3">
-                        <div class="truncate">
-                            <span class="text-[10px] uppercase font-bold text-[#66625C]">Sertifikat / Piagam (Wajib)</span>
-                            <p class="text-xs font-bold text-[#191919] truncate">{{ $prestasi->sertifikat?->nama_asli ?? 'Berkas Sertifikat' }}</p>
+                    <div class="p-3.5 rounded-xl border border-slate-warm bg-carrara/40 space-y-2.5">
+                        <div class="min-w-0">
+                            <span class="text-[10px] uppercase font-bold text-carbon-muted">Sertifikat / Piagam (Wajib)</span>
+                            <p class="text-xs font-bold text-carbon break-all">{{ $prestasi->sertifikat?->nama_asli ?? 'Berkas Sertifikat' }}</p>
                         </div>
                         @if($prestasi->berkas_sertifikat_id)
-                            <a 
-                                href="{{ route('berkas.lihat', $prestasi->berkas_sertifikat_id) }}" 
-                                target="_blank"
-                                class="min-h-[44px] px-3 py-2 rounded-lg bg-white border border-[#C9C5BE] text-xs font-bold hover:bg-[#E8E5DF] transition-colors shrink-0 inline-flex items-center"
-                            >
-                                Buka
-                            </a>
+                            <x-aksi-berkas
+                                :lihat-url="route('berkas.lihat', $prestasi->berkas_sertifikat_id)"
+                                :unduh-url="route('berkas.unduh', $prestasi->berkas_sertifikat_id)"
+                                label-lihat="Lihat Berkas"
+                            />
                         @endif
                     </div>
 
-                    <div class="p-3.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 flex items-center justify-between gap-3">
-                        <div class="truncate">
-                            <span class="text-[10px] uppercase font-bold text-[#66625C]">Foto Dokumentasi</span>
-                            <p class="text-xs font-bold text-[#191919] truncate">{{ $prestasi->dokumentasi?->nama_asli ?? 'Tidak ada dokumentasi' }}</p>
+                    <div class="p-3.5 rounded-xl border border-slate-warm bg-carrara/40 space-y-2.5">
+                        <div class="min-w-0">
+                            <span class="text-[10px] uppercase font-bold text-carbon-muted">Foto Dokumentasi</span>
+                            <p class="text-xs font-bold text-carbon break-all">{{ $prestasi->dokumentasi?->nama_asli ?? 'Tidak ada dokumentasi' }}</p>
                         </div>
                         @if($prestasi->berkas_dokumentasi_id)
-                            <a 
-                                href="{{ route('berkas.lihat', $prestasi->berkas_dokumentasi_id) }}" 
-                                target="_blank"
-                                class="min-h-[44px] px-3 py-2 rounded-lg bg-white border border-[#C9C5BE] text-xs font-bold hover:bg-[#E8E5DF] transition-colors shrink-0 inline-flex items-center"
-                            >
-                                Buka
-                            </a>
+                            <x-aksi-berkas
+                                :lihat-url="route('berkas.lihat', $prestasi->berkas_dokumentasi_id)"
+                                :unduh-url="route('berkas.unduh', $prestasi->berkas_dokumentasi_id)"
+                                label-lihat="Lihat Berkas"
+                            />
                         @endif
                     </div>
                 </div>

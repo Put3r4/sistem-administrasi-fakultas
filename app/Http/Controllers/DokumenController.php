@@ -46,6 +46,7 @@ class DokumenController extends Controller
             'berkas',
         ])
             ->where('status', StatusDokumen::Sah->value)
+            ->bukanSuratPersetujuanYudisium()
             ->where(function ($q) use ($user) {
                 $q->whereHas('pengajuan', fn ($pq) => $pq->where('user_id', $user->id))
                     ->orWhereHas('peminjamanRuangan', fn ($rq) => $rq->where('user_id', $user->id))
@@ -104,6 +105,7 @@ class DokumenController extends Controller
             'berkas',
         ])
             ->where('status', StatusDokumen::Sah->value)
+            ->bukanSuratPersetujuanYudisium()
             ->where(function ($q) use ($user) {
                 $q->whereHas('pengajuan', fn ($pq) => $pq->where('user_id', $user->id))
                     ->orWhereHas('peminjamanRuangan', fn ($rq) => $rq->where('user_id', $user->id))
@@ -195,6 +197,7 @@ class DokumenController extends Controller
         $menaik = $request->string('urut')->toString() === 'terlama';
 
         $query = Dokumen::query()
+            ->bukanSuratPersetujuanYudisium()
             ->with($relasi)
             ->orderBy('diterbitkan_pada', $menaik ? 'asc' : 'desc')
             ->orderBy('id', $menaik ? 'asc' : 'desc');
@@ -344,6 +347,7 @@ class DokumenController extends Controller
 
         $dokumen->load([
             'pengajuan.layanan',
+            'pengajuan.yudisium',
             'pengajuan.user.profilMahasiswa.prodi',
             'pengajuan.user.profilDosen.prodi',
             'peminjamanRuangan.ruangan',

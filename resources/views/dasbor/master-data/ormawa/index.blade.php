@@ -222,12 +222,14 @@
                             @if($item->dokumen->isNotEmpty())
                                 <ul class="space-y-1">
                                     @foreach($item->dokumen->take(3) as $dok)
-                                        <li class="flex items-center gap-1.5 text-[11px] text-neutral-700">
-                                            <span class="truncate max-w-[170px]" title="{{ $dok->nama_dokumen }}">{{ $dok->nama_dokumen }}</span>
+                                        <li class="space-y-1.5 rounded-md border border-slate-subtle bg-carrara/40 p-2 text-xs text-carbon-body">
+                                            <span class="block font-medium text-carbon truncate max-w-[200px]" title="{{ $dok->nama_dokumen }}">{{ $dok->nama_dokumen }}</span>
                                             @if($dok->berkas)
-                                                <a href="{{ route('berkas.lihat', $dok->berkas_id) }}" target="_blank" class="text-[#1B4D89] font-semibold hover:underline shrink-0">Lihat</a>
-                                                <span class="text-neutral-300">|</span>
-                                                <a href="{{ route('berkas.unduh', $dok->berkas_id) }}" class="text-[#1E6B37] font-semibold hover:underline shrink-0">Unduh</a>
+                                                <x-aksi-berkas
+                                                    :lihat-url="route('berkas.lihat', $dok->berkas_id)"
+                                                    :unduh-url="route('berkas.unduh', $dok->berkas_id)"
+                                                    label-lihat="Lihat Berkas"
+                                                />
                                             @endif
                                         </li>
                                     @endforeach
@@ -446,19 +448,19 @@
                             @if(is_array($rw->daftar_dokumen) && count($rw->daftar_dokumen) > 0)
                                 <ul class="space-y-1.5">
                                     @foreach($rw->daftar_dokumen as $dok)
-                                        <li class="p-2 rounded-xl bg-[#F0EDE8]/40 border border-[#C9C5BE]/60 text-[11px] space-y-0.5">
-                                            <div class="font-semibold text-[#191919]">{{ $dok['nama_dokumen'] ?? ($dok['nama_asli'] ?? 'Dokumen') }}</div>
+                                        <li class="p-2.5 rounded-xl bg-carrara/50 border border-slate-warm/60 text-xs space-y-1.5">
+                                            <div class="font-semibold text-carbon break-all">{{ $dok['nama_dokumen'] ?? ($dok['nama_asli'] ?? 'Dokumen') }}</div>
                                             @if(! empty($dok['nama_asli']))
-                                                <div class="text-neutral-500 font-mono text-[10px] truncate max-w-[220px]">{{ $dok['nama_asli'] }}</div>
+                                                <div class="text-carbon-muted font-mono text-[10px] truncate max-w-[220px]">{{ $dok['nama_asli'] }}</div>
                                             @endif
                                             @if(! empty($dok['berkas_id']))
-                                                <div class="flex items-center gap-2 pt-0.5">
-                                                    <a href="{{ route('berkas.lihat', $dok['berkas_id']) }}" target="_blank" class="text-[#1B4D89] font-semibold hover:underline">Lihat</a>
-                                                    <span class="text-neutral-300">|</span>
-                                                    <a href="{{ route('berkas.unduh', $dok['berkas_id']) }}" class="text-[#1E6B37] font-semibold hover:underline">Unduh</a>
-                                                </div>
+                                                <x-aksi-berkas
+                                                    :lihat-url="route('berkas.lihat', $dok['berkas_id'])"
+                                                    :unduh-url="route('berkas.unduh', $dok['berkas_id'])"
+                                                    label-lihat="Lihat Berkas"
+                                                />
                                             @else
-                                                <span class="text-[10px] text-neutral-400 italic">Berkas telah dihapus</span>
+                                                <span class="text-[10px] text-carbon-muted italic">Berkas telah dihapus</span>
                                             @endif
                                         </li>
                                     @endforeach

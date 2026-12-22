@@ -107,8 +107,11 @@ class TranskripNilaiYudisiumBerkasTest extends TestCase
         $ganti->assertOk()->assertJsonPath('sukses', true);
         $berkasBaruId = (int) $ganti->json('berkas.id');
         $this->assertNotSame($berkasId, $berkasBaruId);
-        $this->assertFalse(Berkas::query()->findOrFail($berkasId)->aktif);
-        $this->assertTrue(Berkas::query()->findOrFail($berkasBaruId)->aktif);
+        $this->assertDatabaseMissing('berkas', ['id' => $berkasId]);
+        Storage::disk('local')->assertMissing($berkas->path_privat);
+        $berkasBaru = Berkas::query()->findOrFail($berkasBaruId);
+        $this->assertTrue($berkasBaru->aktif);
+        $this->assertSame(1, (int) $berkasBaru->versi);
 
         $hapus = $this->actingAs($mahasiswa)->deleteJson(route('berkas.hapus', $berkasBaruId));
         $hapus->assertOk()->assertJsonPath('sukses', true);

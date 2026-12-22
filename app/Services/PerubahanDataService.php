@@ -16,6 +16,7 @@ use App\Models\PermohonanPerubahanData;
 use App\Models\User;
 use App\Notifications\PermohonanPerubahanDataDiajukan;
 use App\Notifications\PermohonanPerubahanDataDiputuskan;
+use App\Support\LencanaMenu;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
@@ -152,7 +153,9 @@ class PerubahanDataService
             return $permohonan;
         });
 
-        Notification::send($this->daftarPemutusPotensial($pemohon), new PermohonanPerubahanDataDiajukan($permohonan));
+        $pemutus = $this->daftarPemutusPotensial($pemohon);
+        Notification::send($pemutus, new PermohonanPerubahanDataDiajukan($permohonan));
+        LencanaMenu::bersihkanStafAdministrasi($pemutus);
 
         return $permohonan;
     }

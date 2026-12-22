@@ -124,13 +124,16 @@
                         Lampiran Berkas Pengumuman
                     </label>
                     @if($konten->lampiran_path)
-                        <div class="mb-3 flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 text-xs">
-                            <div>
-                                <span class="font-semibold text-[#191919] block">{{ $konten->lampiran_nama }}</span>
-                                <a href="{{ route($routePrefix . '.lampiran', $konten) }}" class="text-[#BB080B] font-semibold hover:underline">Unduh berkas aktif</a>
+                        <div class="mb-3 flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border border-slate-warm bg-carrara/40 text-xs">
+                            <div class="space-y-2 min-w-0">
+                                <span class="font-semibold text-carbon block break-all">{{ $konten->lampiran_nama }}</span>
+                                <x-aksi-berkas
+                                    :unduh-url="route($routePrefix . '.lampiran', $konten)"
+                                    label-unduh="Unduh Berkas Aktif"
+                                />
                             </div>
-                            <label class="inline-flex items-center gap-1.5 text-xs text-[#BB080B] cursor-pointer">
-                                <input type="checkbox" name="hapus_lampiran" value="1" class="rounded text-[#BB080B]">
+                            <label class="inline-flex items-center gap-1.5 text-xs text-milano cursor-pointer">
+                                <input type="checkbox" name="hapus_lampiran" value="1" class="rounded text-milano">
                                 <span>Hapus lampiran saat simpan</span>
                             </label>
                         </div>

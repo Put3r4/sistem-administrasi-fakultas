@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Enums\JenisJabatan;
-use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
 use App\Models\PeminjamanInventaris;
 use App\Models\PeminjamanRuangan;
@@ -20,19 +19,23 @@ class NotifikasiPeminjaman
         PeminjamanRuangan|PeminjamanInventaris $peminjaman,
         string $aksi
     ): void {
-        foreach (self::adminsAktif() as $admin) {
+        $admins = self::adminsAktif();
+        foreach ($admins as $admin) {
             $admin->notify(new PeminjamanPerluAksiVerifikator($peminjaman, $aksi, 'admin'));
         }
+        LencanaMenu::bersihkanStafAdministrasi($admins);
 
         if ($peminjaman instanceof PeminjamanInventaris) {
             foreach (self::kalabUntukInventaris($peminjaman) as $kalab) {
                 $kalab->notify(new PeminjamanPerluAksiVerifikator($peminjaman, $aksi, 'kalab'));
+                LencanaMenu::bersihkanDosen((int) $kalab->id);
             }
         }
 
         if ($peminjaman instanceof PeminjamanRuangan) {
             foreach (self::kalabUntukRuangan($peminjaman) as $kalab) {
                 $kalab->notify(new PeminjamanPerluAksiVerifikator($peminjaman, $aksi, 'kalab'));
+                LencanaMenu::bersihkanDosen((int) $kalab->id);
             }
         }
     }
@@ -42,10 +45,7 @@ class NotifikasiPeminjaman
      */
     public static function adminsAktif(): Collection
     {
-        return User::query()
-            ->whereHas('perans', fn ($q) => $q->where('kode', PeranKode::AdminFakultas->value))
-            ->where('status_akun', StatusAkun::Aktif)
-            ->get();
+        return NotifikasiAdministrasi::penerimaAktif();
     }
 
     /**

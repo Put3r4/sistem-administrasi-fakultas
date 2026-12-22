@@ -48,7 +48,7 @@
                             type="text" 
                             name="q" 
                             value="{{ $kataKunci ?? '' }}" 
-                            placeholder="Cari tiket, nama pemohon, atau NIM..." 
+                            placeholder="Cari tiket, nama pemohon, atau NIM/NIDN..." 
                             class="w-full min-h-[44px] pl-9 pr-4 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] placeholder:text-neutral-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                         >
                     </div>
@@ -117,7 +117,13 @@
                                 <td class="py-3.5 px-4">
                                     <div class="font-semibold text-[#191919]">{{ $a->user?->name }}</div>
                                     <div class="text-[11px] font-mono text-neutral-500">
-                                        NIM: {{ $a->user?->profilMahasiswa?->nim ?? '-' }}
+                                        @if($a->user?->profilMahasiswa?->nim)
+                                            NIM: {{ $a->user->profilMahasiswa->nim }}
+                                        @elseif($a->user?->profilDosen?->nidn)
+                                            NIDN: {{ $a->user->profilDosen->nidn }}
+                                        @else
+                                            -
+                                        @endif
                                     </div>
                                 </td>
                                 <td class="py-3.5 px-4">

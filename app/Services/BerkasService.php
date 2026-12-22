@@ -4,21 +4,32 @@ namespace App\Services;
 
 use App\Enums\JenisBerkas;
 use App\Enums\KelasBerkas;
+use App\Enums\StatusPengajuan;
+use App\Enums\TahapYudisium;
 use App\Models\AuditLog;
 use App\Models\Berkas;
+use App\Models\BerkasProfil;
+use App\Models\Dokumen;
 use App\Models\Ormawa;
+use App\Models\OrmawaDokumen;
 use App\Models\Pengajuan;
 use App\Models\PersyaratanLayanan;
+use App\Models\PrestasiMahasiswa;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection as SupportCollection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class BerkasService
 {
+    /** Penanda metadata bahwa berkas pernah diserahkan/dikembalikan dalam siklus pengajuan. */
+    public const META_PERNAH_DIAJUKAN = 'pernah_diajukan';
+
     /**
      * Peta ekstensi ke MIME type biner yang sah.
      *
@@ -65,19 +76,36 @@ class BerkasService
             $ukuran = $file->getSize();
             $hashSha256 = hash_file('sha256', $file->getRealPath());
 
-            // Tentukan versi baru (hanya 1 berkas aktif per slot per pengajuan)
+            // Tentukan versi baru dan pertahankan maksimal 2 berkas unik per slot:
+            // 1 dokumen pengajuan tepat sebelumnya (jika sudah pernah diajukan) + 1 dokumen terbaru.
             $versiBaru = 1;
-            if ($pengajuan) {
-                $maxVersi = Berkas::where('pengajuan_id', $pengajuan->id)
-                    ->where('persyaratan_id', $persyaratan->id)
-                    ->max('versi');
+            $berkasSebelumnya = null;
+            $berkasSlotEksisting = new Collection;
 
-                if ($maxVersi !== null) {
-                    $versiBaru = $maxVersi + 1;
-                    // Nonaktifkan versi lama
-                    Berkas::where('pengajuan_id', $pengajuan->id)
-                        ->where('persyaratan_id', $persyaratan->id)
-                        ->update(['aktif' => false]);
+            if ($pengajuan) {
+                $pengajuanTerkunci = Pengajuan::query()
+                    ->with('yudisium')
+                    ->whereKey($pengajuan->id)
+                    ->lockForUpdate()
+                    ->first() ?? $pengajuan;
+
+                $berkasSlotEksisting = Berkas::query()
+                    ->where('pengajuan_id', $pengajuanTerkunci->id)
+                    ->where('persyaratan_id', $persyaratan->id)
+                    ->orderByDesc('versi')
+                    ->orderByDesc('id')
+                    ->get();
+
+                $berkasSebelumnya = $this->tentukanBerkasPengajuanSebelumnya($pengajuanTerkunci, $berkasSlotEksisting);
+
+                if ($berkasSebelumnya instanceof Berkas) {
+                    $versiBaru = ((int) $berkasSebelumnya->versi) + 1;
+                    $metadataSebelumnya = is_array($berkasSebelumnya->metadata) ? $berkasSebelumnya->metadata : [];
+                    $metadataSebelumnya[self::META_PERNAH_DIAJUKAN] = true;
+
+                    $berkasSebelumnya->aktif = false;
+                    $berkasSebelumnya->metadata = $metadataSebelumnya;
+                    $berkasSebelumnya->save();
                 }
             }
 
@@ -111,8 +139,19 @@ class BerkasService
                 'ukuran' => $ukuran,
                 'hash_sha256' => $hashSha256,
                 'sensitif' => $isSensitif,
+                'metadata' => [
+                    self::META_PERNAH_DIAJUKAN => false,
+                ],
                 'diunggah_oleh' => $user->id,
             ]);
+
+            if ($pengajuan && $berkasSlotEksisting->isNotEmpty()) {
+                $this->pangkasKeMaksimalDuaBerkas(
+                    kandidat: $berkasSlotEksisting,
+                    berkasAktifId: (int) $berkas->id,
+                    berkasSebelumnyaId: $berkasSebelumnya?->id !== null ? (int) $berkasSebelumnya->id : null,
+                );
+            }
 
             // Catat log audit unggah berkas
             AuditLog::catat(
@@ -558,6 +597,7 @@ class BerkasService
         string $slot = 'bukti_transfer',
         ?User $pengunggah = null,
         ?array $metadata = null,
+        int $versi = 1,
     ): Berkas {
         $user = $pengunggah ?? (auth()->check() ? auth()->user() : null);
         if (! $user) {
@@ -595,7 +635,7 @@ class BerkasService
             ]);
         }
 
-        return DB::transaction(function () use ($file, $jenis, $slot, $user, $ext, $metadata) {
+        return DB::transaction(function () use ($file, $jenis, $slot, $user, $ext, $metadata, $versi) {
             $sanitizedName = $this->sanitasiNamaBerkas($file->getClientOriginalName(), $ext);
             $mime = $file->getMimeType();
             $ukuran = $file->getSize();
@@ -613,7 +653,7 @@ class BerkasService
                 'pengajuan_id' => null,
                 'persyaratan_id' => null,
                 'jenis' => $jenis->value,
-                'versi' => 1,
+                'versi' => max(1, $versi),
                 'aktif' => true,
                 'path_privat' => $relPath,
                 'nama_asli' => $sanitizedName,
@@ -727,28 +767,457 @@ class BerkasService
     }
 
     /**
-     * Dapatkan riwayat seluruh versi berkas pada sebuah slot persyaratan.
+     * Simpan berkas identitas/profil pengguna (KTM, Identitas, SK Jabatan) dengan batas maksimal
+     * 2 berkas unik per jenis (1 berkas tepat sebelumnya + 1 berkas terbaru).
+     */
+    public function simpanBerkasProfil(
+        UploadedFile $file,
+        User $user,
+        JenisBerkas $jenisBerkas,
+    ): Berkas {
+        return DB::transaction(function () use ($file, $user, $jenisBerkas): Berkas {
+            User::query()->whereKey($user->id)->lockForUpdate()->first();
+
+            $profilEksisting = BerkasProfil::query()
+                ->where('user_id', $user->id)
+                ->where('jenis', $jenisBerkas->value)
+                ->with('berkas')
+                ->orderByDesc('id')
+                ->get();
+
+            $berkasEksisting = $profilEksisting
+                ->pluck('berkas')
+                ->filter(static fn (mixed $item): bool => $item instanceof Berkas)
+                ->unique(static fn (Berkas $item): int => (int) $item->id)
+                ->sort(static function (Berkas $a, Berkas $b): int {
+                    $cmpVersi = (int) $b->versi <=> (int) $a->versi;
+
+                    return $cmpVersi !== 0 ? $cmpVersi : ((int) $b->id <=> (int) $a->id);
+                })
+                ->values();
+
+            /** @var Berkas|null $berkasSebelumnya */
+            $berkasSebelumnya = $berkasEksisting->firstWhere('aktif', true) ?? $berkasEksisting->first();
+            $versiBaru = $berkasSebelumnya instanceof Berkas ? ((int) $berkasSebelumnya->versi) + 1 : 1;
+
+            if ($berkasSebelumnya instanceof Berkas) {
+                $metadataSebelumnya = is_array($berkasSebelumnya->metadata) ? $berkasSebelumnya->metadata : [];
+                $metadataSebelumnya[self::META_PERNAH_DIAJUKAN] = true;
+                $berkasSebelumnya->aktif = false;
+                $berkasSebelumnya->metadata = $metadataSebelumnya;
+                $berkasSebelumnya->save();
+            }
+
+            $ext = $file->getClientOriginalExtension() ?: 'bin';
+            $randomName = Str::random(40).'.'.$ext;
+            $pathPrivat = $file->storeAs('berkas/identitas', $randomName, 'local');
+            $hashSha256 = hash_file('sha256', $file->getRealPath());
+
+            $berkasBaru = Berkas::create([
+                'pengajuan_id' => null,
+                'persyaratan_id' => null,
+                'jenis' => $jenisBerkas,
+                'versi' => $versiBaru,
+                'aktif' => true,
+                'path_privat' => $pathPrivat,
+                'nama_asli' => $file->getClientOriginalName(),
+                'mime' => $file->getClientMimeType() ?: 'application/octet-stream',
+                'ukuran' => $file->getSize(),
+                'hash_sha256' => $hashSha256,
+                'sensitif' => true,
+                'metadata' => [
+                    'user_profil_id' => (int) $user->id,
+                    'jenis_profil' => $jenisBerkas->value,
+                    self::META_PERNAH_DIAJUKAN => true,
+                ],
+                'diunggah_oleh' => $user->id,
+            ]);
+
+            BerkasProfil::create([
+                'user_id' => $user->id,
+                'jenis' => $jenisBerkas->value,
+                'periode_id' => null,
+                'berkas_id' => $berkasBaru->id,
+            ]);
+
+            $berkasSebelumnyaId = $berkasSebelumnya instanceof Berkas ? (int) $berkasSebelumnya->id : null;
+
+            $this->pangkasKeMaksimalDuaBerkas(
+                kandidat: $berkasEksisting,
+                berkasAktifId: (int) $berkasBaru->id,
+                berkasSebelumnyaId: $berkasSebelumnyaId,
+            );
+
+            $idsDipertahankan = array_values(array_filter([(int) $berkasBaru->id, $berkasSebelumnyaId]));
+            BerkasProfil::query()
+                ->where('user_id', $user->id)
+                ->where('jenis', $jenisBerkas->value)
+                ->whereNotIn('berkas_id', $idsDipertahankan)
+                ->delete();
+
+            return $berkasBaru;
+        });
+    }
+
+    /**
+     * Perbarui metadata (serta status aktif/versi opsional) pada satu berkas secara aman.
+     *
+     * @param  array<string, mixed>  $metadataTambahan
+     */
+    public function perbaruiMetadataBerkas(
+        int $berkasId,
+        array $metadataTambahan,
+        ?bool $aktif = null,
+        ?int $versi = null,
+    ): ?Berkas {
+        $berkas = Berkas::query()->find($berkasId);
+        if (! $berkas instanceof Berkas) {
+            return null;
+        }
+
+        $metadata = is_array($berkas->metadata) ? $berkas->metadata : [];
+        $berkas->metadata = array_merge($metadata, $metadataTambahan);
+
+        if ($aktif !== null) {
+            $berkas->aktif = $aktif;
+        }
+
+        if ($versi !== null) {
+            $berkas->versi = max(1, $versi);
+        }
+
+        $berkas->save();
+
+        return $berkas;
+    }
+
+    /**
+     * Ringkas daftar berkas pada satu slot menjadi maksimal 2 berkas unik:
+     * 1 dokumen aktif terbaru dan maksimal 1 dokumen tepat sebelumnya.
+     *
+     * @param  iterable<int, Berkas>  $berkasSlot
+     * @return array{aktif: Berkas|null, sebelumnya: Berkas|null, daftar: SupportCollection<int, Berkas>}
+     */
+    public static function ringkasDuaVersiSlot(iterable $berkasSlot, ?Berkas $berkasAktif = null): array
+    {
+        $koleksi = collect($berkasSlot)
+            ->filter(static fn (mixed $item): bool => $item instanceof Berkas);
+
+        if ($berkasAktif instanceof Berkas) {
+            $koleksi->push($berkasAktif);
+        }
+
+        $terurutDesc = $koleksi
+            ->unique(static fn (Berkas $item): int => (int) $item->id)
+            ->sort(static function (Berkas $a, Berkas $b): int {
+                $cmpVersi = (int) $b->versi <=> (int) $a->versi;
+
+                return $cmpVersi !== 0 ? $cmpVersi : ((int) $b->id <=> (int) $a->id);
+            })
+            ->values();
+
+        $aktif = $terurutDesc->firstWhere('aktif', true)
+            ?? ($berkasAktif instanceof Berkas && $berkasAktif->aktif ? $berkasAktif : null);
+
+        $kandidatSebelumnya = $aktif instanceof Berkas
+            ? $terurutDesc
+                ->reject(static fn (Berkas $item): bool => (int) $item->id === (int) $aktif->id)
+                ->values()
+            : $terurutDesc;
+
+        $sebelumnya = $kandidatSebelumnya->first(
+            static fn (Berkas $item): bool => (bool) ($item->metadata[self::META_PERNAH_DIAJUKAN] ?? false) === true
+        ) ?? $kandidatSebelumnya->first();
+
+        $daftar = collect([$sebelumnya, $aktif])
+            ->filter(static fn (mixed $item): bool => $item instanceof Berkas)
+            ->unique(static fn (Berkas $item): int => (int) $item->id)
+            ->values();
+
+        return [
+            'aktif' => $aktif instanceof Berkas ? $aktif : null,
+            'sebelumnya' => $sebelumnya instanceof Berkas ? $sebelumnya : null,
+            'daftar' => $daftar,
+        ];
+    }
+
+    /**
+     * Tandai berkas aktif setiap slot pengajuan sebagai telah diajukan,
+     * lalu pangkas setiap slot agar hanya menyisakan maksimal 2 berkas unik
+     * (dokumen pengajuan tepat sebelumnya dan dokumen terbaru).
+     */
+    public function tandaiBerkasPengajuanDiajukan(Pengajuan $pengajuan): void
+    {
+        $berkasPerSlot = Berkas::query()
+            ->with('persyaratan')
+            ->where('pengajuan_id', $pengajuan->id)
+            ->whereNotNull('persyaratan_id')
+            ->orderByDesc('versi')
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy('persyaratan_id');
+
+        foreach ($berkasPerSlot as $slotBerkas) {
+            $contoh = $slotBerkas->first();
+            if ($contoh?->persyaratan?->kelas_berkas === KelasBerkas::Admin) {
+                continue;
+            }
+
+            /** @var Berkas|null $aktif */
+            $aktif = $slotBerkas->firstWhere('aktif', true);
+            if (! $aktif instanceof Berkas) {
+                continue;
+            }
+
+            $metadataAktif = is_array($aktif->metadata) ? $aktif->metadata : [];
+            $metadataAktif[self::META_PERNAH_DIAJUKAN] = true;
+            $aktif->metadata = $metadataAktif;
+            $aktif->save();
+
+            $sebelumnya = $slotBerkas
+                ->reject(static fn (Berkas $item): bool => (int) $item->id === (int) $aktif->id)
+                ->first(static fn (Berkas $item): bool => (bool) ($item->metadata[self::META_PERNAH_DIAJUKAN] ?? false) === true);
+
+            $this->pangkasKeMaksimalDuaBerkas(
+                kandidat: $slotBerkas,
+                berkasAktifId: (int) $aktif->id,
+                berkasSebelumnyaId: $sebelumnya instanceof Berkas ? (int) $sebelumnya->id : null,
+            );
+        }
+    }
+
+    /**
+     * Tandai berkas aktif pengajuan sebagai dokumen yang pernah diajukan / dikembalikan
+     * agar menjadi acuan tunggal "dokumen pengajuan tepat sebelumnya" saat pemohon merevisi.
+     */
+    public function tandaiBerkasPengajuanDikembalikan(Pengajuan $pengajuan): void
+    {
+        $berkasAktif = Berkas::query()
+            ->with('persyaratan')
+            ->where('pengajuan_id', $pengajuan->id)
+            ->whereNotNull('persyaratan_id')
+            ->where('aktif', true)
+            ->get();
+
+        foreach ($berkasAktif as $berkas) {
+            if ($berkas->persyaratan?->kelas_berkas === KelasBerkas::Admin) {
+                continue;
+            }
+
+            $metadata = is_array($berkas->metadata) ? $berkas->metadata : [];
+            if (($metadata[self::META_PERNAH_DIAJUKAN] ?? false) !== true) {
+                $metadata[self::META_PERNAH_DIAJUKAN] = true;
+                $berkas->metadata = $metadata;
+                $berkas->save();
+            }
+        }
+    }
+
+    /**
+     * Pertahankan maksimal 2 berkas unik dalam satu slot (berkas aktif terbaru dan maksimal
+     * 1 berkas tepat sebelumnya); berkas lain yang lebih lama dihapus beserta fisik tak terpakai.
+     *
+     * @param  iterable<int, Berkas>  $kandidat
+     */
+    public function pangkasKeMaksimalDuaBerkas(
+        iterable $kandidat,
+        int $berkasAktifId,
+        ?int $berkasSebelumnyaId = null,
+    ): void {
+        if ($berkasSebelumnyaId === $berkasAktifId) {
+            $berkasSebelumnyaId = null;
+        }
+
+        $unik = collect($kandidat)
+            ->filter(static fn (mixed $item): bool => $item instanceof Berkas)
+            ->unique(static fn (Berkas $item): int => (int) $item->id)
+            ->values();
+
+        foreach ($unik as $item) {
+            $id = (int) $item->id;
+
+            if ($id === $berkasAktifId) {
+                if (! $item->aktif) {
+                    $item->aktif = true;
+                    $item->save();
+                }
+
+                continue;
+            }
+
+            if ($berkasSebelumnyaId !== null && $id === $berkasSebelumnyaId) {
+                if ($item->aktif) {
+                    $item->aktif = false;
+                    $item->save();
+                }
+
+                continue;
+            }
+
+            $this->hapusBerkasInternal($item);
+        }
+    }
+
+    /**
+     * Hapus baris berkas beserta berkas fisiknya secara aman
+     * (tidak menghapus baris yang masih dipakai FK cascade Ormawa/Prestasi
+     * dan tidak menghapus berkas fisik yang masih dirujuk Berkas atau Dokumen lain).
+     */
+    public function hapusBerkasInternal(Berkas $berkas): bool
+    {
+        if (Schema::hasTable('ormawa_dokumen') && OrmawaDokumen::query()->where('berkas_id', $berkas->id)->exists()) {
+            return false;
+        }
+
+        if (Schema::hasTable('prestasi_mahasiswa') && PrestasiMahasiswa::query()->where('berkas_sertifikat_id', $berkas->id)->exists()) {
+            return false;
+        }
+
+        $path = $berkas->path_privat;
+        $terhapus = (bool) $berkas->delete();
+
+        if ($terhapus && $path) {
+            $masihDipakaiBerkas = Berkas::query()
+                ->where('path_privat', $path)
+                ->exists();
+            $masihDipakaiDokumen = Schema::hasTable('dokumen')
+                && Dokumen::query()->where('path_berkas', $path)->exists();
+
+            if (! $masihDipakaiBerkas && ! $masihDipakaiDokumen && Storage::disk('local')->exists($path)) {
+                Storage::disk('local')->delete($path);
+            }
+        }
+
+        return $terhapus;
+    }
+
+    /**
+     * Tentukan dokumen pengajuan tepat sebelumnya untuk sebuah slot pengajuan.
+     * Mengembalikan null bila pengajuan masih draf murni yang belum pernah diserahkan.
+     *
+     * @param  Collection<int, Berkas>  $berkasSlotTerurutDesc
+     */
+    protected function tentukanBerkasPengajuanSebelumnya(Pengajuan $pengajuan, Collection $berkasSlotTerurutDesc): ?Berkas
+    {
+        if ($berkasSlotTerurutDesc->isEmpty()) {
+            return null;
+        }
+
+        // Prioritas 1: berkas terakhir yang secara eksplisit pernah diajukan / dikembalikan.
+        $pernahDiajukan = $berkasSlotTerurutDesc->first(
+            static fn (Berkas $item): bool => (bool) ($item->metadata[self::META_PERNAH_DIAJUKAN] ?? false) === true
+        );
+        if ($pernahDiajukan instanceof Berkas) {
+            return $pernahDiajukan;
+        }
+
+        // Prioritas 2 (kompatibilitas data lama): pengajuan sudah punya tiket / status non-draf / revisi PA yudisium.
+        $tahapYudisium = $pengajuan->yudisium?->tahap;
+        $tahapYudisiumValue = $tahapYudisium instanceof TahapYudisium ? $tahapYudisium->value : (string) ($tahapYudisium ?? '');
+        $sudahMasukSiklusPengajuan = $pengajuan->status !== StatusPengajuan::Draf
+            || $tahapYudisiumValue === TahapYudisium::RevisiMahasiswa->value
+            || filled($pengajuan->nomor_tiket);
+
+        if (! $sudahMasukSiklusPengajuan) {
+            return null;
+        }
+
+        $kandidat = $berkasSlotTerurutDesc->firstWhere('aktif', true) ?? $berkasSlotTerurutDesc->first();
+
+        return $kandidat instanceof Berkas ? $kandidat : null;
+    }
+
+    /**
+     * Periksa apakah berkas yang ingin dihapus pemohon merupakan dokumen pengajuan sebelumnya
+     * yang wajib dipertahankan sebagai arsip nonaktif saat masa revisi.
+     */
+    protected function harusSimpanSebagaiRiwayatSebelumnya(Berkas $berkas): bool
+    {
+        if (! $berkas->pengajuan_id || ! $berkas->persyaratan_id) {
+            return false;
+        }
+
+        $pengajuan = $berkas->pengajuan()->with('yudisium')->first();
+        if (! $pengajuan instanceof Pengajuan) {
+            return false;
+        }
+
+        $tahapYudisium = $pengajuan->yudisium?->tahap;
+        $tahapYudisiumValue = $tahapYudisium instanceof TahapYudisium ? $tahapYudisium->value : (string) ($tahapYudisium ?? '');
+
+        $dalamMasaRevisi = in_array($pengajuan->status, [StatusPengajuan::PerluRevisi, StatusPengajuan::Ditolak], true)
+            || $tahapYudisiumValue === TahapYudisium::RevisiMahasiswa->value;
+
+        if (! $dalamMasaRevisi) {
+            return false;
+        }
+
+        if ((bool) ($berkas->metadata[self::META_PERNAH_DIAJUKAN] ?? false) === true) {
+            return true;
+        }
+
+        // Kompatibilitas data lama: bila belum ada satupun berkas bertanda pernah_diajukan pada slot ini,
+        // berkas aktif yang sedang dikembalikan tetap dipertahankan sebagai riwayat pengajuan sebelumnya.
+        $adaBertanda = Berkas::query()
+            ->where('pengajuan_id', $pengajuan->id)
+            ->where('persyaratan_id', $berkas->persyaratan_id)
+            ->get()
+            ->contains(static fn (Berkas $item): bool => (bool) ($item->metadata[self::META_PERNAH_DIAJUKAN] ?? false) === true);
+
+        return ! $adaBertanda && (bool) $berkas->aktif;
+    }
+
+    /**
+     * Dapatkan riwayat versi berkas pada sebuah slot persyaratan (maksimal 2 versi unik: terbaru & tepat sebelumnya).
      *
      * @return Collection<int, Berkas>
      */
     public function riwayatVersi(Pengajuan $pengajuan, PersyaratanLayanan $persyaratan): Collection
     {
-        return Berkas::where('pengajuan_id', $pengajuan->id)
+        $berkasSlot = Berkas::where('pengajuan_id', $pengajuan->id)
             ->where('persyaratan_id', $persyaratan->id)
-            ->orderBy('versi', 'desc')
+            ->orderByDesc('versi')
+            ->orderByDesc('id')
             ->get();
+
+        $ringkas = self::ringkasDuaVersiSlot($berkasSlot);
+
+        return new Collection(array_values(array_filter([
+            $ringkas['aktif'],
+            $ringkas['sebelumnya'],
+        ])));
     }
 
     /**
-     * Hapus berkas fisik dan rekord berkas (hanya untuk status draf / belum diajukan).
+     * Hapus berkas fisik dan rekord berkas (atau nonaktifkan sebagai riwayat bila berkas pengajuan sebelumnya saat revisi).
      */
     public function hapusBerkas(Berkas $berkas, ?User $pelaku = null): bool
     {
         $user = $pelaku ?? auth()->user();
 
         return DB::transaction(function () use ($berkas, $user) {
-            if ($berkas->path_privat && Storage::disk('local')->exists($berkas->path_privat)) {
-                Storage::disk('local')->delete($berkas->path_privat);
+            if ($this->harusSimpanSebagaiRiwayatSebelumnya($berkas)) {
+                $metadata = is_array($berkas->metadata) ? $berkas->metadata : [];
+                $metadata[self::META_PERNAH_DIAJUKAN] = true;
+
+                $berkas->aktif = false;
+                $berkas->metadata = $metadata;
+                $berkas->save();
+
+                AuditLog::catat(
+                    aksi: 'hapus_berkas_slot',
+                    objekTipe: 'berkas',
+                    objekId: (string) $berkas->id,
+                    data: [
+                        'nama_asli' => $berkas->nama_asli,
+                        'versi' => $berkas->versi,
+                        'pengajuan_id' => $berkas->pengajuan_id,
+                        'dipertahankan_sebagai_riwayat' => true,
+                    ],
+                    pelaku: $user
+                );
+
+                return true;
             }
 
             AuditLog::catat(
@@ -763,7 +1232,7 @@ class BerkasService
                 pelaku: $user
             );
 
-            return (bool) $berkas->delete();
+            return $this->hapusBerkasInternal($berkas);
         });
     }
 
@@ -786,11 +1255,9 @@ class BerkasService
 
         $jumlahDihapus = 0;
         foreach ($berkasYatim as $berkas) {
-            if ($berkas->path_privat && Storage::disk('local')->exists($berkas->path_privat)) {
-                Storage::disk('local')->delete($berkas->path_privat);
+            if ($this->hapusBerkasInternal($berkas)) {
+                $jumlahDihapus++;
             }
-            $berkas->delete();
-            $jumlahDihapus++;
         }
 
         return $jumlahDihapus;

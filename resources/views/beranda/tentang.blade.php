@@ -155,23 +155,6 @@
                     @endif
                 </div>
             @else
-                <!-- Informasi Panduan Garis Bagan -->
-                <div class="bg-white rounded-2xl border border-[#C9C5BE] p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 text-xs">
-                    <div class="flex items-center gap-2">
-                        <span class="font-bold text-[#191919]">Petunjuk Relasi Bagan Organisasi:</span>
-                    </div>
-                    <div class="flex flex-wrap items-center gap-4 sm:gap-6">
-                        <div class="flex items-center gap-2">
-                            <span class="w-8 h-0.5 bg-[#191919] inline-block"></span>
-                            <span class="font-medium text-[#191919]">Garis Komando (Tegas Hitam)</span>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <span class="w-8 border-b-2 border-dashed border-[#BB080B] inline-block"></span>
-                            <span class="font-medium text-[#BB080B]">Garis Koordinasi (Putus-Putus Merah)</span>
-                        </div>
-                    </div>
-                </div>
-
                 <!-- Bagan Visual Bertingkat -->
                 <div class="bg-[#F0EDE8] rounded-3xl border border-[#C9C5BE] p-6 lg:p-10 shadow-xs space-y-8 overflow-x-auto">
                     <div class="min-w-[700px] max-w-4xl mx-auto space-y-8">

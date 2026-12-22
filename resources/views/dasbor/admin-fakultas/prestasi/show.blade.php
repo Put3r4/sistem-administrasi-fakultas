@@ -105,48 +105,37 @@
                         Pemeriksaan Berkas Asli
                     </h2>
 
-                    <div class="space-y-3">
-                        <div class="p-4 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div>
-                                <span class="text-[10px] uppercase font-bold text-[#66625C]">Sertifikat / Piagam (Wajib)</span>
-                                <p class="text-xs font-bold text-[#191919] mt-0.5">{{ $prestasi->sertifikat?->nama_asli ?? 'Berkas Sertifikat' }}</p>
-                                <p class="text-[10px] text-[#66625C] font-mono mt-0.5">SHA256: {{ substr($prestasi->sertifikat?->hash_sha256 ?? '', 0, 16) }}...</p>
-                            </div>
-                            @if($prestasi->berkas_sertifikat_id)
-                                <div class="flex items-center gap-2">
-                                    <a 
-                                        href="{{ route('berkas.lihat', $prestasi->berkas_sertifikat_id) }}" 
-                                        target="_blank"
-                                        class="min-h-[44px] px-4 py-2 rounded-xl bg-white border border-[#C9C5BE] text-xs font-bold hover:bg-[#E8E5DF] transition-colors inline-flex items-center"
-                                    >
-                                        Pratinjau
-                                    </a>
-                                    <a 
-                                        href="{{ route('berkas.unduh', $prestasi->berkas_sertifikat_id) }}" 
-                                        class="min-h-[44px] px-4 py-2 rounded-xl bg-[#BB080B] text-white text-xs font-bold hover:bg-[#9B0709] transition-colors inline-flex items-center"
-                                    >
-                                        Unduh
-                                    </a>
+                    @php
+                        $sertifikatSebelumnya = $berkasSebelumnyaPerSlot['sertifikat'] ?? null;
+                        $dokumentasiSebelumnya = $berkasSebelumnyaPerSlot['dokumentasi'] ?? null;
+                    @endphp
+                    <div class="space-y-4">
+                        <div class="p-4 rounded-xl border border-slate-warm bg-surface space-y-2">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <strong class="text-xs text-carbon">Sertifikat / Piagam</strong>
+                                    <span class="rounded-sm border border-slate-warm bg-chalk px-1.5 py-0.5 text-xs font-semibold text-carbon-body">Wajib</span>
                                 </div>
-                            @endif
+                                @if($prestasi->sertifikat?->hash_sha256)
+                                    <span class="text-xs text-carbon-muted font-mono">SHA256: {{ substr($prestasi->sertifikat->hash_sha256, 0, 16) }}...</span>
+                                @endif
+                            </div>
+                            <x-daftar-versi-berkas-penilaian
+                                :berkas-aktif="$prestasi->sertifikat"
+                                :berkas-versi="array_values(array_filter([$sertifikatSebelumnya, $prestasi->sertifikat]))"
+                                label-lihat-sebelumnya="Buka Versi Lama"
+                                pesan-kosong="Berkas sertifikat belum diunggah."
+                            />
                         </div>
 
-                        <div class="p-4 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div>
-                                <span class="text-[10px] uppercase font-bold text-[#66625C]">Foto Dokumentasi Kegiatan</span>
-                                <p class="text-xs font-bold text-[#191919] mt-0.5">{{ $prestasi->dokumentasi?->nama_asli ?? 'Tidak ada berkas dokumentasi' }}</p>
-                            </div>
-                            @if($prestasi->berkas_dokumentasi_id)
-                                <div class="flex items-center gap-2">
-                                    <a 
-                                        href="{{ route('berkas.lihat', $prestasi->berkas_dokumentasi_id) }}" 
-                                        target="_blank"
-                                        class="min-h-[44px] px-4 py-2 rounded-xl bg-white border border-[#C9C5BE] text-xs font-bold hover:bg-[#E8E5DF] transition-colors inline-flex items-center"
-                                    >
-                                        Pratinjau
-                                    </a>
-                                </div>
-                            @endif
+                        <div class="p-4 rounded-xl border border-slate-warm bg-surface space-y-2">
+                            <strong class="block text-xs text-carbon">Foto Dokumentasi Kegiatan</strong>
+                            <x-daftar-versi-berkas-penilaian
+                                :berkas-aktif="$prestasi->dokumentasi"
+                                :berkas-versi="array_values(array_filter([$dokumentasiSebelumnya, $prestasi->dokumentasi]))"
+                                label-lihat-sebelumnya="Buka Versi Lama"
+                                pesan-kosong="Tidak ada berkas dokumentasi."
+                            />
                         </div>
                     </div>
                 </div>

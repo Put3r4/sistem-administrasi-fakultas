@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\JenisJabatan;
 use App\Enums\JenisRelasi;
 use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
@@ -86,6 +87,112 @@ class LencanaMenu
     }
 
     /**
+     * Hapus cache lencana sidebar dosen untuk seluruh kombinasi tampilan jabatan utama.
+     */
+    public static function bersihkanDosen(int $userId): void
+    {
+        foreach (['Semua Jabatan', 'Dosen', 'Dosen PA', 'Kaprodi', ''] as $tampilan) {
+            Cache::forget('lencana:'.$userId.':dosen:'.md5($tampilan));
+        }
+    }
+
+    /**
+     * Hapus cache lencana sidebar mahasiswa.
+     */
+    public static function bersihkanMahasiswa(int $userId): void
+    {
+        foreach (['Mahasiswa', 'Semua Jabatan', ''] as $tampilan) {
+            Cache::forget('lencana:'.$userId.':mahasiswa:'.md5($tampilan));
+        }
+    }
+
+    /**
+     * Hapus cache lencana sidebar untuk Admin Fakultas dan Super Admin.
+     */
+    public static function bersihkanAdmin(int $userId): void
+    {
+        $daftarTampilan = array_values(array_unique(array_filter([
+            'Semua Jabatan',
+            'Admin Fakultas',
+            'Super Admin',
+            '',
+            is_string(session('tampilan_peran')) ? session('tampilan_peran') : null,
+        ], static fn (mixed $v): bool => is_string($v))));
+
+        foreach (['admin_fakultas', 'super_admin'] as $kode) {
+            foreach ($daftarTampilan as $tampilan) {
+                Cache::forget('lencana:'.$userId.':'.$kode.':'.md5($tampilan));
+            }
+        }
+    }
+
+    /**
+     * Hapus cache lencana sidebar seluruh staf administrasi aktif (Admin Fakultas & Super Admin).
+     *
+     * @param  iterable<int, User|int>|null  $pengguna
+     */
+    public static function bersihkanStafAdministrasi(?iterable $pengguna = null): void
+    {
+        if ($pengguna === null) {
+            $ids = User::query()
+                ->where('status_akun', StatusAkun::Aktif->value)
+                ->whereHas('perans', fn (Builder $q) => $q->whereIn('kode', [
+                    PeranKode::AdminFakultas->value,
+                    PeranKode::SuperAdmin->value,
+                ]))
+                ->pluck('id');
+
+            foreach ($ids as $id) {
+                static::bersihkanAdmin((int) $id);
+            }
+
+            return;
+        }
+
+        foreach ($pengguna as $item) {
+            $id = $item instanceof User ? (int) $item->id : (int) $item;
+            if ($id > 0) {
+                static::bersihkanAdmin($id);
+            }
+        }
+    }
+
+    /**
+     * Hapus cache lencana sidebar untuk pengguna tertentu di seluruh peran aktifnya.
+     */
+    public static function bersihkanUntukUser(User $user): void
+    {
+        $id = (int) $user->id;
+        static::bersihkanAdmin($id);
+        static::bersihkanDosen($id);
+        static::bersihkanMahasiswa($id);
+
+        $daftarTampilan = array_values(array_unique(array_filter([
+            'Semua Jabatan',
+            'Dekan',
+            'Wakil Dekan',
+            '',
+            is_string(session('tampilan_peran')) ? session('tampilan_peran') : null,
+        ], static fn (mixed $v): bool => is_string($v))));
+
+        $peranAktif = session()->has('peran_aktif')
+            ? str_replace('-', '_', strtolower((string) session('peran_aktif')))
+            : null;
+
+        $daftarKode = array_values(array_unique(array_filter([
+            'dekan',
+            'wakil_dekan',
+            $peranAktif,
+        ])));
+
+        foreach ($daftarKode as $kode) {
+            foreach ($daftarTampilan as $tampilan) {
+                Cache::forget('lencana:'.$id.':'.$kode.':'.md5($tampilan));
+            }
+        }
+    }
+
+    /**
      * @return array<string, int>
      */
     public static function hitungSemua(User $user, string $kodePeran, string $tampilan = 'Semua Jabatan'): array
@@ -111,7 +218,7 @@ class LencanaMenu
             ->count();
 
         $yudisium = PendaftaranYudisium::query()
-            ->whereHas('pengajuan', fn (Builder $q) => $q->where('user_id', $user->id)->bukanDrafAtauDibatalkan())
+            ->whereHas('pengajuan', fn (Builder $q) => $q->where('user_id', $user->id)->where('status', '!=', StatusPengajuan::Dibatalkan->value))
             ->where(function (Builder $q) {
                 $q->where('tahap', TahapYudisium::RevisiMahasiswa->value)
                     ->orWhereHas('pengajuan', fn (Builder $pq) => $pq->where('status', StatusPengajuan::PerluRevisi));
@@ -180,8 +287,23 @@ class LencanaMenu
             ->where('dosen_pa_id', $user->id)
             ->where('status_pa', 'Menunggu')
             ->where('tahap', TahapYudisium::VerifikasiPa)
-            ->whereHas('pengajuan', fn (Builder $q) => $q->bukanDrafAtauDibatalkan())
+            ->whereHas('pengajuan', fn (Builder $q) => $q->where('status', '!=', StatusPengajuan::Dibatalkan->value))
             ->count();
+
+        $yudisiumMenungguKaprodi = 0;
+        if (method_exists($user, 'punyaJabatan') && $user->punyaJabatan(JenisJabatan::Kaprodi)) {
+            $prodiKaprodiIds = $user->cakupanProdiJabatanIds(JenisJabatan::Kaprodi);
+            if ($prodiKaprodiIds !== []) {
+                $yudisiumMenungguKaprodi = PendaftaranYudisium::query()
+                    ->where('status_kaprodi', 'Menunggu')
+                    ->where('tahap', TahapYudisium::MenungguKaprodi)
+                    ->whereHas('pengajuan', function (Builder $q) use ($prodiKaprodiIds) {
+                        $q->where('status', '!=', StatusPengajuan::Dibatalkan->value)
+                            ->whereHas('user.profilMahasiswa', fn (Builder $mq) => $mq->whereIn('prodi_id', $prodiKaprodiIds));
+                    })
+                    ->count();
+            }
+        }
 
         $relasiPa = RelasiAkademik::query()
             ->where('dosen_id', $user->id)
@@ -212,8 +334,8 @@ class LencanaMenu
             'pengajuan-saya' => $pengajuanSaya,
             'konfirmasi-relasi' => $relasiMenunggu,
             'dosen-pa' => $relasiPa,
-            'verifikasi-yudisium' => $yudisiumMenungguPa,
-            // Kaprodi hanya pantau + TTD basah; tidak ada antrean aksi digital.
+            'verifikasi-yudisium' => $yudisiumMenungguPa + $yudisiumMenungguKaprodi,
+            // Antrean pengesahan yudisium Kaprodi ditampilkan pada menu Verifikasi Yudisium agar tidak dihitung ganda.
             'kaprodi' => 0,
             'kepala-lab' => $kepalaLab,
             'peminjaman-ruangan' => $ruangan,

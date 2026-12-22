@@ -33,9 +33,10 @@ class PengajuanPolicy
         if ($pengajuan->adalahDrafAtauDibatalkan()) {
             $pengajuan->loadMissing(['yudisium', 'layanan']);
             $tahap = $pengajuan->yudisium?->tahap;
+            $tahapVal = $tahap instanceof TahapYudisium ? $tahap->value : (string) ($tahap ?? '');
             $drafYudisium = ($pengajuan->layanan?->kode === '15_16' || $pengajuan->layanan?->slug === 'yudisium')
-                && $tahap !== null
-                && $tahap !== TahapYudisium::Persiapan->value;
+                && $tahapVal !== ''
+                && $tahapVal !== TahapYudisium::Persiapan->value;
 
             $dosenTerkait = ($pengajuan->yudisium && (int) $pengajuan->yudisium->dosen_pa_id === (int) $user->id)
                 || ($pengajuan->yudisium && (int) $pengajuan->yudisium->kaprodi_id === (int) $user->id)

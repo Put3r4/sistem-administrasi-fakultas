@@ -539,6 +539,7 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::post('/dasbor/dosen/tugas/yudisium/{pengajuan}/berkas/nilai', [YudisiumVerifikasiController::class, 'nilai'])->name('dasbor.dosen.tugas.yudisium.nilai');
     Route::post('/dasbor/dosen/tugas/yudisium/{pengajuan}/berkas/nilai-massal', [YudisiumVerifikasiController::class, 'nilaiMassal'])->name('dasbor.dosen.tugas.yudisium.nilai-massal');
     Route::post('/dasbor/dosen/tugas/yudisium/{pengajuan}/keputusan-pa', [YudisiumVerifikasiController::class, 'putusPa'])->name('dasbor.dosen.tugas.yudisium.putus-pa');
+    Route::post('/dasbor/dosen/tugas/yudisium/{pengajuan}/keputusan-kaprodi', [YudisiumVerifikasiController::class, 'putusKaprodi'])->name('dasbor.dosen.tugas.yudisium.putus-kaprodi');
     Route::get('/dasbor/dosen/tugas/pembimbing', [TugasJabatanDosenController::class, 'pembimbing'])->name('dasbor.dosen.tugas.pembimbing');
     Route::get('/dasbor/dosen/tugas/pengajuan/{pengajuan}', [TugasJabatanDosenController::class, 'showPengajuan'])->name('dasbor.dosen.tugas.pengajuan.show');
     Route::post('/dasbor/dosen/tugas/pengajuan/{pengajuan}/catatan', [TugasJabatanDosenController::class, 'simpanCatatanInternal'])->name('dasbor.dosen.tugas.pengajuan.catatan');
@@ -601,11 +602,14 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/simpan-penerima', [AntreanVerifikasiController::class, 'simpanPenerima'])->name('dasbor.admin-fakultas.antrean.simpan-penerima');
     Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/edit-isian', [AntreanVerifikasiController::class, 'editIsianFormulir'])->name('dasbor.admin-fakultas.antrean.edit-isian');
     Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/catat-hasil-turnitin', [AntreanVerifikasiController::class, 'catatHasilTurnitin'])->name('dasbor.admin-fakultas.antrean.catat-turnitin');
+    Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/yudisium-kelulusan', [AntreanVerifikasiController::class, 'simpanKelulusanYudisium'])->name('dasbor.admin-fakultas.antrean.yudisium-kelulusan');
 
     Route::get('/dasbor/admin-fakultas/dokumen-terbit', [DokumenController::class, 'indexAdmin'])->name('dasbor.admin-fakultas.dokumen-terbit');
 
     Route::get('/dasbor/admin-fakultas/pembayaran', [PembayaranAdminController::class, 'index'])->name('dasbor.admin-fakultas.pembayaran');
+    Route::get('/dasbor/admin-fakultas/pembayaran/ekspor', [PembayaranAdminController::class, 'ekspor'])->name('dasbor.admin-fakultas.pembayaran.ekspor');
     Route::post('/dasbor/admin-fakultas/pembayaran/{pengajuan}/verifikasi', [PembayaranAdminController::class, 'verifikasi'])->name('dasbor.admin-fakultas.pembayaran.verifikasi');
+    Route::post('/dasbor/admin-fakultas/pembayaran/{pengajuan}/nominal', [PembayaranAdminController::class, 'perbaruiNominal'])->name('dasbor.admin-fakultas.pembayaran.nominal');
     Route::post('/dasbor/admin-fakultas/pembayaran/{pengajuan}/tolak', [PembayaranAdminController::class, 'tolak'])->name('dasbor.admin-fakultas.pembayaran.tolak');
 
     // Modul Tagihan (Admin Fakultas, Super Admin, Dekan & Wakil Dekan)
@@ -986,13 +990,24 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
         ->name('dasbor.super-admin.halaman-statis.update')
         ->middleware(['auth', 'can:akses-super-admin']);
 
-    // Registry Cuti Akademik Super Admin
+    // Registry Cuti Akademik (Super Admin, Admin Fakultas, Dekan, & Wakil Dekan)
+    Route::get('/dasbor/cuti-akademik', [CutiAkademikController::class, 'index'])
+        ->name('dasbor.cuti-akademik')
+        ->middleware(['auth', 'can:lihat-cuti-akademik']);
+    Route::get('/dasbor/cuti-akademik/mahasiswa', [CutiAkademikController::class, 'cariMahasiswa'])
+        ->name('dasbor.cuti-akademik.mahasiswa')
+        ->middleware(['auth', 'can:kelola-cuti-akademik']);
+    Route::post('/dasbor/cuti-akademik', [CutiAkademikController::class, 'store'])
+        ->name('dasbor.cuti-akademik.store')
+        ->middleware(['auth', 'can:kelola-cuti-akademik']);
+
+    // Alias kompatibilitas rute Cuti Akademik Super Admin
     Route::get('/dasbor/super-admin/cuti-akademik', [CutiAkademikController::class, 'index'])
         ->name('dasbor.super-admin.cuti-akademik')
-        ->middleware(['auth', 'can:akses-super-admin']);
+        ->middleware(['auth', 'can:lihat-cuti-akademik']);
     Route::post('/dasbor/super-admin/cuti-akademik', [CutiAkademikController::class, 'store'])
         ->name('dasbor.super-admin.cuti-akademik.store')
-        ->middleware(['auth', 'can:akses-super-admin']);
+        ->middleware(['auth', 'can:kelola-cuti-akademik']);
 
     // Pengaturan Sistem Terpusat Super Admin (M7-3)
     Route::get('/dasbor/super-admin/pengaturan-sistem', [PengaturanSistemController::class, 'index'])
@@ -1014,6 +1029,10 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::post('/dasbor/periode-akademik', [PeriodeAkademikController::class, 'storePeriode'])
         ->name('dasbor.periode-akademik.store')
         ->middleware(['auth', 'can:kelola-periode-akademik']);
+
+    Route::put('/dasbor/periode-akademik/penomoran-surat', [PeriodeAkademikController::class, 'simpanPenomoranSurat'])
+        ->name('dasbor.periode-akademik.penomoran.update')
+        ->middleware(['auth', 'can:kelola-penomoran-surat']);
 
     Route::put('/dasbor/periode-akademik/{periode}', [PeriodeAkademikController::class, 'updatePeriode'])
         ->name('dasbor.periode-akademik.update')

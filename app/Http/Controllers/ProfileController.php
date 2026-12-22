@@ -8,18 +8,17 @@ use App\Enums\KolomIdentitas;
 use App\Enums\PeranKode;
 use App\Enums\StatusRelasi;
 use App\Models\AuditLog;
-use App\Models\Berkas;
 use App\Models\BerkasProfil;
 use App\Models\PermohonanPerubahanData;
 use App\Models\Prodi;
 use App\Models\ProfilMahasiswa;
+use App\Services\BerkasService;
 use App\Services\PerubahanDataService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password;
 use Illuminate\View\View;
 
@@ -192,55 +191,22 @@ class ProfileController extends Controller
         }
 
         $request->validate([
-            'foto_ktm' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:10240'],
+            'foto_ktm' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
         ], [
             'foto_ktm.required' => 'Berkas Foto KTM wajib dipilih terlebih dahulu.',
             'foto_ktm.file' => 'Berkas Foto KTM tidak valid.',
             'foto_ktm.mimes' => 'Berkas KTM harus berformat JPG, JPEG, PNG, atau PDF.',
-            'foto_ktm.max' => 'Ukuran berkas KTM maksimal 10 MB.',
+            'foto_ktm.max' => 'Ukuran berkas KTM maksimal 2 MB.',
         ]);
 
         $file = $request->file('foto_ktm');
 
-        DB::transaction(function () use ($user, $file) {
-            $riwayatSebelumnya = BerkasProfil::where('user_id', $user->id)
-                ->where('jenis', JenisBerkas::Ktm->value)
-                ->with('berkas')
-                ->get();
-
-            foreach ($riwayatSebelumnya as $item) {
-                if ($item->berkas && $item->berkas->aktif) {
-                    $item->berkas->update(['aktif' => false]);
-                }
-            }
-
-            $versiBaru = $riwayatSebelumnya->count() + 1;
-            $ext = $file->getClientOriginalExtension() ?: 'bin';
-            $randomName = Str::random(40).'.'.$ext;
-            $pathPrivat = $file->storeAs('berkas/identitas', $randomName, 'local');
-            $hashSha256 = hash_file('sha256', $file->getRealPath());
-
-            $berkas = Berkas::create([
-                'pengajuan_id' => null,
-                'persyaratan_id' => null,
-                'jenis' => JenisBerkas::Ktm,
-                'versi' => $versiBaru,
-                'aktif' => true,
-                'path_privat' => $pathPrivat,
-                'nama_asli' => $file->getClientOriginalName(),
-                'mime' => $file->getClientMimeType() ?: 'application/octet-stream',
-                'ukuran' => $file->getSize(),
-                'hash_sha256' => $hashSha256,
-                'sensitif' => true,
-                'diunggah_oleh' => $user->id,
-            ]);
-
-            BerkasProfil::create([
-                'user_id' => $user->id,
-                'jenis' => JenisBerkas::Ktm->value,
-                'periode_id' => null,
-                'berkas_id' => $berkas->id,
-            ]);
+        DB::transaction(function () use ($user, $file): void {
+            $berkas = app(BerkasService::class)->simpanBerkasProfil(
+                file: $file,
+                user: $user,
+                jenisBerkas: JenisBerkas::Ktm,
+            );
 
             AuditLog::catat(
                 'unggah_ktm_profil',
@@ -248,7 +214,7 @@ class ProfileController extends Controller
                 (string) $user->id,
                 [
                     'berkas_id' => $berkas->id,
-                    'versi' => $versiBaru,
+                    'versi' => $berkas->versi,
                     'nama_asli' => $berkas->nama_asli,
                 ],
                 $user

@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Enums\JenisJabatan;
 use App\Enums\StatusPengajuan;
 use App\Enums\TahapYudisium;
 use App\Models\Berkas;
+use App\Models\JabatanDosen;
 use App\Models\Layanan;
 use App\Models\Pengajuan;
 use App\Models\PeriodeAkademik;
@@ -286,6 +288,13 @@ class ValidasiIpkSemuaLayananTest extends TestCase
     {
         $layananYudisium = Layanan::where('kode', '15_16')->firstOrFail();
         $pa = User::factory()->dosen()->create();
+        $kaprodi = User::factory()->dosen()->create();
+        JabatanDosen::create([
+            'dosen_id' => $kaprodi->id,
+            'prodi_id' => $this->mahasiswa->profilMahasiswa->prodi_id,
+            'jenis' => JenisJabatan::Kaprodi->value,
+            'mulai' => now()->subMonth()->toDateString(),
+        ]);
 
         $pengajuan = Pengajuan::factory()->draf()->create([
             'layanan_id' => $layananYudisium->id,
@@ -403,7 +412,7 @@ class ValidasiIpkSemuaLayananTest extends TestCase
 
         $persetujuan = PersetujuanDosenPaYudisium::where('pengajuan_id', $pengajuan->id)->firstOrFail();
         $this->assertSame('2.00', (string) $persetujuan->ipk_riil);
-        $this->assertSame(TahapYudisium::SiapDiajukan, $pendaftaran->fresh()->tahap);
+        $this->assertSame(TahapYudisium::MenungguKaprodi, $pendaftaran->fresh()->tahap);
 
         // Setujui ulang: kembalikan ke VerifikasiPa dan regenerasi form (hapus dokumen cetak lama)
         $pendaftaran->fresh()->update([

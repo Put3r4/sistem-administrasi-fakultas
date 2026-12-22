@@ -16,11 +16,6 @@
                 <h1 class="text-xl sm:text-2xl font-black text-[#191919] tracking-tight mt-0.5">
                     Pusat Pengumuman Fakultas
                 </h1>
-                <p class="text-xs text-[#66625C] mt-1">
-                    {{ $bisaKelola
-                        ? 'Lihat pengumuman aktif atau buat dan jadwalkan pengumuman baru untuk dikirim ke notifikasi peran tertentu (Zona Waktu WITA).'
-                        : 'Daftar pengumuman resmi fakultas yang aktif dan ditujukan untuk peran Anda.' }}
-                </p>
             </div>
 
             @if($bisaKelola)

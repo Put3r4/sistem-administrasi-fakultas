@@ -49,15 +49,9 @@
         $isPerluPerbaikan = in_array($pengajuan->status->value, ['Perlu Revisi', 'Ditolak'], true);
         $bisaBatalkan = in_array($pengajuan->status->value, ['Draf', 'Diajukan', 'Perlu Revisi', 'Ditolak'], true);
         
-        $linimasaData = $pengajuan->linimasa->map(function($l) {
-            return [
-                'status' => $l->status_ke ?? 'Proses',
-                'judul' => $l->aksi,
-                'waktu' => $l->created_at ? $l->created_at->setTimezone('Asia/Makassar')->format('d/m/Y · H:i').' WITA' : '-',
-                'aktor' => $l->pelaku?->name ?? 'Sistem FRS',
-                'catatan' => $l->catatan,
-            ];
-        })->toArray();
+        $linimasaData = $pengajuan->linimasa
+            ->map(fn ($l) => $pengajuan->formatEntriLinimasa($l))
+            ->toArray();
     @endphp
 
     <div class="space-y-6 max-w-5xl mx-auto">
@@ -299,29 +293,33 @@
                             $statusBadge = $statusItem?->status?->value ?? 'Menunggu';
                             $badgeStatus = $statusBadge === 'Ditolak' ? 'perlu_revisi' : $statusBadge;
                         @endphp
-                        <div class="p-4 rounded-xl border border-[#C9C5BE] flex flex-col md:flex-row md:items-center justify-between gap-3">
-                            <div class="space-y-1">
-                                <div class="flex items-center gap-2">
-                                    <strong class="text-xs text-[#191919]">{{ $syarat->nama_persyaratan }}</strong>
+                        <div class="p-4 rounded-xl border border-slate-warm bg-surface flex flex-col md:flex-row md:items-start justify-between gap-3">
+                            <div class="space-y-2 flex-1 min-w-0">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <strong class="text-xs text-carbon">{{ $syarat->nama_persyaratan }}</strong>
                                     <x-badge :status="$badgeStatus" ukuran="sm" />
                                 </div>
-                                <p class="text-[11px] text-neutral-500">
+                                <p class="text-[11px] text-carbon-muted">
                                     Format: {{ $syarat->format_diizinkan }} &bull; Maks: {{ $syarat->ukuran_maks_mb }} MB
                                 </p>
                                 @if($berkasItem)
-                                    <div class="flex flex-wrap items-center gap-3 text-xs text-neutral-600 pt-1">
-                                        <span class="font-medium text-[#191919]">{{ $berkasItem->nama_asli }}</span>
-                                        <span class="font-mono">({{ $berkasItem->ukuranTerformat() }})</span>
-                                        <a href="{{ route('berkas.lihat', $berkasItem->id) }}" target="_blank" rel="noopener" class="text-[#1B4D89] font-semibold hover:underline">
-                                            Lihat Berkas
-                                        </a>
+                                    <div class="space-y-2 rounded-md border border-slate-subtle bg-carrara/50 p-3 text-xs text-carbon-muted">
+                                        <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                                            <span class="font-medium text-carbon break-all">{{ $berkasItem->nama_asli }}</span>
+                                            <span class="font-mono text-carbon-muted tabular-nums">({{ $berkasItem->ukuranTerformat() }})</span>
+                                        </div>
+                                        <x-aksi-berkas
+                                            :lihat-url="route('berkas.lihat', $berkasItem->id)"
+                                            :unduh-url="route('berkas.unduh', $berkasItem->id)"
+                                            label-lihat="Lihat Berkas"
+                                        />
                                     </div>
                                 @else
-                                    <span class="text-xs text-neutral-400 italic">Belum ada berkas terunggah.</span>
+                                    <span class="block text-xs text-carbon-muted italic">Belum ada berkas terunggah.</span>
                                 @endif
 
                                 @if($statusItem && $statusItem->catatan_revisi)
-                                    <div class="mt-2 text-xs p-2.5 rounded-lg bg-[#FEF7E8] text-[#945B00] border border-[#F7DCB0]">
+                                    <div class="mt-2 rounded-md border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning">
                                         <strong>Catatan Revisi:</strong> {{ $statusItem->catatan_revisi }}
                                     </div>
                                 @endif
@@ -331,7 +329,7 @@
                                 <div class="shrink-0">
                                     <form method="POST" action="{{ route('berkas.unggah', ['persyaratan' => $syarat->id, 'pengajuan' => $pengajuan->id]) }}" enctype="multipart/form-data">
                                         @csrf
-                                        <label class="px-3 py-1.5 rounded-lg bg-[#945B00] text-white text-xs font-semibold cursor-pointer hover:bg-[#7A4B00] inline-block transition-colors">
+                                        <label class="inline-flex min-h-10 sm:min-h-9 items-center justify-center rounded-md bg-status-warning px-3 py-1.5 text-xs font-semibold text-surface cursor-pointer hover:bg-status-warning/90 transition-colors">
                                             Unggah Ulang
                                             <input type="file" name="berkas" class="hidden" onchange="this.form.submit()">
                                         </label>

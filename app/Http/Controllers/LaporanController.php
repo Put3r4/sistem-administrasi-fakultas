@@ -44,7 +44,9 @@ class LaporanController extends Controller
             StatusPengajuan::Diterbitkan->value,
         ])->count();
         $totalDitolak = Pengajuan::where('status', StatusPengajuan::Ditolak->value)->count();
-        $totalDokumenSah = Dokumen::where('status', StatusDokumen::Sah->value)->count();
+        $totalDokumenSah = Dokumen::where('status', StatusDokumen::Sah->value)
+            ->bukanSuratPersetujuanYudisium()
+            ->count();
 
         // Rekapitulasi per Program Studi
         $daftarProdi = Prodi::orderBy('id')->get();

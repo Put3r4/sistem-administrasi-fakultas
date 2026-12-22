@@ -139,6 +139,40 @@ class LogTrailYudisiumTest extends TestCase
         $respons->assertOk();
         $respons->assertSee('Jejak Kegiatan');
         $respons->assertSee('Kirim Data Yudisium ke Dosen PA');
+        $respons->assertSee('Verifikasi PA');
         $respons->assertSee('Siap diverifikasi.');
+        $respons->assertDontSee('>Draf<', false);
+    }
+
+    public function test_log_aktivitas_yudisium_tidak_menampilkan_lencana_draf_pada_keputusan_pa_dan_kaprodi(): void
+    {
+        $entries = [
+            ['aksi' => 'Kirim Data Yudisium ke Dosen PA', 'label' => 'Verifikasi PA'],
+            ['aksi' => 'Keputusan PA: Disetujui → menunggu verifikasi Kaprodi', 'label' => 'Disetujui PA'],
+            ['aksi' => 'Keputusan Kaprodi: Disetujui → Surat Persetujuan Yudisium terbit otomatis', 'label' => 'Disetujui Kaprodi'],
+            ['aksi' => 'Keputusan Kaprodi: Dikembalikan ke Mahasiswa (perlu revisi)', 'label' => 'Revisi Mahasiswa'],
+            ['aksi' => 'Aktivitas Lainnya', 'label' => null],
+        ];
+
+        foreach ($entries as $idx => $item) {
+            LinimasaPengajuan::create([
+                'pengajuan_id' => $this->pengajuan->id,
+                'status_dari' => StatusPengajuan::Draf->value,
+                'status_ke' => StatusPengajuan::Draf->value,
+                'pelaku_id' => $this->pa->id,
+                'peran_pelaku' => 'dosen',
+                'aksi' => $item['aksi'],
+                'catatan' => null,
+                'created_at' => now()->addMinutes($idx + 1),
+            ]);
+        }
+
+        $cuplikan = $this->pengajuan->fresh(['layanan', 'linimasa.pelaku'])->cuplikanLinimasa(5);
+
+        foreach ($entries as $idx => $expected) {
+            $actual = $cuplikan['items'][$idx];
+            $this->assertNotSame('Draf', $actual['status']);
+            $this->assertSame($expected['label'], $actual['label']);
+        }
     }
 }

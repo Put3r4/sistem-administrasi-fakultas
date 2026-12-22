@@ -5,12 +5,19 @@
 <div class="relative pl-6 space-y-6 before:absolute before:left-[11px] before:top-2 before:bottom-2 before:w-0.5 before:bg-[#C9C5BE]">
     @forelse($items as $i)
         @php
-            $statusKode = str_replace(' ', '_', strtolower(trim((string) ($i['status'] ?? 'diajukan'))));
-            $dotColor = match($statusKode) {
-                'disetujui', 'diterbitkan', 'sah', 'selesai', 'aktif', 'dikonfirmasi' => 'bg-[#1E6B37] ring-[#B6DFCA]',
-                'ditolak', 'dibatalkan', 'terlambat' => 'bg-[#BB080B] ring-[#F8B4B4]',
-                'perlu_revisi', 'menunggu', 'menunggu_verifikasi_selesai', 'menunggu_konfirmasi', 'dikembalikan', 'selesai_catatan' => 'bg-[#945B00] ring-[#F7DCB0]',
-                default => 'bg-[#1B4D89] ring-[#BCD8FA]', // info / diajukan / dalam_verifikasi / digunakan / dipinjam
+            $statusKode = str_replace(' ', '_', strtolower(trim((string) ($i['status'] ?? ''))));
+            $varianDot = $i['varian'] ?? null;
+            $dotColor = match($varianDot) {
+                'sukses' => 'bg-[#1E6B37] ring-[#B6DFCA]',
+                'bahaya' => 'bg-[#BB080B] ring-[#F8B4B4]',
+                'peringatan' => 'bg-[#945B00] ring-[#F7DCB0]',
+                'info' => 'bg-[#1B4D89] ring-[#BCD8FA]',
+                default => match($statusKode) {
+                    'disetujui', 'diterbitkan', 'sah', 'selesai', 'aktif', 'dikonfirmasi', 'sesuai' => 'bg-[#1E6B37] ring-[#B6DFCA]',
+                    'ditolak', 'dibatalkan', 'terlambat' => 'bg-[#BB080B] ring-[#F8B4B4]',
+                    'perlu_revisi', 'menunggu', 'menunggu_verifikasi_selesai', 'menunggu_konfirmasi', 'dikembalikan', 'selesai_catatan' => 'bg-[#945B00] ring-[#F7DCB0]',
+                    default => 'bg-[#1B4D89] ring-[#BCD8FA]', // info / diajukan / dalam_verifikasi / digunakan / dipinjam
+                },
             };
         @endphp
 
@@ -20,10 +27,10 @@
 
             <div class="bg-white border border-[#C9C5BE] rounded-xl p-4 shadow-xs">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-2">
-                    <div class="flex items-center gap-2">
+                    <div class="flex flex-wrap items-center gap-2">
                         <span class="text-sm font-semibold text-[#191919]">{{ $i['judul'] ?? \Illuminate\Support\Str::title(str_replace('_', ' ', (string) ($i['status'] ?? 'Proses'))) }}</span>
-                        @if(isset($i['status']))
-                            <x-badge :status="$i['status']" ukuran="sm" />
+                        @if(! empty($i['status']) || ! empty($i['label']))
+                            <x-badge :status="$i['status'] ?? null" :label="$i['label'] ?? null" :varian="$i['varian'] ?? null" ukuran="sm" />
                         @endif
                     </div>
                     <time class="text-xs text-neutral-500 tabular-nums font-medium">{{ $i['waktu'] ?? '-' }}</time>

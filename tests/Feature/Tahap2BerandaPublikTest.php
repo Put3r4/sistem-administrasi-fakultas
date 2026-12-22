@@ -88,9 +88,10 @@ class Tahap2BerandaPublikTest extends TestCase
         $response->assertSee('Teknik Industri');
         $response->assertSee('Teknik Mesin');
 
-        // Petunjuk Garis
-        $response->assertSee('Garis Komando (Tegas Hitam)');
-        $response->assertSee('Garis Koordinasi (Putus-Putus Merah)');
+        // Petunjuk Relasi Bagan telah dihapus
+        $response->assertDontSee('Petunjuk Relasi Bagan Organisasi:');
+        $response->assertDontSee('Garis Komando (Tegas Hitam)');
+        $response->assertDontSee('Garis Koordinasi (Putus-Putus Merah)');
 
         $response->assertDontSee('siakad.uts.ac.id');
     }

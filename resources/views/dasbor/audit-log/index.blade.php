@@ -28,7 +28,7 @@
                 label="Aktivitas"
                 name="aksi"
                 type="select"
-                :options="collect(['' => 'Semua aksi'])->merge(collect($daftarAksi)->mapWithKeys(fn ($a) => [$a => $a]))->all()"
+                :options="collect(['' => 'Semua aksi'])->merge($daftarAksi)->all()"
                 autosubmit
             />
             <x-filter-field label="Pelaku" name="pelaku" type="search" placeholder="Nama atau ID pengguna..." />
@@ -89,8 +89,8 @@
                             @endif
                         </td>
                         <td class="px-4 py-3.5 whitespace-nowrap">
-                            <span class="inline-block px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-neutral-100 text-neutral-800 border border-neutral-300">
-                                {{ $log->aksi }}
+                            <span class="inline-block px-2.5 py-1 rounded-full text-[11px] font-semibold bg-chalk text-carbon border border-slate-warm">
+                                {{ $log->aksi_label }}
                             </span>
                         </td>
                         <td class="px-4 py-3.5 whitespace-nowrap text-neutral-700">
@@ -142,7 +142,7 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 p-4 rounded-2xl bg-[#F0EDE8]/50 border border-[#C9C5BE]">
                     <div>
                         <span class="block text-[10px] font-bold text-neutral-500 uppercase tracking-wider">Aktivitas / Aksi:</span>
-                        <p class="font-bold text-sm text-[#191919] mt-0.5" x-text="logTerpilih ? logTerpilih.aksi : ''"></p>
+                        <p class="font-bold text-sm text-carbon mt-0.5" x-text="logTerpilih ? (logTerpilih.aksi_label || logTerpilih.aksi) : ''"></p>
                     </div>
                     <div>
                         <span class="block text-[10px] font-bold text-neutral-500 uppercase tracking-wider">Pelaku Tindakan:</span>

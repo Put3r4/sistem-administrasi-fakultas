@@ -40,7 +40,8 @@ class PengajuanDiajukan extends Notification
             'nomor_tiket' => $tiket,
             'pemohon' => $pemohon,
             'layanan' => $layanan,
-            'tautan' => route('dasbor.mahasiswa.pengajuan.show', $this->pengajuan->id),
+            'tipe' => 'info',
+            'tautan' => route('dasbor.admin-fakultas.antrean.show', $this->pengajuan->id),
             'waktu' => now()->toIso8601String(),
         ];
     }

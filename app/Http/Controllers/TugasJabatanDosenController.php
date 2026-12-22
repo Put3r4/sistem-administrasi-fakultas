@@ -90,7 +90,7 @@ class TugasJabatanDosenController extends Controller
             $yudisiumMenunggu = PendaftaranYudisium::where('dosen_pa_id', $user->id)
                 ->where('status_pa', 'Menunggu')
                 ->where('tahap', TahapYudisium::VerifikasiPa)
-                ->whereHas('pengajuan', fn ($q) => $q->bukanDrafAtauDibatalkan())
+                ->whereHas('pengajuan', fn ($q) => $q->where('status', '!=', StatusPengajuan::Dibatalkan->value))
                 ->count();
             $mhsPaAktif = count($this->mahasiswaRelasiIds($user, [JenisRelasi::Pa->value]));
 
@@ -224,7 +224,8 @@ class TugasJabatanDosenController extends Controller
             'pengajuan.persetujuanDosenPaYudisium',
         ])
             ->where('dosen_pa_id', $user->id)
-            ->whereHas('pengajuan', fn ($q) => $q->bukanDrafAtauDibatalkan())
+            ->where('tahap', '!=', TahapYudisium::Persiapan->value)
+            ->whereHas('pengajuan', fn ($q) => $q->where('status', '!=', StatusPengajuan::Dibatalkan->value))
             ->orderByRaw("CASE WHEN status_pa = 'Menunggu' THEN 1 ELSE 2 END")
             ->latest('id')
             ->paginate(10, ['*'], 'page_yudisium')
@@ -262,7 +263,7 @@ class TugasJabatanDosenController extends Controller
         $menungguForm06 = PendaftaranYudisium::where('dosen_pa_id', $user->id)
             ->where('status_pa', 'Menunggu')
             ->where('tahap', TahapYudisium::VerifikasiPa)
-            ->whereHas('pengajuan', fn ($q) => $q->bukanDrafAtauDibatalkan())
+            ->whereHas('pengajuan', fn ($q) => $q->where('status', '!=', StatusPengajuan::Dibatalkan->value))
             ->count();
 
         return view('dasbor.dosen.tugas.pa', [
@@ -403,7 +404,17 @@ class TugasJabatanDosenController extends Controller
         $user = auth()->user();
         abort_unless($user && $user->punyaPeran(PeranKode::Dosen), 403, 'Akses khusus peran Dosen aktif.');
 
-        if ($pengajuan->adalahDrafAtauDibatalkan()) {
+        $pengajuan->loadMissing(['yudisium', 'layanan']);
+        $tahapYudisiumAwal = $pengajuan->yudisium?->tahap;
+        $tahapVal = $tahapYudisiumAwal instanceof TahapYudisium
+            ? $tahapYudisiumAwal->value
+            : (string) ($tahapYudisiumAwal ?? '');
+        $bolehTinjauDrafYudisium = $pengajuan->status === StatusPengajuan::Draf
+            && ($pengajuan->layanan?->kode === '15_16' || $pengajuan->layanan?->slug === 'yudisium')
+            && $tahapVal !== ''
+            && $tahapVal !== TahapYudisium::Persiapan->value;
+
+        if ($pengajuan->adalahDrafAtauDibatalkan() && ! $bolehTinjauDrafYudisium) {
             abort(403, 'Pengajuan berstatus Draf atau Dibatalkan tidak dapat ditinjau.');
         }
 

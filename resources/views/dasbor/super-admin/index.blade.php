@@ -197,7 +197,7 @@
                             'waktu' => $l->created_at->setTimezone('Asia/Makassar')->format('d/m/Y · H:i:s') . ' WITA (GMT+8)',
                             'pengguna' => $l->nama_pelaku ?: ($l->user?->nama ?? 'Sistem'),
                             'peran' => $l->user?->perans->first()?->nama ?? 'Sistem',
-                            'aksi' => $l->aksi,
+                            'aksi' => $l->aksi_label,
                             'ip' => $l->ip_hash ? substr($l->ip_hash, 0, 10) . '...' : '-',
                         ];
                     })->toArray();

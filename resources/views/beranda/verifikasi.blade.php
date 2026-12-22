@@ -221,6 +221,40 @@
                                     <span class="font-semibold text-[#191919]">{{ $hasil['universitas_tujuan'] }}</span>
                                 </div>
                                 @endif
+                                @if(!empty($hasil['yudisium_ringkasan']))
+                                @php $modeKaprodiDigital = !empty($hasil['yudisium_ringkasan']['mode_kaprodi_digital']); @endphp
+                                <div class="p-3 bg-white rounded-xl border border-[#C9C5BE] space-y-1.5 mt-2">
+                                    <span class="text-[11px] font-bold uppercase tracking-wider text-[#66625C] block">{{ $modeKaprodiDigital ? 'Ringkasan Pengesahan Yudisium' : 'Ringkasan Verifikasi Dosen PA' }}</span>
+                                    <div class="grid grid-cols-2 gap-2 text-xs">
+                                        <div>
+                                            <span class="text-[#66625C] block text-[11px]">IPK Riil</span>
+                                            <span class="font-bold text-[#191919] tabular-nums">{{ $hasil['yudisium_ringkasan']['ipk_riil'] }}</span>
+                                        </div>
+                                        <div>
+                                            <span class="text-[#66625C] block text-[11px]">Total SKS Riil</span>
+                                            <span class="font-bold text-[#191919] tabular-nums">{{ $hasil['yudisium_ringkasan']['sks_riil'] }}</span>
+                                        </div>
+                                    </div>
+                                    <div class="text-xs text-[#403E3B]">
+                                        Status PA: <strong class="text-[#1E6B37]">{{ $hasil['yudisium_ringkasan']['status_pa'] }}</strong>
+                                        &middot; Checklist: <strong class="text-[#191919]">{{ $hasil['yudisium_ringkasan']['checklist_lengkap'] ? 'Lengkap' : 'Belum Lengkap' }}</strong>
+                                    </div>
+                                    <div class="text-[11px] text-[#66625C]">
+                                        Waktu Persetujuan PA: <strong class="text-[#191919] tabular-nums">{{ $hasil['yudisium_ringkasan']['waktu_pa'] }}</strong>
+                                    </div>
+                                    <div class="text-[11px] text-[#66625C]">
+                                        {{ $modeKaprodiDigital ? 'Kaprodi (QR Digital)' : 'Kaprodi (TTD Basah)' }}: <strong class="text-[#191919]">{{ $hasil['yudisium_ringkasan']['kaprodi_nama'] }}</strong>
+                                        @if(!empty($hasil['yudisium_ringkasan']['kaprodi_nidn']) && $hasil['yudisium_ringkasan']['kaprodi_nidn'] !== '-')
+                                            (NIDN {{ $hasil['yudisium_ringkasan']['kaprodi_nidn'] }})
+                                        @endif
+                                    </div>
+                                    @if($modeKaprodiDigital && !empty($hasil['yudisium_ringkasan']['waktu_kaprodi']) && $hasil['yudisium_ringkasan']['waktu_kaprodi'] !== '-')
+                                        <div class="text-[11px] text-[#66625C]">
+                                            Waktu Pengesahan Kaprodi: <strong class="text-[#191919] tabular-nums">{{ $hasil['yudisium_ringkasan']['waktu_kaprodi'] }}</strong>
+                                        </div>
+                                    @endif
+                                </div>
+                                @endif
                                 @if(!empty($hasil['turnitin_hasil']))
                                 <div class="p-3 bg-white rounded-xl border border-[#C9C5BE] space-y-1 mt-2">
                                     <span class="text-[11px] font-bold uppercase tracking-wider text-[#66625C] block">Hasil Pemeriksaan Uji Kemiripan:</span>

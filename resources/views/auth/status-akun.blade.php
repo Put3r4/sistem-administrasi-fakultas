@@ -156,14 +156,15 @@
                         <span class="col-span-2 font-mono font-medium text-[#191919]">: {{ $currentUser?->created_at ? $currentUser->created_at->format('d/m/Y · H.i') . ' WITA' : '09/11/2026 · 08.45 WITA' }}</span>
                     </div>
                     @if(isset($berkas) && $berkas)
-                        <div class="grid grid-cols-3 gap-1 pt-1 border-t border-[#C9C5BE]/40">
-                            <span class="text-[#66625C]">Berkas Terlampir</span>
-                            <span class="col-span-2 font-medium text-[#BB080B]">
-                                <a href="{{ route('berkas.lihat', $berkas->id) }}" target="_blank" class="hover:underline flex items-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] rounded">
-                                    <span>{{ $berkas->nama_asli }}</span>
-                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
-                                </a>
-                            </span>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-warm/40 items-start">
+                            <span class="text-carbon-muted">Berkas Terlampir</span>
+                            <div class="sm:col-span-2 space-y-2 min-w-0">
+                                <span class="block font-medium text-carbon break-all">{{ $berkas->nama_asli }}</span>
+                                <x-aksi-berkas
+                                    :lihat-url="route('berkas.lihat', $berkas->id)"
+                                    label-lihat="Lihat Berkas"
+                                />
+                            </div>
                         </div>
                     @endif
                 </div>
@@ -313,13 +314,14 @@
                         @endif
 
                         <div>
-                            <label class="font-bold text-[#191919] block mb-1">Unggah Berkas Baru (KTM / Bukti Identitas) <span class="text-[#66625C] font-normal">(Maks. 10 MB, JPG/PNG/PDF)</span></label>
-                            <input 
-                                type="file" 
-                                name="berkas" 
-                                accept=".jpg,.jpeg,.png,.pdf" 
-                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] bg-white text-[#191919] text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#E8E5DF] file:text-[#403E3B] hover:file:bg-[#C9C5BE]"
-                            >
+                            <label class="font-bold text-[#191919] block mb-1">Unggah Berkas Baru (KTM / Bukti Identitas) <span class="text-[#66625C] font-normal">(Opsional)</span></label>
+                            <x-unggah-berkas 
+                                name="berkas"
+                                label=""
+                                :max-mb="2"
+                                bantuan="Format JPG, JPEG, PNG, atau PDF (Maks. 2 MB)"
+                                :galat="$errors->first('berkas')"
+                            />
                         </div>
 
                         <div class="pt-2 flex items-center gap-2">

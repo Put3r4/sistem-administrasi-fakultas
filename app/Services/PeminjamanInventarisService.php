@@ -122,6 +122,24 @@ class PeminjamanInventarisService
                 'status' => StatusPeminjamanInventaris::Diajukan,
             ]);
 
+            $berkasService = app(BerkasService::class);
+            if ($peminjaman->surat_pengantar_berkas_id) {
+                $berkasService->perbaruiMetadataBerkas((int) $peminjaman->surat_pengantar_berkas_id, [
+                    'peminjaman_jenis' => 'inventaris',
+                    'peminjaman_id' => (int) $peminjaman->id,
+                    'slot' => 'surat_pengantar',
+                    BerkasService::META_PERNAH_DIAJUKAN => true,
+                ]);
+            }
+            if ($peminjaman->selfie_mulai_berkas_id) {
+                $berkasService->perbaruiMetadataBerkas((int) $peminjaman->selfie_mulai_berkas_id, [
+                    'peminjaman_jenis' => 'inventaris',
+                    'peminjaman_id' => (int) $peminjaman->id,
+                    'slot' => 'selfie_mulai',
+                    BerkasService::META_PERNAH_DIAJUKAN => true,
+                ]);
+            }
+
             foreach ($items as $item) {
                 $detail = DetailPeminjamanInventaris::create([
                     'peminjaman_id' => $peminjaman->id,
@@ -433,6 +451,14 @@ class PeminjamanInventarisService
                 ]);
             }
 
+            $penilaianLama = is_array($locked->penilaian_berkas) ? $locked->penilaian_berkas : [];
+            $suratPengantarLamaId = $locked->surat_pengantar_berkas_id !== null
+                ? (int) $locked->surat_pengantar_berkas_id
+                : null;
+            $suratArsipLamaId = isset($penilaianLama['surat_pengantar']['berkas_id'])
+                ? (int) $penilaianLama['surat_pengantar']['berkas_id']
+                : null;
+
             $dataUpdate = [
                 'status' => StatusPeminjamanInventaris::Diajukan,
                 'alasan_penolakan' => null,
@@ -449,6 +475,18 @@ class PeminjamanInventarisService
             $statusLama = $locked->status->value;
             $locked->update($dataUpdate);
 
+            if ($suratPengantarBerkasId !== null) {
+                $this->sinkronkanDuaBerkasSlot(
+                    peminjamanId: (int) $locked->id,
+                    slot: 'surat_pengantar',
+                    berkasBaruId: (int) $suratPengantarBerkasId,
+                    berkasSebelumnyaId: $suratPengantarLamaId !== null && $suratPengantarLamaId !== (int) $suratPengantarBerkasId
+                        ? $suratPengantarLamaId
+                        : null,
+                    berkasTambahanIds: array_values(array_filter([$suratPengantarLamaId, $suratArsipLamaId])),
+                );
+            }
+
             RiwayatPeminjaman::catat(
                 jenis: 'inventaris',
                 peminjamanId: $locked->id,
@@ -457,6 +495,13 @@ class PeminjamanInventarisService
                 pelaku: $pemohon,
                 catatan: 'Pemohon mengirim ulang setelah perbaikan berkas.'
             );
+
+            DB::afterCommit(function () use ($locked) {
+                NotifikasiPeminjaman::keVerifikator(
+                    $locked->fresh() ?? $locked,
+                    PeminjamanPerluAksiVerifikator::AKSI_REVISI_DIKIRIM_ULANG
+                );
+            });
 
             return $locked;
         });
@@ -914,6 +959,13 @@ class PeminjamanInventarisService
                 'selfie_mulai_berkas_id' => $selfieBerkas->id,
             ]);
 
+            app(BerkasService::class)->perbaruiMetadataBerkas((int) $selfieBerkas->id, [
+                'peminjaman_jenis' => 'inventaris',
+                'peminjaman_id' => (int) $locked->id,
+                'slot' => 'selfie_mulai',
+                BerkasService::META_PERNAH_DIAJUKAN => true,
+            ]);
+
             RiwayatPeminjaman::catat(
                 jenis: 'inventaris',
                 peminjamanId: $locked->id,
@@ -962,11 +1014,24 @@ class PeminjamanInventarisService
             }
 
             $statusLama = $locked->status->value;
+            $selfieLamaId = $locked->selfie_selesai_berkas_id !== null
+                ? (int) $locked->selfie_selesai_berkas_id
+                : null;
 
             $locked->update([
                 'selfie_selesai_berkas_id' => $selfieBerkas->id,
                 'status' => StatusPeminjamanInventaris::Dikembalikan,
             ]);
+
+            $this->sinkronkanDuaBerkasSlot(
+                peminjamanId: (int) $locked->id,
+                slot: 'selfie_selesai',
+                berkasBaruId: (int) $selfieBerkas->id,
+                berkasSebelumnyaId: $selfieLamaId !== null && $selfieLamaId !== (int) $selfieBerkas->id
+                    ? $selfieLamaId
+                    : null,
+                berkasTambahanIds: array_values(array_filter([$selfieLamaId])),
+            );
 
             RiwayatPeminjaman::catat(
                 jenis: 'inventaris',
@@ -997,6 +1062,63 @@ class PeminjamanInventarisService
 
             return $locked;
         });
+    }
+
+    /**
+     * Tandai metadata berkas slot peminjaman inventaris dan pangkas riwayat slot
+     * agar maksimal menyisakan 2 berkas unik (berkas tepat sebelumnya + terbaru).
+     *
+     * @param  list<int>  $berkasTambahanIds
+     */
+    protected function sinkronkanDuaBerkasSlot(
+        int $peminjamanId,
+        string $slot,
+        int $berkasBaruId,
+        ?int $berkasSebelumnyaId = null,
+        array $berkasTambahanIds = [],
+    ): void {
+        $berkasService = app(BerkasService::class);
+        $metaSlot = [
+            'peminjaman_jenis' => 'inventaris',
+            'peminjaman_id' => $peminjamanId,
+            'slot' => $slot,
+            BerkasService::META_PERNAH_DIAJUKAN => true,
+        ];
+
+        $berkasSebelumnya = $berkasSebelumnyaId !== null
+            ? $berkasService->perbaruiMetadataBerkas($berkasSebelumnyaId, $metaSlot, aktif: false)
+            : null;
+
+        $versiBaru = $berkasSebelumnya instanceof Berkas
+            ? ((int) $berkasSebelumnya->versi) + 1
+            : 1;
+
+        $berkasService->perbaruiMetadataBerkas($berkasBaruId, $metaSlot, aktif: true, versi: $versiBaru);
+
+        $idsTambahan = array_values(array_unique(array_filter(array_merge(
+            $berkasTambahanIds,
+            [$berkasBaruId, $berkasSebelumnyaId]
+        ))));
+
+        $kandidat = Berkas::query()
+            ->where(function ($query) use ($peminjamanId, $slot, $idsTambahan): void {
+                $query->where(function ($sub) use ($peminjamanId, $slot): void {
+                    $sub->where('metadata->peminjaman_jenis', 'inventaris')
+                        ->where('metadata->peminjaman_id', $peminjamanId)
+                        ->where('metadata->slot', $slot);
+                });
+
+                if ($idsTambahan !== []) {
+                    $query->orWhereIn('id', $idsTambahan);
+                }
+            })
+            ->get();
+
+        $berkasService->pangkasKeMaksimalDuaBerkas(
+            kandidat: $kandidat,
+            berkasAktifId: $berkasBaruId,
+            berkasSebelumnyaId: $berkasSebelumnyaId,
+        );
     }
 
     /**

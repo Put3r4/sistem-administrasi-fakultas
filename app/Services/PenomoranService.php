@@ -16,6 +16,8 @@ use App\Models\PeriodeAkademik;
 use App\Models\User;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -25,6 +27,11 @@ class PenomoranService
      * Lebar segmen nomor urut surat dinas. Volume saat ini masih di bawah 10.000.
      */
     public const LEBAR_NOMOR_URUT = 4;
+
+    /**
+     * Batas maksimal nilai nomor urut terakhir yang dapat ditetapkan melalui pengaturan.
+     */
+    public const BATAS_MAKSIMAL_NOMOR_TERAKHIR = 99999;
 
     public function __construct(
         protected NormalisasiService $normalisasiService
@@ -132,6 +139,47 @@ class PenomoranService
 
             $counter->nomor_terakhir = $nomorBerikutnya;
             $counter->save();
+
+            return $nomorSurat;
+        });
+    }
+
+    /**
+     * Alokasi nomor dokumen Surat Persetujuan Yudisium mengikuti pola penomoran layanan FRS UTS
+     * dengan deret urut tersendiri per tahun akademik agar tidak menggeser deret surat keluar fakultas.
+     * Contoh: 0001/UTS/FRS/SPY/XII/2026
+     */
+    public function alokasiNomorSuratPersetujuanYudisium(?CarbonInterface $tanggalTerbit = null): string
+    {
+        $dt = $tanggalTerbit ?? Carbon::now('Asia/Makassar');
+        $tahunKalender = $dt->year;
+        $tahunAkademik = $this->tahunAkademikAktif();
+        $bulanRomawi = $this->normalisasiService->formatBulanRomawi($dt);
+
+        return DB::transaction(function () use ($tahunKalender, $tahunAkademik, $bulanRomawi): string {
+            $urutTertinggi = (int) (Dokumen::query()
+                ->where('tahun_akademik', $tahunAkademik)
+                ->where('kode_surat', KodeSurat::SPY->value)
+                ->lockForUpdate()
+                ->max('nomor_urut') ?? 0);
+
+            $nomorBerikutnya = $urutTertinggi + 1;
+
+            do {
+                $nomorSurat = sprintf(
+                    '%s/UTS/FRS/%s/%s/%d',
+                    $this->formatNomorUrut($nomorBerikutnya),
+                    KodeSurat::SPY->value,
+                    $bulanRomawi,
+                    $tahunKalender
+                );
+
+                if (! Dokumen::where('nomor_surat', $nomorSurat)->exists()) {
+                    break;
+                }
+
+                $nomorBerikutnya++;
+            } while (true);
 
             return $nomorSurat;
         });
@@ -294,6 +342,209 @@ class PenomoranService
     }
 
     /**
+     * Ringkasan status penghitung nomor surat untuk seluruh kategori pada satu tahun akademik.
+     *
+     * @return list<array{
+     *     kategori: KategoriNomorSurat,
+     *     kunci: string,
+     *     label: string,
+     *     label_singkat: string,
+     *     deskripsi: string,
+     *     kode_surat: list<string>,
+     *     kode_contoh: string,
+     *     nomor_terakhir: int,
+     *     nomor_terakhir_efektif: int,
+     *     nomor_awal: int,
+     *     dokumen_tertinggi: int,
+     *     jumlah_dokumen: int,
+     *     nomor_berikutnya: int,
+     *     nomor_berikutnya_format: string,
+     *     pratinjau_surat: string,
+     *     bulan_romawi: string,
+     *     tahun_kalender: int,
+     *     diperbarui_pada: ?CarbonInterface
+     * }>
+     */
+    public function ringkasanPenghitungPerTahun(int $tahunAkademik, ?CarbonInterface $acuanTanggal = null): array
+    {
+        $dt = $acuanTanggal ?? Carbon::now('Asia/Makassar');
+        $bulanRomawi = $this->normalisasiService->formatBulanRomawi($dt);
+        $tahunKalender = (int) $dt->year;
+
+        $daftarCounter = PenghitungNomorSurat::query()
+            ->where('tahun', $tahunAkademik)
+            ->get()
+            ->keyBy(fn (PenghitungNomorSurat $item): string => $item->kategori_nomor->value);
+
+        $ringkasan = [];
+
+        foreach (KategoriNomorSurat::cases() as $kategori) {
+            /** @var PenghitungNomorSurat|null $counter */
+            $counter = $daftarCounter->get($kategori->value);
+
+            $statDokumen = $this->queryDokumenKategori($tahunAkademik, $kategori)
+                ->selectRaw('COUNT(*) as jumlah, COALESCE(MAX(nomor_urut), 0) as tertinggi')
+                ->first();
+
+            $jumlahDokumen = (int) ($statDokumen->jumlah ?? 0);
+            $dokumenTertinggi = (int) ($statDokumen->tertinggi ?? 0);
+            $nomorTerakhirCounter = (int) ($counter?->nomor_terakhir ?? 0);
+            $nomorTerakhirEfektif = max($nomorTerakhirCounter, $dokumenTertinggi);
+            $nomorBerikutnya = $nomorTerakhirEfektif + 1;
+            $kodeContoh = $kategori->kodeContoh()->value;
+
+            $ringkasan[] = [
+                'kategori' => $kategori,
+                'kunci' => $kategori->value,
+                'label' => $kategori->label(),
+                'label_singkat' => $kategori->labelSingkat(),
+                'deskripsi' => $kategori->deskripsiCakupan(),
+                'kode_surat' => array_map(
+                    static fn (KodeSurat $kode): string => $kode->value,
+                    $kategori->kodeSuratTercakup()
+                ),
+                'kode_contoh' => $kodeContoh,
+                'nomor_terakhir' => $nomorTerakhirCounter,
+                'nomor_terakhir_efektif' => $nomorTerakhirEfektif,
+                'nomor_awal' => (int) ($counter?->nomor_awal ?? 1),
+                'dokumen_tertinggi' => $dokumenTertinggi,
+                'jumlah_dokumen' => $jumlahDokumen,
+                'nomor_berikutnya' => $nomorBerikutnya,
+                'nomor_berikutnya_format' => $this->formatNomorUrut($nomorBerikutnya),
+                'pratinjau_surat' => sprintf(
+                    '%s/UTS/FRS/%s/%s/%d',
+                    $this->formatNomorUrut($nomorBerikutnya),
+                    $kodeContoh,
+                    $bulanRomawi,
+                    $tahunKalender
+                ),
+                'bulan_romawi' => $bulanRomawi,
+                'tahun_kalender' => $tahunKalender,
+                'diperbarui_pada' => $counter?->updated_at,
+            ];
+        }
+
+        return $ringkasan;
+    }
+
+    /**
+     * Ambil riwayat penyesuaian nomor surat terakhir pada tahun akademik tertentu dari audit log.
+     *
+     * @return Collection<int, AuditLog>
+     */
+    public function riwayatPenyesuaianNomor(int $tahunAkademik, int $batas = 15): Collection
+    {
+        $objekIds = array_map(
+            static fn (KategoriNomorSurat $kategori): string => "{$kategori->value}:{$tahunAkademik}",
+            KategoriNomorSurat::cases()
+        );
+
+        return AuditLog::query()
+            ->with('user')
+            ->where('aksi', 'set_nomor_awal_surat')
+            ->where('objek_tipe', 'penghitung_nomor_surat')
+            ->whereIn('objek_id', $objekIds)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->limit($batas)
+            ->get();
+    }
+
+    /**
+     * Tetapkan nomor urut terakhir pada tahun akademik dan kategori deret terkait.
+     *
+     * Nilai baru boleh dinaikkan maupun dikoreksi turun selama tidak lebih kecil dari
+     * nomor urut tertinggi dokumen yang sudah pernah diterbitkan sistem pada tahun
+     * akademik dan kategori tersebut.
+     *
+     * @return array{
+     *     tahun_akademik: int,
+     *     kategori_nomor: string,
+     *     nomor_sebelumnya: int,
+     *     nomor_baru: int,
+     *     nomor_berikutnya: int,
+     *     dokumen_tertinggi_sistem: int,
+     *     alasan: ?string
+     * }
+     */
+    public function aturNomorTerakhir(
+        KategoriNomorSurat $kategori,
+        int $tahunAkademik,
+        int $nomorTerakhir,
+        User $pelaku,
+        ?string $alasan = null,
+        ?string $kodePemanggil = null
+    ): array {
+        if ($nomorTerakhir < 0) {
+            throw ValidationException::withMessages([
+                'nomor_terakhir' => 'Nomor urut terakhir tidak boleh bernilai negatif.',
+            ]);
+        }
+
+        if ($nomorTerakhir > self::BATAS_MAKSIMAL_NOMOR_TERAKHIR) {
+            throw ValidationException::withMessages([
+                'nomor_terakhir' => 'Nomor urut terakhir tidak boleh melebihi '.number_format(self::BATAS_MAKSIMAL_NOMOR_TERAKHIR, 0, ',', '.').'.',
+            ]);
+        }
+
+        return DB::transaction(function () use ($kategori, $tahunAkademik, $nomorTerakhir, $pelaku, $alasan, $kodePemanggil): array {
+            $counter = $this->kunciPenghitung($tahunAkademik, $kategori);
+            $nomorLama = (int) $counter->nomor_terakhir;
+            $dokumenTertinggi = $this->nomorUrutTertinggi($tahunAkademik, $kategori);
+
+            if ($nomorTerakhir < $dokumenTertinggi) {
+                throw ValidationException::withMessages([
+                    'nomor_terakhir' => "Nomor urut terakhir ({$this->formatNomorUrut($nomorTerakhir)}) tidak boleh lebih kecil dari nomor tertinggi dokumen yang sudah diterbitkan sistem ({$this->formatNomorUrut($dokumenTertinggi)}).",
+                ]);
+            }
+
+            $counter->nomor_terakhir = $nomorTerakhir;
+
+            if ($dokumenTertinggi === 0) {
+                $counter->nomor_awal = $nomorTerakhir + 1;
+            }
+
+            $counter->save();
+
+            $alasanBersih = $alasan !== null ? trim($alasan) : null;
+            $alasanFinal = $alasanBersih !== '' ? $alasanBersih : null;
+            $nomorBerikutnya = max($nomorTerakhir, $dokumenTertinggi) + 1;
+
+            $dataAudit = [
+                'tahun_akademik' => $tahunAkademik,
+                'kategori_nomor' => $kategori->value,
+                'kode_pemanggil' => $kodePemanggil ?? $kategori->kodeContoh()->value,
+                'nomor_sebelumnya' => $nomorLama,
+                'nomor_baru' => $nomorTerakhir,
+                'nomor_berikutnya' => $nomorBerikutnya,
+                'dokumen_tertinggi_sistem' => $dokumenTertinggi,
+            ];
+
+            if ($alasanFinal !== null) {
+                $dataAudit['alasan'] = $alasanFinal;
+            }
+
+            AuditLog::catat(
+                'set_nomor_awal_surat',
+                'penghitung_nomor_surat',
+                "{$kategori->value}:{$tahunAkademik}",
+                $dataAudit,
+                $pelaku
+            );
+
+            return [
+                'tahun_akademik' => $tahunAkademik,
+                'kategori_nomor' => $kategori->value,
+                'nomor_sebelumnya' => $nomorLama,
+                'nomor_baru' => $nomorTerakhir,
+                'nomor_berikutnya' => $nomorBerikutnya,
+                'dokumen_tertinggi_sistem' => $dokumenTertinggi,
+                'alasan' => $alasanFinal,
+            ];
+        });
+    }
+
+    /**
      * Tetapkan nomor terakhir penghitung pada tahun akademik dan kategori terkait.
      */
     public function setNomorAwal(
@@ -301,44 +552,28 @@ class PenomoranService
         int $tahun,
         int $nomorAwal,
         User $pelaku,
-        ?KategoriNomorSurat $kategori = null
+        ?KategoriNomorSurat $kategori = null,
+        ?string $alasan = null
     ): void {
         $kodeStr = $kodeSurat instanceof KodeSurat ? $kodeSurat->value : (string) $kodeSurat;
         $kategoriAktif = $kategori ?? $this->kategoriUntuk($kodeStr);
 
-        if ($nomorAwal < 0) {
+        try {
+            $this->aturNomorTerakhir(
+                kategori: $kategoriAktif,
+                tahunAkademik: $tahun,
+                nomorTerakhir: $nomorAwal,
+                pelaku: $pelaku,
+                alasan: $alasan,
+                kodePemanggil: $kodeStr
+            );
+        } catch (ValidationException $e) {
+            $pesan = $e->errors()['nomor_terakhir'] ?? ['Nomor awal tidak valid.'];
+
             throw ValidationException::withMessages([
-                'nomor_awal' => 'Nomor awal tidak boleh bernilai negatif.',
+                'nomor_awal' => $pesan,
             ]);
         }
-
-        DB::transaction(function () use ($kodeStr, $kategoriAktif, $tahun, $nomorAwal, $pelaku) {
-            $counter = $this->kunciPenghitung($tahun, $kategoriAktif);
-            $nomorLama = (int) $counter->nomor_terakhir;
-
-            if ($nomorAwal < $nomorLama) {
-                throw ValidationException::withMessages([
-                    'nomor_awal' => "Nomor awal baru ({$nomorAwal}) tidak boleh lebih kecil dari nomor terakhir yang sudah dialokasikan ({$nomorLama}).",
-                ]);
-            }
-
-            $counter->nomor_terakhir = $nomorAwal;
-            $counter->save();
-
-            AuditLog::catat(
-                'set_nomor_awal_surat',
-                'penghitung_nomor_surat',
-                "{$kategoriAktif->value}:{$tahun}",
-                [
-                    'tahun_akademik' => $tahun,
-                    'kategori_nomor' => $kategoriAktif->value,
-                    'kode_pemanggil' => $kodeStr,
-                    'nomor_sebelumnya' => $nomorLama,
-                    'nomor_baru' => $nomorAwal,
-                ],
-                $pelaku
-            );
-        });
     }
 
     /**
@@ -372,17 +607,19 @@ class PenomoranService
     }
 
     /**
-     * Nomor urut tertinggi surat dinas yang sudah tercatat pada tahun akademik dan kategori tertentu.
+     * Query dasar dokumen bernomor pada tahun akademik dan kategori tertentu.
+     *
+     * @return Builder<Dokumen>
      */
-    private function nomorUrutTertinggi(int $tahunAkademik, KategoriNomorSurat $kategori): int
+    private function queryDokumenKategori(int $tahunAkademik, KategoriNomorSurat $kategori): Builder
     {
-        return (int) (Dokumen::query()
+        return Dokumen::query()
             ->where('tahun_akademik', $tahunAkademik)
             ->whereNotNull('nomor_surat')
             ->where('kode_surat', '!=', 'SPY')
-            ->where(function ($query) use ($kategori): void {
+            ->where(function (Builder $query) use ($kategori): void {
                 $query->where('kategori_nomor', $kategori->value)
-                    ->orWhere(function ($fallback) use ($kategori): void {
+                    ->orWhere(function (Builder $fallback) use ($kategori): void {
                         $fallback->whereNull('kategori_nomor');
                         match ($kategori) {
                             KategoriNomorSurat::Peminjaman => $fallback->whereIn('kode_surat', [KodeSurat::PP->value, KodeSurat::DISP->value]),
@@ -395,7 +632,14 @@ class PenomoranService
                             ]),
                         };
                     });
-            })
-            ->max('nomor_urut') ?? 0);
+            });
+    }
+
+    /**
+     * Nomor urut tertinggi surat dinas yang sudah tercatat pada tahun akademik dan kategori tertentu.
+     */
+    private function nomorUrutTertinggi(int $tahunAkademik, KategoriNomorSurat $kategori): int
+    {
+        return (int) ($this->queryDokumenKategori($tahunAkademik, $kategori)->max('nomor_urut') ?? 0);
     }
 }

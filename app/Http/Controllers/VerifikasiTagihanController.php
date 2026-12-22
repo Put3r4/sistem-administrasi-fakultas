@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Enums\KategoriTagihan;
 use App\Enums\StatusTagihanMahasiswa;
 use App\Http\Requests\Tagihan\PutuskanPembayaranTagihanRequest;
+use App\Models\Berkas;
 use App\Models\Prodi;
 use App\Models\TagihanMahasiswa;
+use App\Services\BerkasService;
 use App\Services\PenerbitanService;
 use App\Services\TagihanService;
 use Illuminate\Http\RedirectResponse;
@@ -104,8 +106,26 @@ class VerifikasiTagihanController extends Controller
             'riwayat.pelaku',
         ]);
 
+        $ambilSebelumnyaSlot = static function (int $tagihanMahasiswaId, string $slot, ?Berkas $aktif): ?Berkas {
+            $kandidat = Berkas::query()
+                ->where('metadata->tagihan_mahasiswa_id', $tagihanMahasiswaId)
+                ->where('metadata->slot', $slot)
+                ->orderByDesc('versi')
+                ->orderByDesc('id')
+                ->get();
+
+            return BerkasService::ringkasDuaVersiSlot($kandidat, $aktif)['sebelumnya'];
+        };
+
+        $berkasSebelumnyaPerSlot = [
+            'krs' => $ambilSebelumnyaSlot((int) $tagihanMahasiswa->id, 'krs', $tagihanMahasiswa->berkasKrs),
+            'bukti_transfer' => $ambilSebelumnyaSlot((int) $tagihanMahasiswa->id, 'bukti_transfer', $tagihanMahasiswa->berkasBuktiTransfer),
+            'bukti_siakad' => $ambilSebelumnyaSlot((int) $tagihanMahasiswa->id, 'bukti_siakad', $tagihanMahasiswa->berkasBuktiSiakad),
+        ];
+
         return view('dasbor.tagihan.detail-verifikasi', [
             'tagihanMahasiswa' => $tagihanMahasiswa,
+            'berkasSebelumnyaPerSlot' => $berkasSebelumnyaPerSlot,
         ]);
     }
 

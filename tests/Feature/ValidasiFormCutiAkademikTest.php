@@ -283,6 +283,90 @@ class ValidasiFormCutiAkademikTest extends TestCase
         $this->assertStringNotContainsString('0123/UTS/FRS/FCA/XI/2026', $htmlTtdDinamis);
     }
 
+    public function test_template_surat_keterangan_belum_pernah_cuti_tersedia_untuk_lihat_dan_unduh(): void
+    {
+        $syarat = PersyaratanLayanan::query()
+            ->where('layanan_id', $this->layanan10->id)
+            ->where('kode_slot', 'cuti_ket_fakultas')
+            ->firstOrFail();
+
+        $this->assertFalse($syarat->wajib);
+
+        $templateService = app(TemplatePersyaratanService::class);
+        $pathDocx = $templateService->pathUntuk($syarat, $this->mahasiswa);
+        $pathPdf = $templateService->pathPratinjauUntuk($syarat, $this->mahasiswa);
+
+        $this->assertNotNull($pathDocx);
+        $this->assertNotNull($pathPdf);
+        $this->assertStringEndsWith(
+            DIRECTORY_SEPARATOR.'formulir-unduh'.DIRECTORY_SEPARATOR.'cuti-akademik'.DIRECTORY_SEPARATOR.'surat-keterangan-belum-pernah-cuti.docx',
+            $pathDocx
+        );
+        $this->assertStringEndsWith(
+            DIRECTORY_SEPARATOR.'formulir-unduh'.DIRECTORY_SEPARATOR.'cuti-akademik'.DIRECTORY_SEPARATOR.'surat-keterangan-belum-pernah-cuti.pdf',
+            $pathPdf
+        );
+
+        $respForm = $this->actingAs($this->mahasiswa)
+            ->get(route('dasbor.mahasiswa.ajukan.buat', $this->layanan10->slug));
+        $respForm->assertOk();
+        $respForm->assertSee(route('layanan.template-lihat', $syarat), false);
+        $respForm->assertSee(route('layanan.template-unduh', $syarat), false);
+
+        $respUnduh = $this->actingAs($this->mahasiswa)
+            ->get(route('layanan.template-unduh', $syarat));
+        $respUnduh->assertOk();
+        $this->assertSame(
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            $respUnduh->headers->get('Content-Type')
+        );
+        $this->assertStringContainsString('attachment;', (string) $respUnduh->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('Template_cuti_ket_fakultas.docx', (string) $respUnduh->headers->get('Content-Disposition'));
+
+        $respLihat = $this->actingAs($this->mahasiswa)
+            ->get(route('layanan.template-lihat', $syarat));
+        $respLihat->assertOk();
+        $this->assertSame('application/pdf', $respLihat->headers->get('Content-Type'));
+        $this->assertStringStartsWith('inline;', (string) $respLihat->headers->get('Content-Disposition'));
+        $this->assertStringNotContainsString('no-store', (string) $respLihat->headers->get('Cache-Control'));
+
+        $isiPdf = file_get_contents($respLihat->baseResponse->getFile()->getPathname());
+        $this->assertIsString($isiPdf);
+        $this->assertStringStartsWith('%PDF-', $isiPdf);
+        preg_match_all('/\/Type\s*\/Page(?!s)/', $isiPdf, $halaman);
+        $this->assertCount(1, $halaman[0]);
+
+        $this->actingAs($this->mahasiswa)
+            ->post(route('layanan.template-lihat.dinamis', $syarat))
+            ->assertNotFound();
+
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($pathDocx) === true);
+        $xml = (string) $zip->getFromName('word/document.xml');
+        $media = [];
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $nama = (string) $zip->getNameIndex($i);
+            if (str_starts_with($nama, 'word/media/')) {
+                $media[] = $nama;
+            }
+        }
+        $zip->close();
+
+        $teksDocx = html_entity_decode(strip_tags($xml), ENT_QUOTES | ENT_XML1, 'UTF-8');
+        $this->assertStringContainsString('SURAT KETERANGAN', $teksDocx);
+        $this->assertStringContainsString('BELUM/SUDAH PERNAH CUTI AKADEMIK', $teksDocx);
+        $this->assertStringContainsString('belum pernah Cuti Akademik', $teksDocx);
+        $this->assertStringContainsString('Muhamad Hidayat, Ph.D', $teksDocx);
+        $this->assertStringContainsString('0803097102', $teksDocx);
+        $this->assertStringNotContainsString('Mietra Anggara', $teksDocx);
+        $this->assertStringNotContainsString('Ditandatangani secara elektronik', $teksDocx);
+        $this->assertCount(1, $media, 'Template surat keterangan hanya memuat kop surat tanpa QR TTD.');
+
+        auth()->logout();
+        $this->get(route('layanan.template-lihat', $syarat))->assertRedirect(route('login'));
+        $this->get(route('layanan.template-unduh', $syarat))->assertRedirect(route('login'));
+    }
+
     public function test_pdf_dan_pratinjau_cuti_akademik_sinkron_dengan_label_sks_ditempuh(): void
     {
         $pengajuan = $this->buatDrafDenganBerkas();

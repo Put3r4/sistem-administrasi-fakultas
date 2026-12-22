@@ -39,6 +39,7 @@ class Pengajuan extends Model
         'status',
         'langkah_saat_ini',
         'snapshot_data',
+        'nominal_pembayaran',
         'diproses_oleh',
         'diproses_pada',
         'disetujui_oleh',
@@ -59,6 +60,7 @@ class Pengajuan extends Model
         return [
             'status' => StatusPengajuan::class,
             'snapshot_data' => 'array',
+            'nominal_pembayaran' => 'integer',
             'diproses_pada' => 'datetime',
             'disetujui_pada' => 'datetime',
             'ditolak_pada' => 'datetime',
@@ -244,27 +246,92 @@ class Pengajuan extends Model
                 ->values();
         }
 
-        $items = $cuplikan->map(function (LinimasaPengajuan $entri): array {
-            $statusKe = $entri->status_ke;
-            if ($statusKe instanceof \BackedEnum) {
-                $statusKe = $statusKe->value;
-            }
-
-            return [
-                'status' => (string) ($statusKe ?: 'Proses'),
-                'judul' => (string) ($entri->aksi ?: 'Perubahan status pengajuan'),
-                'waktu' => $entri->created_at
-                    ? $entri->created_at->timezone('Asia/Makassar')->format('d/m/Y · H:i').' WITA'
-                    : '-',
-                'aktor' => $entri->pelaku?->nama ?? $entri->pelaku?->name ?? 'Sistem',
-                'catatan' => $entri->catatan,
-            ];
-        })->all();
+        $items = $cuplikan
+            ->map(fn (LinimasaPengajuan $entri): array => $this->formatEntriLinimasa($entri))
+            ->all();
 
         return [
             'items' => $items,
             'total' => $total,
             'dipotong' => $total > $batas,
+        ];
+    }
+
+    /**
+     * Format satu entri linimasa untuk komponen x-linimasa dengan status tampilan yang bermakna
+     * (menghindari lencana "Draf" pada aktivitas verifikasi PA / Kaprodi yudisium).
+     *
+     * @return array{
+     *     status: string|null,
+     *     label: string|null,
+     *     varian: string|null,
+     *     judul: string,
+     *     waktu: string,
+     *     aktor: string,
+     *     catatan: string|null,
+     * }
+     */
+    public function formatEntriLinimasa(LinimasaPengajuan $entri): array
+    {
+        $statusKe = $entri->status_ke;
+        if ($statusKe instanceof \BackedEnum) {
+            $statusKe = $statusKe->value;
+        }
+        $statusTeks = trim((string) ($statusKe ?? ''));
+        $aksi = (string) ($entri->aksi ?: 'Perubahan status pengajuan');
+
+        $statusTampil = $statusTeks !== '' ? $statusTeks : 'Proses';
+        $labelTampil = null;
+        $varianTampil = null;
+
+        if ($this->adalahLayananYudisium() && strcasecmp($statusTeks, StatusPengajuan::Draf->value) === 0) {
+            $aksiKecil = mb_strtolower($aksi);
+
+            if (str_contains($aksiKecil, 'kirim data yudisium ke dosen pa')) {
+                $statusTampil = 'menunggu';
+                $labelTampil = 'Verifikasi PA';
+                $varianTampil = 'info';
+            } elseif (str_contains($aksiKecil, 'keputusan pa') && str_contains($aksiKecil, 'disetujui')) {
+                $statusTampil = 'disetujui';
+                $labelTampil = 'Disetujui PA';
+                $varianTampil = 'sukses';
+            } elseif (str_contains($aksiKecil, 'keputusan pa') && (str_contains($aksiKecil, 'ditolak') || str_contains($aksiKecil, 'revisi') || str_contains($aksiKecil, 'dikembalikan'))) {
+                $statusTampil = 'perlu_revisi';
+                $labelTampil = 'Revisi Mahasiswa';
+                $varianTampil = 'peringatan';
+            } elseif (str_contains($aksiKecil, 'keputusan kaprodi') && str_contains($aksiKecil, 'disetujui')) {
+                $statusTampil = 'disetujui';
+                $labelTampil = 'Disetujui Kaprodi';
+                $varianTampil = 'sukses';
+            } elseif (str_contains($aksiKecil, 'keputusan kaprodi') && (str_contains($aksiKecil, 'ditolak') || str_contains($aksiKecil, 'revisi') || str_contains($aksiKecil, 'dikembalikan'))) {
+                $statusTampil = 'perlu_revisi';
+                $labelTampil = 'Revisi Mahasiswa';
+                $varianTampil = 'peringatan';
+            } elseif (str_contains($aksiKecil, 'verifikasi surat persetujuan yudisium')) {
+                $disetujui = str_contains($aksiKecil, 'disetujui');
+                $statusTampil = $disetujui ? 'disetujui' : 'perlu_revisi';
+                $labelTampil = $disetujui ? 'Disetujui PA' : 'Revisi Mahasiswa';
+                $varianTampil = $disetujui ? 'sukses' : 'peringatan';
+            } elseif (str_contains($aksiKecil, 'penilaian pa')) {
+                $ditolak = str_contains($aksiKecil, 'ditolak');
+                $statusTampil = $ditolak ? 'perlu_revisi' : 'sesuai';
+                $labelTampil = $ditolak ? 'Revisi Berkas' : 'Sesuai';
+                $varianTampil = $ditolak ? 'peringatan' : 'sukses';
+            } else {
+                $statusTampil = null;
+            }
+        }
+
+        return [
+            'status' => $statusTampil,
+            'label' => $labelTampil,
+            'varian' => $varianTampil,
+            'judul' => $aksi,
+            'waktu' => $entri->created_at
+                ? $entri->created_at->timezone('Asia/Makassar')->format('d/m/Y · H:i').' WITA'
+                : '-',
+            'aktor' => $entri->pelaku?->nama ?? $entri->pelaku?->name ?? 'Sistem',
+            'catatan' => $entri->catatan,
         ];
     }
 
@@ -280,7 +347,9 @@ class Pengajuan extends Model
 
     public function dokumenSah(): HasOne
     {
-        return $this->hasOne(Dokumen::class, 'pengajuan_id')->where('status', 'Sah');
+        return $this->hasOne(Dokumen::class, 'pengajuan_id')
+            ->where('status', 'Sah')
+            ->bukanSuratPersetujuanYudisium();
     }
 
     /**
@@ -290,6 +359,7 @@ class Pengajuan extends Model
     {
         return $this->hasMany(Dokumen::class, 'pengajuan_id')
             ->where('status', 'Sah')
+            ->bukanSuratPersetujuanYudisium()
             ->orderBy('id');
     }
 
@@ -743,6 +813,10 @@ class Pengajuan extends Model
             }
         }
 
+        $kandidat = $kandidat
+            ->unique(static fn (Berkas $b): int => (int) $b->id)
+            ->values();
+
         $aktif = $kandidat->firstWhere('aktif', true);
         if ($laporanIdSnapshot !== null) {
             $snapshotBerkas = $kandidat->first(fn (Berkas $b): bool => (string) $b->id === (string) $laporanIdSnapshot);
@@ -752,7 +826,10 @@ class Pengajuan extends Model
         }
 
         $riwayat = $aktif instanceof Berkas
-            ? $kandidat->reject(fn (Berkas $b): bool => (string) $b->id === (string) $aktif->id)->values()
+            ? $kandidat
+                ->reject(fn (Berkas $b): bool => (string) $b->id === (string) $aktif->id)
+                ->take(1)
+                ->values()
             : collect();
 
         return [
@@ -779,6 +856,14 @@ class Pengajuan extends Model
         }
 
         return max(0, min(100, (int) round((float) $nilai)));
+    }
+
+    /**
+     * Tentukan apakah pengajuan ini merupakan Layanan 15_16 (Pendaftaran & Syarat Yudisium).
+     */
+    public function adalahLayananYudisium(): bool
+    {
+        return $this->layanan?->kode === '15_16' || $this->layanan?->slug === 'yudisium';
     }
 
     /**

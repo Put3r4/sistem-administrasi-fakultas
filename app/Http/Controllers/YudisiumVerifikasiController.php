@@ -36,9 +36,17 @@ class YudisiumVerifikasiController extends Controller
         $belumSelesai = $request->boolean('belum_selesai');
 
         $daftar = $this->yudisiumService->pengajuanYudisiumAktif()
-            ->filter(function (Pengajuan $p) use ($user, $adalahKaprodi) {
+            ->filter(function (Pengajuan $p) use ($user, $adalahKaprodi, $adalahPa) {
+                if ($user->punyaPeran([PeranKode::SuperAdmin]) && ! $adalahKaprodi && ! $adalahPa) {
+                    return true;
+                }
+
                 $py = $p->yudisium;
                 if ($adalahKaprodi) {
+                    if ((int) $py->dosen_pa_id === (int) $user->id) {
+                        return true;
+                    }
+
                     $kaprodiUntukProdi = $this->yudisiumService->cariKaprodi($p);
                     if (! $kaprodiUntukProdi || (int) $kaprodiUntukProdi->id !== (int) $user->id) {
                         return false;
@@ -83,8 +91,17 @@ class YudisiumVerifikasiController extends Controller
             return $tahap instanceof TahapYudisium ? $tahap->value : (string) ($tahap ?? '');
         };
 
-        $diurut = $daftar->sortBy(fn ($p) => $nilaiTahap($p) === TahapYudisium::VerifikasiPa->value ? 0 : 1)
-            ->values();
+        $diurut = $daftar->sortBy(function (Pengajuan $p) use ($nilaiTahap, $adalahKaprodi) {
+            $t = $nilaiTahap($p);
+            if ($t === TahapYudisium::VerifikasiPa->value) {
+                return 0;
+            }
+            if ($t === TahapYudisium::MenungguKaprodi->value) {
+                return $adalahKaprodi ? 0 : 1;
+            }
+
+            return 2;
+        })->values();
 
         $perHalaman = 10;
         $halaman = LengthAwarePaginator::resolveCurrentPage('page_verifikasi_yudisium');
@@ -130,11 +147,22 @@ class YudisiumVerifikasiController extends Controller
             ->get()
             ->keyBy('persyaratan_id');
 
+        $kaprodiProdi = $this->yudisiumService->cariKaprodi($pengajuan);
+        $py = $pengajuan->yudisium;
+        $isSuperAdmin = $user->punyaPeran([PeranKode::SuperAdmin]);
+        $bisaPutusPa = ($py && (int) $py->dosen_pa_id === (int) $user->id) || $isSuperAdmin;
+        $bisaPutusKaprodi = ($kaprodiProdi && (int) $kaprodiProdi->id === (int) $user->id) || $isSuperAdmin;
+
         return view('dasbor.dosen.tugas.yudisium-verifikasi', [
             'pengajuan' => $pengajuan,
             'persyaratan' => $persyaratan,
             'penilaian' => $penilaian,
-            'adalahKaprodi' => $user->punyaJabatan(JenisJabatan::Kaprodi),
+            'adalahKaprodi' => $user->punyaJabatan(JenisJabatan::Kaprodi)
+                && (int) ($py?->dosen_pa_id ?? 0) !== (int) $user->id,
+            'kaprodiProdi' => $kaprodiProdi,
+            'kaprodiBelumDitetapkan' => $kaprodiProdi === null,
+            'bisaPutusPa' => $bisaPutusPa,
+            'bisaPutusKaprodi' => $bisaPutusKaprodi,
             'logTrail' => $pengajuan->cuplikanLinimasa(5),
         ]);
     }
@@ -211,8 +239,43 @@ class YudisiumVerifikasiController extends Controller
         $this->yudisiumService->putusPa($pengajuan, $request->user(), $checklist, $validated['keputusan'] === 'setujui', $validated['catatan'] ?? null);
 
         return back()->with('status', $validated['keputusan'] === 'setujui'
-            ? 'PA menyetujui Surat Persetujuan Yudisium. Mahasiswa dapat mencetak surat untuk TTD basah, lalu unggah berkas fakultas.'
+            ? 'PA menyetujui Surat Persetujuan Yudisium dan meneruskannya ke Ketua Program Studi untuk verifikasi serta pengesahan digital.'
             : 'PA mengembalikan data; mahasiswa wajib merevisi lalu kirim ulang.');
+    }
+
+    public function putusKaprodi(Request $request, Pengajuan $pengajuan): RedirectResponse
+    {
+        $validated = $request->validate([
+            'keputusan' => ['required', 'in:setujui,tolak'],
+            'konfirmasi_kaprodi' => [
+                'exclude_unless:keputusan,setujui',
+                'accepted',
+            ],
+            'catatan' => [
+                Rule::requiredIf(fn () => $request->input('keputusan') === 'tolak'),
+                'nullable',
+                'string',
+                'max:1000',
+            ],
+        ], [
+            'keputusan.required' => 'Pilih keputusan Setujui atau Kembalikan ke Mahasiswa terlebih dahulu.',
+            'keputusan.in' => 'Keputusan tidak valid.',
+            'konfirmasi_kaprodi.required' => 'Centang pernyataan verifikasi sebelum menerbitkan tanda tangan digital Kaprodi.',
+            'konfirmasi_kaprodi.accepted' => 'Centang pernyataan verifikasi sebelum menerbitkan tanda tangan digital Kaprodi.',
+            'catatan.required' => 'Catatan wajib diisi saat mengembalikan data yudisium kepada mahasiswa.',
+            'catatan.max' => 'Catatan maksimal 1000 karakter.',
+        ]);
+
+        $this->yudisiumService->putusKaprodi(
+            $pengajuan,
+            $request->user(),
+            $validated['keputusan'] === 'setujui',
+            $validated['catatan'] ?? null
+        );
+
+        return back()->with('status', $validated['keputusan'] === 'setujui'
+            ? 'Pengesahan Kaprodi berhasil. Surat Persetujuan Yudisium ber-QR PA dan Kaprodi otomatis masuk ke berkas persyaratan mahasiswa.'
+            : 'Data yudisium dikembalikan kepada mahasiswa untuk revisi.');
     }
 
     private function pastikanBolehLihat(?User $user, Pengajuan $pengajuan): void

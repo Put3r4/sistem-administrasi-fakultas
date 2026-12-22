@@ -47,10 +47,14 @@ class PenomoranUlangService
             return "{$tahun}|{$kategori->value}";
         });
 
+        $penghitungAda = PenghitungNomorSurat::query()
+            ->get()
+            ->keyBy(fn (PenghitungNomorSurat $item): string => "{$item->tahun}|{$item->kategori_nomor->value}");
+
         /** @var list<array{dokumen: Dokumen, tahun: int, kategori: KategoriNomorSurat, urut: int, nomor_lama: string, nomor_baru: string}> $rencana */
         $rencana = [];
 
-        /** @var array<int, array<string, int>> $ringkasanTahun */
+        /** @var array<int, array<string, array{nomor_terakhir: int, nomor_awal: int}>> $ringkasanTahun */
         $ringkasanTahun = [];
 
         foreach ($kelompok as $kunci => $daftar) {
@@ -59,14 +63,21 @@ class PenomoranUlangService
             $kategori = KategoriNomorSurat::from($kategoriStr);
 
             if (! isset($ringkasanTahun[$tahun])) {
-                $ringkasanTahun[$tahun] = [
-                    KategoriNomorSurat::Permohonan->value => 0,
-                    KategoriNomorSurat::Peminjaman->value => 0,
-                    KategoriNomorSurat::Keuangan->value => 0,
-                ];
+                $ringkasanTahun[$tahun] = [];
+                foreach (KategoriNomorSurat::cases() as $kat) {
+                    /** @var PenghitungNomorSurat|null $counterAda */
+                    $counterAda = $penghitungAda->get("{$tahun}|{$kat->value}");
+                    $nomorAwalAda = max(1, (int) ($counterAda?->nomor_awal ?? 1));
+                    $ringkasanTahun[$tahun][$kat->value] = [
+                        'nomor_terakhir' => max((int) ($counterAda?->nomor_terakhir ?? 0), $nomorAwalAda - 1),
+                        'nomor_awal' => $nomorAwalAda,
+                    ];
+                }
             }
 
-            $urut = 0;
+            $nomorAwal = $ringkasanTahun[$tahun][$kategori->value]['nomor_awal'];
+            $urut = $nomorAwal - 1;
+
             foreach ($daftar as $item) {
                 $urut++;
                 $nomorLama = (string) $item->nomor_surat;
@@ -82,7 +93,7 @@ class PenomoranUlangService
                 ];
             }
 
-            $ringkasanTahun[$tahun][$kategori->value] = $urut;
+            $ringkasanTahun[$tahun][$kategori->value]['nomor_terakhir'] = $urut;
         }
 
         $diubah = 0;
@@ -116,7 +127,7 @@ class PenomoranUlangService
             }
 
             foreach ($ringkasanTahun as $tahun => $perKategori) {
-                foreach ($perKategori as $kategoriVal => $jumlah) {
+                foreach ($perKategori as $kategoriVal => $detail) {
                     PenghitungNomorSurat::query()->updateOrCreate(
                         [
                             'kategori_nomor' => $kategoriVal,
@@ -124,8 +135,8 @@ class PenomoranUlangService
                         ],
                         [
                             'kode_surat' => '',
-                            'nomor_terakhir' => $jumlah,
-                            'nomor_awal' => 1,
+                            'nomor_terakhir' => $detail['nomor_terakhir'],
+                            'nomor_awal' => $detail['nomor_awal'],
                         ]
                     );
                 }
