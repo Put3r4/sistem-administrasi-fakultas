@@ -190,23 +190,23 @@ class DataDasborNyata
                 ->count()
             : 0;
 
-        $semuaTugas = self::tugasRelasiDosen($user);
-        $tugas = self::saringTugas($semuaTugas, $tampilanAktif);
+        $semuaTugasRelasi = self::tugasRelasiDosen($user);
+        $tugas = [];
         $form06Menunggu = self::form06MenungguDosen($user, $tampilanAktif);
 
         if ($isPratinjau) {
             $chipJabatan = [
-                ['jabatan' => 'Kaprodi', 'kode' => 'Kaprodi', 'jumlah' => 0, 'warna' => 'bg-[#BB080B]/10 text-[#BB080B] border-[#BB080B]/25'],
-                ['jabatan' => 'Sekprodi', 'kode' => 'Sekprodi', 'jumlah' => 0, 'warna' => 'bg-neutral-100 text-neutral-600 border-neutral-200'],
-                ['jabatan' => 'Dosen PA', 'kode' => 'Dosen PA', 'jumlah' => 0, 'warna' => 'bg-[#1B4D89]/10 text-[#1B4D89] border-[#1B4D89]/25'],
-                ['jabatan' => 'Pembimbing', 'kode' => 'Pembimbing', 'jumlah' => 0, 'warna' => 'bg-[#945B00]/10 text-[#945B00] border-[#945B00]/25'],
-                ['jabatan' => 'Kepala Lab', 'kode' => 'Kepala Lab', 'jumlah' => 0, 'warna' => 'bg-neutral-100 text-neutral-600 border-neutral-200'],
+                ['jabatan' => 'Kaprodi', 'kode' => 'Kaprodi', 'jumlah' => 0, 'warna' => 'bg-milano/10 text-milano border-milano/25'],
+                ['jabatan' => 'Sekprodi', 'kode' => 'Sekprodi', 'jumlah' => 0, 'warna' => 'bg-carrara text-carbon-body border-slate-warm'],
+                ['jabatan' => 'Dosen PA', 'kode' => 'Dosen PA', 'jumlah' => 0, 'warna' => 'bg-status-info-bg text-status-info border-status-info-border'],
+                ['jabatan' => 'Pembimbing', 'kode' => 'Pembimbing', 'jumlah' => 0, 'warna' => 'bg-status-warning-bg text-status-warning border-status-warning-border'],
+                ['jabatan' => 'Kepala Lab', 'kode' => 'Kepala Lab', 'jumlah' => 0, 'warna' => 'bg-carrara text-carbon-body border-slate-warm'],
             ];
         } else {
-            $chipJabatan = self::chipJabatanNyataDosen($user, $semuaTugas);
+            $chipJabatan = self::chipJabatanNyataDosen($user, $semuaTugasRelasi);
         }
 
-        $totalMenunggu = count($tugas) + count($form06Menunggu);
+        $totalMenunggu = count($form06Menunggu);
 
         return [
             'statistik' => [

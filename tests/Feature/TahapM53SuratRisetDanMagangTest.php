@@ -162,8 +162,8 @@ class TahapM53SuratRisetDanMagangTest extends TestCase
         $this->assertNotNull($pengajuan->nomor_tiket);
         $this->assertStringStartsWith('FRS-2026-', $pengajuan->nomor_tiket);
 
-        // Verifikasi relasi akademik pembimbing otomatis diajukan
-        $this->assertDatabaseHas('relasi_akademik', [
+        // Pengajuan layanan 06 tidak lagi membuat relasi akademik pembimbing secara otomatis (B7: pisah relasi PA dari form surat)
+        $this->assertDatabaseMissing('relasi_akademik', [
             'mahasiswa_id' => $this->mahasiswa->id,
             'dosen_id' => $this->dosen1->id,
             'jenis' => 'pembimbing_1',

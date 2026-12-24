@@ -11,6 +11,7 @@ use App\Models\BerkasProfil;
 use App\Models\User;
 use App\Notifications\AkunPerluVerifikasi;
 use App\Services\BerkasService;
+use App\Support\IdentitasAkunUnik;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -62,15 +63,21 @@ class StatusAkunController extends Controller
             ]);
         }
 
+        $rawWa = preg_replace('/[^0-9]/', '', (string) $request->input('no_wa', '')) ?? '';
+        if (str_starts_with($rawWa, '62')) {
+            $rawWa = '0'.substr($rawWa, 2);
+        }
+        $request->merge(['no_wa' => $rawWa]);
+
         $request->validate([
             'nama' => ['required', 'string', 'max:150'],
-            'no_wa' => ['required', 'string', 'regex:/^(\+62|62|0)8[1-9][0-9]{6,11}$/'],
+            'no_wa' => ['required', 'string', 'regex:/^08[0-9]{10,11}$/', IdentitasAkunUnik::aturanNoWa($user->id)],
             'berkas' => ['nullable', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
             'alamat' => ['nullable', 'string'],
         ], [
             'nama.required' => 'Nama lengkap wajib diisi.',
             'no_wa.required' => 'Nomor WhatsApp wajib diisi.',
-            'no_wa.regex' => 'Nomor WhatsApp harus berformat nomor Indonesia yang valid.',
+            'no_wa.regex' => 'Nomor WhatsApp wajib diawali 08 dan berjumlah tepat 12–13 digit angka.',
             'berkas.mimes' => 'Berkas harus berformat JPG, JPEG, PNG, atau PDF.',
             'berkas.max' => 'Ukuran berkas maksimal 2 MB.',
         ]);

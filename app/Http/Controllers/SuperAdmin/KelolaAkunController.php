@@ -26,12 +26,14 @@ use App\Notifications\JabatanDiakhiri;
 use App\Notifications\JabatanDitetapkan;
 use App\Services\AkunService;
 use App\Services\PerubahanDataService;
+use App\Support\IdentitasAkunUnik;
 use App\Support\UrutanTabel;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class KelolaAkunController extends Controller
@@ -182,12 +184,25 @@ class KelolaAkunController extends Controller
      */
     public function perbaruiPeran(Request $request, User $user): RedirectResponse
     {
+        $rawDosenNidn = $request->input('dosen_nidn');
+        if ($request->has('dosen_nidn')) {
+            $nidnBersih = is_scalar($rawDosenNidn) ? trim((string) $rawDosenNidn) : '';
+            $request->merge(['dosen_nidn' => $nidnBersih !== '' ? $nidnBersih : null]);
+        }
+
         $validated = $request->validate([
             'peran_kodes' => ['required', 'array', 'min:1'],
             'peran_kodes.*' => ['string', 'exists:peran,kode'],
             'ganti_dekan_lama' => ['nullable', 'boolean'],
             'dosen_prodi_id' => ['nullable', 'exists:prodi,id'],
-            'dosen_nidn' => ['nullable', 'string', 'max:30'],
+            'dosen_nidn' => [
+                'nullable',
+                'string',
+                'regex:/^[0-9]+$/',
+                'max:20',
+                Rule::unique('profil_dosen', 'nidn')->ignore($user->id, 'user_id'),
+                IdentitasAkunUnik::aturanNomorInduk($user->id),
+            ],
             'is_pembimbing_akademik' => ['nullable', 'boolean'],
             'kaprodi_prodi_id' => ['nullable', 'exists:prodi,id'],
             'sekprodi_prodi_id' => ['nullable', 'exists:prodi,id'],
@@ -196,6 +211,9 @@ class KelolaAkunController extends Controller
         ], [
             'peran_kodes.required' => 'Pilih minimal satu peran untuk akun ini.',
             'peran_kodes.min' => 'Pilih minimal satu peran untuk akun ini.',
+            'dosen_nidn.regex' => 'NIDN hanya boleh berisi angka, maksimal 20 karakter.',
+            'dosen_nidn.max' => 'NIDN hanya boleh berisi angka, maksimal 20 karakter.',
+            'dosen_nidn.unique' => 'NIDN sudah terdaftar pada akun dosen lain.',
         ]);
 
         $peranKodes = array_values(array_unique($validated['peran_kodes']));
@@ -328,11 +346,15 @@ class KelolaAkunController extends Controller
                     : ($user->profilDosen?->prodi_id ?? Prodi::orderBy('id')->value('id'));
 
                 if ($prodiBawaanId) {
+                    $nidnSimpan = $request->has('dosen_nidn')
+                        ? ($validated['dosen_nidn'] ?? null)
+                        : $user->profilDosen?->nidn;
+
                     ProfilDosen::updateOrCreate(
                         ['user_id' => $user->id],
                         [
                             'prodi_id' => $prodiBawaanId,
-                            'nidn' => ! empty($validated['dosen_nidn']) ? trim($validated['dosen_nidn']) : ($user->profilDosen?->nidn ?? 'NIDN-'.$user->id),
+                            'nidn' => $nidnSimpan,
                             'is_pembimbing_akademik' => $request->boolean('is_pembimbing_akademik'),
                         ]
                     );

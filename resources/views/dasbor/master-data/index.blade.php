@@ -1,21 +1,24 @@
 <x-layouts.app>
-    <x-slot:title>Master Data Fakultas - FRS UTS</x-slot:title>
+    @php
+        $namaFakultas = (string) setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem');
+    @endphp
+    <x-slot:title>Master Data Fakultas - {{ $namaFakultas }}</x-slot:title>
 
     <x-slot:breadcrumbs>
         [
-            ['label' => 'Dasbor Super Admin', 'url' => route('dasbor.super-admin')],
+            ['label' => 'Dasbor', 'url' => route('dasbor')],
             ['label' => 'Master Data']
         ]
     </x-slot:breadcrumbs>
 
     <div class="space-y-6">
         <!-- Banner Header -->
-        <div class="p-6 sm:p-8 rounded-3xl bg-[#191919] text-white shadow-md relative overflow-hidden">
-            <div class="absolute top-0 left-0 right-0 h-1.5 bg-[#BB080B]"></div>
+        <div class="p-6 sm:p-8 rounded-3xl bg-carbon text-white shadow-md relative overflow-hidden">
+            <div class="absolute top-0 left-0 right-0 h-1.5 bg-milano"></div>
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
                 <div class="space-y-2 max-w-2xl">
                     <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
-                        Master Data Fakultas Rekayasa Sistem
+                        Master Data {{ $namaFakultas }}
                     </h1>
                 </div>
             </div>
@@ -27,7 +30,7 @@
                 judul="Program Studi"
                 :nilai="(string)$totalProdi"
                 satuan="Prodi"
-                keterangan="4 Prodi di lingkungan FRS UTS"
+                :keterangan="$totalProdi . ' Prodi terdaftar di ' . $namaFakultas"
             />
             <x-kartu-statistik 
                 judul="Ruangan & Lab"

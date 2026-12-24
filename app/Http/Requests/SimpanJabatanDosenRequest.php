@@ -68,8 +68,8 @@ class SimpanJabatanDosenRequest extends FormRequest
         $validator->after(function ($validator) {
             if ($this->dosen_id) {
                 $dosen = User::find($this->dosen_id);
-                if ($dosen && (! $dosen->punyaPeranDiDb(PeranKode::Dosen) || ! $dosen->apakahAktif())) {
-                    $validator->errors()->add('dosen_id', 'Pengguna yang dipilih harus memiliki peran Dosen.');
+                if ($dosen && (! $dosen->punyaPeranDiDb(PeranKode::Dosen) || ! $dosen->aksesAktif())) {
+                    $validator->errors()->add('dosen_id', 'Pengguna yang dipilih harus memiliki peran Dosen aktif dan belum kedaluwarsa.');
                 }
 
                 if ($dosen && in_array($this->jenis, [JenisJabatan::Kaprodi->value, JenisJabatan::Sekprodi->value], true)) {

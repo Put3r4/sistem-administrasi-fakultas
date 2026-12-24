@@ -61,7 +61,7 @@
 
     <!-- Paragraf Pernyataan Substantif -->
     <p>
-        Nama tersebut diatas benar mahasiswa/i Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa yang terdaftar dan aktif sebagai mahasiswa/i pada Semester {{ $tahun_akademik }}.
+        Nama tersebut diatas benar mahasiswa/i {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa yang terdaftar dan aktif sebagai mahasiswa/i pada Semester {{ $tahun_akademik }}.
     </p>
 
     <!-- Paragraf Penutup -->

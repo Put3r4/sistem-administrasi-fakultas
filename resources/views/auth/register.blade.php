@@ -422,8 +422,8 @@
                             <p x-show="galat('nama')" x-text="galat('nama')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
                         </div>
                         <div :data-field-error="galat('nip') !== ''">
-                            <label class="font-bold text-[#191919] block mb-1">
-                                Nomor Induk Dosen Nasional (NIDN) <span class="text-[#BB080B]">*</span>
+                            <label class="font-bold text-carbon block mb-1">
+                                Nomor Induk Dosen Nasional (NIDN) <span class="font-normal text-carbon-muted">(Opsional)</span>
                             </label>
                             <input 
                                 type="text" 
@@ -433,11 +433,12 @@
                                 @input="filterNip($event)"
                                 @blur="sentuh.nip = true"
                                 maxlength="20"
-                                placeholder="Contoh: 0807039002" 
-                                :class="galat('nip') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-[#F0EDE8]/40'"
-                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border font-mono text-[#191919] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                placeholder="Kosongkan jika belum memiliki NIDN" 
+                                :class="galat('nip') ? 'border-milano bg-milano-subtle/20' : 'border-slate-warm bg-carrara/40'"
+                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border font-mono text-carbon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-milano"
                             >
-                            <p x-show="galat('nip')" x-text="galat('nip')" class="mt-1 text-[11px] font-medium text-[#BB080B]" x-cloak></p>
+                            <p x-show="galat('nip')" x-text="galat('nip')" class="mt-1 text-[11px] font-medium text-milano" x-cloak></p>
+                            <p x-show="!galat('nip')" class="mt-0.5 text-[11px] text-carbon-muted">Opsional — hanya angka (maksimal 20 digit). Dapat diisi nanti setelah akun aktif.</p>
                         </div>
                     </div>
 
@@ -857,6 +858,7 @@
                     tampilKonfirmasi: false,
                     kekuatanKataSandi: 0,
                     tahunAngkatanDiterima: @json(array_map('intval', array_values($daftarAngkatanList))),
+                    domainEmailDosen: @json((array) config('frs.domain_email_dosen', ['uts.ac.id'])),
                     mhs: {
                         nama: @json(old('mhs_nama', old('nama', ''))),
                         nim: @json(old('mhs_nim', old('nim', ''))),
@@ -1030,7 +1032,7 @@
                         }
                         if (field === 'nip' && g !== 'mhs') {
                             const v = (d.nip || '').trim();
-                            if (!v) return g === 'dosen' ? 'Nomor Induk Dosen Nasional (NIDN) wajib diisi.' : 'NIP atau NIDN wajib diisi.';
+                            if (!v) return g === 'dosen' ? '' : 'NIP atau NIDN wajib diisi.';
                             if (!/^[0-9]+$/.test(v)) return 'Hanya boleh angka, maksimal 20 karakter';
                         }
                         if (field === 'prodi' && (g === 'mhs' || g === 'dosen')) {
@@ -1071,10 +1073,20 @@
                             if (panjang < 10 || panjang > 11) return 'Nomor WhatsApp wajib diawali 08 dan berjumlah tepat 12–13 digit angka.';
                         }
                         if (field === 'email') {
-                            const v = (this.email || '').trim();
+                            const v = (this.email || '').trim().toLowerCase();
                             if (!v) return 'Alamat surel wajib diisi.';
                             if (!v.includes('@')) return 'Alamat surel harus mengandung tanda @, contoh: nama@gmail.com.';
                             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return 'Format alamat surel tidak valid.';
+                            if (g === 'dosen' && Array.isArray(this.domainEmailDosen) && this.domainEmailDosen.length > 0) {
+                                const domain = v.split('@')[1] || '';
+                                const cocok = this.domainEmailDosen.some((allowed) => {
+                                    const d = String(allowed || '').trim().toLowerCase();
+                                    return d !== '' && (domain === d || domain.endsWith('.' + d));
+                                });
+                                if (!cocok) {
+                                    return 'Pendaftaran akun dosen wajib menggunakan email resmi kampus (@' + this.domainEmailDosen.join(', @') + ').';
+                                }
+                            }
                         }
                         if (field === 'password') {
                             if (!this.password) return 'Kata sandi wajib diisi.';

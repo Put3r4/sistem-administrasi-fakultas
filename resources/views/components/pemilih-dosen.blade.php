@@ -215,9 +215,15 @@
                     @click="lintas = !lintas"
                     @disabled($disabled)
                     :aria-pressed="lintas ? 'true' : 'false'"
-                    class="shrink-0 rounded-lg border border-[#C9C5BE] bg-white px-2 py-1 text-[11px] font-semibold text-[#191919] transition-colors hover:border-[#191919]/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B] disabled:cursor-not-allowed disabled:opacity-60"
+                    :class="lintas
+                        ? 'border-milano bg-milano-subtle text-milano hover:bg-milano-subtle/80'
+                        : 'border-slate-warm bg-surface text-carbon hover:border-carbon/40 hover:bg-carrara/60'"
+                    class="inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-milano disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                    <span x-text="lintas ? 'Prodi saya' : 'Lintas prodi'">{{ $mulaiLintas ? 'Prodi saya' : 'Lintas prodi' }}</span>
+                    <svg class="h-3.5 w-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4" />
+                    </svg>
+                    <span x-text="lintas ? 'Prodi Saya' : 'Lintas Prodi'">{{ $mulaiLintas ? 'Prodi Saya' : 'Lintas Prodi' }}</span>
                 </button>
             @endif
         </div>
@@ -263,12 +269,26 @@
         </div>
     </div>
 
+    @if($tampilkanTombol)
+        <p
+            x-show="lintas && punyaProdi()"
+            @if(! $mulaiLintas) x-cloak @endif
+            class="mt-1.5 text-xs text-status-info"
+        >
+            Mode Lintas Prodi aktif — menampilkan dosen dari seluruh program studi.
+        </p>
+    @endif
+
     <p
         x-show="kosong()"
         @if(! $pesanKosongAwal) x-cloak @endif
-        class="mt-1.5 text-xs text-[#945B00]"
+        class="mt-1.5 text-xs text-status-warning"
     >
-        Belum ada dosen di program studi ini.
+        @if($tampilkanTombol)
+            Belum ada dosen di program studi ini. Aktifkan <strong>Lintas Prodi</strong> bila dosen berasal dari prodi lain.
+        @else
+            Belum ada dosen aktif yang tersedia.
+        @endif
     </p>
 
     @if($bantuan && !$galat)

@@ -9,7 +9,8 @@
         $pageTitle = html_entity_decode((string) ($title ?? $judul ?? 'Dasbor Administrasi'), ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $pageTitle = preg_replace('/\s*[-|]\s*(FRS UTS|Administrasi FRS UTS)$/i', '', $pageTitle);
         $finalTitle = trim($pageTitle) . ' | Administrasi FRS UTS';
-        $metaDeskripsi = 'Portal Layanan Administrasi Terpadu Fakultas Rekayasa Sistem (FRS) Universitas Teknologi Sumbawa.';
+        $namaFakultasLayout = (string) setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem');
+        $metaDeskripsi = 'Portal Layanan Administrasi Terpadu '.$namaFakultasLayout.' (FRS) Universitas Teknologi Sumbawa.';
     @endphp
 
     <title>{{ $finalTitle }}</title>
@@ -261,7 +262,7 @@
         <!-- FOOTER KECIL DASBOR -->
         <footer class="mt-auto py-5 px-4 sm:px-6 text-center text-xs text-neutral-500 border-t border-[#C9C5BE]/80 bg-[#F0EDE8]">
             <p class="font-medium text-[#191919]">
-                &copy; {{ date('Y') }} Sistem Administrasi Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa
+                &copy; {{ date('Y') }} Sistem Administrasi {{ $namaFakultasLayout }} Universitas Teknologi Sumbawa
             </p>
         </footer>
     </div>

@@ -70,7 +70,7 @@
     <!-- Paragraf Pembuka -->
     <p style="margin-bottom: 8px;">Dengan hormat,</p>
     <p style="margin-bottom: 10px; text-align: justify;">
-        Universitas Teknologi Sumbawa (UTS) merupakan perguruan tinggi yang bertujuan untuk menghasilkan lulusan yang berdaya saing, berkarakter, dan berjiwa technopreneur. Sehubungan dengan hal tersebut, Fakultas Rekayasa Sistem mewajibkan setiap mahasiswa untuk melaksanakan kegiatan Magang / Praktik Kerja Lapangan (PKL) sebagai bagian dari kurikulum akademik guna memperluas wawasan dan pengalaman di dunia industri.
+        Universitas Teknologi Sumbawa (UTS) merupakan perguruan tinggi yang bertujuan untuk menghasilkan lulusan yang berdaya saing, berkarakter, dan berjiwa technopreneur. Sehubungan dengan hal tersebut, {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} mewajibkan setiap mahasiswa untuk melaksanakan kegiatan Magang / Praktik Kerja Lapangan (PKL) sebagai bagian dari kurikulum akademik guna memperluas wawasan dan pengalaman di dunia industri.
     </p>
 
     <p style="margin-bottom: 8px; text-align: justify;">
@@ -223,7 +223,7 @@
     <div class="blok-ttd-container">
         <div class="blok-ttd">
             <div class="titimangsa">Sumbawa, {{ $tanggalTtd }}</div>
-            <div class="jabatan">Dekan Fakultas Rekayasa Sistem</div>
+            <div class="jabatan">Dekan {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }}</div>
             
             <div class="qr-box">
                 @if(!empty($qr_base64))
@@ -241,7 +241,7 @@
                 @if(!empty($keterangan_an))
                     Dokumen ini sah &amp; ditandatangani secara elektronik {{ $keterangan_an }}. Waktu penandatanganan: {{ $tanggalWaktuWita }}.
                 @else
-                    Dokumen ini sah &amp; ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem. Waktu penandatanganan: {{ $tanggalWaktuWita }}.
+                    Dokumen ini sah &amp; ditandatangani secara elektronik oleh Dekan {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }}. Waktu penandatanganan: {{ $tanggalWaktuWita }}.
                 @endif
             </div>
         </div>

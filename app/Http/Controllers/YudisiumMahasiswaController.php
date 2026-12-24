@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\JenisJabatan;
+use App\Enums\JenisRelasi;
 use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
 use App\Enums\TahapYudisium;
@@ -295,7 +296,12 @@ class YudisiumMahasiswaController extends Controller
 
         $pembimbingRelasi = null;
         try {
-            $relasi = $user->relasiAkademik()->where('jenis', 'pembimbing')->aktif()->first();
+            $relasi = $user->relasiSebagaiMahasiswa()
+                ->whereIn('jenis', [JenisRelasi::Pembimbing1->value, JenisRelasi::Pembimbing2->value])
+                ->aktif()
+                ->whereHas('dosen', fn ($q) => $q->aktifUntukPilihan())
+                ->orderByRaw("CASE WHEN jenis = 'pembimbing_1' THEN 0 ELSE 1 END")
+                ->first();
             $pembimbingRelasi = $relasi?->dosen_id ? (string) $relasi->dosen_id : null;
         } catch (\Throwable) {
             $pembimbingRelasi = null;

@@ -35,7 +35,7 @@
             $alamat = $targetUser->profilMahasiswa->alamat ?? '-';
             $ttl = ($targetUser->profilMahasiswa->tempat_lahir ?? '-') . ', ' . ($targetUser->profilMahasiswa->tanggal_lahir ? $targetUser->profilMahasiswa->tanggal_lahir->format('d/m/Y') : '-');
         } elseif ($targetUser->profilDosen) {
-            $identitas = 'NIDN: ' . $targetUser->profilDosen->nidn;
+            $identitas = 'NIDN: ' . ($targetUser->profilDosen->nidn ?: 'Belum diisi');
             $prodiNama = $targetUser->profilDosen->prodi?->nama ?? '-';
             $noWa = $targetUser->profilDosen->no_wa ?? '-';
         } elseif ($targetUser->profilPejabat) {
@@ -253,13 +253,13 @@
                                     </select>
                                 </div>
                                 <div>
-                                    <label class="block font-semibold text-[#191919] mb-1">NIDN / Nomor Induk Dosen</label>
+                                    <label class="block font-semibold text-carbon mb-1">NIDN / Nomor Induk Dosen <span class="font-normal text-carbon-muted">(Opsional)</span></label>
                                     <input
                                         type="text"
                                         name="dosen_nidn"
                                         value="{{ old('dosen_nidn', $targetUser->profilDosen?->nidn) }}"
-                                        placeholder="Opsional jika sudah terisi"
-                                        class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs font-mono text-[#191919] focus:ring-2 focus:ring-[#BB080B]"
+                                        placeholder="Opsional — angka saja, maks. 20 digit"
+                                        class="w-full px-3 py-2 rounded-xl border border-slate-warm bg-surface text-xs font-mono text-carbon focus:ring-2 focus:ring-milano"
                                     >
                                 </div>
                             </div>

@@ -11,9 +11,11 @@
     @php
         $tabs = [
             ['id' => 'tab-pa', 'label' => 'Bimbingan Akademik (PA)', 'badge' => $bimbinganPa->count()],
-            ['id' => 'tab-p1', 'label' => 'Pembimbing 1 Skripsi', 'badge' => $bimbinganP1->count()],
-            ['id' => 'tab-p2', 'label' => 'Pembimbing 2 Skripsi', 'badge' => $bimbinganP2->count()],
+            ['id' => 'tab-p1', 'label' => 'Pembimbing Tugas Akhir', 'badge' => $bimbinganP1->count()],
         ];
+        if ($bimbinganP2->isNotEmpty()) {
+            $tabs[] = ['id' => 'tab-p2', 'label' => 'Pembimbing 2 (Arsip)', 'badge' => $bimbinganP2->count()];
+        }
     @endphp
 
     <div
@@ -152,18 +154,18 @@
                     @endif
                 </div>
 
-                <!-- 2. TAB PEMBIMBING 1 SKRIPSI -->
+                <!-- 2. TAB PEMBIMBING TUGAS AKHIR -->
                 <div x-show="tabAktif === 'tab-p1'" class="space-y-4 pt-2">
-                    <div class="flex items-center justify-between border-b border-[#C9C5BE]/60 pb-3">
+                    <div class="flex items-center justify-between border-b border-slate-warm/60 pb-3">
                         <div>
-                            <h3 class="text-base font-extrabold text-[#191919]">Daftar Mahasiswa Pembimbing 1 Skripsi</h3>
+                            <h3 class="text-base font-extrabold text-carbon">Daftar Mahasiswa Pembimbing Tugas Akhir</h3>
                         </div>
                     </div>
 
                     @if($bimbinganP1->isEmpty())
-                        <div class="py-12 text-center text-xs text-neutral-500 space-y-2">
-                            <p class="font-semibold text-neutral-700">Belum Ada Mahasiswa Bimbingan Pembimbing 1</p>
-                            <p class="text-neutral-500">Tidak ada mahasiswa aktif pada bimbingan skripsi utama saat ini.</p>
+                        <div class="py-12 text-center text-xs text-carbon-muted space-y-2">
+                            <p class="font-semibold text-carbon-body">Belum Ada Mahasiswa Bimbingan Tugas Akhir</p>
+                            <p class="text-carbon-muted">Tidak ada mahasiswa aktif pada bimbingan tugas akhir saat ini.</p>
                         </div>
                     @else
                         <div class="overflow-x-auto">
@@ -207,7 +209,7 @@
                                             <td class="p-3 text-right">
                                                 <button
                                                     type="button"
-                                                    @click="bukaAkhiri('{{ $rel->id }}', '{{ addslashes($mhs?->nama ?? '') }}', 'Pembimbing 1')"
+                                                    @click="bukaAkhiri('{{ $rel->id }}', '{{ addslashes($mhs?->nama ?? '') }}', 'Dosen Pembimbing Tugas Akhir')"
                                                     class="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#FDE8E8] hover:bg-[#F8B4B4] text-[#BB080B] text-xs font-bold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
                                                 >
                                                     Akhiri Relasi

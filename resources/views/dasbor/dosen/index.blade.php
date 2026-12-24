@@ -525,8 +525,32 @@
             </div>
         @endif
 
+        <!-- Pemberitahuan Permintaan Konfirmasi Relasi Akademik (Terpisah dari Antrean Tugas Jabatan) -->
+        @if($ringkasanBimbingan['menunggu_konfirmasi'] > 0)
+            <div class="p-5 rounded-3xl bg-status-warning-bg border border-status-warning-border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="space-y-1">
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-status-warning text-white">
+                        Konfirmasi Relasi
+                    </span>
+                    <h2 class="text-sm font-bold text-carbon">
+                        Ada {{ $ringkasanBimbingan['menunggu_konfirmasi'] }} permintaan relasi bimbingan menunggu konfirmasi Anda
+                    </h2>
+                    <p class="text-xs text-carbon-body">
+                        Tinjau dan setujui atau tolak permintaan relasi Dosen PA / Pembimbing langsung pada halaman Konfirmasi Relasi.
+                    </p>
+                </div>
+                <a
+                    href="{{ route('dasbor.dosen.konfirmasi-relasi') }}"
+                    class="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-status-warning text-white text-xs font-semibold hover:opacity-95 transition-opacity shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-milano"
+                >
+                    <span>Buka Konfirmasi Relasi</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                </a>
+            </div>
+        @endif
+
         <!-- Tabel "Tugas Jabatan" Mengikuti Pilihan Pengalih Peran -->
-        @if($punyaPeranTambahan || count($data['tugas_jabatan']) > 0)
+        @if(count($data['tugas_jabatan']) > 0)
         <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#C9C5BE]">
                 <div>
@@ -682,19 +706,21 @@
                         </span>
                     </div>
 
-                    <div class="grid grid-cols-3 gap-2.5 text-center">
-                        <div class="p-3 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE]/60">
-                            <span class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">Dosen PA</span>
-                            <span class="block text-xl font-extrabold text-[#1B4D89] mt-0.5 tabular-nums">{{ $ringkasanBimbingan['pa'] }}</span>
+                    <div class="grid {{ $ringkasanBimbingan['pembimbing_2'] > 0 ? 'grid-cols-3' : 'grid-cols-2' }} gap-2.5 text-center">
+                        <div class="p-3 rounded-2xl bg-carrara/60 border border-slate-warm/60">
+                            <span class="block text-[10px] font-bold uppercase tracking-wider text-carbon-muted">Dosen PA</span>
+                            <span class="block text-xl font-extrabold text-status-info mt-0.5 tabular-nums">{{ $ringkasanBimbingan['pa'] }}</span>
                         </div>
-                        <div class="p-3 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE]/60">
-                            <span class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">Pemb. 1</span>
-                            <span class="block text-xl font-extrabold text-[#191919] mt-0.5 tabular-nums">{{ $ringkasanBimbingan['pembimbing_1'] }}</span>
+                        <div class="p-3 rounded-2xl bg-carrara/60 border border-slate-warm/60">
+                            <span class="block text-[10px] font-bold uppercase tracking-wider text-carbon-muted">Pembimbing TA</span>
+                            <span class="block text-xl font-extrabold text-carbon mt-0.5 tabular-nums">{{ $ringkasanBimbingan['pembimbing_1'] }}</span>
                         </div>
-                        <div class="p-3 rounded-2xl bg-[#F0EDE8]/60 border border-[#C9C5BE]/60">
-                            <span class="block text-[10px] font-bold uppercase tracking-wider text-neutral-500">Pemb. 2</span>
-                            <span class="block text-xl font-extrabold text-[#191919] mt-0.5 tabular-nums">{{ $ringkasanBimbingan['pembimbing_2'] }}</span>
-                        </div>
+                        @if($ringkasanBimbingan['pembimbing_2'] > 0)
+                            <div class="p-3 rounded-2xl bg-carrara/60 border border-slate-warm/60">
+                                <span class="block text-[10px] font-bold uppercase tracking-wider text-carbon-muted">Pemb. 2 (Arsip)</span>
+                                <span class="block text-xl font-extrabold text-carbon mt-0.5 tabular-nums">{{ $ringkasanBimbingan['pembimbing_2'] }}</span>
+                            </div>
+                        @endif
                     </div>
 
                     <div class="flex flex-wrap gap-2 pt-1">

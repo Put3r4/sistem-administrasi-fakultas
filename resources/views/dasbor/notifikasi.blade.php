@@ -69,22 +69,215 @@
         <!-- Judul Halaman dan Aksi Massal -->
         <x-judul-halaman 
             judul="Pemberitahuan Sistem"
+            deskripsi="Pantau seluruh pembaruan status pengajuan, relasi akademik, dan pengumuman resmi yang ditujukan kepada Anda."
         >
             <x-slot:aksi>
                 <button
                     type="button"
                     @click="tandaiSemuaDibaca()"
                     :disabled="jumlahBelumDibaca === 0"
-                    class="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                    class="min-h-[44px] inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold transition-all border shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-milano"
                     :class="jumlahBelumDibaca > 0 
-                        ? 'bg-white border-[#C9C5BE] hover:bg-[#E8E5DF] text-[#191919] cursor-pointer' 
-                        : 'bg-neutral-100 border-neutral-200 text-neutral-400 cursor-not-allowed'"
+                        ? 'bg-surface border-slate-warm hover:bg-chalk text-carbon cursor-pointer' 
+                        : 'bg-chalk border-slate-subtle text-carbon-muted cursor-not-allowed'"
                 >
-                    <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                    <svg class="w-4 h-4 text-status-success" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
                     <span>Tandai Semua Dibaca</span>
                 </button>
             </x-slot:aksi>
         </x-judul-halaman>
+
+        <!-- Panel Opt-in Notifikasi Browser (Web Push) -->
+        <section
+            x-data="{
+                tersediaServer: @js((bool) ($webPushTersedia ?? false)),
+                publicKey: @js($webPushPublicKey ?? null),
+                jumlahPerangkat: @js((int) ($webPushJumlahPerangkat ?? 0)),
+                didukung: false,
+                izin: 'default',
+                aktifPerangkatIni: false,
+                memproses: false,
+                pesanStatus: '',
+                pesanGalat: '',
+                urlSimpan: '{{ route('notifikasi.push.simpan') }}',
+                urlHapus: '{{ route('notifikasi.push.hapus') }}',
+                csrf: '{{ csrf_token() }}',
+                async init() {
+                    this.didukung = ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+                    if (!this.didukung) {
+                        return;
+                    }
+                    this.izin = Notification.permission;
+                    if (!this.tersediaServer) {
+                        return;
+                    }
+                    try {
+                        const reg = await navigator.serviceWorker.getRegistration('/sw.js');
+                        if (reg) {
+                            const sub = await reg.pushManager.getSubscription();
+                            this.aktifPerangkatIni = Boolean(sub);
+                        }
+                    } catch (e) {}
+                },
+                konversiVapidKey(base64String) {
+                    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+                    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+                    const rawData = window.atob(base64);
+                    const outputArray = new Uint8Array(rawData.length);
+                    for (let i = 0; i < rawData.length; ++i) {
+                        outputArray[i] = rawData.charCodeAt(i);
+                    }
+                    return outputArray;
+                },
+                async aktifkan() {
+                    this.pesanStatus = '';
+                    this.pesanGalat = '';
+                    if (!this.didukung || !this.tersediaServer || !this.publicKey) {
+                        return;
+                    }
+                    this.memproses = true;
+                    try {
+                        const izinBaru = await Notification.requestPermission();
+                        this.izin = izinBaru;
+                        if (izinBaru !== 'granted') {
+                            this.pesanGalat = 'Izin notifikasi belum diberikan pada browser ini.';
+                            return;
+                        }
+                        const reg = await navigator.serviceWorker.register('/sw.js');
+                        await navigator.serviceWorker.ready;
+                        let sub = await reg.pushManager.getSubscription();
+                        if (!sub) {
+                            sub = await reg.pushManager.subscribe({
+                                userVisibleOnly: true,
+                                applicationServerKey: this.konversiVapidKey(this.publicKey),
+                            });
+                        }
+                        const json = sub.toJSON();
+                        const resp = await fetch(this.urlSimpan, {
+                            method: 'POST',
+                            headers: {
+                                'X-CSRF-TOKEN': this.csrf,
+                                'Accept': 'application/json',
+                                'Content-Type': 'application/json',
+                            },
+                            body: JSON.stringify({
+                                endpoint: json.endpoint,
+                                keys: json.keys,
+                                content_encoding: (PushManager.supportedContentEncodings && PushManager.supportedContentEncodings[0]) || 'aes128gcm',
+                            }),
+                        });
+                        const data = await resp.json();
+                        if (!resp.ok) {
+                            throw new Error(data.pesan || 'Gagal menyimpan langganan notifikasi browser.');
+                        }
+                        this.aktifPerangkatIni = true;
+                        this.jumlahPerangkat = data.jumlah_perangkat ?? this.jumlahPerangkat;
+                        this.pesanStatus = data.pesan || 'Notifikasi browser berhasil diaktifkan.';
+                    } catch (e) {
+                        this.pesanGalat = e && e.message ? e.message : 'Gagal mengaktifkan notifikasi browser.';
+                    } finally {
+                        this.memproses = false;
+                    }
+                },
+                async nonaktifkan() {
+                    this.pesanStatus = '';
+                    this.pesanGalat = '';
+                    this.memproses = true;
+                    try {
+                        let endpoint = null;
+                        if (this.didukung) {
+                            const reg = await navigator.serviceWorker.getRegistration('/sw.js');
+                            const sub = reg ? await reg.pushManager.getSubscription() : null;
+                            if (sub) {
+                                endpoint = sub.endpoint;
+                                await sub.unsubscribe();
+                            }
+                        }
+                        const resp = await fetch(this.urlHapus, {
+                            method: 'DELETE',
+                            headers: {
+                                'X-CSRF-TOKEN': this.csrf,
+                                'Accept': 'application/json',
+                                'Content-Type': 'application/json',
+                            },
+                            body: JSON.stringify({ endpoint }),
+                        });
+                        const data = await resp.json();
+                        this.aktifPerangkatIni = false;
+                        this.jumlahPerangkat = data.jumlah_perangkat ?? 0;
+                        this.pesanStatus = data.pesan || 'Notifikasi browser telah dinonaktifkan.';
+                    } catch (e) {
+                        this.pesanGalat = 'Gagal menonaktifkan notifikasi browser.';
+                    } finally {
+                        this.memproses = false;
+                    }
+                }
+            }"
+            class="p-5 rounded-2xl bg-surface border border-slate-warm shadow-xs space-y-3"
+        >
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="space-y-1 min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h2 class="text-sm font-bold text-carbon">Notifikasi Browser (Web Push)</h2>
+                        <span
+                            x-show="tersediaServer && aktifPerangkatIni"
+                            x-cloak
+                            class="inline-flex items-center gap-1 rounded-full bg-status-success-bg border border-status-success-border px-2.5 py-0.5 text-[11px] font-semibold text-status-success"
+                        >
+                            Aktif di Perangkat Ini
+                        </span>
+                        <span
+                            x-show="tersediaServer && !aktifPerangkatIni && izin === 'denied'"
+                            x-cloak
+                            class="inline-flex items-center gap-1 rounded-full bg-status-danger-bg border border-status-danger-border px-2.5 py-0.5 text-[11px] font-semibold text-status-danger"
+                        >
+                            Diblokir Browser
+                        </span>
+                        <span
+                            x-show="!tersediaServer"
+                            class="inline-flex items-center gap-1 rounded-full bg-chalk border border-slate-warm px-2.5 py-0.5 text-[11px] font-semibold text-carbon-muted"
+                        >
+                            Menunggu Konfigurasi Server
+                        </span>
+                    </div>
+                    <p class="text-xs text-carbon-body leading-relaxed">
+                        Aktifkan notifikasi browser agar Anda langsung menerima pembaruan penting dari sistem meskipun tab sedang tidak dibuka. Pengaturan ini opsional dan dapat dimatikan kapan saja.
+                    </p>
+                    <p x-show="jumlahPerangkat > 0" class="text-[11px] text-carbon-muted tabular-nums">
+                        Perangkat terdaftar pada akun Anda: <strong class="text-carbon" x-text="jumlahPerangkat"></strong>
+                    </p>
+                </div>
+
+                <div class="flex items-center gap-2 shrink-0">
+                    <template x-if="tersediaServer && didukung && !aktifPerangkatIni">
+                        <button
+                            type="button"
+                            @click="aktifkan()"
+                            :disabled="memproses || izin === 'denied'"
+                            class="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-milano hover:bg-milano-hover text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-milano focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <span x-text="memproses ? 'Mengaktifkan...' : 'Aktifkan Notifikasi Browser'">Aktifkan Notifikasi Browser</span>
+                        </button>
+                    </template>
+                    <template x-if="tersediaServer && didukung && aktifPerangkatIni">
+                        <button
+                            type="button"
+                            @click="nonaktifkan()"
+                            :disabled="memproses"
+                            class="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-warm bg-surface hover:bg-chalk text-carbon text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-milano focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                            <span x-text="memproses ? 'Memproses...' : 'Nonaktifkan di Perangkat Ini'">Nonaktifkan di Perangkat Ini</span>
+                        </button>
+                    </template>
+                    <template x-if="tersediaServer && !didukung">
+                        <span class="text-xs text-carbon-muted">Browser ini belum mendukung Web Push.</span>
+                    </template>
+                </div>
+            </div>
+
+            <div x-show="pesanStatus" x-cloak role="status" class="p-3 rounded-xl bg-status-success-bg border border-status-success-border text-xs text-status-success font-medium" x-text="pesanStatus"></div>
+            <div x-show="pesanGalat" x-cloak role="alert" class="p-3 rounded-xl bg-status-danger-bg border border-status-danger-border text-xs text-status-danger font-medium" x-text="pesanGalat"></div>
+        </section>
 
         <!-- Tab Filter: Belum Dibaca vs Semua -->
         <div class="flex items-center justify-between border-b border-[#C9C5BE] pb-2">

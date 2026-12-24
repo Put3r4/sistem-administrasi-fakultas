@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\JenisJabatan;
+use App\Enums\JenisRelasi;
 use App\Enums\KelasBerkas;
 use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
@@ -210,14 +211,24 @@ class YudisiumService
         $profil = $pemohon->profilMahasiswa()->first();
         $id = $profil?->dosen_pa_sementara_id;
 
-        return $id ? (int) $id : null;
+        if ($id && DaftarDosenPilihan::adalahDosenAktif($id)) {
+            return (int) $id;
+        }
+
+        return null;
     }
 
     private function pembimbingTugasAkhirDariRelasi(User $pemohon): ?string
     {
         try {
-            $relasi = $pemohon->relasiAkademik()->where('jenis', 'pembimbing')->aktif()->first();
-            $dosen = $relasi?->dosen()->first();
+            $relasi = $pemohon->relasiSebagaiMahasiswa()
+                ->whereIn('jenis', [JenisRelasi::Pembimbing1->value, JenisRelasi::Pembimbing2->value])
+                ->aktif()
+                ->whereHas('dosen', fn ($q) => $q->aktifUntukPilihan())
+                ->orderByRaw("CASE WHEN jenis = 'pembimbing_1' THEN 0 ELSE 1 END")
+                ->with('dosen.profilDosen')
+                ->first();
+            $dosen = $relasi?->dosen;
 
             return $dosen ? DaftarDosenPilihan::namaUntukArsip($dosen) : null;
         } catch (\Throwable) {
@@ -236,6 +247,7 @@ class YudisiumService
         }
 
         $dosen = User::query()
+            ->aktifUntukPilihan()
             ->whereHas('jabatanDosen', fn ($q) => $q->where('jenis', JenisJabatan::Kaprodi->value)
                 ->where('prodi_id', $prodiId)
                 ->aktif())

@@ -197,9 +197,9 @@
         <tr>
             <td class="kop-logo-sel">
                 @if(!empty($logo_data_uri))
-                    <img src="{{ $logo_data_uri }}" alt="Logo Fakultas Rekayasa Sistem">
+                    <img src="{{ $logo_data_uri }}" alt="Logo {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }}">
                 @else
-                    <strong>FAKULTAS REKAYASA SISTEM</strong>
+                    <strong>{{ mb_strtoupper($nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem')) }}</strong>
                 @endif
             </td>
             <td class="kop-info-sel">
@@ -261,7 +261,7 @@
                         <span style="font-size: 7pt; color: #6B7280;">[QR VERIFIKASI]</span>
                     @endif
                 </div>
-                <div class="nama-penanda">Fakultas Rekayasa Sistem</div>
+                <div class="nama-penanda">{{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }}</div>
             </td>
             <td class="kolom-tengah">
                 Sah secara elektronik<br>Verifikasi QR

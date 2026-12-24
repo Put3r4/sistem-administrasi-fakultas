@@ -14,9 +14,10 @@
         $peranUtama = $user?->perans->first()?->nama ?? 'Pengguna Sivitas';
         $inisial = collect(explode(' ', $user?->nama ?? 'FRS'))->map(fn($w) => mb_substr($w, 0, 1))->take(2)->implode('');
 
+        $namaFakultasProfil = (string) setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem');
         $nomorIndukLabel = 'Nomor Induk';
         $nomorInduk = '-';
-        $prodiNama = 'Fakultas Rekayasa Sistem';
+        $prodiNama = $namaFakultasProfil;
         $angkatan = '-';
         $noWa = '-';
         $alamat = '-';
@@ -30,7 +31,7 @@
             $alamat = $user->profilMahasiswa->alamat;
         } elseif ($user?->profilDosen) {
             $nomorIndukLabel = 'Nomor Induk Dosen Nasional (NIDN)';
-            $nomorInduk = $user->profilDosen->nidn;
+            $nomorInduk = $user->profilDosen->nidn ?: '-';
             $prodiNama = $user->profilDosen->prodi?->nama ?? '-';
             $noWa = $user->profilDosen->no_wa;
         } elseif ($user?->profilPejabat) {
@@ -41,15 +42,15 @@
         } elseif ($user?->punyaPeran('dosen')) {
             $nomorIndukLabel = 'Nomor Induk Dosen Nasional (NIDN)';
             $nomorInduk = '-';
-            $prodiNama = 'Fakultas Rekayasa Sistem';
+            $prodiNama = $namaFakultasProfil;
         } elseif ($user?->punyaPeran('mahasiswa')) {
             $nomorIndukLabel = 'Nomor Induk Mahasiswa (NIM)';
             $nomorInduk = '-';
-            $prodiNama = 'Fakultas Rekayasa Sistem';
+            $prodiNama = $namaFakultasProfil;
         } elseif ($user?->punyaPeran('super_admin')) {
             $nomorIndukLabel = 'Peran Utama';
             $nomorInduk = 'Super Administrator';
-            $prodiNama = 'Fakultas Rekayasa Sistem';
+            $prodiNama = $namaFakultasProfil;
         }
     @endphp
 
@@ -330,7 +331,7 @@
                                             {{ $jenisLabel }}
                                         </span>
                                         <div class="font-bold text-sm text-[#191919] pt-1">
-                                            {{ $jab->nama_lab ? $jab->nama_lab . ' (' . ($jab->prodi?->nama ?? 'FRS') . ')' : ($jab->prodi?->nama ?? 'Fakultas Rekayasa Sistem') }}
+                                            {{ $jab->nama_lab ? $jab->nama_lab . ' (' . ($jab->prodi?->nama ?? 'FRS') . ')' : ($jab->prodi?->nama ?? $namaFakultasProfil) }}
                                         </div>
                                         <div class="text-[11px] text-neutral-500 tabular-nums">
                                             Berlaku: {{ $jab->mulai ? $jab->mulai->format('d/m/Y') : '-' }}
@@ -696,7 +697,7 @@
                                 <span class="text-[10px] font-bold uppercase tracking-wider text-[#1E6B37] block">Dosen PA Terkonfirmasi</span>
                                 <h4 class="font-extrabold text-sm text-[#191919] break-words">{{ $dosenPaAktif->dosen?->nama }}</h4>
                                 <p class="text-xs text-neutral-600 break-words">
-                                    NIDN: {{ $dosenPaAktif->dosen?->profilDosen?->nidn ?? '-' }} &bull; {{ $dosenPaAktif->dosen?->profilDosen?->prodi?->nama ?? 'Fakultas Rekayasa Sistem' }}
+                                    NIDN: {{ $dosenPaAktif->dosen?->profilDosen?->nidn ?? '-' }} &bull; {{ $dosenPaAktif->dosen?->profilDosen?->prodi?->nama ?? $namaFakultasProfil }}
                                 </p>
                                 <p class="text-[11px] text-neutral-500 tabular-nums">
                                     Mulai berlaku: {{ $dosenPaAktif->mulai ? $dosenPaAktif->mulai->format('d/m/Y') : ($dosenPaAktif->dikonfirmasi_pada ? $dosenPaAktif->dikonfirmasi_pada->format('d/m/Y') : '-') }}
@@ -760,7 +761,7 @@
                                 <span class="text-[10px] font-bold uppercase tracking-wider text-neutral-500 block">Status Pembimbingan</span>
                                 <h4 class="font-bold text-sm text-[#191919]">Belum Memiliki Dosen PA Aktif</h4>
                                 <p class="leading-relaxed">
-                                    Silakan pilih dosen aktif Fakultas Rekayasa Sistem melalui formulir pengajuan untuk menetapkan Dosen Pembimbing Akademik Anda.
+                                    Silakan pilih dosen aktif {{ $namaFakultasProfil }} melalui formulir pengajuan untuk menetapkan Dosen Pembimbing Akademik Anda.
                                 </p>
                             </div>
                         @endif
@@ -775,7 +776,7 @@
                                     {{ isset($dosenPaAktif) && $dosenPaAktif ? 'Ajukan Penggantian Dosen PA' : 'Pilih & Ajukan Dosen PA' }}
                                 </h4>
                                 <p class="text-xs text-neutral-500 mt-0.5 leading-relaxed">
-                                    Pilih dosen dari daftar dosen aktif Fakultas Rekayasa Sistem. Permintaan akan dikirimkan langsung ke dosen terkait untuk dikonfirmasi.
+                                    Pilih dosen dari daftar dosen aktif {{ $namaFakultasProfil }}. Permintaan akan dikirimkan langsung ke dosen terkait untuk dikonfirmasi.
                                 </p>
                             </div>
 

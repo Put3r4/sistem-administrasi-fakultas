@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\JenisJabatan;
-use App\Enums\JenisRelasi;
 use App\Enums\KelasBerkas;
 use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
@@ -13,12 +12,12 @@ use App\Enums\TipeKolom;
 use App\Models\AnggotaKelompok;
 use App\Models\AuditLog;
 use App\Models\CutiMahasiswa;
+use App\Models\FiturProdi;
 use App\Models\Layanan;
 use App\Models\LinimasaPengajuan;
 use App\Models\Ormawa;
 use App\Models\Pengajuan;
 use App\Models\PeriodeAkademik;
-use App\Models\RelasiAkademik;
 use App\Models\StatusPersyaratanPengajuan;
 use App\Models\User;
 use App\Notifications\BerkasDiunggahUlang;
@@ -68,6 +67,15 @@ class PengajuanService
             throw ValidationException::withMessages([
                 'layanan' => 'Layanan ini sedang berada di luar rentang jadwal operasional periode akademik aktif.',
             ]);
+        }
+
+        if (($layanan->kode === '08' || $layanan->slug === 'magang-mbkm') && ($pengajuan === null || $pengajuan->status === StatusPengajuan::Draf)) {
+            $prodiMahasiswaId = $pemohon->profilMahasiswa?->prodi_id;
+            if (! FiturProdi::aktifUntukProdi($prodiMahasiswaId, FiturProdi::FITUR_SEMINAR_MAGANG)) {
+                throw ValidationException::withMessages([
+                    'layanan' => 'Layanan Magang / Seminar Magang sedang dinonaktifkan untuk program studi Anda.',
+                ]);
+            }
         }
 
         if ($layanan->kode === '10' || $layanan->slug === 'cuti-akademik') {
@@ -256,6 +264,15 @@ class PengajuanService
                 throw ValidationException::withMessages([
                     'layanan' => 'Layanan ini sedang ditutup dan tidak menerima pengajuan baru.',
                 ]);
+            }
+
+            if (($layanan->kode === '08' || $layanan->slug === 'magang-mbkm') && $statusAwal === StatusPengajuan::Draf) {
+                $prodiMahasiswaId = $pemohon->profilMahasiswa?->prodi_id;
+                if (! FiturProdi::aktifUntukProdi($prodiMahasiswaId, FiturProdi::FITUR_SEMINAR_MAGANG)) {
+                    throw ValidationException::withMessages([
+                        'layanan' => 'Layanan Magang / Seminar Magang sedang dinonaktifkan untuk program studi Anda.',
+                    ]);
+                }
             }
 
             $sebagaiDosen = $this->sedangSebagaiDosen($pemohon);
@@ -831,43 +848,6 @@ class PengajuanService
                         'is_ketua' => $isKetua,
                     ];
                     $urutan++;
-                }
-            }
-
-            // Kirim permohonan relasi pembimbing secara otomatis jika belum ada
-            if (! empty($dataForm['pembimbing_1_id'])) {
-                $dosen1 = User::find($dataForm['pembimbing_1_id']);
-                if ($dosen1) {
-                    $relasiAda = RelasiAkademik::where('mahasiswa_id', $pemohon->id)
-                        ->where('dosen_id', $dosen1->id)
-                        ->where('jenis', JenisRelasi::Pembimbing1->value)
-                        ->exists();
-
-                    if (! $relasiAda) {
-                        try {
-                            app(RelasiAkademikService::class)->ajukan($pemohon, $dosen1, JenisRelasi::Pembimbing1);
-                        } catch (\Throwable) {
-                            // Abaikan duplikasi atau status menunggu
-                        }
-                    }
-                }
-            }
-
-            if (! empty($dataForm['pembimbing_2_id'])) {
-                $dosen2 = User::find($dataForm['pembimbing_2_id']);
-                if ($dosen2) {
-                    $relasiAda2 = RelasiAkademik::where('mahasiswa_id', $pemohon->id)
-                        ->where('dosen_id', $dosen2->id)
-                        ->where('jenis', JenisRelasi::Pembimbing2->value)
-                        ->exists();
-
-                    if (! $relasiAda2) {
-                        try {
-                            app(RelasiAkademikService::class)->ajukan($pemohon, $dosen2, JenisRelasi::Pembimbing2);
-                        } catch (\Throwable) {
-                            // Abaikan
-                        }
-                    }
                 }
             }
 

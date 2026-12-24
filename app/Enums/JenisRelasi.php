@@ -15,8 +15,8 @@ enum JenisRelasi: string
     {
         return match ($this) {
             self::Pa => 'Dosen Pembimbing Akademik',
-            self::Pembimbing1 => 'Dosen Pembimbing 1',
-            self::Pembimbing2 => 'Dosen Pembimbing 2',
+            self::Pembimbing1 => 'Dosen Pembimbing Tugas Akhir',
+            self::Pembimbing2 => 'Dosen Pembimbing 2 (Arsip)',
         };
     }
 }

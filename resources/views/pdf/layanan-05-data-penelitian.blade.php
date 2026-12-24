@@ -71,11 +71,11 @@
     <!-- Paragraf Pembuka -->
     <p style="margin-bottom: 6px; text-align: justify;">
         @if($isProdi)
-            Sehubungan dengan pelaksanaan kegiatan penelitian Program Studi {{ $nama_program_studi ?? $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa, dengan ini kami mengajukan permohonan data penelitian dengan rincian berikut:
+            Sehubungan dengan pelaksanaan kegiatan penelitian Program Studi {{ $nama_program_studi ?? $prodi ?? '-' }} {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa, dengan ini kami mengajukan permohonan data penelitian dengan rincian berikut:
         @elseif($isDosen)
-            Sehubungan dengan pelaksanaan kegiatan penelitian Dosen Program Studi {{ $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa, dengan ini kami mengajukan permohonan data penelitian dengan rincian berikut:
+            Sehubungan dengan pelaksanaan kegiatan penelitian Dosen Program Studi {{ $prodi ?? '-' }} {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa, dengan ini kami mengajukan permohonan data penelitian dengan rincian berikut:
         @else
-            Sehubungan dengan pelaksanaan kegiatan penelitian bagi mahasiswa Program Studi {{ $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa, dengan ini kami mengajukan permohonan data penelitian dengan rincian berikut:
+            Sehubungan dengan pelaksanaan kegiatan penelitian bagi mahasiswa Program Studi {{ $prodi ?? '-' }} {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa, dengan ini kami mengajukan permohonan data penelitian dengan rincian berikut:
         @endif
     </p>
 

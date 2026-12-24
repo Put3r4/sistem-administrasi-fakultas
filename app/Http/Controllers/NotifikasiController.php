@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\WebPushService;
 use App\Support\LencanaMenu;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class NotifikasiController extends Controller
@@ -34,8 +36,17 @@ class NotifikasiController extends Controller
             ];
         })->values()->all();
 
+        $webPush = app(WebPushService::class);
+        $webPushTersedia = $webPush->dikonfigurasi();
+        $webPushJumlahPerangkat = ($user && Schema::hasTable('push_subscriptions'))
+            ? $user->pushSubscriptions()->count()
+            : 0;
+
         return view('dasbor.notifikasi', [
             'daftarNotifikasi' => $daftarNotifikasi,
+            'webPushTersedia' => $webPushTersedia,
+            'webPushPublicKey' => $webPushTersedia ? $webPush->kunciPublik() : null,
+            'webPushJumlahPerangkat' => $webPushJumlahPerangkat,
         ]);
     }
 

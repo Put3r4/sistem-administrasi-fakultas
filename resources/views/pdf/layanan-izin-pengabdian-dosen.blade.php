@@ -50,7 +50,7 @@
     <!-- Paragraf Pembuka -->
     <p style="margin-bottom: 6px;">Dengan hormat,</p>
     <p style="margin-bottom: 8px; text-align: justify;">
-        Sehubungan dengan pelaksanaan kegiatan Tri Dharma Perguruan Tinggi di bidang Pengabdian Kepada Masyarakat (PkM) bagi Dosen Fakultas Rekayasa Sistem (FRS) Universitas Teknologi Sumbawa (UTS), dengan ini kami memohon perkenan Bapak/Ibu untuk memberikan izin dan dukungan kerja sama pelaksanaan kegiatan pengabdian kepada dosen kami:
+        Sehubungan dengan pelaksanaan kegiatan Tri Dharma Perguruan Tinggi di bidang Pengabdian Kepada Masyarakat (PkM) bagi Dosen {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} (FRS) Universitas Teknologi Sumbawa (UTS), dengan ini kami memohon perkenan Bapak/Ibu untuk memberikan izin dan dukungan kerja sama pelaksanaan kegiatan pengabdian kepada dosen kami:
     </p>
 
     <!-- Tabel Rincian Kegiatan Pengabdian Dosen -->

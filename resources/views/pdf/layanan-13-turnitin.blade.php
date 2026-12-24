@@ -117,7 +117,7 @@
 
     <!-- Teks Pembuka -->
     <p>
-        Dekan Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa, dengan ini menerangkan bahwa telah dilakukan pemeriksaan uji tingkat kemiripan (plagiarisme) naskah karya ilmiah Tugas Akhir/Skripsi mahasiswa di bawah ini:
+        Dekan {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa, dengan ini menerangkan bahwa telah dilakukan pemeriksaan uji tingkat kemiripan (plagiarisme) naskah karya ilmiah Tugas Akhir/Skripsi mahasiswa di bawah ini:
     </p>
 
     <!-- Identitas Mahasiswa Pemohon -->
@@ -148,7 +148,7 @@
             <td class="nilai" style="font-weight: bold; font-style: italic;">"{{ $judul_skripsi ?? ($data_form['judul_skripsi'] ?? '-') }}"</td>
         </tr>
         <tr>
-            <td class="label">Dosen Pembimbing I</td>
+            <td class="label">{{ (!empty($pembimbing_2_nama) && $pembimbing_2_nama !== '-') ? 'Dosen Pembimbing I' : 'Dosen Pembimbing Tugas Akhir' }}</td>
             <td class="titik-dua">:</td>
             <td class="nilai">{{ $pembimbing_1_nama ?? '-' }}</td>
         </tr>
@@ -201,7 +201,7 @@
 
     <!-- Paragraf Penutup -->
     <p>
-        Demikian Surat Keterangan ini diterbitkan untuk dipergunakan sebagai syarat kelengkapan administrasi pendaftaran Sidang Tugas Akhir / Yudisium di lingkungan Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa.
+        Demikian Surat Keterangan ini diterbitkan untuk dipergunakan sebagai syarat kelengkapan administrasi pendaftaran Sidang Tugas Akhir / Yudisium di lingkungan {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa.
     </p>
 @endsection
 

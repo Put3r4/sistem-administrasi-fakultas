@@ -35,7 +35,7 @@
     <!-- Paragraf Pembuka -->
     <p style="margin-bottom: 8px;">Dengan hormat,</p>
     <p style="margin-bottom: 10px; text-align: justify;">
-        Sehubungan dengan pelaksanaan kegiatan penelitian bagi mahasiswa Program Studi {{ $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa, dengan ini kami mengajukan permohonan data penelitian dengan rincian berikut:
+        Sehubungan dengan pelaksanaan kegiatan penelitian bagi mahasiswa Program Studi {{ $prodi ?? '-' }} {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa, dengan ini kami mengajukan permohonan data penelitian dengan rincian berikut:
     </p>
 
     <!-- Tabel Biodata Mahasiswa & Rincian Data -->
@@ -102,7 +102,7 @@
     <div class="blok-ttd-container">
         <div class="blok-ttd">
             <div class="titimangsa">Sumbawa, {{ $tanggalTtd }}</div>
-            <div class="jabatan">Dekan Fakultas Rekayasa Sistem</div>
+            <div class="jabatan">Dekan {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }}</div>
             
             <div class="qr-box">
                 @if(!empty($qr_base64))
@@ -120,7 +120,7 @@
                 @if(!empty($keterangan_an))
                     Dokumen ini sah &amp; ditandatangani secara elektronik {{ $keterangan_an }}. Waktu penandatanganan: {{ $tanggalWaktuWita }}.
                 @else
-                    Dokumen ini sah &amp; ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem. Waktu penandatanganan: {{ $tanggalWaktuWita }}.
+                    Dokumen ini sah &amp; ditandatangani secara elektronik oleh Dekan {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }}. Waktu penandatanganan: {{ $tanggalWaktuWita }}.
                 @endif
             </div>
         </div>

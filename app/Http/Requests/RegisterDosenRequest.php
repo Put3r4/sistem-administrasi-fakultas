@@ -28,15 +28,41 @@ class RegisterDosenRequest extends FormRequest
         }
 
         $rawEmail = $this->input('email');
+        $rawNidn = $this->input('nidn') ?? $this->input('dosen_nidn');
+        $nidnBersih = is_scalar($rawNidn) ? trim((string) $rawNidn) : '';
 
         $this->merge([
             'email' => is_string($rawEmail) ? mb_strtolower(trim($rawEmail)) : $rawEmail,
             'nama' => $this->input('nama') ?? $this->input('dosen_nama'),
-            'nidn' => $this->input('nidn') ?? $this->input('dosen_nidn'),
+            'nidn' => $nidnBersih !== '' ? $nidnBersih : null,
             'prodi_id' => $prodiId,
             'gelar' => $this->input('gelar') ?? $this->input('dosen_gelar'),
             'no_wa' => $this->input('no_wa') ?? $this->input('dosen_whatsapp'),
         ]);
+    }
+
+    /**
+     * Periksa apakah alamat email termasuk domain resmi kampus yang diizinkan untuk dosen.
+     */
+    public static function emailDomainKampus(string $email): bool
+    {
+        $emailBersih = mb_strtolower(trim($email));
+        $bagian = explode('@', $emailBersih);
+        if (count($bagian) !== 2) {
+            return false;
+        }
+
+        $domain = $bagian[1];
+        $diizinkan = (array) config('frs.domain_email_dosen', ['uts.ac.id']);
+
+        foreach ($diizinkan as $allowed) {
+            $allowedBersih = mb_strtolower(trim((string) $allowed));
+            if ($allowedBersih !== '' && ($domain === $allowedBersih || str_ends_with($domain, '.'.$allowedBersih))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -46,7 +72,22 @@ class RegisterDosenRequest extends FormRequest
     {
         return [
             'nama' => ['required', 'string', 'min:3', 'max:150'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'email' => [
+                'required',
+                'string',
+                'email',
+                'max:255',
+                'unique:users,email',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (! self::emailDomainKampus((string) $value)) {
+                        $daftarDomain = implode(', ', array_map(
+                            fn (string $d): string => '@'.$d,
+                            (array) config('frs.domain_email_dosen', ['uts.ac.id'])
+                        ));
+                        $fail("Pendaftaran akun dosen wajib menggunakan email resmi kampus ({$daftarDomain}).");
+                    }
+                },
+            ],
             'password' => [
                 'required',
                 'string',
@@ -63,7 +104,7 @@ class RegisterDosenRequest extends FormRequest
                 },
             ],
             'nidn' => [
-                'required',
+                'nullable',
                 'string',
                 'regex:/^[0-9]+$/',
                 'max:20',

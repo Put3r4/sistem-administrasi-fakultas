@@ -63,7 +63,7 @@
     <!-- Paragraf Pembuka -->
     <p style="margin-bottom: 8px;">Dengan hormat,</p>
     <p style="margin-bottom: 10px; text-align: justify; line-height: 1.4;">
-        Kami dari Fakultas Rekayasa Sistem bermaksud memohon izin observasi, wawancara dan mencari data untuk melengkapi tugas perkuliahan &ldquo;{{ $judul_tugas ?? '-' }}&rdquo; yang dibimbing oleh {{ $dosen_pengampu ?? '-' }}. Adapun mahasiswa tersebut adalah sebagai berikut :
+        Kami dari {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} bermaksud memohon izin observasi, wawancara dan mencari data untuk melengkapi tugas perkuliahan &ldquo;{{ $judul_tugas ?? '-' }}&rdquo; yang dibimbing oleh {{ $dosen_pengampu ?? '-' }}. Adapun mahasiswa tersebut adalah sebagai berikut :
     </p>
 
     @if(!$isKelompok)

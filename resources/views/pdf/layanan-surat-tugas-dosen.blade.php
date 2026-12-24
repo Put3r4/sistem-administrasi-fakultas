@@ -18,7 +18,7 @@
 
     <!-- Paragraf Pembuka Sesuai Template Baku 2026-024 -->
     <p style="text-align: justify; margin-bottom: 12px;">
-        Dekan Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa, dengan ini menugaskan kepada :
+        Dekan {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa, dengan ini menugaskan kepada :
     </p>
 
     <!-- Tabel Rincian Data Penugasan -->
@@ -41,7 +41,7 @@
         <tr>
             <td class="label">Unit Kerja</td>
             <td class="titik-dua">:</td>
-            <td class="nilai">Program Studi {{ $prodi_dosen ?? '-' }} Fakultas Rekayasa Sistem UTS</td>
+            <td class="nilai">Program Studi {{ $prodi_dosen ?? '-' }} {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} UTS</td>
         </tr>
         <tr>
             <td class="label">Agenda</td>

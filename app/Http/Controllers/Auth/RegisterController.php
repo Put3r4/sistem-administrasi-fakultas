@@ -61,8 +61,7 @@ class RegisterController extends Controller
         try {
             if (Schema::hasTable('users') && Schema::hasTable('peran')) {
                 $daftarDosenPa = User::whereHas('perans', fn ($q) => $q->where('kode', PeranKode::Dosen->value))
-                    ->where('status_akun', StatusAkun::Aktif->value)
-                    ->whereNull('dianonimkan_pada')
+                    ->aktifUntukPilihan()
                     ->with(['profilDosen.prodi'])
                     ->orderBy('nama')
                     ->get();

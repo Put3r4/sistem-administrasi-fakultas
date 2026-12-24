@@ -66,6 +66,7 @@ class IdentitasAkunUnikTest extends TestCase
     private function buatDosen(array $profil = [], string $status = StatusAkun::Aktif->value): User
     {
         $user = User::factory()->dosen()->create([
+            'email' => 'dosen.'.uniqid().'@uts.ac.id',
             'status_akun' => $status,
         ]);
 

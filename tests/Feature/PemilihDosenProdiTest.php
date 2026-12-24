@@ -36,7 +36,7 @@ class PemilihDosenProdiTest extends TestCase
         $this->assertStringContainsString('value="'.$dosenIf->id.'"', $opsi);
         $this->assertStringContainsString('Dosen Informatika', $opsi);
         $this->assertStringNotContainsString('value="'.$dosenMesin->id.'"', $opsi);
-        $this->assertStringContainsString('Lintas prodi', $html);
+        $this->assertStringContainsString('Lintas Prodi', $html);
         $this->assertStringContainsString('Dosen Mesin', $html);
         $this->assertTrue($this->katalogMemuatProdi($html, $prodiIf->id));
     }
@@ -50,7 +50,7 @@ class PemilihDosenProdiTest extends TestCase
 
         $this->assertStringContainsString('value="'.$dosenIf->id.'"', $opsi);
         $this->assertStringContainsString('value="'.$dosenMesin->id.'"', $opsi);
-        $this->assertStringNotContainsString('Lintas prodi', $html);
+        $this->assertStringNotContainsString('Lintas Prodi', $html);
     }
 
     public function test_nilai_tersimpan_dari_prodi_lain_membuka_lintas_prodi(): void
@@ -66,7 +66,7 @@ class PemilihDosenProdiTest extends TestCase
         $opsi = $this->opsiSelect($html);
 
         $this->assertStringContainsString('value="'.$dosenMesin->id.'"', $opsi);
-        $this->assertStringContainsString('Prodi saya', $html);
+        $this->assertStringContainsString('Prodi Saya', $html);
     }
 
     public function test_formulir_pengajuan_mahasiswa_informatika_menyaring_dosen_menurut_prodi(): void
@@ -94,7 +94,7 @@ class PemilihDosenProdiTest extends TestCase
         $opsi = $this->opsiSelect($halaman->getContent(), 'pembimbing_1_id');
         $this->assertStringContainsString('value="'.$dosenIf->id.'"', $opsi);
         $this->assertStringNotContainsString('value="'.$dosenMesin->id.'"', $opsi);
-        $halaman->assertSee('Lintas prodi');
+        $halaman->assertSee('Lintas Prodi');
         $halaman->assertSee('Dosen Mesin');
         $this->assertSame($prodiIf->id, $mahasiswa->profilMahasiswa->prodi_id);
     }
@@ -106,7 +106,7 @@ class PemilihDosenProdiTest extends TestCase
         $halaman = $this->get(route('register'));
 
         $halaman->assertOk();
-        $halaman->assertSee('Lintas prodi');
+        $halaman->assertSee('Lintas Prodi');
         $halaman->assertSee('Pilih program studi dahulu');
         $halaman->assertSee('prodi-pengaju-berubah', false);
         $this->assertTrue($this->katalogMemuatProdi($halaman->getContent(), $prodiIf->id));

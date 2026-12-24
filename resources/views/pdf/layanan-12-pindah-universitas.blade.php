@@ -204,7 +204,7 @@
             $kopBase64 = file_exists($kopPath) ? 'data:image/png;base64,' . base64_encode(file_get_contents($kopPath)) : '';
         @endphp
         @if($kopBase64)
-            <img src="{{ $kopBase64 }}" alt="Kop Surat Fakultas Rekayasa Sistem UTS">
+            <img src="{{ $kopBase64 }}" alt="Kop Surat {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} UTS">
         @endif
     </div>
 
@@ -252,7 +252,7 @@
         <tr>
             <td class="label">Fakultas / Program Studi Asal</td>
             <td class="titik-dua">:</td>
-            <td class="nilai">Fakultas Rekayasa Sistem / {{ $isFormulirKosong ? $garisIsianProdi : ($prodi ?? $pemohon['prodi'] ?? '-') }}</td>
+            <td class="nilai">{{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} / {{ $isFormulirKosong ? $garisIsianProdi : ($prodi ?? $pemohon['prodi'] ?? '-') }}</td>
         </tr>
         <tr>
             <td class="label">Jumlah SKS yang Sudah Ditempuh / IPK</td>
@@ -332,7 +332,7 @@
                 <div class="nama-pejabat">{{ $nama_pejabat ?? 'Muhamad Hidayat, Ph.D' }}</div>
                 <div>NIDN. {{ $nidn_pejabat ?? '0803097102' }}</div>
                 @if($tampilkanQr && ! empty($qr_base64))
-                    <div style="font-size: 8pt; color: #555555; font-family: Arial, Helvetica, sans-serif; margin-top: 4px;">@if(!empty($keterangan_an)) Ditandatangani secara elektronik {{ $keterangan_an }}. @else Ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem. @endif Waktu penandatanganan: {{ $tanggalWaktuWita }}</div>
+                    <div style="font-size: 8pt; color: #555555; font-family: Arial, Helvetica, sans-serif; margin-top: 4px;">@if(!empty($keterangan_an)) Ditandatangani secara elektronik {{ $keterangan_an }}. @else Ditandatangani secara elektronik oleh Dekan {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }}. @endif Waktu penandatanganan: {{ $tanggalWaktuWita }}</div>
                 @endif
             </td>
             <td>

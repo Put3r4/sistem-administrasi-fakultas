@@ -651,7 +651,7 @@ class PengajuanMahasiswaController extends Controller
         }
 
         $layanan->load([
-            'kolom' => fn ($q) => $q->orderBy('urutan'),
+            'kolom' => fn ($q) => $q->where('aktif', true)->orderBy('urutan'),
             'persyaratan' => fn ($q) => $q->orderBy('urutan'),
             'langkah' => fn ($q) => $q->orderBy('urutan'),
         ]);

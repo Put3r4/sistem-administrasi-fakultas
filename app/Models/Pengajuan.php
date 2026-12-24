@@ -570,7 +570,7 @@ class Pengajuan extends Model
             }
 
             $kolom = $kolomMap->get($kunciStr);
-            if ($kolom instanceof KolomLayanan && ! $kolom->apakahAktif($formData)) {
+            if ($kolom instanceof KolomLayanan && ! $kolom->apakahKondisiTerpenuhi($formData)) {
                 continue;
             }
             if (in_array($kunciStr, ['penerima_gedung'], true)) {
@@ -712,7 +712,7 @@ class Pengajuan extends Model
         }
 
         return match ($kunci) {
-            'pembimbing_1_id' => 'Dosen Pembimbing 1',
+            'pembimbing_1_id' => 'Dosen Pembimbing Tugas Akhir',
             'pembimbing_2_id' => 'Dosen Pembimbing 2',
             'dosen_pa_id' => 'Dosen Pembimbing Akademik',
             'dosen_pengampu_id' => 'Dosen Pengampu',

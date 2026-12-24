@@ -238,14 +238,32 @@ class PerubahanDataService
             }
 
             $rekam = [];
-            foreach ($terkunci->items as $item) {
+            $daftarItem = $terkunci->items->sortBy(
+                fn (ItemPermohonanPerubahanData $item): int => $item->kolom === KolomIdentitas::Nim->value ? 0 : 1
+            );
+            $adaAngkatanEksplisit = $daftarItem->contains(
+                fn (ItemPermohonanPerubahanData $item): bool => $item->kolom === KolomIdentitas::Angkatan->value
+            );
+
+            foreach ($daftarItem as $item) {
                 $kolom = $item->kolomIdentitas();
+                $angkatanLama = $kolom === KolomIdentitas::Nim ? $target->profilMahasiswa?->angkatan : null;
                 $rekam[$kolom->value] = [
                     'lama' => $kolom->nilaiSaatIni($target),
                     'baru' => $item->nilai_baru,
                 ];
                 $kolom->terapkan($target, $item->nilai_baru);
                 $target->refresh()->load(['profilMahasiswa', 'profilDosen', 'profilPejabat']);
+
+                if ($kolom === KolomIdentitas::Nim && ! $adaAngkatanEksplisit) {
+                    $angkatanBaru = $target->profilMahasiswa?->angkatan;
+                    if ($angkatanBaru !== null && (string) $angkatanBaru !== (string) $angkatanLama) {
+                        $rekam['angkatan_otomatis'] = [
+                            'lama' => $angkatanLama !== null ? (string) $angkatanLama : null,
+                            'baru' => (string) $angkatanBaru,
+                        ];
+                    }
+                }
             }
 
             $terkunci->update([
@@ -416,6 +434,14 @@ class PerubahanDataService
 
         return DB::transaction(function () use ($target, $nilaiBaru, $alasan, $pelaku) {
             $rekam = [];
+            $adaAngkatanEksplisit = array_key_exists(KolomIdentitas::Angkatan->value, $nilaiBaru);
+
+            // Terapkan NIM terlebih dahulu agar angkatan eksplisit (bila ikut diisi) tidak tertimpa sinkronisasi otomatis.
+            if (array_key_exists(KolomIdentitas::Nim->value, $nilaiBaru)) {
+                $nilaiNim = $nilaiBaru[KolomIdentitas::Nim->value];
+                unset($nilaiBaru[KolomIdentitas::Nim->value]);
+                $nilaiBaru = [KolomIdentitas::Nim->value => $nilaiNim] + $nilaiBaru;
+            }
 
             foreach ($nilaiBaru as $kunci => $nilai) {
                 $kolom = KolomIdentitas::tryFrom((string) $kunci);
@@ -429,9 +455,20 @@ class PerubahanDataService
                     continue;
                 }
 
+                $angkatanLama = $kolom === KolomIdentitas::Nim ? $target->profilMahasiswa?->angkatan : null;
                 $kolom->terapkan($target, $baru);
                 $target->refresh()->load(['profilMahasiswa', 'profilDosen', 'profilPejabat']);
                 $rekam[$kolom->value] = ['lama' => $lama, 'baru' => $baru];
+
+                if ($kolom === KolomIdentitas::Nim && ! $adaAngkatanEksplisit) {
+                    $angkatanBaru = $target->profilMahasiswa?->angkatan;
+                    if ($angkatanBaru !== null && (string) $angkatanBaru !== (string) $angkatanLama) {
+                        $rekam['angkatan_otomatis'] = [
+                            'lama' => $angkatanLama !== null ? (string) $angkatanLama : null,
+                            'baru' => (string) $angkatanBaru,
+                        ];
+                    }
+                }
             }
 
             if ($rekam === []) {

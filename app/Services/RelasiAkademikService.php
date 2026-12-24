@@ -32,13 +32,13 @@ class RelasiAkademikService
         }
 
         // Hanya akun mahasiswa aktif yang dapat mengajukan
-        if (! $mahasiswa->punyaPeran(PeranKode::Mahasiswa) || ! $mahasiswa->apakahAktif()) {
+        if (! $mahasiswa->punyaPeran(PeranKode::Mahasiswa) || ! $mahasiswa->aksesAktif()) {
             throw new DomainException('Hanya akun mahasiswa aktif yang dapat mengajukan relasi akademik.');
         }
 
-        // Hanya akun dosen aktif yang dapat dituju
-        if (! $dosen->punyaPeran(PeranKode::Dosen) || ! $dosen->apakahAktif()) {
-            throw new DomainException('Hanya akun dosen aktif yang dapat dipilih sebagai relasi akademik.');
+        // Hanya akun dosen aktif dan belum kedaluwarsa yang dapat dituju
+        if (! $dosen->punyaPeranDiDb(PeranKode::Dosen) || ! $dosen->aksesAktif()) {
+            throw new DomainException('Hanya akun dosen aktif dan belum kedaluwarsa yang dapat dipilih sebagai relasi akademik.');
         }
 
         // Cek pengajuan yang masih menunggu konfirmasi untuk jenis ini
@@ -270,12 +270,12 @@ class RelasiAkademikService
             throw new DomainException('Dosen tidak boleh menjadi relasi akademik untuk dirinya sendiri.');
         }
 
-        if (! $mahasiswa->punyaPeran(PeranKode::Mahasiswa) || ! $mahasiswa->apakahAktif()) {
+        if (! $mahasiswa->punyaPeranDiDb(PeranKode::Mahasiswa) || ! $mahasiswa->aksesAktif()) {
             throw new DomainException('Hanya akun mahasiswa aktif yang dapat ditetapkan relasi akademik.');
         }
 
-        if (! $dosen->punyaPeran(PeranKode::Dosen) || ! $dosen->apakahAktif()) {
-            throw new DomainException('Hanya akun dosen aktif yang dapat dituju.');
+        if (! $dosen->punyaPeranDiDb(PeranKode::Dosen) || ! $dosen->aksesAktif()) {
+            throw new DomainException('Hanya akun dosen aktif dan belum kedaluwarsa yang dapat dituju.');
         }
 
         if (trim($alasan) === '') {
@@ -337,6 +337,7 @@ class RelasiAkademikService
             ->where('mahasiswa_id', $mahasiswa->id)
             ->where('jenis', JenisRelasi::Pa->value)
             ->aktif()
+            ->whereHas('dosen', fn ($q) => $q->aktifUntukPilihan())
             ->with('dosen.profilDosen')
             ->first();
 

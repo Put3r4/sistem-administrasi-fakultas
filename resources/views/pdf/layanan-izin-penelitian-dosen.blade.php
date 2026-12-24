@@ -44,7 +44,7 @@
     <!-- Paragraf Pembuka -->
     <p style="margin-bottom: 6px;">Dengan hormat,</p>
     <p style="margin-bottom: 8px; text-align: justify;">
-        Dalam rangka mendukung pelaksanaan kegiatan penelitian dosen di lingkungan Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa, dengan ini kami memohon kesediaan Bapak/Ibu untuk memberikan izin kepada:
+        Dalam rangka mendukung pelaksanaan kegiatan penelitian dosen di lingkungan {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa, dengan ini kami memohon kesediaan Bapak/Ibu untuk memberikan izin kepada:
     </p>
 
     <!-- Tabel Identitas Dosen Peneliti -->

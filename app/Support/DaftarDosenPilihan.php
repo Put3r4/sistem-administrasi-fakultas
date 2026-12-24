@@ -3,7 +3,6 @@
 namespace App\Support;
 
 use App\Enums\PeranKode;
-use App\Enums\StatusAkun;
 use App\Models\User;
 use Illuminate\Support\Facades\Schema;
 
@@ -23,8 +22,7 @@ class DaftarDosenPilihan
 
             return User::query()
                 ->whereHas('perans', fn ($query) => $query->where('kode', PeranKode::Dosen->value))
-                ->where('status_akun', StatusAkun::Aktif->value)
-                ->whereNull('dianonimkan_pada')
+                ->aktifUntukPilihan()
                 ->with('profilDosen.prodi')
                 ->orderBy('nama')
                 ->get()
@@ -211,8 +209,7 @@ class DaftarDosenPilihan
 
         $cocok = User::query()
             ->whereHas('perans', fn ($query) => $query->where('kode', PeranKode::Dosen->value))
-            ->where('status_akun', StatusAkun::Aktif->value)
-            ->whereNull('dianonimkan_pada')
+            ->aktifUntukPilihan()
             ->with('profilDosen')
             ->get()
             ->first(fn (User $dosen): bool => mb_strtolower(self::namaUntukArsip($dosen)) === $cariLower);

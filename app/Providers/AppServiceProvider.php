@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Enums\JenisJabatan;
 use App\Enums\PeranKode;
+use App\Listeners\KirimNotifikasiWebPush;
 use App\Models\Berkas;
 use App\Models\Dokumen;
 use App\Models\JabatanDosen;
@@ -33,6 +34,7 @@ use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Foundation\Vite as LaravelVite;
 use Illuminate\Http\Middleware\TrustProxies;
+use Illuminate\Notifications\Events\NotificationSent;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
@@ -88,6 +90,8 @@ class AppServiceProvider extends ServiceProvider
 
             session()->put(SesiKeamananHelper::SESSION_KEY_AKTIVITAS_SERVER, now()->getTimestamp());
         });
+
+        Event::listen(NotificationSent::class, KirimNotifikasiWebPush::class);
 
         // Registrasi eksplisit Policy
         Gate::policy(Berkas::class, BerkasPolicy::class);
@@ -190,29 +194,29 @@ class AppServiceProvider extends ServiceProvider
                 || $user->punyaPeran(PeranKode::WakilDekan);
         });
 
-        // 11. Master data: Tambah, ubah, hapus (kelola) — prodi, kategori, dll.
+        // 11. Master data: Tambah, ubah, hapus (kelola) — prodi, kategori, dll.: Super Admin & Dekan
         Gate::define('kelola-master-data', function (User $user) {
-            return $user->punyaPeran(PeranKode::SuperAdmin);
+            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::Dekan]);
         });
 
-        // 11a0. Master data ruangan/gedung + fasilitas tetap: Super Admin & Admin Fakultas
+        // 11a0. Master data ruangan/gedung + fasilitas tetap: Super Admin, Admin Fakultas & Dekan
         Gate::define('kelola-ruangan', function (User $user) {
-            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas]);
+            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas, PeranKode::Dekan]);
         });
 
-        // 11a. Inventaris barang fakultas: Super Admin & Admin Fakultas (tambah/ubah/hapus/jumlah)
+        // 11a. Inventaris barang fakultas: Super Admin, Admin Fakultas & Dekan
         Gate::define('kelola-inventaris', function (User $user) {
-            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas]);
+            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas, PeranKode::Dekan]);
         });
 
-        // 11b. Kelengkapan barang inventaris (kabel, remote, dll.): Super Admin & Admin Fakultas
+        // 11b. Kelengkapan barang inventaris (kabel, remote, dll.): Super Admin, Admin Fakultas & Dekan
         Gate::define('kelola-kelengkapan-inventaris', function (User $user) {
-            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas]);
+            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas, PeranKode::Dekan]);
         });
 
-        // 11c. Master data Organisasi Mahasiswa (Ormawa) & arsip dokumennya: Super Admin & Admin Fakultas
+        // 11c. Master data Organisasi Mahasiswa (Ormawa) & arsip dokumennya: Super Admin, Admin Fakultas & Dekan
         Gate::define('kelola-ormawa', function (User $user) {
-            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas]);
+            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas, PeranKode::Dekan]);
         });
 
         // 12. Audit log: Super Admin (lihat semua) & Dekan (lihat saja)
@@ -331,7 +335,7 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Gate::define('kelola-master-tagihan', function (User $user): bool {
-            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas]);
+            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas, PeranKode::Dekan]);
         });
 
         // 17. Modul Cuti Akademik (Lihat: Super Admin, Admin Fak, Dekan, Wadek; Kelola: Super Admin, Admin Fak, Dekan)

@@ -82,15 +82,27 @@ class TahapM26MasterDataNotifikasiAuditTest extends TestCase
         $this->actingAs($dosen)->get(route('dasbor.super-admin.master-data'))->assertForbidden();
         $this->actingAs($mahasiswa)->get(route('dasbor.super-admin.master-data'))->assertForbidden();
 
-        // Modifikasi Master Data inti (POST Prodi — hanya Super Admin)
+        // Modifikasi Master Data inti (POST Prodi — Super Admin & Dekan)
         $payloadProdi = [
             'kode' => 'SC',
             'nama' => 'Sistem Cerdas',
         ];
 
         $this->actingAs($adminFakultas)->post(route('dasbor.super-admin.master-data.prodi.store'), $payloadProdi)->assertForbidden();
-        $this->actingAs($dekan)->post(route('dasbor.super-admin.master-data.prodi.store'), $payloadProdi)->assertForbidden();
         $this->actingAs($wadek)->post(route('dasbor.super-admin.master-data.prodi.store'), $payloadProdi)->assertForbidden();
+
+        $this->actingAs($dekan)
+            ->from(route('dasbor.super-admin.master-data.prodi'))
+            ->post(route('dasbor.super-admin.master-data.prodi.store'), [
+                'kode' => 'TR',
+                'nama' => 'Teknik Robotika',
+            ])
+            ->assertRedirect(route('dasbor.super-admin.master-data.prodi'));
+
+        $this->assertDatabaseHas('prodi', [
+            'kode' => 'TR',
+            'nama' => 'Teknik Robotika',
+        ]);
 
         $this->actingAs($superAdmin)
             ->from(route('dasbor.super-admin.master-data.prodi'))
@@ -102,7 +114,7 @@ class TahapM26MasterDataNotifikasiAuditTest extends TestCase
             'nama' => 'Sistem Cerdas',
         ]);
 
-        // Ruangan dapat dikelola Admin Fakultas (gate kelola-ruangan), Dekan/Wadek tetap ditolak
+        // Ruangan dapat dikelola Super Admin, Admin Fakultas & Dekan (Wadek tetap hanya lihat / 403)
         $payloadRuangan = [
             'nama' => 'Lab Sistem Cerdas Baru',
             'jenis' => JenisRuangan::Laboratorium->value,
@@ -110,8 +122,17 @@ class TahapM26MasterDataNotifikasiAuditTest extends TestCase
             'aktif' => true,
         ];
 
-        $this->actingAs($dekan)->post(route('dasbor.super-admin.master-data.ruangan.store'), $payloadRuangan)->assertForbidden();
         $this->actingAs($wadek)->post(route('dasbor.super-admin.master-data.ruangan.store'), $payloadRuangan)->assertForbidden();
+
+        $this->actingAs($dekan)
+            ->from(route('dasbor.super-admin.master-data.ruangan'))
+            ->post(route('dasbor.super-admin.master-data.ruangan.store'), [
+                'nama' => 'Lab Riset Dekan',
+                'jenis' => JenisRuangan::Laboratorium->value,
+                'keterangan' => 'Laboratorium riset fakultas',
+                'aktif' => true,
+            ])
+            ->assertRedirect(route('dasbor.super-admin.master-data.ruangan'));
 
         $this->actingAs($adminFakultas)
             ->from(route('dasbor.super-admin.master-data.ruangan'))

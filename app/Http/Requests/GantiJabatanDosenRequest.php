@@ -62,8 +62,8 @@ class GantiJabatanDosenRequest extends FormRequest
         $validator->after(function ($validator) {
             if ($this->dosen_baru_id) {
                 $dosen = User::find($this->dosen_baru_id);
-                if ($dosen && (! $dosen->punyaPeranDiDb(PeranKode::Dosen) || ! $dosen->apakahAktif())) {
-                    $validator->errors()->add('dosen_baru_id', 'Dosen pengganti harus memiliki peran Dosen.');
+                if ($dosen && (! $dosen->punyaPeranDiDb(PeranKode::Dosen) || ! $dosen->aksesAktif())) {
+                    $validator->errors()->add('dosen_baru_id', 'Dosen pengganti harus memiliki peran Dosen aktif dan belum kedaluwarsa.');
                 }
 
                 $jabatanLama = $this->jabatan_lama_id ? JabatanDosen::with('prodi')->find($this->jabatan_lama_id) : null;

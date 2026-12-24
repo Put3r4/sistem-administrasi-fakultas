@@ -191,7 +191,7 @@
             $kopBase64 = file_exists($kopPath) ? 'data:image/png;base64,' . base64_encode(file_get_contents($kopPath)) : '';
         @endphp
         @if($kopBase64)
-            <img src="{{ $kopBase64 }}" alt="Kop Surat Fakultas Rekayasa Sistem UTS">
+            <img src="{{ $kopBase64 }}" alt="Kop Surat {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} UTS">
         @endif
     </div>
 
@@ -213,7 +213,7 @@
     <div class="blok-ttd-container">
         <div class="blok-ttd">
             <div class="titimangsa">Sumbawa, {{ $tanggalTtd }}</div>
-            <div class="jabatan">{{ $jabatan_pejabat ?? 'Dekan Fakultas Rekayasa Sistem,' }}</div>
+            <div class="jabatan">{{ $jabatan_pejabat ?? ('Dekan '.($nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem')).',') }}</div>
             
             <div class="qr-box">
                 @if(!empty($qr_base64))
@@ -231,7 +231,7 @@
                 @if(!empty($keterangan_an))
                     Dokumen ini sah &amp; ditandatangani secara elektronik {{ $keterangan_an }}. Waktu penandatanganan: {{ $tanggalWaktuWita }}.
                 @else
-                    Dokumen ini sah &amp; ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem. Waktu penandatanganan: {{ $tanggalWaktuWita }}.
+                    Dokumen ini sah &amp; ditandatangani secara elektronik oleh Dekan {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }}. Waktu penandatanganan: {{ $tanggalWaktuWita }}.
                 @endif
             </div>
         </div>
@@ -247,7 +247,7 @@
 
     <!-- Catatan Kaki Dokumen -->
     <div class="catatan-kaki">
-        <span style="float: left;">{{ setting('footer_teks', 'Sistem Administrasi Terpadu Fakultas Rekayasa Sistem (FRS) Universitas Teknologi Sumbawa') }}</span>
+        <span style="float: left;">{{ setting('footer_teks', 'Sistem Administrasi Terpadu '.($nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem')).' (FRS) Universitas Teknologi Sumbawa') }}</span>
         <span style="float: right; font-family: monospace;">Token: {{ substr($token_verifikasi ?? 'PRATINJAU-DOKUMEN-OFFLINE', 0, 16) }}</span>
         <div style="clear: both;"></div>
     </div>

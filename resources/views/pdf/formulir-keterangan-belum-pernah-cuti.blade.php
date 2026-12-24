@@ -144,7 +144,7 @@
             $garisIsian = str_repeat('.', 100);
         @endphp
         @if($kopBase64)
-            <img src="{{ $kopBase64 }}" alt="Kop Surat Fakultas Rekayasa Sistem UTS">
+            <img src="{{ $kopBase64 }}" alt="Kop Surat {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} UTS">
         @endif
     </div>
 
@@ -215,7 +215,7 @@
     <div class="blok-ttd-container">
         <div class="blok-ttd">
             <div class="titimangsa">Sumbawa, ............................ 20....</div>
-            <div class="jabatan">Fakultas Rekayasa Sistem<br>Dekan,</div>
+            <div class="jabatan">{{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }}<br>Dekan,</div>
             <div class="ruang-ttd-basah"></div>
             <div class="nama-pejabat">{{ $nama_pejabat ?? 'Muhamad Hidayat, Ph.D' }}</div>
             <div class="nidn-pejabat">NIDN. {{ $nidn_pejabat ?? '0803097102' }}</div>

@@ -28,6 +28,7 @@ class KolomLayanan extends Model
         'nilai_pilihan',
         'urutan',
         'wajib',
+        'aktif',
         'kondisi_kolom',
         'kondisi_nilai',
         'kondisi_operator',
@@ -43,6 +44,7 @@ class KolomLayanan extends Model
             'nilai_pilihan' => 'array',
             'urutan' => 'integer',
             'wajib' => 'boolean',
+            'aktif' => 'boolean',
         ];
     }
 
@@ -381,13 +383,29 @@ class KolomLayanan extends Model
     }
 
     /**
-     * Periksa apakah kolom ini aktif dievaluasi berdasarkan data masukan formulir.
+     * Periksa apakah kolom ini aktif dievaluasi berdasarkan status aktif kolom dan data masukan formulir.
      * Kondisi berantai: induk bersyarat harus aktif dulu (mis. alamat → jenis tujuan → mode).
      *
      * @param  array<string, mixed>  $formData
      * @param  list<string>  $dikunjungi
      */
     public function apakahAktif(array $formData = [], array $dikunjungi = []): bool
+    {
+        if ($this->aktif === false) {
+            return false;
+        }
+
+        return $this->apakahKondisiTerpenuhi($formData, $dikunjungi);
+    }
+
+    /**
+     * Periksa apakah kondisi tampilan/evaluasi kolom terpenuhi tanpa mengecualikan kolom arsip nonaktif.
+     * Digunakan untuk tetap menampilkan data tersimpan lama pada halaman detail pengajuan.
+     *
+     * @param  array<string, mixed>  $formData
+     * @param  list<string>  $dikunjungi
+     */
+    public function apakahKondisiTerpenuhi(array $formData = [], array $dikunjungi = []): bool
     {
         if (empty($this->kondisi_kolom)) {
             return true;
@@ -400,7 +418,7 @@ class KolomLayanan extends Model
         $this->loadMissing('layanan.kolom');
         $induk = $this->layanan?->kolom?->firstWhere('nama_kolom', $this->kondisi_kolom);
         if ($induk instanceof self
-            && ! $induk->apakahAktif($formData, [...$dikunjungi, $this->nama_kolom])) {
+            && ! $induk->apakahKondisiTerpenuhi($formData, [...$dikunjungi, $this->nama_kolom])) {
             return false;
         }
 

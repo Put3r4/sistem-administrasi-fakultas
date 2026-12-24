@@ -39,6 +39,7 @@ use App\Notifications\KwitansiTagihanDiterbitkan;
 use App\Notifications\NotifikasiTurnitinMahasiswa;
 use App\Notifications\PerluRevisi;
 use App\Notifications\TembusanDokumenTerbit;
+use App\Support\DaftarDosenPilihan;
 use App\Support\QrCodeFakultas;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -63,6 +64,16 @@ class PenerbitanService
         protected NormalisasiService $normalisasiService,
         protected PdfRegistry $pdfRegistry
     ) {}
+
+    /**
+     * Ambil nama fakultas dinamis dari Pengaturan Sistem (fallback: Fakultas Rekayasa Sistem).
+     */
+    protected function namaFakultas(): string
+    {
+        $nama = trim((string) setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem'));
+
+        return $nama !== '' ? $nama : 'Fakultas Rekayasa Sistem';
+    }
 
     /**
      * Hasilkan pratinjau PDF dokumen dengan tanda watermark "PRATINJAU".
@@ -939,8 +950,9 @@ class PenerbitanService
             $kodeSuratVal = $kodeSurat instanceof KodeSurat ? $kodeSurat->value : explode('.', (string) ($nomorParts[3] ?? 'SPP'))[0];
             $tahunVal = (int) (end($nomorParts) ?: now()->year);
 
+            $namaFakultas = $this->namaFakultas();
             $keteranganAn = $mode === ModePenandatanganan::AtasNama
-                ? 'a.n. Dekan Fakultas Rekayasa Sistem oleh Admin Fakultas'
+                ? "a.n. Dekan {$namaFakultas} oleh Admin Fakultas"
                 : null;
 
             $dokumen = Dokumen::create([
@@ -960,7 +972,7 @@ class PenerbitanService
                 'penandatangan_snapshot' => [
                     'nama' => $namaPejabat,
                     'nidn' => $nidnPejabat,
-                    'jabatan' => 'Dekan Fakultas Rekayasa Sistem',
+                    'jabatan' => "Dekan {$namaFakultas}",
                     'keterangan_an' => $keteranganAn,
                 ],
                 'tembusan' => [],
@@ -1553,9 +1565,10 @@ class PenerbitanService
         $pengaturan = app(PengaturanService::class);
         $waktuTerbit = ($diterbitkanPada ?? now('Asia/Makassar'))->copy()->timezone('Asia/Makassar');
         $kategori = $tagihanMahasiswa->tagihan?->kategori ?? KategoriTagihan::Praktikum;
+        $namaFakultas = $this->namaFakultas();
         $prodiNama = $tagihanMahasiswa->tagihanProdi?->prodi?->nama
             ?? $tagihanMahasiswa->user?->profilMahasiswa?->prodi?->nama
-            ?? 'Fakultas Rekayasa Sistem';
+            ?? $namaFakultas;
         $daftarItem = $tagihanMahasiswa->ringkasanItemTeks();
         $judulTagihan = $tagihanMahasiswa->tagihan?->judul ?? 'Tagihan Fakultas';
 
@@ -1571,6 +1584,7 @@ class PenerbitanService
         $teleponTu = $this->normalisasiService->formatWhatsAppCetak((string) $pengaturan->get('kontak_whatsapp_tu', '081353840363'));
 
         return [
+            'nama_fakultas' => $namaFakultas,
             'judul_dokumen' => "Kwitansi {$nomorKwitansi}",
             'nomor_surat' => $nomorKwitansi,
             'token_verifikasi' => $token,
@@ -1592,7 +1606,7 @@ class PenerbitanService
             'penandatangan' => [
                 'nama' => $admin?->nama ?? $admin?->name ?? 'Admin Fakultas',
                 'jabatan' => 'Admin Fakultas',
-                'penerima_tetap' => 'Fakultas Rekayasa Sistem',
+                'penerima_tetap' => $namaFakultas,
                 'user_id' => $admin?->id,
             ],
         ];
@@ -1644,10 +1658,11 @@ class PenerbitanService
         $profilMhs = $pemohonUser?->profilMahasiswa;
         $profilDosen = $pemohonUser?->profilDosen;
 
+        $namaFakultas = $this->namaFakultas();
         $isMhs = (bool) $profilMhs;
         $identitas = $isMhs ? ($profilMhs->nim ?? '-') : ($profilDosen?->nidn ?? '-');
         $jenisIdentitas = $isMhs ? 'NIM' : 'NIDN';
-        $prodi = $isMhs ? ($profilMhs->prodi?->nama ?? 'Fakultas Rekayasa Sistem') : ($profilDosen?->prodi?->nama ?? 'Fakultas Rekayasa Sistem');
+        $prodi = $isMhs ? ($profilMhs->prodi?->nama ?? $namaFakultas) : ($profilDosen?->prodi?->nama ?? $namaFakultas);
         $kontak = $profilMhs?->no_hp ?? $profilDosen?->no_hp ?? $profilDosen?->no_wa ?? '-';
 
         $dataPemohon = [
@@ -1664,6 +1679,7 @@ class PenerbitanService
         $waktuTerbit = $diterbitkanPada ?? now();
 
         return [
+            'nama_fakultas' => $namaFakultas,
             'judul_dokumen' => 'Lembar Disposisi Peminjaman Ruangan',
             'nomor_surat' => $nomorDisposisi,
             'nomor_peminjaman' => $peminjaman->nomor_peminjaman,
@@ -1714,10 +1730,11 @@ class PenerbitanService
         $profilMhs = $pemohonUser?->profilMahasiswa;
         $profilDosen = $pemohonUser?->profilDosen;
 
+        $namaFakultas = $this->namaFakultas();
         $isMhs = (bool) $profilMhs;
         $identitas = $isMhs ? ($profilMhs->nim ?? '-') : ($profilDosen?->nidn ?? '-');
         $jenisIdentitas = $isMhs ? 'NIM' : 'NIDN';
-        $prodi = $isMhs ? ($profilMhs->prodi?->nama ?? 'Fakultas Rekayasa Sistem') : ($profilDosen?->prodi?->nama ?? 'Fakultas Rekayasa Sistem');
+        $prodi = $isMhs ? ($profilMhs->prodi?->nama ?? $namaFakultas) : ($profilDosen?->prodi?->nama ?? $namaFakultas);
         $kontak = $profilMhs?->no_hp ?? $profilDosen?->no_hp ?? $profilDosen?->no_wa ?? '-';
 
         $dataPemohon = [
@@ -1771,6 +1788,7 @@ class PenerbitanService
     protected function bangunSnapshotPenandatangan(User $petugas, ?string $namaFasilitas = null): array
     {
         $petugas->load(['profilDosen', 'jabatanAktif.prodi']);
+        $namaFakultas = $this->namaFakultas();
 
         // Jika petugas menandatangani sebagai Admin Fakultas / Super Admin
         if ($petugas->punyaPeran([PeranKode::AdminFakultas, PeranKode::SuperAdmin])) {
@@ -1781,8 +1799,8 @@ class PenerbitanService
                 'nama' => $petugas->name,
                 'nip' => $nip,
                 'nidn' => $nidn,
-                'jabatan' => 'Dekan Fakultas Rekayasa Sistem',
-                'keterangan_an' => 'a.n. Dekan Fakultas Rekayasa Sistem oleh Admin Fakultas',
+                'jabatan' => "Dekan {$namaFakultas}",
+                'keterangan_an' => "a.n. Dekan {$namaFakultas} oleh Admin Fakultas",
             ];
         }
 
@@ -1799,8 +1817,8 @@ class PenerbitanService
             'nama' => $petugas->name,
             'nip' => $petugas->profilDosen?->nip,
             'nidn' => $petugas->profilDosen?->nidn,
-            'jabatan' => 'Dekan Fakultas Rekayasa Sistem',
-            'keterangan_an' => "a.n. Dekan Fakultas Rekayasa Sistem oleh {$namaLab}",
+            'jabatan' => "Dekan {$namaFakultas}",
+            'keterangan_an' => "a.n. Dekan {$namaFakultas} oleh {$namaLab}",
         ];
     }
 
@@ -2174,12 +2192,14 @@ class PenerbitanService
                 $tokenPP = Str::random(32);
                 $qrBase64PP = $this->renderQrCode(url('/verifikasi/'.$tokenPP));
 
+                $namaFakultasGedung = $this->namaFakultas();
                 $dataViewPP = [
+                    'nama_fakultas' => $namaFakultasGedung,
                     'judul_dokumen' => 'Surat Permohonan Peminjaman Gedung',
                     'nomor_surat' => $nomorPP,
                     'nama_pejabat' => $namaPejabat,
                     'nidn_pejabat' => $nidnPejabat,
-                    'jabatan_pejabat' => 'Dekan Fakultas Rekayasa Sistem',
+                    'jabatan_pejabat' => "Dekan {$namaFakultasGedung}",
                     'tanggal_terbit' => $tanggalTerbitFormatted,
                     'qr_base64' => $qrBase64PP,
                     'token_verifikasi' => $tokenPP,
@@ -2235,7 +2255,7 @@ class PenerbitanService
                     'penandatangan_snapshot' => [
                         'nama' => $namaPejabat,
                         'nidn' => $nidnPejabat,
-                        'jabatan' => 'Dekan Fakultas Rekayasa Sistem',
+                        'jabatan' => "Dekan {$namaFakultasGedung}",
                         'keterangan_an' => null,
                     ],
                     'tembusan' => [],
@@ -2254,12 +2274,14 @@ class PenerbitanService
             $tokenPIK = Str::random(32);
             $qrBase64PIK = $this->renderQrCode(url('/verifikasi/'.$tokenPIK));
 
+            $namaFakultasIzin = $this->namaFakultas();
             $dataViewPIK = [
+                'nama_fakultas' => $namaFakultasIzin,
                 'judul_dokumen' => 'Surat Pemberian Izin Kegiatan',
                 'nomor_surat' => $nomorPIK,
                 'nama_pejabat' => $namaPejabat,
                 'nidn_pejabat' => $nidnPejabat,
-                'jabatan_pejabat' => 'Dekan Fakultas Rekayasa Sistem',
+                'jabatan_pejabat' => "Dekan {$namaFakultasIzin}",
                 'tanggal_terbit' => $tanggalTerbitFormatted,
                 'qr_base64' => $qrBase64PIK,
                 'token_verifikasi' => $tokenPIK,
@@ -2313,7 +2335,7 @@ class PenerbitanService
                 'penandatangan_snapshot' => [
                     'nama' => $namaPejabat,
                     'nidn' => $nidnPejabat,
-                    'jabatan' => 'Dekan Fakultas Rekayasa Sistem',
+                    'jabatan' => "Dekan {$namaFakultasIzin}",
                     'keterangan_an' => null,
                 ],
                 'tembusan' => [],
@@ -2467,8 +2489,9 @@ class PenerbitanService
             $mode = ModePenandatanganan::tryFrom($mode) ?? ModePenandatanganan::AtasNama;
         }
         // Baris jabatan di atas QR selalu nama jabatan tanpa a.n.; keterangan pelaku diletakkan di bawah (qr-keterangan).
+        $namaFakultasView = $this->namaFakultas();
         $keteranganAn = $mode === ModePenandatanganan::AtasNama
-            ? 'a.n. Dekan Fakultas Rekayasa Sistem oleh Admin Fakultas'
+            ? "a.n. Dekan {$namaFakultasView} oleh Admin Fakultas"
             : null;
 
         $kontakCetak = $pemohon['kontak_cetak']
@@ -2527,11 +2550,12 @@ class PenerbitanService
         $penerimaGedung = $tujuanGedung['penerima_gedung'];
 
         return [
+            'nama_fakultas' => $namaFakultasView,
             'judul_dokumen' => ($isPratinjau ? 'Pratinjau ' : '').$pengajuan->layanan->nama,
             'nomor_surat' => $nomorSurat,
             'nama_pejabat' => $pejabat?->nama_gelar ?? 'Muhamad Hidayat, Ph.D',
             'nidn_pejabat' => $pejabat?->nidn ?? '0803097102',
-            'jabatan_pejabat' => 'Dekan Fakultas Rekayasa Sistem',
+            'jabatan_pejabat' => "Dekan {$namaFakultasView}",
             'nama_mahasiswa' => $pemohon['nama'] ?? '-',
             'nim' => $pemohon['nim'] ?? '-',
             'prodi' => $pemohon['prodi'] ?? '-',
@@ -2584,8 +2608,12 @@ class PenerbitanService
             'bentuk_kegiatan' => $dataForm['bentuk_kegiatan'] ?? '-',
             'sumber_dana' => $dataForm['sumber_dana'] ?? null,
             'periode_kegiatan' => $periodeKegiatan,
-            'pembimbing_1_nama' => ! empty($dataForm['pembimbing_1_id']) ? (User::with('profilDosen')->find($dataForm['pembimbing_1_id'])?->profilDosen?->nama_gelar ?? User::find($dataForm['pembimbing_1_id'])?->name ?? '-') : '-',
-            'pembimbing_2_nama' => ! empty($dataForm['pembimbing_2_id']) ? (User::with('profilDosen')->find($dataForm['pembimbing_2_id'])?->profilDosen?->nama_gelar ?? User::find($dataForm['pembimbing_2_id'])?->name ?? '-') : '-',
+            'pembimbing_1_nama' => ! empty($dataForm['pembimbing_1_id'])
+                ? (($dosenP1 = User::with('profilDosen')->find($dataForm['pembimbing_1_id'])) ? DaftarDosenPilihan::namaUntukArsip($dosenP1) : '-')
+                : '-',
+            'pembimbing_2_nama' => ! empty($dataForm['pembimbing_2_id'])
+                ? (($dosenP2 = User::with('profilDosen')->find($dataForm['pembimbing_2_id'])) ? DaftarDosenPilihan::namaUntukArsip($dosenP2) : '-')
+                : '-',
             'hasil_turnitin' => $snapshot['hasil_turnitin'] ?? ($dataForm['hasil_turnitin'] ?? [
                 'persentase_similaritas' => 0,
                 'status_kelolosan' => 'LOLOS',

@@ -9,7 +9,7 @@
 
     <!-- Paragraf Pembuka Mengadopsi Dokumen Asli 2024-001-031-SKL-TEKNIK ELEKTRO -->
     <p style="text-align: justify; margin-bottom: 14px;">
-        Dekan Fakultas Rekayasa Sistem, Universitas Teknologi Sumbawa, menerangkan bahwa mahasiswa berikut :
+        Dekan {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }}, Universitas Teknologi Sumbawa, menerangkan bahwa mahasiswa berikut :
     </p>
 
     <!-- Tabel Rincian Data Mahasiswa Lulus -->
@@ -50,7 +50,7 @@
             : ($tanggalLulusNilai ?? '-');
     @endphp
     <p style="text-align: justify; margin-bottom: 14px; line-height: 1.5;">
-        Adalah benar mahasiswa pada Program Studi {{ $prodi ?? ($pemohon['prodi'] ?? 'Teknik Elektro') }}, Fakultas Rekayasa Sistem, Universitas Teknologi Sumbawa, dan yang bersangkutan telah dinyatakan <strong>LULUS</strong> (Yudisium pada tanggal {{ $teksTanggalLulus }}).
+        Adalah benar mahasiswa pada Program Studi {{ $prodi ?? ($pemohon['prodi'] ?? 'Teknik Elektro') }}, {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }}, Universitas Teknologi Sumbawa, dan yang bersangkutan telah dinyatakan <strong>LULUS</strong> (Yudisium pada tanggal {{ $teksTanggalLulus }}).
     </p>
 
     <!-- Paragraf Penutup Sesuai Template Baku -->

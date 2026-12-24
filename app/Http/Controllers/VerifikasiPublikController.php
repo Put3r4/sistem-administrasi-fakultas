@@ -112,6 +112,7 @@ class VerifikasiPublikController extends Controller
 
         if ($dokumen) {
             $isSah = $dokumen->isSah();
+            $namaFakultas = trim((string) setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem')) ?: 'Fakultas Rekayasa Sistem';
 
             // Catat audit pencarian QR valid / dibatalkan
             if (Schema::hasTable('audit_verifikasi_qr')) {
@@ -137,8 +138,8 @@ class VerifikasiPublikController extends Controller
                         ? ($userPemohon?->profilMahasiswa?->nim ?? '-')
                         : ($userPemohon?->profilDosen?->nidn ?? '-');
                     $prodiAsli = $isMhs
-                        ? ($userPemohon?->profilMahasiswa?->prodi?->nama ?? 'Fakultas Rekayasa Sistem')
-                        : ($userPemohon?->profilDosen?->prodi?->nama ?? 'Fakultas Rekayasa Sistem');
+                        ? ($userPemohon?->profilMahasiswa?->prodi?->nama ?? $namaFakultas)
+                        : ($userPemohon?->profilDosen?->prodi?->nama ?? $namaFakultas);
 
                     $namaTersamar = $this->samarkanNama($namaAsli);
                     $identitasTersamar = $this->samarkanNim($identitasAsli);
@@ -163,10 +164,10 @@ class VerifikasiPublikController extends Controller
                         'rincian_peminjaman' => ($pR->ruangan?->nama ?? 'Ruangan').' - Keperluan: '.$pR->keperluan,
                         'waktu_pemakaian' => $waktuPemakaian,
                         'penandatangan' => $penandatanganSnapshot['nama'] ?? 'Tata Usaha FRS',
-                        'jabatan' => 'Dekan Fakultas Rekayasa Sistem',
+                        'jabatan' => $penandatanganSnapshot['jabatan'] ?? "Dekan {$namaFakultas}",
                         'keterangan_penerbit' => ! empty($penandatanganSnapshot['keterangan_an'])
                             ? 'Dokumen sah & ditandatangani secara elektronik '.$penandatanganSnapshot['keterangan_an'].'.'
-                            : 'Dokumen sah & ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem.',
+                            : "Dokumen sah & ditandatangani secara elektronik oleh Dekan {$namaFakultas}.",
                         'hash_potongan' => substr($dokumen->hash_sha256, 0, 16).'...',
                         'hash_lengkap' => $dokumen->hash_sha256,
                         'token' => $dokumen->token_qr,
@@ -182,8 +183,8 @@ class VerifikasiPublikController extends Controller
                         ? ($userPemohon?->profilMahasiswa?->nim ?? '-')
                         : ($userPemohon?->profilDosen?->nidn ?? '-');
                     $prodiAsli = $isMhs
-                        ? ($userPemohon?->profilMahasiswa?->prodi?->nama ?? 'Fakultas Rekayasa Sistem')
-                        : ($userPemohon?->profilDosen?->prodi?->nama ?? 'Fakultas Rekayasa Sistem');
+                        ? ($userPemohon?->profilMahasiswa?->prodi?->nama ?? $namaFakultas)
+                        : ($userPemohon?->profilDosen?->prodi?->nama ?? $namaFakultas);
 
                     $namaTersamar = $this->samarkanNama($namaAsli);
                     $identitasTersamar = $this->samarkanNim($identitasAsli);
@@ -211,10 +212,10 @@ class VerifikasiPublikController extends Controller
                         'rincian_peminjaman' => $ringkasanBarang.' - Keperluan: '.$pInv->keperluan,
                         'waktu_pemakaian' => $waktuPemakaian,
                         'penandatangan' => $penandatanganSnapshot['nama'] ?? 'Tata Usaha FRS',
-                        'jabatan' => 'Dekan Fakultas Rekayasa Sistem',
+                        'jabatan' => $penandatanganSnapshot['jabatan'] ?? "Dekan {$namaFakultas}",
                         'keterangan_penerbit' => ! empty($penandatanganSnapshot['keterangan_an'])
                             ? 'Dokumen sah & ditandatangani secara elektronik '.$penandatanganSnapshot['keterangan_an'].'.'
-                            : 'Dokumen sah & ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem.',
+                            : "Dokumen sah & ditandatangani secara elektronik oleh Dekan {$namaFakultas}.",
                         'hash_potongan' => substr($dokumen->hash_sha256, 0, 16).'...',
                         'hash_lengkap' => $dokumen->hash_sha256,
                         'token' => $dokumen->token_qr,
@@ -228,7 +229,7 @@ class VerifikasiPublikController extends Controller
                     $identitasAsli = $userPemohon?->profilMahasiswa?->nim ?? '-';
                     $prodiAsli = $tm->tagihanProdi?->prodi?->nama
                         ?? $userPemohon?->profilMahasiswa?->prodi?->nama
-                        ?? 'Fakultas Rekayasa Sistem';
+                        ?? $namaFakultas;
                     $kategoriLabel = $tm->tagihan?->kategori?->label() ?? 'Tagihan';
                     $nominalFormatted = 'Rp '.number_format((int) $tm->nominal_total, 0, ',', '.');
 
@@ -247,7 +248,7 @@ class VerifikasiPublikController extends Controller
                         ],
                         'nominal_pembayaran' => $nominalFormatted,
                         'rincian_tagihan' => $tm->ringkasanItemTeks(),
-                        'penandatangan' => 'Fakultas Rekayasa Sistem',
+                        'penandatangan' => $penandatanganSnapshot['penerima_tetap'] ?? $namaFakultas,
                         'jabatan' => 'Penerbit: '.($penandatanganSnapshot['nama'] ?? 'Admin Fakultas'),
                         'keterangan_penerbit' => 'Kwitansi pembayaran sah secara elektronik melalui Sistem Informasi Administrasi Terpadu FRS UTS.',
                         'hash_potongan' => substr($dokumen->hash_sha256, 0, 16).'...',
@@ -265,7 +266,7 @@ class VerifikasiPublikController extends Controller
 
                     $namaAsli = $pemohon?->name ?? 'Mahasiswa FRS';
                     $nimAsli = $pemohon?->profilMahasiswa?->nim ?? '-';
-                    $prodiAsli = $pemohon?->profilMahasiswa?->prodi?->nama ?? 'Fakultas Rekayasa Sistem';
+                    $prodiAsli = $pemohon?->profilMahasiswa?->prodi?->nama ?? $namaFakultas;
 
                     $formatWaktu = static function (mixed $raw, mixed $fallback): string {
                         if ($raw) {
@@ -362,7 +363,7 @@ class VerifikasiPublikController extends Controller
 
                     $namaAsli = $snapshotPemohon['nama'] ?? ($dokumen->pengajuan?->user?->name ?? 'Mahasiswa FRS');
                     $nimAsli = $snapshotPemohon['nim'] ?? ($dokumen->pengajuan?->user?->profilMahasiswa?->nim ?? '-');
-                    $prodiAsli = $snapshotPemohon['prodi'] ?? ($dokumen->pengajuan?->user?->profilMahasiswa?->prodi?->nama ?? 'Fakultas Rekayasa Sistem');
+                    $prodiAsli = $snapshotPemohon['prodi'] ?? ($dokumen->pengajuan?->user?->profilMahasiswa?->prodi?->nama ?? $namaFakultas);
 
                     // Samarkan Nama dan NIM untuk perlindungan data pribadi (UU PDP)
                     $namaTersamar = $this->samarkanNama($namaAsli);
@@ -413,7 +414,7 @@ class VerifikasiPublikController extends Controller
 
                     $keteranganPenerbit = ! empty($penandatanganSnapshot['keterangan_an'])
                         ? 'Dokumen sah & ditandatangani secara elektronik '.$penandatanganSnapshot['keterangan_an'].'.'
-                        : 'Dokumen sah & ditandatangani secara elektronik oleh Dekan Fakultas Rekayasa Sistem.';
+                        : "Dokumen sah & ditandatangani secara elektronik oleh Dekan {$namaFakultas}.";
 
                     $hasil = [
                         'status' => 'sah',
@@ -436,7 +437,7 @@ class VerifikasiPublikController extends Controller
                         'universitas_tujuan' => $universitasTujuan,
                         'turnitin_hasil' => $turnitinHasil,
                         'penandatangan' => $penandatanganSnapshot['nama'] ?? 'Muhamad Hidayat, S.T., M.T., Ph.D.',
-                        'jabatan' => $penandatanganSnapshot['jabatan'] ?? 'Dekan Fakultas Rekayasa Sistem',
+                        'jabatan' => $penandatanganSnapshot['jabatan'] ?? "Dekan {$namaFakultas}",
                         'keterangan_penerbit' => $keteranganPenerbit,
                         'hash_potongan' => substr($dokumen->hash_sha256, 0, 16).'...',
                         'hash_lengkap' => $dokumen->hash_sha256,
@@ -452,7 +453,7 @@ class VerifikasiPublikController extends Controller
                     'tanggal_terbit' => $dokumen->diterbitkan_pada ? $dokumen->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y') : '-',
                     'tanggal_batal' => $dokumen->dibatalkan_pada ? $dokumen->dibatalkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-',
                     'alasan_pembatalan' => $dokumen->alasan_pembatalan ?? 'Dokumen telah dibatalkan secara definitif oleh pimpinan fakultas.',
-                    'pejabat_pembatal' => $dokumen->dibatalkanOleh?->name ?? 'Dekan Fakultas Rekayasa Sistem',
+                    'pejabat_pembatal' => $dokumen->dibatalkanOleh?->name ?? "Dekan {$namaFakultas}",
                     'token' => $dokumen->token_qr,
                 ];
             }
@@ -468,10 +469,11 @@ class VerifikasiPublikController extends Controller
                 ]);
             }
 
+            $namaFakultasFallback = trim((string) setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem')) ?: 'Fakultas Rekayasa Sistem';
             $hasil = [
                 'status' => 'tidak_ditemukan',
                 'status_badge' => 'DOKUMEN TIDAK TERDAFTAR',
-                'pesan_peringatan' => "Nomor dokumen atau token verifikasi '{$tokenInput}' tidak ditemukan di pangkalan data arsip resmi Fakultas Rekayasa Sistem UTS. Harap pastikan kembali keaslian fisik dokumen atau hubungi Tata Usaha.",
+                'pesan_peringatan' => "Nomor dokumen atau token verifikasi '{$tokenInput}' tidak ditemukan di pangkalan data arsip resmi {$namaFakultasFallback} UTS. Harap pastikan kembali keaslian fisik dokumen atau hubungi Tata Usaha.",
                 'token' => $tokenInput,
             ];
         }

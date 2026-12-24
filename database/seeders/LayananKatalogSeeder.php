@@ -1393,12 +1393,13 @@ class LayananKatalogSeeder extends Seeder
             ],
             [
                 'nama_kolom' => 'pembimbing_1_id',
-                'label' => 'Dosen Pembimbing 1',
+                'label' => 'Dosen Pembimbing Tugas Akhir',
                 'tipe_kolom' => TipeKolom::PilihDosen,
                 'aturan_validasi' => json_encode(['required']),
                 'nilai_pilihan' => null,
                 'urutan' => 7,
                 'wajib' => true,
+                'aktif' => true,
             ],
             [
                 'nama_kolom' => 'pembimbing_2_id',
@@ -1408,6 +1409,7 @@ class LayananKatalogSeeder extends Seeder
                 'nilai_pilihan' => null,
                 'urutan' => 8,
                 'wajib' => false,
+                'aktif' => false,
             ],
             [
                 'nama_kolom' => 'nama_instansi',
@@ -2146,12 +2148,13 @@ class LayananKatalogSeeder extends Seeder
                 ],
                 [
                     'nama_kolom' => 'pembimbing_1_id',
-                    'label' => 'Dosen Pembimbing Utama (Pembimbing 1)',
+                    'label' => 'Dosen Pembimbing Tugas Akhir',
                     'tipe_kolom' => TipeKolom::PilihDosen,
                     'aturan_validasi' => json_encode(['required']),
                     'nilai_pilihan' => null,
                     'urutan' => 2,
                     'wajib' => true,
+                    'aktif' => true,
                 ],
                 [
                     'nama_kolom' => 'pembimbing_2_id',
@@ -2161,6 +2164,7 @@ class LayananKatalogSeeder extends Seeder
                     'nilai_pilihan' => null,
                     'urutan' => 3,
                     'wajib' => false,
+                    'aktif' => false,
                 ],
                 [
                     'nama_kolom' => 'pengajuan_ke',

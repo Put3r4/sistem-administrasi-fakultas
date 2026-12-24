@@ -47,6 +47,7 @@ use App\Http\Controllers\TagihanMahasiswaController;
 use App\Http\Controllers\TugasJabatanDosenController;
 use App\Http\Controllers\VerifikasiPublikController;
 use App\Http\Controllers\VerifikasiTagihanController;
+use App\Http\Controllers\WebPushController;
 use App\Http\Controllers\YudisiumController;
 use App\Http\Controllers\YudisiumMahasiswaController;
 use App\Http\Controllers\YudisiumVerifikasiController;
@@ -304,10 +305,17 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
         return view("dasbor.{$peranFolder}.index");
     })->name('dasbor');
 
-    // Halaman Pemberitahuan Sistem (/notifikasi)
+    // Halaman Pemberitahuan Sistem (/notifikasi) & Langganan Web Push (Opt-in)
     Route::get('/notifikasi', [NotifikasiController::class, 'index'])->name('notifikasi');
     Route::post('/notifikasi/{id}/baca', [NotifikasiController::class, 'tandaiDibaca'])->name('notifikasi.baca');
     Route::post('/notifikasi/baca-semua', [NotifikasiController::class, 'tandaiSemuaDibaca'])->name('notifikasi.baca-semua');
+    Route::get('/notifikasi/push/konfigurasi', [WebPushController::class, 'konfigurasi'])->name('notifikasi.push.konfigurasi');
+    Route::post('/notifikasi/push/langganan', [WebPushController::class, 'simpan'])
+        ->middleware('throttle:20,1')
+        ->name('notifikasi.push.simpan');
+    Route::delete('/notifikasi/push/langganan', [WebPushController::class, 'hapus'])
+        ->middleware('throttle:20,1')
+        ->name('notifikasi.push.hapus');
 
     // Menu Pengumuman Terpadu (Semua Peran: Lihat; Super Admin, Admin Fak, Dekan, Wadek: Lihat + Buat/Kelola)
     Route::get('/dasbor/pengumuman', [KontenBerandaController::class, 'index'])->name('dasbor.pengumuman.index');
@@ -858,6 +866,9 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
         ->middleware(['auth', 'can:kelola-master-data']);
     Route::put('/dasbor/super-admin/master-data/prodi/{prodi}', [ProdiController::class, 'update'])
         ->name('dasbor.super-admin.master-data.prodi.update')
+        ->middleware(['auth', 'can:kelola-master-data']);
+    Route::put('/dasbor/super-admin/master-data/prodi/{prodi}/fitur', [ProdiController::class, 'simpanFitur'])
+        ->name('dasbor.super-admin.master-data.prodi.fitur')
         ->middleware(['auth', 'can:kelola-master-data']);
     Route::delete('/dasbor/super-admin/master-data/prodi/{prodi}', [ProdiController::class, 'destroy'])
         ->name('dasbor.super-admin.master-data.prodi.destroy')

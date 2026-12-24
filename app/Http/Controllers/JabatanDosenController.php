@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Enums\JenisJabatan;
-use App\Enums\StatusAkun;
 use App\Http\Requests\AkhiriJabatanDosenRequest;
 use App\Http\Requests\GantiJabatanDosenRequest;
 use App\Http\Requests\SimpanJabatanDosenRequest;
@@ -43,7 +42,7 @@ class JabatanDosenController extends Controller
             ->withQueryString();
 
         $daftarDosenAktif = User::whereHas('perans', fn ($q) => $q->where('kode', 'dosen'))
-            ->where('status_akun', StatusAkun::Aktif->value)
+            ->aktifUntukPilihan()
             ->with(['profilDosen.prodi', 'jabatanAktif.prodi'])
             ->orderByRaw('CASE WHEN diverifikasi_pada IS NOT NULL THEN 0 ELSE 1 END')
             ->orderBy('nama')

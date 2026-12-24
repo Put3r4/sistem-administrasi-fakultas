@@ -467,7 +467,7 @@ class AuditMenuAkunDosenLengkapTest extends TestCase
             ->get(route('dasbor.dosen.tugas.pembimbing'))
             ->assertStatus(200)
             ->assertSee('TIK-TA-001')
-            ->assertSee('Pembimbing 1');
+            ->assertSee('Pembimbing Tugas Akhir');
 
         // 5. Dosen PA dapat menyetujui checklist yudisium (legacy), sedangkan dosen lain ditolak 403
         $this->actingAs($this->dosenMurni)

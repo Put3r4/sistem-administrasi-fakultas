@@ -146,7 +146,7 @@ class TampilanPembimbingDetailPengajuanTest extends TestCase
         $response->assertOk();
 
         // Label bersih tanpa "id" atau "(Opsional)"
-        $response->assertSeeText('Dosen Pembimbing 1:');
+        $response->assertSeeText('Dosen Pembimbing Tugas Akhir:');
         $response->assertSeeText('Dosen Pembimbing 2:');
         $response->assertDontSeeText('pembimbing 1 id');
         $response->assertDontSeeText('pembimbing 2 id');
@@ -171,7 +171,7 @@ class TampilanPembimbingDetailPengajuanTest extends TestCase
             ->get(route('dasbor.admin-fakultas.antrean.show', $pengajuan->id));
 
         $response->assertOk();
-        $response->assertSeeText('Dosen Pembimbing 1:');
+        $response->assertSeeText('Dosen Pembimbing Tugas Akhir:');
         $response->assertSeeText('Rina Kartika, M.Kom.');
         $response->assertSeeText('Dosen Pembimbing 2:');
         $response->assertDontSeeText('pembimbing 2 id');
@@ -189,7 +189,7 @@ class TampilanPembimbingDetailPengajuanTest extends TestCase
             ->get(route('dasbor.mahasiswa.pengajuan.show', $pengajuan->id));
 
         $response->assertOk();
-        $response->assertSeeText('Dosen Pembimbing 1:');
+        $response->assertSeeText('Dosen Pembimbing Tugas Akhir:');
         $response->assertSeeText('Dosen Pembimbing 2:');
         $response->assertSeeText('Rina Kartika, M.Kom.');
         $response->assertSeeText('Dr. Budi Santoso, M.T.');
@@ -217,7 +217,7 @@ class TampilanPembimbingDetailPengajuanTest extends TestCase
             ->get(route('dasbor.dosen.tugas.pengajuan.show', $pengajuan->id));
 
         $response->assertOk();
-        $response->assertSeeText('Dosen Pembimbing 1');
+        $response->assertSeeText('Dosen Pembimbing Tugas Akhir');
         $response->assertSeeText('Dosen Pembimbing 2');
         $response->assertSeeText('Rina Kartika, M.Kom.');
         $response->assertSeeText('Dr. Budi Santoso, M.T.');

@@ -116,16 +116,19 @@ class RevisiSuperAdminTest extends TestCase
 
     public function test_visibilitas_menu_master_data_hanya_lihat_dan_menu_pengumuman(): void
     {
-        // Super Admin TIDAK punya menu 'Master Data (Hanya Lihat)', namun punya CRUD 'Master Data' & 'Pengumuman'
-        $labelsSA = collect(MenuHelper::menuUntukPeran('super_admin'))
-            ->flatMap(fn ($g) => collect($g['item'])->pluck('label'))
-            ->all();
-        $this->assertNotContains('Master Data (Hanya Lihat)', $labelsSA);
-        $this->assertNotContains('Hak Akses', $labelsSA);
-        $this->assertContains('Pengumuman', $labelsSA);
+        // Super Admin & Dekan TIDAK punya menu 'Master Data (Hanya Lihat)', namun punya CRUD 'Master Data' & 'Pengumuman'
+        foreach (['super_admin', 'dekan'] as $peranKelola) {
+            $labelsKelola = collect(MenuHelper::menuUntukPeran($peranKelola))
+                ->flatMap(fn ($g) => collect($g['item'])->pluck('label'))
+                ->all();
+            $this->assertNotContains('Master Data (Hanya Lihat)', $labelsKelola);
+            $this->assertContains('Master Data', $labelsKelola);
+            $this->assertNotContains('Hak Akses', $labelsKelola);
+            $this->assertContains('Pengumuman', $labelsKelola);
+        }
 
-        // Admin Fakultas, Dekan, Wakil Dekan punya 'Master Data (Hanya Lihat)' & 'Pengumuman'
-        foreach (['admin_fakultas', 'dekan', 'wakil_dekan'] as $peran) {
+        // Admin Fakultas & Wakil Dekan punya 'Master Data (Hanya Lihat)' & 'Pengumuman'
+        foreach (['admin_fakultas', 'wakil_dekan'] as $peran) {
             $labels = collect(MenuHelper::menuUntukPeran($peran))
                 ->flatMap(fn ($g) => collect($g['item'])->pluck('label'))
                 ->all();

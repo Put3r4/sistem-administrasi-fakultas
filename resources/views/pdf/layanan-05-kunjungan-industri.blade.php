@@ -74,11 +74,11 @@
     <!-- Paragraf Pembuka -->
     <p style="margin-bottom: 6px; text-align: justify;">
         @if($isProdi)
-            Dengan hormat, dalam rangka menambah wawasan praktis Mahasiswa Program Studi {{ $nama_program_studi ?? $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa, kami Program Studi {{ $nama_program_studi ?? $prodi ?? '-' }} mengajukan permohonan izin pelaksanaan kunjungan industri dengan rincian berikut:
+            Dengan hormat, dalam rangka menambah wawasan praktis Mahasiswa Program Studi {{ $nama_program_studi ?? $prodi ?? '-' }} {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa, kami Program Studi {{ $nama_program_studi ?? $prodi ?? '-' }} mengajukan permohonan izin pelaksanaan kunjungan industri dengan rincian berikut:
         @elseif($isDosen)
-            Dengan hormat, dalam rangka menambah wawasan praktis mahasiswa Program Studi {{ $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa, kami memohon izin pelaksanaan kunjungan industri dengan rincian berikut:
+            Dengan hormat, dalam rangka menambah wawasan praktis mahasiswa Program Studi {{ $prodi ?? '-' }} {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa, kami memohon izin pelaksanaan kunjungan industri dengan rincian berikut:
         @else
-            Dengan hormat, dalam rangka menambah wawasan praktis mahasiswa Program Studi {{ $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa, kami memohon izin pelaksanaan kunjungan industri dengan rincian berikut:
+            Dengan hormat, dalam rangka menambah wawasan praktis mahasiswa Program Studi {{ $prodi ?? '-' }} {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa, kami memohon izin pelaksanaan kunjungan industri dengan rincian berikut:
         @endif
     </p>
 

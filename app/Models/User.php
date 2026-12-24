@@ -507,6 +507,31 @@ class User extends Authenticatable
     }
 
     /**
+     * Scope pengguna berstatus aktif, belum dianonimkan, dan masa berlaku belum kedaluwarsa.
+     *
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
+    public function scopeAktifUntukPilihan(Builder $query): Builder
+    {
+        return $query
+            ->where('status_akun', StatusAkun::Aktif->value)
+            ->whereNull('dianonimkan_pada')
+            ->where(function (Builder $q): void {
+                $q->whereNull('berlaku_hingga')
+                    ->orWhere('berlaku_hingga', '>=', now()->toDateString());
+            });
+    }
+
+    /**
+     * Langganan Web Push (opt-in per perangkat) milik pengguna ini.
+     */
+    public function pushSubscriptions(): HasMany
+    {
+        return $this->hasMany(PushSubscription::class, 'user_id');
+    }
+
+    /**
      * Periksa apakah masa berlaku akun telah terlampaui.
      * Akun Super Admin tidak memiliki batas berlaku (null).
      */
@@ -516,7 +541,7 @@ class User extends Authenticatable
             return false;
         }
 
-        return $this->berlaku_hingga->isPast();
+        return $this->berlaku_hingga->copy()->endOfDay()->isPast();
     }
 
     /**

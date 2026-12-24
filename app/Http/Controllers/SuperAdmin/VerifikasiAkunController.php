@@ -240,18 +240,18 @@ class VerifikasiAkunController extends Controller
 
         if ($user->punyaPeranDiDb(PeranKode::Mahasiswa) && $user->profilMahasiswa?->dosen_pa_sementara_id) {
             $dosenId = $user->profilMahasiswa->dosen_pa_sementara_id;
-
-            $relasi = RelasiAkademik::create([
-                'mahasiswa_id' => $user->id,
-                'dosen_id' => $dosenId,
-                'jenis' => JenisRelasi::Pa,
-                'status' => StatusRelasi::MenungguKonfirmasi,
-                'diajukan_oleh' => $user->id,
-                'mulai' => now()->toDateString(),
-            ]);
-
             $dosen = User::find($dosenId);
-            if ($dosen) {
+
+            if ($dosen && $dosen->punyaPeranDiDb(PeranKode::Dosen) && $dosen->aksesAktif()) {
+                $relasi = RelasiAkademik::create([
+                    'mahasiswa_id' => $user->id,
+                    'dosen_id' => $dosenId,
+                    'jenis' => JenisRelasi::Pa,
+                    'status' => StatusRelasi::MenungguKonfirmasi,
+                    'diajukan_oleh' => $user->id,
+                    'mulai' => now()->toDateString(),
+                ]);
+
                 $dosen->notify(new RelasiDiminta($user, $relasi));
             }
         }

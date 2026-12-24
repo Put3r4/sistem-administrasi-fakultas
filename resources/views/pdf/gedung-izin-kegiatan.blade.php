@@ -18,7 +18,7 @@
 
     <!-- Paragraf Pembuka -->
     <p style="text-align: justify; margin-bottom: 12px;">
-        Dekan Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa, dengan ini memberikan rekomendasi dan izin penyelenggaraan kegiatan kepada :
+        Dekan {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa, dengan ini memberikan rekomendasi dan izin penyelenggaraan kegiatan kepada :
     </p>
 
     <!-- Tabel Data Penyelenggara -->

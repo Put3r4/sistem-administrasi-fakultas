@@ -69,11 +69,11 @@
 
     <!-- Identitas Pemohon -->
     @if($isProdi)
-        <p>Dengan ini memberikan rekomendasi kepada Program Studi {{ $nama_program_studi ?? $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa di bawah ini:</p>
+        <p>Dengan ini memberikan rekomendasi kepada Program Studi {{ $nama_program_studi ?? $prodi ?? '-' }} {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa di bawah ini:</p>
     @elseif($isDosen)
-        <p>Dengan ini memberikan rekomendasi kepada Dosen Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa di bawah ini:</p>
+        <p>Dengan ini memberikan rekomendasi kepada Dosen {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa di bawah ini:</p>
     @else
-        <p>Dengan ini memberikan rekomendasi kepada mahasiswa Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa di bawah ini:</p>
+        <p>Dengan ini memberikan rekomendasi kepada mahasiswa {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa di bawah ini:</p>
     @endif
 
     <table class="tabel-rincian">
@@ -148,21 +148,21 @@
     <!-- Paragraf Pernyataan & Penutup -->
     <p style="text-align: justify;">
         @if($isProdi)
-            Program Studi {{ $nama_program_studi ?? $prodi ?? '-' }} yang mengajukan melalui {{ $jabatan_pengaju_prodi ?? 'Ketua Program Studi' }} tercatat aktif di Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa. Berdasarkan pertimbangan akademik dan kemahasiswaan,
+            Program Studi {{ $nama_program_studi ?? $prodi ?? '-' }} yang mengajukan melalui {{ $jabatan_pengaju_prodi ?? 'Ketua Program Studi' }} tercatat aktif di {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa. Berdasarkan pertimbangan akademik dan kemahasiswaan,
             @if($punyaInstansi)
                 kami merekomendasikan pengajuan kepada <strong>{{ $instansiDituju }}</strong> sesuai keperluan tersebut di atas.
             @else
                 kami merekomendasikan pengajuan dari Program Studi tersebut sesuai keperluan tersebut di atas.
             @endif
         @elseif($isDosen)
-            Yang bersangkutan tercatat aktif sebagai Dosen Program Studi {{ $prodi_dosen ?? $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa. Berdasarkan pertimbangan akademik,
+            Yang bersangkutan tercatat aktif sebagai Dosen Program Studi {{ $prodi_dosen ?? $prodi ?? '-' }} {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa. Berdasarkan pertimbangan akademik,
             @if($punyaInstansi)
                 kami merekomendasikan yang bersangkutan untuk mengikuti dan/atau melengkapi persyaratan pada <strong>{{ $instansiDituju }}</strong> sesuai keperluan tersebut di atas.
             @else
                 kami merekomendasikan yang bersangkutan untuk dapat dipergunakan sesuai keperluan tersebut di atas.
             @endif
         @else
-            Mahasiswa yang bersangkutan tercatat aktif di Program Studi {{ $prodi ?? '-' }} Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa serta berkelakuan baik. Berdasarkan pertimbangan akademik dan kemahasiswaan,
+            Mahasiswa yang bersangkutan tercatat aktif di Program Studi {{ $prodi ?? '-' }} {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }} Universitas Teknologi Sumbawa serta berkelakuan baik. Berdasarkan pertimbangan akademik dan kemahasiswaan,
             @if($punyaInstansi)
                 kami merekomendasikan yang bersangkutan untuk mengikuti dan/atau melengkapi persyaratan pada <strong>{{ $instansiDituju }}</strong> sesuai keperluan tersebut di atas.
             @else

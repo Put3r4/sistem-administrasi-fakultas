@@ -2,10 +2,12 @@
 
 namespace App\Enums;
 
+use App\Http\Requests\RegisterDosenRequest;
 use App\Models\Prodi;
 use App\Models\ProfilMahasiswa;
 use App\Models\User;
 use App\Support\IdentitasAkunUnik;
+use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
 
@@ -77,13 +79,13 @@ enum KolomIdentitas: string
     {
         return match ($this) {
             self::Nama => 'Tulis sesuai dokumen resmi (KTP/KTM/SK).',
-            self::Email => 'Alamat email aktif; dipakai juga untuk masuk ke sistem.',
-            self::Nim => 'Angka saja. NIM dipakai untuk masuk ke sistem.',
+            self::Email => 'Alamat email aktif; dipakai juga untuk masuk ke sistem (akun dosen wajib email resmi kampus).',
+            self::Nim => 'Angka saja. NIM dipakai untuk masuk ke sistem dan menyinkronkan tahun angkatan masuk.',
             self::TempatLahir => 'Kota atau kabupaten sesuai KTP, tanpa angka.',
             self::TanggalLahir => 'Sesuai KTP atau akta kelahiran.',
             self::ProdiMahasiswa, self::ProdiDosen => 'Pilih program studi yang berlaku.',
             self::Angkatan => 'Tahun masuk sebagai mahasiswa.',
-            self::Nidn => 'Angka saja, sesuai SK atau kartu NIDN.',
+            self::Nidn => 'Opsional. Angka saja, sesuai SK atau kartu NIDN.',
             self::Gelar => 'Contoh: M.Kom., Dr. Lampirkan ijazah atau SK sebagai bukti.',
             self::NipNidn => 'Angka saja, sesuai SK jabatan.',
             self::NoWa => 'Diawali 08, total 12–13 digit.',
@@ -234,15 +236,28 @@ enum KolomIdentitas: string
         $batasTertua = now()->subYears(70)->toDateString();
         $daftarAngkatan = ProfilMahasiswa::daftarAngkatanTersedia();
 
+        $aturanEmail = ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($target->id)];
+        if ($target->profilDosen !== null || $target->punyaPeranDiDb(PeranKode::Dosen)) {
+            $aturanEmail[] = function (string $attribute, mixed $value, Closure $fail): void {
+                if (! RegisterDosenRequest::emailDomainKampus((string) $value)) {
+                    $daftarDomain = implode(', ', array_map(
+                        fn (string $d): string => '@'.$d,
+                        (array) config('frs.domain_email_dosen', ['uts.ac.id'])
+                    ));
+                    $fail("Email dosen wajib menggunakan domain resmi kampus ({$daftarDomain}).");
+                }
+            };
+        }
+
         return match ($this) {
             self::Nama => ['required', 'string', 'min:3', 'max:150'],
-            self::Email => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->ignore($target->id)],
+            self::Email => $aturanEmail,
             self::Nim => ['required', 'string', 'regex:/^[0-9]+$/', 'max:20', Rule::unique('profil_mahasiswa', 'nim')->ignore($target->id, 'user_id'), IdentitasAkunUnik::aturanNomorInduk($target->id)],
             self::TempatLahir => ['required', 'string', 'min:2', 'max:100', 'not_regex:/[0-9]/'],
             self::TanggalLahir => ['required', 'date_format:Y-m-d', "after_or_equal:{$batasTertua}", "before_or_equal:{$batasTermuda}"],
             self::ProdiMahasiswa, self::ProdiDosen => ['required', 'integer', 'exists:prodi,id'],
             self::Angkatan => ['required', 'digits:4', 'integer', 'min:'.min($daftarAngkatan), 'max:'.max($daftarAngkatan)],
-            self::Nidn => ['required', 'string', 'regex:/^[0-9]+$/', 'max:20', Rule::unique('profil_dosen', 'nidn')->ignore($target->id, 'user_id'), IdentitasAkunUnik::aturanNomorInduk($target->id)],
+            self::Nidn => ['nullable', 'string', 'regex:/^[0-9]+$/', 'max:20', Rule::unique('profil_dosen', 'nidn')->ignore($target->id, 'user_id'), IdentitasAkunUnik::aturanNomorInduk($target->id)],
             self::Gelar => ['required', 'string', 'max:50'],
             self::NipNidn => ['required', 'string', 'regex:/^[0-9]+$/', 'max:20', Rule::unique('profil_pejabat', 'nip_nidn')->ignore($target->id, 'user_id'), IdentitasAkunUnik::aturanNomorInduk($target->id)],
             self::NoWa => ['required', 'string', 'regex:/^08[0-9]{10,11}$/', IdentitasAkunUnik::aturanNoWa($target->id)],
@@ -290,18 +305,33 @@ enum KolomIdentitas: string
         match ($this) {
             self::Nama => $user->update(['nama' => $nilai]),
             self::Email => $user->update(['email' => $nilai]),
-            self::Nim => $user->profilMahasiswa?->update(['nim' => $nilai]),
+            self::Nim => $this->terapkanNim($user, $nilai),
             self::TempatLahir => $user->profilMahasiswa?->update(['tempat_lahir' => $nilai]),
             self::TanggalLahir => $user->profilMahasiswa?->update(['tanggal_lahir' => $nilai]),
             self::ProdiMahasiswa => $user->profilMahasiswa?->update(['prodi_id' => (int) $nilai]),
             self::Angkatan => $user->profilMahasiswa?->update(['angkatan' => $nilai]),
             self::Alamat => $user->profilMahasiswa?->update(['alamat' => $nilai]),
-            self::Nidn => $user->profilDosen?->update(['nidn' => $nilai]),
+            self::Nidn => $user->profilDosen?->update(['nidn' => trim($nilai) !== '' ? trim($nilai) : null]),
             self::ProdiDosen => $user->profilDosen?->update(['prodi_id' => (int) $nilai]),
             self::Gelar => $user->profilDosen?->update(['gelar' => $nilai]),
             self::NipNidn => $user->profilPejabat?->update(['nip_nidn' => $nilai]),
             self::NoWa => $this->terapkanNoWa($user, $nilai),
         };
+    }
+
+    private function terapkanNim(User $user, string $nilai): void
+    {
+        if (! $user->profilMahasiswa) {
+            return;
+        }
+
+        $dataUpdate = ['nim' => $nilai];
+        $angkatanDariNim = ProfilMahasiswa::angkatanDariNim($nilai);
+        if ($angkatanDariNim !== null) {
+            $dataUpdate['angkatan'] = (string) $angkatanDariNim;
+        }
+
+        $user->profilMahasiswa->update($dataUpdate);
     }
 
     private function terapkanNoWa(User $user, string $nilai): void

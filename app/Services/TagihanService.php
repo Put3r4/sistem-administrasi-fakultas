@@ -10,6 +10,7 @@ use App\Enums\StatusTagihan;
 use App\Enums\StatusTagihanMahasiswa;
 use App\Models\AuditLog;
 use App\Models\Berkas;
+use App\Models\FiturProdi;
 use App\Models\ItemTagihan;
 use App\Models\Prodi;
 use App\Models\ProfilMahasiswa;
@@ -330,6 +331,22 @@ class TagihanService
         }
 
         $prodiIds = array_keys($prodiInputList);
+
+        if ($kategori === KategoriTagihan::Praktikum) {
+            $prodiNonaktif = Prodi::query()
+                ->whereIn('id', $prodiIds)
+                ->get()
+                ->filter(fn (Prodi $prodi): bool => ! FiturProdi::aktifUntukProdi($prodi->id, FiturProdi::FITUR_PEMBAYARAN_PRAKTIKUM))
+                ->pluck('nama')
+                ->all();
+
+            if ($prodiNonaktif !== []) {
+                throw ValidationException::withMessages([
+                    'prodi' => 'Fitur Pembayaran Praktikum sedang dinonaktifkan untuk program studi: '.implode(', ', $prodiNonaktif).'.',
+                ]);
+            }
+        }
+
         $pratinjau = $this->pratinjauPenerima(
             prodiIds: $prodiIds,
             angkatanList: (array) ($data['angkatan'] ?? []),

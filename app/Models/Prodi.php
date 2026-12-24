@@ -68,4 +68,34 @@ class Prodi extends Model
     {
         return $this->hasMany(MasterItemTagihan::class, 'prodi_id');
     }
+
+    /**
+     * Daftar konfigurasi tagihan per prodi.
+     */
+    public function tagihanProdi(): HasMany
+    {
+        return $this->hasMany(TagihanProdi::class, 'prodi_id');
+    }
+
+    /**
+     * Konfigurasi fitur opsional per program studi.
+     */
+    public function fiturProdi(): HasMany
+    {
+        return $this->hasMany(FiturProdi::class, 'prodi_id');
+    }
+
+    /**
+     * Periksa apakah fitur tertentu aktif pada program studi ini.
+     */
+    public function fiturAktif(string $kodeFitur): bool
+    {
+        if ($this->relationLoaded('fiturProdi')) {
+            $entri = $this->fiturProdi->firstWhere('kode_fitur', $kodeFitur);
+
+            return $entri === null ? true : (bool) $entri->aktif;
+        }
+
+        return FiturProdi::aktifUntukProdi($this->id, $kodeFitur);
+    }
 }

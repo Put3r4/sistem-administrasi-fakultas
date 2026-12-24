@@ -154,4 +154,35 @@ return [
 
     'trusted_proxies' => env('TRUSTED_PROXIES', '127.0.0.1,::1'),
 
+    /*
+    |--------------------------------------------------------------------------
+    | Domain Email Resmi Kampus untuk Pendaftaran & Ubah Email Dosen
+    |--------------------------------------------------------------------------
+    |
+    | Dipakai untuk validasi pendaftaran akun dosen baru dan perubahan email dosen.
+    | Akun dosen aktif yang sudah terdaftar sebelumnya tidak diblokir saat login.
+    |
+    */
+
+    'domain_email_dosen' => array_values(array_filter(array_map(
+        fn (string $domain): string => mb_strtolower(trim($domain)),
+        explode(',', (string) env('FRS_DOMAIN_EMAIL_DOSEN', 'uts.ac.id'))
+    ))),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Konfigurasi Web Push Notification (VAPID)
+    |--------------------------------------------------------------------------
+    |
+    | Aktif secara opt-in per perangkat bila VAPID_PUBLIC_KEY dan VAPID_PRIVATE_KEY
+    | sudah dikonfigurasi. Jalankan `php artisan push:generate-vapid` untuk membuat kunci.
+    |
+    */
+
+    'web_push' => [
+        'public_key' => env('VAPID_PUBLIC_KEY'),
+        'private_key' => env('VAPID_PRIVATE_KEY'),
+        'subject' => env('VAPID_SUBJECT', env('APP_URL', 'mailto:admin@frs.uts.ac.id')),
+    ],
+
 ];
