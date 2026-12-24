@@ -867,7 +867,8 @@ class PenerbitanService
                 $tahunAkademikBersih = str_replace([' ', '/'], ['.', '-'], $this->normalisasiService->formatTahunAkademik());
                 $formatKhusus = "{nomor}/UTS/FRS/SKL.{$tahunAkademikBersih}/{bulan_romawi}/{tahun}";
             }
-            $nomorSurat = $this->penomoranService->alokasiNomor($kodeSurat, now(), $formatKhusus);
+            $waktuTerbitWita = now('Asia/Makassar');
+            $nomorSurat = $this->penomoranService->alokasiNomor($kodeSurat, $waktuTerbitWita, $formatKhusus);
 
             // Token acak 32 karakter untuk verifikasi publik
             $token = Str::random(32);
@@ -2164,11 +2165,11 @@ class PenerbitanService
             $nomorPP = null;
 
             if (! $izinSaja) {
-                // 1. Dokumen 1: Surat Permohonan Peminjaman Gedung (PP) -> Kategori 2 (Peminjaman)
+                // 1. Dokumen 1: Surat Permohonan Peminjaman Gedung (PP) -> Kategori 1 (Layanan Permohonan)
                 $nomorPP = $this->penomoranService->alokasiNomor(
                     KodeSurat::PP,
-                    now(),
-                    kategori: KategoriNomorSurat::Peminjaman
+                    now('Asia/Makassar'),
+                    kategori: KategoriNomorSurat::Permohonan
                 );
                 $tokenPP = Str::random(32);
                 $qrBase64PP = $this->renderQrCode(url('/verifikasi/'.$tokenPP));
@@ -2222,7 +2223,7 @@ class PenerbitanService
                     'jenis_dokumen' => 'Surat Permohonan Peminjaman Gedung',
                     'nomor_surat' => $nomorPP,
                     'kode_surat' => KodeSurat::PP->value,
-                    'kategori_nomor' => KategoriNomorSurat::Peminjaman,
+                    'kategori_nomor' => KategoriNomorSurat::Permohonan,
                     'nomor_urut' => $nomorUrutPP,
                     'tahun' => $tahunPP,
                     'tahun_akademik' => $this->penomoranService->tahunAkademikAktif(),

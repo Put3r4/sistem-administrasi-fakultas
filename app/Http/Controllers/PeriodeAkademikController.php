@@ -65,26 +65,27 @@ class PeriodeAkademikController extends Controller
             $daftarTahun = $daftarTahun->push($tahunDipilih)->sort()->values();
         }
 
+        $tahunPenomoranDipilih = (int) ($request->query('tahun_penomoran') ?: ($request->query('tahun') ?: $tahunDasar));
+        if (! $daftarTahun->contains($tahunPenomoranDipilih)) {
+            $daftarTahun = $daftarTahun->push($tahunPenomoranDipilih)->sort()->values();
+        }
+
         $nomorBerikutnyaPerTahun = [];
         foreach ($daftarTahun as $tahun) {
-            $nomorBerikutnyaPerTahun[$tahun] = [
-                'permohonan' => $penomoran->formatNomorUrut(
-                    $penomoran->nomorUrutBerikutnya((int) $tahun, KategoriNomorSurat::Permohonan)
-                ),
-                'peminjaman' => $penomoran->formatNomorUrut(
-                    $penomoran->nomorUrutBerikutnya((int) $tahun, KategoriNomorSurat::Peminjaman)
-                ),
-                'keuangan' => $penomoran->formatNomorUrut(
-                    $penomoran->nomorUrutBerikutnya((int) $tahun, KategoriNomorSurat::Keuangan)
-                ),
-            ];
+            $barisTahun = [];
+            foreach (KategoriNomorSurat::cases() as $kategori) {
+                $barisTahun[$kategori->value] = $penomoran->formatNomorUrut(
+                    $penomoran->nomorUrutBerikutnya((int) $tahun, $kategori)
+                );
+            }
+            $nomorBerikutnyaPerTahun[$tahun] = $barisTahun;
         }
 
         $ringkasanPenomoran = $bisaLihatPenomoran
-            ? $penomoran->ringkasanPenghitungPerTahun($tahunDipilih)
+            ? $penomoran->ringkasanPenghitungPerTahun($tahunPenomoranDipilih)
             : [];
         $riwayatPenomoran = $bisaLihatPenomoran
-            ? $penomoran->riwayatPenyesuaianNomor($tahunDipilih)
+            ? $penomoran->riwayatPenyesuaianNomor($tahunPenomoranDipilih)
             : collect();
 
         return view('dasbor.periode-akademik.index', [
@@ -99,6 +100,8 @@ class PeriodeAkademikController extends Controller
             'bisaKelolaPenomoran' => $bisaKelolaPenomoran,
             'daftarTahun' => $daftarTahun,
             'tahunDipilih' => $tahunDipilih,
+            'tahunPenomoranDipilih' => $tahunPenomoranDipilih,
+            'tahunKalenderAktif' => $tahunDasar,
             'periodePadaTahun' => $semuaPeriode->where('tahun_mulai', $tahunDipilih)->values(),
             'nomorBerikutnyaPerTahun' => $nomorBerikutnyaPerTahun,
             'ringkasanPenomoran' => $ringkasanPenomoran,
@@ -402,35 +405,34 @@ class PeriodeAkademikController extends Controller
     }
 
     /**
-     * Simpan penyesuaian nomor urut surat terakhir untuk tahun akademik dan kategori tertentu.
+     * Simpan penyesuaian nomor urut surat terakhir untuk tahun kalender dan kategori tertentu.
      */
     public function simpanPenomoranSurat(SimpanPenomoranSuratRequest $request, PenomoranService $penomoran): RedirectResponse
     {
         Gate::authorize('kelola-penomoran-surat');
 
         $validated = $request->validated();
-        $tahunAkademik = (int) $validated['tahun_akademik'];
+        $tahun = (int) $validated['tahun'];
         $kategori = KategoriNomorSurat::from((string) $validated['kategori_nomor']);
         $nomorTerakhir = (int) $validated['nomor_terakhir'];
         $alasan = trim((string) $validated['alasan']);
 
         $hasil = $penomoran->aturNomorTerakhir(
             kategori: $kategori,
-            tahunAkademik: $tahunAkademik,
+            tahunAkademik: $tahun,
             nomorTerakhir: $nomorTerakhir,
             pelaku: Auth::user(),
             alasan: $alasan
         );
 
         $parameter = [
-            'tahun' => $tahunAkademik,
+            'tahun' => $tahun,
             'tab' => 'penomoran',
         ];
         if (! empty($validated['periode_id'])) {
             $parameter['periode_id'] = (int) $validated['periode_id'];
         }
 
-        $labelTa = $tahunAkademik.'/'.($tahunAkademik + 1);
         $nomorBaruFmt = $penomoran->formatNomorUrut($hasil['nomor_baru']);
         $nomorBerikutnyaFmt = $penomoran->formatNomorUrut($hasil['nomor_berikutnya']);
 
@@ -438,7 +440,7 @@ class PeriodeAkademikController extends Controller
             ->route($this->rutePeriodeAktif(), $parameter)
             ->with(
                 'status',
-                "Nomor urut terakhir {$kategori->label()} TA {$labelTa} berhasil ditetapkan ke {$nomorBaruFmt}. Surat berikutnya dimulai dari {$nomorBerikutnyaFmt}."
+                "Nomor urut terakhir {$kategori->label()} Tahun {$tahun} berhasil ditetapkan ke {$nomorBaruFmt}. Surat berikutnya dimulai dari {$nomorBerikutnyaFmt}."
             );
     }
 

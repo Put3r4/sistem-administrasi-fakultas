@@ -242,11 +242,7 @@ class DokumenController extends Controller
         }
 
         $kategori = $request->string('kategori')->toString();
-        if (in_array($kategori, [
-            KategoriNomorSurat::Permohonan->value,
-            KategoriNomorSurat::Peminjaman->value,
-            KategoriNomorSurat::Keuangan->value,
-        ], true)) {
+        if (KategoriNomorSurat::tryFrom($kategori) !== null) {
             $query->where('kategori_nomor', $kategori);
         }
 

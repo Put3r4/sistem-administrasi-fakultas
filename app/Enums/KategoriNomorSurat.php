@@ -6,6 +6,7 @@ enum KategoriNomorSurat: string
 {
     case Permohonan = 'permohonan';
     case Peminjaman = 'peminjaman';
+    case Skl = 'skl';
     case Keuangan = 'keuangan';
 
     /**
@@ -15,7 +16,8 @@ enum KategoriNomorSurat: string
     {
         return match ($this) {
             self::Permohonan => 'Layanan Permohonan',
-            self::Peminjaman => 'Peminjaman (Inventaris, Gedung & Lab)',
+            self::Peminjaman => 'Peminjaman (Ruangan & Inventaris Fakultas)',
+            self::Skl => 'Surat Keterangan Lulus (SKL)',
             self::Keuangan => 'Kwitansi Pembayaran',
         };
     }
@@ -28,6 +30,7 @@ enum KategoriNomorSurat: string
         return match ($this) {
             self::Permohonan => 'Layanan Permohonan',
             self::Peminjaman => 'Peminjaman',
+            self::Skl => 'SKL',
             self::Keuangan => 'Kwitansi',
         };
     }
@@ -44,18 +47,20 @@ enum KategoriNomorSurat: string
                 KodeSurat::SPP,
                 KodeSurat::STD,
                 KodeSurat::STM,
+                KodeSurat::PP,
                 KodeSurat::PIK,
                 KodeSurat::SKT,
                 KodeSurat::SE,
                 KodeSurat::FCA,
                 KodeSurat::FAK,
-                KodeSurat::SKL,
                 KodeSurat::OB,
                 KodeSurat::AK,
             ],
             self::Peminjaman => [
-                KodeSurat::PP,
                 KodeSurat::DISP,
+            ],
+            self::Skl => [
+                KodeSurat::SKL,
             ],
             self::Keuangan => [
                 KodeSurat::PA,
@@ -71,7 +76,8 @@ enum KategoriNomorSurat: string
     {
         return match ($this) {
             self::Permohonan => KodeSurat::SPP,
-            self::Peminjaman => KodeSurat::PP,
+            self::Peminjaman => KodeSurat::DISP,
+            self::Skl => KodeSurat::SKL,
             self::Keuangan => KodeSurat::PA,
         };
     }
@@ -82,9 +88,10 @@ enum KategoriNomorSurat: string
     public function deskripsiCakupan(): string
     {
         return match ($this) {
-            self::Permohonan => 'Surat keterangan, pengantar, observasi, magang, cuti, SKL, izin penelitian/pengabdian, surat tugas, dan izin kegiatan.',
-            self::Peminjaman => 'Surat permohonan peminjaman gedung (PP) dan lembar disposisi peminjaman ruangan serta inventaris (DISP).',
-            self::Keuangan => 'Kwitansi resmi pembayaran praktikum (PA) dan pembayaran skripsi (SR).',
+            self::Permohonan => 'Surat keterangan, pengantar, observasi, magang, cuti, izin penelitian/pengabdian, surat tugas, permohonan gedung luar (PP), izin kegiatan (PIK), dan Turnitin.',
+            self::Peminjaman => 'Lembar disposisi peminjaman ruangan dan inventaris yang dikelola Fakultas (DISP).',
+            self::Skl => 'Deret penomoran tersendiri untuk Surat Keterangan Lulus (SKL) mahasiswa yudisium.',
+            self::Keuangan => 'Kwitansi resmi pembayaran praktikum (PA), pembayaran skripsi (SR), dan pembayaran layanan fakultas.',
         };
     }
 }

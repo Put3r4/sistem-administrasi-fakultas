@@ -55,9 +55,8 @@ class PengaturanSistemController extends Controller
             ->get();
 
         $periodeAktif = PeriodeAkademik::aktif();
-        $ringkasanPenomoran = $periodeAktif
-            ? $penomoran->ringkasanPenghitungPerTahun((int) $periodeAktif->tahun_mulai)
-            : [];
+        $tahunPenomoran = (int) now('Asia/Makassar')->year;
+        $ringkasanPenomoran = $penomoran->ringkasanPenghitungPerTahun($tahunPenomoran);
 
         return view('dasbor.super-admin.pengaturan.index', compact(
             'pengaturan',
@@ -66,6 +65,7 @@ class PengaturanSistemController extends Controller
             'kaprodis',
             'service',
             'periodeAktif',
+            'tahunPenomoran',
             'ringkasanPenomoran'
         ));
     }

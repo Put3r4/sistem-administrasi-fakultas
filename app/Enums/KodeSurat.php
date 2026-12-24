@@ -52,7 +52,8 @@ enum KodeSurat: string
     public function kategoriNomor(): KategoriNomorSurat
     {
         return match ($this) {
-            self::PP, self::DISP => KategoriNomorSurat::Peminjaman,
+            self::DISP => KategoriNomorSurat::Peminjaman,
+            self::SKL => KategoriNomorSurat::Skl,
             self::PA, self::SR => KategoriNomorSurat::Keuangan,
             default => KategoriNomorSurat::Permohonan,
         };

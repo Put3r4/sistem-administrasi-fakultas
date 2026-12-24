@@ -12,7 +12,7 @@
         $bisaLihatPenomoran = $bisaLihatPenomoran ?? false;
         $bisaKelolaPenomoran = $bisaKelolaPenomoran ?? false;
         $adaErrorPenomoran = old('kategori_nomor') !== null
-            && $errors->hasAny(['tahun_akademik', 'kategori_nomor', 'nomor_terakhir', 'alasan', 'konfirmasi']);
+            && $errors->hasAny(['tahun', 'tahun_akademik', 'kategori_nomor', 'nomor_terakhir', 'alasan', 'konfirmasi']);
         $tabDiizinkan = $bisaLihatPenomoran
             ? ['periode', 'jadwal', 'agenda', 'penomoran']
             : ['periode', 'jadwal', 'agenda'];
@@ -142,7 +142,7 @@
                 <svg class="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                 <div class="text-xs text-[#78350F]">
                     <span class="font-bold block">Mode Pemantauan (Hanya Lihat):</span>
-                    <span>Anda berada dalam mode peninjauan. Perubahan konfigurasi periode akademik, jadwal operasional layanan, dan penomoran surat memerlukan otorisasi Dekan, Admin Fakultas, atau Super Admin.</span>
+                    <span>Anda berada dalam mode peninjauan. Perubahan konfigurasi periode akademik dan jadwal operasional layanan memerlukan otorisasi Dekan, Admin Fakultas, atau Super Admin; penyesuaian nomor urut surat khusus Super Admin.</span>
                 </div>
             </div>
         @endif
@@ -272,15 +272,14 @@
                         @php
                             $periodeSemester = $periodePadaTahun->firstWhere('semester', $kodeSemester);
                             $namaPeriode = $periodeSemester->nama ?? ($labelSemester.' '.$tahunDipilih.'/'.($tahunDipilih + 1));
-                            $nomorLanjut = $nomorBerikutnyaPerTahun[$tahunDipilih] ?? ['permohonan' => '0001', 'peminjaman' => '0001', 'keuangan' => '0001'];
+                            $tahunKalenderSaatIni = (int) ($tahunKalenderAktif ?? now('Asia/Makassar')->year);
+                            $nomorLanjut = $nomorBerikutnyaPerTahun[$tahunKalenderSaatIni] ?? ['permohonan' => '0001', 'peminjaman' => '0001', 'skl' => '0001', 'keuangan' => '0001'];
                             $nomorLanjutPermohonan = is_array($nomorLanjut) ? ($nomorLanjut['permohonan'] ?? '0001') : $nomorLanjut;
                             $nomorLanjutPeminjaman = is_array($nomorLanjut) ? ($nomorLanjut['peminjaman'] ?? '0001') : $nomorLanjut;
+                            $nomorLanjutSkl = is_array($nomorLanjut) ? ($nomorLanjut['skl'] ?? '0001') : $nomorLanjut;
                             $nomorLanjutKeuangan = is_array($nomorLanjut) ? ($nomorLanjut['keuangan'] ?? '0001') : $nomorLanjut;
-                            $tahunSama = $periodeAktif && (int) $periodeAktif->tahun_mulai === (int) $tahunDipilih;
                             $dariPeriode = $periodeAktif?->nama ?? 'belum ada';
-                            $ringkasan = $tahunSama
-                                ? "Periode berjalan berubah dari {$dariPeriode} ke {$namaPeriode}. Tahun akademik tetap {$tahunDipilih}/".($tahunDipilih + 1).". Nomor surat dilanjutkan. Surat berikutnya memakai nomor {$nomorLanjutPermohonan} (Layanan Permohonan), {$nomorLanjutPeminjaman} (Peminjaman), dan {$nomorLanjutKeuangan} (Kwitansi Keuangan). Surat yang sudah terbit tidak diubah."
-                                : "Periode berjalan berubah dari {$dariPeriode} ke {$namaPeriode}. Tahun akademik berganti ke {$tahunDipilih}/".($tahunDipilih + 1).". Nomor surat pada tahun akademik baru dimulai dari {$nomorLanjutPermohonan} (Layanan Permohonan), {$nomorLanjutPeminjaman} (Peminjaman), dan {$nomorLanjutKeuangan} (Kwitansi Keuangan). Surat tahun akademik sebelumnya tidak diubah.";
+                            $ringkasan = "Periode berjalan berubah dari {$dariPeriode} ke {$namaPeriode}. Penomoran surat dan tiket tetap mengikuti tahun kalender {$tahunKalenderSaatIni} (reset otomatis ke 0001 setiap 1 Januari). Surat berikutnya memakai nomor {$nomorLanjutPermohonan} (Layanan Permohonan), {$nomorLanjutPeminjaman} (Peminjaman Fakultas), {$nomorLanjutSkl} (SKL), dan {$nomorLanjutKeuangan} (Kwitansi). Surat yang sudah terbit tidak diubah.";
                         @endphp
                         <section class="bg-white rounded-2xl border border-[#C9C5BE] p-4 space-y-3">
                             <div class="flex flex-wrap items-center justify-between gap-2">

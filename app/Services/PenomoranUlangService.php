@@ -25,7 +25,8 @@ class PenomoranUlangService
     ) {}
 
     /**
-     * Urutkan ulang surat dinas yang sudah terbit menjadi 2 deret kategori (Permohonan & Peminjaman) per tahun akademik.
+     * Urutkan ulang surat dinas yang sudah terbit menjadi 4 deret kategori
+     * (Permohonan, Peminjaman, SKL, Keuangan) per tahun kalender (12 bulan, Jan-Des).
      *
      * @return array{diubah: int, pdf_berhasil: int, pdf_gagal: list<array{id: int, nomor: string, alasan: string}>}
      */
@@ -41,7 +42,7 @@ class PenomoranUlangService
 
         /** @var Collection<string, Collection<int, Dokumen>> $kelompok */
         $kelompok = $dokumen->groupBy(function (Dokumen $item): string {
-            $tahun = $this->tahunAkademikUntuk($item);
+            $tahun = $this->tahunKalenderUntuk($item);
             $kategori = $this->kategoriUntuk($item);
 
             return "{$tahun}|{$kategori->value}";
@@ -51,7 +52,7 @@ class PenomoranUlangService
             ->get()
             ->keyBy(fn (PenghitungNomorSurat $item): string => "{$item->tahun}|{$item->kategori_nomor->value}");
 
-        /** @var list<array{dokumen: Dokumen, tahun: int, kategori: KategoriNomorSurat, urut: int, nomor_lama: string, nomor_baru: string}> $rencana */
+        /** @var list<array{dokumen: Dokumen, tahun: int, tahun_akademik: int, kategori: KategoriNomorSurat, urut: int, nomor_lama: string, nomor_baru: string}> $rencana */
         $rencana = [];
 
         /** @var array<int, array<string, array{nomor_terakhir: int, nomor_awal: int}>> $ringkasanTahun */
@@ -86,6 +87,7 @@ class PenomoranUlangService
                 $rencana[] = [
                     'dokumen' => $item,
                     'tahun' => $tahun,
+                    'tahun_akademik' => $this->tahunAkademikUntuk($item),
                     'kategori' => $kategori,
                     'urut' => $urut,
                     'nomor_lama' => $nomorLama,
@@ -112,12 +114,14 @@ class PenomoranUlangService
 
                 $berubah = $dokumen->nomor_urut !== $baris['urut']
                     || $baris['nomor_lama'] !== $baris['nomor_baru']
-                    || (int) $dokumen->tahun_akademik !== $baris['tahun']
+                    || (int) $dokumen->tahun !== $baris['tahun']
+                    || (int) $dokumen->tahun_akademik !== $baris['tahun_akademik']
                     || $kategoriSekarang !== $baris['kategori']->value;
 
                 $dokumen->nomor_surat = $baris['nomor_baru'];
                 $dokumen->nomor_urut = $baris['urut'];
-                $dokumen->tahun_akademik = $baris['tahun'];
+                $dokumen->tahun = $baris['tahun'];
+                $dokumen->tahun_akademik = $baris['tahun_akademik'];
                 $dokumen->kategori_nomor = $baris['kategori'];
                 $dokumen->save();
 
@@ -180,7 +184,7 @@ class PenomoranUlangService
         AuditLog::catat(
             'nomor_ulang_surat',
             'dokumen',
-            'tahun-akademik',
+            'tahun-kalender',
             [
                 'diubah' => $diubah,
                 'pdf_berhasil' => $pdfBerhasil,
@@ -214,6 +218,19 @@ class PenomoranUlangService
             : KodeSurat::tryFrom(strtoupper((string) $dokumen->kode_surat));
 
         return $kode?->kategoriNomor() ?? KategoriNomorSurat::Permohonan;
+    }
+
+    /**
+     * Tentukan tahun kalender sebuah surat yang sudah terbit.
+     */
+    public function tahunKalenderUntuk(Dokumen $dokumen): int
+    {
+        $saat = $dokumen->diterbitkan_pada ?? $dokumen->created_at;
+        if ($saat instanceof CarbonInterface) {
+            return (int) $saat->copy()->timezone('Asia/Makassar')->year;
+        }
+
+        return (int) ($dokumen->tahun ?: now('Asia/Makassar')->year);
     }
 
     /**

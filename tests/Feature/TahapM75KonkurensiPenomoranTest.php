@@ -48,9 +48,9 @@ class TahapM75KonkurensiPenomoranTest extends TestCase
 
     /**
      * LAPIS 1 - UJI 1:
-     * Alokasi 20 nomor surat dinas beruntun pada satu tahun akademik
+     * Alokasi 20 nomor surat dinas beruntun pada satu tahun kalender
      * menghasilkan 20 nomor unik, berurutan, tanpa celah, dan penghitung akhir sesuai.
-     * Kode lain melanjutkan deret yang sama. Tahun akademik baru memulai ulang dari 0001.
+     * Kode lain pada kategori sama melanjutkan deret. Tahun kalender baru (1 Jan) memulai ulang dari 0001.
      */
     public function test_alokasi_20_nomor_surat_dinas_beruntun_menghasilkan_nomor_unik_tanpa_celah_dan_penghitung_akhir_sesuai(): void
     {
@@ -74,6 +74,12 @@ class TahapM75KonkurensiPenomoranTest extends TestCase
         $this->assertSame(21, (int) $counterPermohonan->nomor_terakhir);
         $this->assertSame(1, PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Permohonan->value)->where('tahun', 2026)->count());
 
+        // Masuk tahun kalender 2027 (meski periode akademik aktif masih Ganjil 2026/2027): reset ke 0001
+        $nomorJan2027 = $this->penomoranService->alokasiNomor(KodeSurat::STD, Carbon::create(2027, 1, 2, 9, 0, 0, 'Asia/Makassar'));
+        $this->assertSame('0001/UTS/FRS/STD/I/2027', $nomorJan2027);
+        $this->assertSame(1, (int) PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Permohonan->value)->where('tahun', 2027)->value('nomor_terakhir'));
+
+        // Berganti periode akademik pada tahun kalender 2027 yang sama tetap melanjutkan ke 0002
         $periodeBaru = PeriodeAkademik::factory()->create([
             'nama' => 'Ganjil 2027/2028 Uji Penomoran',
             'tahun_mulai' => 2027,
@@ -85,19 +91,19 @@ class TahapM75KonkurensiPenomoranTest extends TestCase
         ]);
         $periodeBaru->aktifkan();
 
-        $nomorBaru = $this->penomoranService->alokasiNomor(KodeSurat::STD, Carbon::create(2027, 10, 2, 9, 0, 0, 'Asia/Makassar'));
-        $this->assertSame('0001/UTS/FRS/STD/X/2027', $nomorBaru);
-        $this->assertSame(1, (int) PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Permohonan->value)->where('tahun', 2027)->value('nomor_terakhir'));
+        $nomorOkt2027 = $this->penomoranService->alokasiNomor(KodeSurat::STD, Carbon::create(2027, 10, 2, 9, 0, 0, 'Asia/Makassar'));
+        $this->assertSame('0002/UTS/FRS/STD/X/2027', $nomorOkt2027);
+        $this->assertSame(2, (int) PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Permohonan->value)->where('tahun', 2027)->value('nomor_terakhir'));
     }
 
     /**
      * LAPIS 1 - UJI 2:
-     * Alokasi 25 nomor tiket pada bulan/tahun yang sama: unik, berurutan tanpa celah;
-     * pergantian bulan memulai ulang urutan sesuai aturan no-gap.
+     * Alokasi 25 nomor tiket pada tahun kalender yang sama: unik, berurutan tanpa celah;
+     * pergantian bulan tetap melanjutkan urutan, sedangkan pergantian tahun kalender (Januari) memulai ulang dari 1.
      */
-    public function test_alokasi_25_nomor_tiket_unik_berurutan_dan_pergantian_periode_memulai_ulang_urutan(): void
+    public function test_alokasi_25_nomor_tiket_unik_berurutan_dan_pergantian_tahun_kalender_memulai_ulang_urutan(): void
     {
-        // Bagian A: Nomor Tiket Peminjaman Inventaris (Berdasarkan Bulan: PINJAM-B-YYYYMM-XXXX)
+        // Bagian A: Nomor Tiket Peminjaman Inventaris (Reset Per Tahun Kalender: PINJAM-B-YYYY-XXXX)
         $bulanNovember = Carbon::create(2026, 11, 15, 9, 0, 0, 'Asia/Makassar');
         $tiketPinjamNov = [];
 
@@ -105,18 +111,23 @@ class TahapM75KonkurensiPenomoranTest extends TestCase
             $tiket = $this->penomoranService->alokasiNomorTiketPeminjaman('inventaris', $bulanNovember);
             $tiketPinjamNov[] = $tiket;
 
-            $expected = sprintf('PINJAM-B-202611-%04d', $i);
+            $expected = sprintf('PINJAM-B-2026-%04d', $i);
             $this->assertSame($expected, $tiket);
         }
 
         $this->assertCount(25, array_unique($tiketPinjamNov));
 
-        // Pergantian bulan ke Desember 2026: urutan peminjaman harus memulai ulang dari 0001
+        // Pergantian bulan dalam tahun kalender 2026 yang sama tetap melanjutkan ke 0026
         $bulanDesember = Carbon::create(2026, 12, 1, 8, 30, 0, 'Asia/Makassar');
-        $tiketDesember1 = $this->penomoranService->alokasiNomorTiketPeminjaman('inventaris', $bulanDesember);
-        $this->assertSame('PINJAM-B-202612-0001', $tiketDesember1, 'Pergantian bulan wajib memulai ulang urutan nomor tiket peminjaman.');
+        $tiketDesember = $this->penomoranService->alokasiNomorTiketPeminjaman('inventaris', $bulanDesember);
+        $this->assertSame('PINJAM-B-2026-0026', $tiketDesember, 'Pergantian bulan dalam tahun yang sama tetap melanjutkan urutan tahunan.');
 
-        // Bagian B: Nomor Tiket Pengajuan Umum (Berdasarkan Tahun: FRS-YYYY-XXXXXX)
+        // Pergantian tahun kalender ke Januari 2027 memulai ulang urutan dari 0001
+        $tahun2027 = Carbon::create(2027, 1, 2, 8, 0, 0, 'Asia/Makassar');
+        $tiketPinjam2027 = $this->penomoranService->alokasiNomorTiketPeminjaman('inventaris', $tahun2027);
+        $this->assertSame('PINJAM-B-2027-0001', $tiketPinjam2027, 'Pergantian tahun kalender wajib memulai ulang urutan nomor tiket peminjaman.');
+
+        // Bagian B: Nomor Tiket Pengajuan Umum (Berdasarkan Tahun Kalender: FRS-YYYY-XXXXXX)
         $tahun2026 = Carbon::create(2026, 5, 10, 14, 0, 0, 'Asia/Makassar');
         $tiketUmum2026 = [];
 
@@ -130,10 +141,26 @@ class TahapM75KonkurensiPenomoranTest extends TestCase
 
         $this->assertCount(25, array_unique($tiketUmum2026));
 
-        // Pergantian tahun ke 2027: urutan tiket pengajuan umum harus memulai ulang dari 000001
-        $tahun2027 = Carbon::create(2027, 1, 2, 8, 0, 0, 'Asia/Makassar');
+        // Pergantian tahun kalender ke 2027: urutan tiket pengajuan umum harus memulai ulang dari 000001
         $tiket2027Pertama = $this->penomoranService->alokasiNomorTiket($tahun2027);
         $this->assertSame('FRS-2027-000001', $tiket2027Pertama, 'Pergantian tahun wajib memulai ulang urutan nomor tiket pengajuan umum.');
+
+        // Bagian C: Verifikasi urutan numerik saat melewati 6 digit (999999 -> 1000000 -> 1000001)
+        $user = User::factory()->create();
+        $layanan = Layanan::factory()->create();
+        Pengajuan::factory()->create([
+            'user_id' => $user->id,
+            'layanan_id' => $layanan->id,
+            'nomor_tiket' => 'FRS-2028-999999',
+        ]);
+        Pengajuan::factory()->create([
+            'user_id' => $user->id,
+            'layanan_id' => $layanan->id,
+            'nomor_tiket' => 'FRS-2028-1000000',
+        ]);
+
+        $tiketTujuhDigit = $this->penomoranService->alokasiNomorTiket(Carbon::create(2028, 3, 1, 9, 0, 0, 'Asia/Makassar'));
+        $this->assertSame('FRS-2028-1000001', $tiketTujuhDigit);
     }
 
     /**
@@ -152,7 +179,7 @@ class TahapM75KonkurensiPenomoranTest extends TestCase
         ]);
 
         PenghitungNomorSurat::updateOrCreate(
-            ['kategori_nomor' => KategoriNomorSurat::Peminjaman->value, 'tahun' => 2026],
+            ['kategori_nomor' => KategoriNomorSurat::Permohonan->value, 'tahun' => 2026],
             [
                 'kode_surat' => '',
                 'nomor_terakhir' => 10,
@@ -162,7 +189,7 @@ class TahapM75KonkurensiPenomoranTest extends TestCase
         $gagalTransaksiDokumen = false;
         try {
             DB::transaction(function () use ($tanggal, $pengajuan, $user) {
-                // Alokasi dokumen 1 (PP)
+                // Alokasi dokumen 1 (PP -> kategori Permohonan)
                 $nomorPP = $this->penomoranService->alokasiNomor(KodeSurat::PP, $tanggal);
                 $this->assertSame('0011/UTS/FRS/PP/XI/2026', $nomorPP);
 
@@ -173,7 +200,7 @@ class TahapM75KonkurensiPenomoranTest extends TestCase
                     'jenis_dokumen' => 'Surat Permohonan Peminjaman Gedung',
                     'nomor_surat' => $nomorPP,
                     'kode_surat' => KodeSurat::PP->value,
-                    'kategori_nomor' => KategoriNomorSurat::Peminjaman,
+                    'kategori_nomor' => KategoriNomorSurat::Permohonan,
                     'nomor_urut' => 11,
                     'tahun' => 2026,
                     'token_qr' => Str::random(32),
@@ -198,7 +225,7 @@ class TahapM75KonkurensiPenomoranTest extends TestCase
         // Verifikasi Dokumen 1 tidak ada di basis data (tidak ada dokumen yatim)
         $this->assertDatabaseMissing('dokumen', ['nomor_surat' => '0011/UTS/FRS/PP/XI/2026']);
 
-        $this->assertSame(10, (int) PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Peminjaman->value)->where('tahun', 2026)->value('nomor_terakhir'));
+        $this->assertSame(10, (int) PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Permohonan->value)->where('tahun', 2026)->value('nomor_terakhir'));
 
         // B. Simulasi Rollback Transaksi Persetujuan Peminjaman Inventaris
         $ruangan = Ruangan::factory()->create();

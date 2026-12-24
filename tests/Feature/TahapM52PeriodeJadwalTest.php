@@ -187,7 +187,7 @@ class TahapM52PeriodeJadwalTest extends TestCase
         $responseLihatWadek->assertSee('Mode Pemantauan (Hanya Lihat)');
     }
 
-    public function test_aktivasi_periode_wajib_konfirmasi_dan_menjelaskan_lanjut_atau_reset_nomor(): void
+    public function test_aktivasi_periode_wajib_konfirmasi_dan_menjelaskan_aturan_penomoran_tahun_kalender(): void
     {
         $genap = PeriodeAkademik::create([
             'nama' => 'Genap 2026/2027',
@@ -204,15 +204,19 @@ class TahapM52PeriodeJadwalTest extends TestCase
             ->assertSessionHasErrors('konfirmasi');
         $this->assertFalse($genap->fresh()->is_active);
 
+        $tahunKalender = (int) now('Asia/Makassar')->year;
+
         $this->actingAs($this->dekan)
             ->get(route('dasbor.dekan.periode-akademik', ['tahun' => 2026]))
             ->assertOk()
-            ->assertSee('Nomor surat dilanjutkan');
+            ->assertSee("Penomoran surat dan tiket tetap mengikuti tahun kalender {$tahunKalender}")
+            ->assertSee('reset otomatis ke 0001 setiap 1 Januari')
+            ->assertSee('(SKL)');
 
         $this->actingAs($this->dekan)
             ->get(route('dasbor.dekan.periode-akademik', ['tahun' => 2027]))
             ->assertOk()
-            ->assertSee('Nomor surat pada tahun akademik baru dimulai dari 0001');
+            ->assertSee('Surat yang sudah terbit tidak diubah.');
 
         $this->actingAs($this->dekan)
             ->post(route('dasbor.periode-akademik.aktifkan', $genap), ['konfirmasi' => 'KONFIRMASI'])

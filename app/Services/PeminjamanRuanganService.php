@@ -35,7 +35,7 @@ class PeminjamanRuanganService
     ) {}
 
     /**
-     * Alokasi nomor tiket peminjaman ruangan no-gap: PINJAM-R-YYYYMM-XXXX
+     * Alokasi nomor tiket peminjaman ruangan no-gap (reset per tahun kalender): PINJAM-R-YYYY-XXXX
      */
     public function alokasiNomorPeminjaman(): string
     {

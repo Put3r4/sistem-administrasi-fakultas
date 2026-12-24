@@ -274,13 +274,9 @@ class AppServiceProvider extends ServiceProvider
             ]);
         });
 
-        // 14c. Penomoran Surat: Ubah nomor urut terakhir (Dekan, Super Admin, Admin Fakultas)
+        // 14c. Penomoran Surat: Ubah nomor urut terakhir (khusus Super Admin)
         Gate::define('kelola-penomoran-surat', function (User $user): bool {
-            return $user->punyaPeran([
-                PeranKode::Dekan,
-                PeranKode::SuperAdmin,
-                PeranKode::AdminFakultas,
-            ]);
+            return $user->punyaPeran(PeranKode::SuperAdmin);
         });
 
         // 15. Tugas Jabatan & Penugasan Dosen

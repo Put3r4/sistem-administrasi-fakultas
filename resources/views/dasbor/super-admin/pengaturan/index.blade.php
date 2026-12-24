@@ -84,11 +84,11 @@
                     <span class="text-[11px] font-bold uppercase tracking-wider text-milano">Penomoran Surat Dinas</span>
                     <h3 class="text-sm font-bold text-carbon mt-0.5">Titik Mulai &amp; Nomor Urut Terakhir Surat</h3>
                     <p class="text-xs text-carbon-muted mt-0.5">
-                        Atur nomor surat terakhir dari buku agenda manual untuk melanjutkan deret surat pada periode akademik berjalan.
+                        Atur nomor surat terakhir dari buku agenda manual untuk melanjutkan keempat deret surat pada tahun kalender berjalan (reset otomatis setiap 1 Januari).
                     </p>
                 </div>
                 <a
-                    href="{{ route('dasbor.super-admin.periode-akademik', array_filter(['tab' => 'penomoran', 'tahun' => $periodeAktif?->tahun_mulai])) }}"
+                    href="{{ route('dasbor.super-admin.periode-akademik', ['tab' => 'penomoran', 'tahun' => $tahunPenomoran]) }}"
                     class="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-slate-warm bg-carrara text-xs font-semibold text-carbon hover:bg-chalk transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-milano"
                 >
                     <span>Atur Penomoran Surat</span>
@@ -99,10 +99,10 @@
             </div>
 
             @if(! empty($ringkasanPenomoran))
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-slate-subtle text-xs">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-slate-subtle text-xs">
                     @foreach($ringkasanPenomoran as $item)
                         <div class="p-3 rounded-xl bg-carrara border border-slate-subtle space-y-0.5">
-                            <span class="block text-[11px] font-semibold text-carbon-muted">{{ $item['label_singkat'] }} (TA {{ $periodeAktif->tahun_mulai }}/{{ $periodeAktif->tahun_mulai + 1 }})</span>
+                            <span class="block text-[11px] font-semibold text-carbon-muted">{{ $item['label_singkat'] }} (Tahun {{ $tahunPenomoran }})</span>
                             <p class="font-mono text-xs font-bold text-carbon tabular-nums">Berikutnya: {{ $item['nomor_berikutnya_format'] }}</p>
                             <p class="font-mono text-[11px] text-carbon-muted break-all">{{ $item['pratinjau_surat'] }}</p>
                         </div>

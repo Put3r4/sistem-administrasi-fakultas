@@ -37,7 +37,7 @@ class PeminjamanInventarisService
     ) {}
 
     /**
-     * Alokasi nomor tiket peminjaman inventaris no-gap: PINJAM-B-YYYYMM-XXXX
+     * Alokasi nomor tiket peminjaman inventaris no-gap (reset per tahun kalender): PINJAM-B-YYYY-XXXX
      */
     public function alokasiNomorPeminjaman(): string
     {

@@ -84,9 +84,10 @@
                                     @if($kategoriDok)
                                         @php
                                             $kelasKategoriDok = match ($kategoriDok) {
-                                                \App\Enums\KategoriNomorSurat::Peminjaman => 'border-[#FEE685] bg-[#FFF8E6] text-[#78350F]',
-                                                \App\Enums\KategoriNomorSurat::Keuangan => 'border-[#B6DFCA] bg-[#EAF5ED] text-[#1E6B37]',
-                                                default => 'border-[#BFDBFE] bg-[#EFF6FF] text-[#1B4D89]',
+                                                \App\Enums\KategoriNomorSurat::Peminjaman => 'border-status-warning-border bg-status-warning-bg text-status-warning',
+                                                \App\Enums\KategoriNomorSurat::Skl => 'border-academic-gold/30 bg-academic-gold-bg text-academic-gold',
+                                                \App\Enums\KategoriNomorSurat::Keuangan => 'border-status-success-border bg-status-success-bg text-status-success',
+                                                default => 'border-status-info-border bg-status-info-bg text-status-info',
                                             };
                                         @endphp
                                         <span class="mt-1 inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold {{ $kelasKategoriDok }}">

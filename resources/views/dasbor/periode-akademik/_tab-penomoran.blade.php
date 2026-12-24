@@ -1,7 +1,8 @@
 @php
     $namaRutePeriode = request()->route()?->getName() ?? 'dasbor.dekan.periode-akademik';
-    $tahunAktifBerjalan = $periodeAktif?->tahun_mulai ? (int) $periodeAktif->tahun_mulai : null;
-    $sedangLihatTaAktif = $tahunAktifBerjalan !== null && (int) $tahunDipilih === $tahunAktifBerjalan;
+    $tahunPenomoran = (int) ($tahunPenomoranDipilih ?? $tahunDipilih);
+    $tahunKalenderSekarang = (int) ($tahunKalenderAktif ?? now('Asia/Makassar')->year);
+    $sedangLihatTahunBerjalan = $tahunPenomoran === $tahunKalenderSekarang;
 
     $petaKategoriPenomoran = collect($ringkasanPenomoran)->mapWithKeys(static function (array $item): array {
         return [
@@ -25,7 +26,7 @@
     $bukaModalDariGalat = $bisaKelolaPenomoran
         && is_string($kategoriLama)
         && isset($petaKategoriPenomoran[$kategoriLama])
-        && $errors->hasAny(['tahun_akademik', 'kategori_nomor', 'nomor_terakhir', 'alasan', 'konfirmasi']);
+        && $errors->hasAny(['tahun', 'tahun_akademik', 'kategori_nomor', 'nomor_terakhir', 'alasan', 'konfirmasi']);
 
     $dataAwalModal = $bukaModalDariGalat
         ? $petaKategoriPenomoran[$kategoriLama]
@@ -40,7 +41,7 @@
             'dokumen_tertinggi' => 0,
             'jumlah_dokumen' => 0,
             'bulan_romawi' => 'I',
-            'tahun_kalender' => (int) now('Asia/Makassar')->year,
+            'tahun_kalender' => $tahunPenomoran,
         ];
 @endphp
 
@@ -130,43 +131,43 @@
     }"
     @keydown.escape.window="if (modalPenomoran) { tutupModalPenomoran(); }"
 >
-    <!-- Pemilih Tahun Akademik untuk Penomoran Surat -->
+    <!-- Pemilih Tahun Kalender untuk Penomoran Surat -->
     <div class="bg-surface rounded-2xl border border-slate-warm p-4 space-y-3">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-                <p class="text-[11px] font-bold uppercase tracking-wider text-carbon-muted">Tahun Akademik Penomoran</p>
+                <p class="text-[11px] font-bold uppercase tracking-wider text-carbon-muted">Tahun Kalender Penomoran</p>
                 <p class="text-xs text-carbon-body mt-0.5">
-                    Pilih tahun akademik untuk melihat atau menetapkan nomor urut terakhir pada masing-masing deret surat.
+                    Pilih tahun kalender (Januari s.d. Desember) untuk melihat atau menetapkan nomor urut terakhir pada keempat deret surat.
                 </p>
             </div>
-            @if($sedangLihatTaAktif)
-                <x-badge status="sukses" label="TA AKTIF BERJALAN" ukuran="sm" />
+            @if($sedangLihatTahunBerjalan)
+                <x-badge status="sukses" label="TAHUN BERJALAN" ukuran="sm" />
             @else
-                <x-badge status="netral" label="BUKAN TA AKTIF" ukuran="sm" />
+                <x-badge status="netral" label="TAHUN LAIN" ukuran="sm" />
             @endif
         </div>
 
         <div class="flex flex-wrap gap-2">
             @foreach($daftarTahun as $tahun)
                 @php
-                    $isDipilih = (int) $tahunDipilih === (int) $tahun;
-                    $isTaAktif = $tahunAktifBerjalan !== null && (int) $tahun === $tahunAktifBerjalan;
+                    $isDipilih = $tahunPenomoran === (int) $tahun;
+                    $isTahunBerjalan = (int) $tahun === $tahunKalenderSekarang;
                 @endphp
                 <a
                     href="{{ route($namaRutePeriode, array_filter(['tahun' => $tahun, 'tab' => 'penomoran', 'periode_id' => $periodeDipilih?->id])) }}"
                     class="min-h-[40px] inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-milano {{ $isDipilih ? 'bg-milano text-white' : 'bg-carrara text-carbon hover:bg-chalk border border-slate-subtle' }}"
                 >
-                    <span class="tabular-nums">{{ $tahun }}/{{ $tahun + 1 }}</span>
-                    @if($isTaAktif)
+                    <span class="tabular-nums">{{ $tahun }}</span>
+                    @if($isTahunBerjalan)
                         <span class="text-[10px] font-bold px-1.5 py-0.5 rounded {{ $isDipilih ? 'bg-white/20 text-white' : 'bg-status-success-bg text-status-success' }}">Aktif</span>
                     @endif
                 </a>
             @endforeach
         </div>
 
-        @if(! $sedangLihatTaAktif && $tahunAktifBerjalan !== null)
+        @if(! $sedangLihatTahunBerjalan)
             <div class="rounded-xl border border-status-info-border bg-status-info-bg p-3 text-xs text-status-info">
-                Anda sedang menampilkan penomoran untuk Tahun Akademik <strong class="tabular-nums">{{ $tahunDipilih }}/{{ $tahunDipilih + 1 }}</strong>, sedangkan periode aktif saat ini berada pada Tahun Akademik <strong class="tabular-nums">{{ $tahunAktifBerjalan }}/{{ $tahunAktifBerjalan + 1 }}</strong>. Penyesuaian di sini akan berlaku saat periode pada tahun akademik tersebut aktif.
+                Anda sedang menampilkan penomoran untuk Tahun Kalender <strong class="tabular-nums">{{ $tahunPenomoran }}</strong>, sedangkan tahun kalender berjalan saat ini adalah <strong class="tabular-nums">{{ $tahunKalenderSekarang }}</strong>. Penyesuaian di sini akan berlaku untuk dokumen yang diterbitkan pada tahun <strong class="tabular-nums">{{ $tahunPenomoran }}</strong>.
             </div>
         @endif
     </div>
@@ -175,16 +176,17 @@
     <div class="bg-surface rounded-2xl border border-slate-warm p-4 text-xs text-carbon-body space-y-1">
         <p class="font-bold text-carbon">Ketentuan Penetapan Nomor Urut Terakhir</p>
         <p class="leading-relaxed">
-            Masukkan <strong>nomor urut surat terakhir yang sudah terpakai</strong> (misalnya dari buku agenda manual Tata Usaha sebelum sistem mulai digunakan) agar surat berikutnya otomatis melanjutkan ke angka setelahnya. Nomor yang sudah diterbitkan oleh sistem tidak dapat dilangkahi mundur.
+            Penomoran surat dinas terpisah ke dalam <strong>4 kategori</strong> (Layanan Permohonan, Peminjaman Ruangan &amp; Inventaris Fakultas, SKL, dan Kwitansi Pembayaran) dan <strong>direset otomatis ke 0001 setiap awal tahun kalender (1 Januari)</strong>. Pengaturan nomor urut terakhir hanya dapat dilakukan oleh <strong>Super Admin</strong> dan tidak dapat dilangkahi mundur melewati nomor tertinggi yang sudah terbit.
         </p>
     </div>
 
-    <!-- Kartu 3 Kategori Deret Penomoran -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <!-- Kartu 4 Kategori Deret Penomoran -->
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         @foreach($ringkasanPenomoran as $item)
             @php
                 $badgeKelas = match ($item['kategori']) {
                     \App\Enums\KategoriNomorSurat::Peminjaman => 'border-status-warning-border bg-status-warning-bg text-status-warning',
+                    \App\Enums\KategoriNomorSurat::Skl => 'border-academic-gold/30 bg-academic-gold-bg text-academic-gold',
                     \App\Enums\KategoriNomorSurat::Keuangan => 'border-status-success-border bg-status-success-bg text-status-success',
                     default => 'border-status-info-border bg-status-info-bg text-status-info',
                 };
@@ -274,7 +276,7 @@
     <section class="bg-surface rounded-2xl border border-slate-warm overflow-hidden">
         <div class="p-4 border-b border-slate-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-                <h3 class="text-sm font-bold text-carbon">Riwayat Penyesuaian Nomor Surat (TA {{ $tahunDipilih }}/{{ $tahunDipilih + 1 }})</h3>
+                <h3 class="text-sm font-bold text-carbon">Riwayat Penyesuaian Nomor Surat (Tahun {{ $tahunPenomoran }})</h3>
                 <p class="text-xs text-carbon-muted">Setiap perubahan tercatat permanen pada jejak audit sistem.</p>
             </div>
             <span class="text-xs font-semibold text-carbon-muted tabular-nums">{{ $riwayatPenomoran->count() }} catatan terbaru</span>
@@ -324,7 +326,7 @@
                     @empty
                         <tr>
                             <td colspan="5" class="px-4 py-8 text-center text-carbon-muted">
-                                Belum ada penyesuaian nomor surat pada Tahun Akademik {{ $tahunDipilih }}/{{ $tahunDipilih + 1 }}. Deret penomoran berjalan mengikuti urutan baku mulai dari 0001.
+                                Belum ada penyesuaian nomor surat pada Tahun Kalender {{ $tahunPenomoran }}. Deret penomoran berjalan mengikuti urutan baku mulai dari 0001.
                             </td>
                         </tr>
                     @endforelse
@@ -354,7 +356,7 @@
                 >
                     @csrf
                     @method('PUT')
-                    <input type="hidden" name="tahun_akademik" value="{{ $tahunDipilih }}">
+                    <input type="hidden" name="tahun" value="{{ $tahunPenomoran }}">
                     <input type="hidden" name="kategori_nomor" :value="itemAktif.kunci">
                     @if($periodeDipilih)
                         <input type="hidden" name="periode_id" value="{{ $periodeDipilih->id }}">
@@ -365,7 +367,7 @@
                             <h3 id="judul-modal-penomoran" class="text-base font-bold text-carbon">Atur Nomor Urut Terakhir</h3>
                             <p class="text-xs text-carbon-muted mt-0.5">
                                 <span class="font-semibold text-milano" x-text="itemAktif.label"></span>
-                                &middot; TA <span class="tabular-nums">{{ $tahunDipilih }}/{{ $tahunDipilih + 1 }}</span>
+                                &middot; Tahun <span class="tabular-nums">{{ $tahunPenomoran }}</span>
                             </p>
                         </div>
                         <button

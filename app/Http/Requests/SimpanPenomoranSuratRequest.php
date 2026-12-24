@@ -25,6 +25,24 @@ class SimpanPenomoranSuratRequest extends FormRequest
     }
 
     /**
+     * Selaraskan parameter tahun kalender dan alias lama tahun_akademik.
+     */
+    protected function prepareForValidation(): void
+    {
+        if (! $this->filled('tahun') && $this->filled('tahun_akademik')) {
+            $this->merge([
+                'tahun' => $this->input('tahun_akademik'),
+            ]);
+        }
+
+        if (! $this->filled('tahun_akademik') && $this->filled('tahun')) {
+            $this->merge([
+                'tahun_akademik' => $this->input('tahun'),
+            ]);
+        }
+    }
+
+    /**
      * Aturan validasi pengaturan nomor urut surat terakhir.
      *
      * @return array<string, array<int, mixed>>
@@ -32,7 +50,8 @@ class SimpanPenomoranSuratRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'tahun_akademik' => ['required', 'integer', 'min:2020', 'max:2050'],
+            'tahun' => ['required', 'integer', 'min:2020', 'max:2050'],
+            'tahun_akademik' => ['nullable', 'integer', 'min:2020', 'max:2050'],
             'kategori_nomor' => ['required', 'string', Rule::enum(KategoriNomorSurat::class)],
             'nomor_terakhir' => [
                 'required',
@@ -56,10 +75,13 @@ class SimpanPenomoranSuratRequest extends FormRequest
         $batasMaks = number_format(PenomoranService::BATAS_MAKSIMAL_NOMOR_TERAKHIR, 0, ',', '.');
 
         return [
-            'tahun_akademik.required' => 'Tahun akademik wajib dipilih.',
-            'tahun_akademik.integer' => 'Tahun akademik harus berupa angka tahun yang sah.',
-            'tahun_akademik.min' => 'Tahun akademik minimal 2020.',
-            'tahun_akademik.max' => 'Tahun akademik maksimal 2050.',
+            'tahun.required' => 'Tahun kalender penomoran wajib dipilih.',
+            'tahun.integer' => 'Tahun kalender penomoran harus berupa angka tahun yang sah.',
+            'tahun.min' => 'Tahun kalender penomoran minimal 2020.',
+            'tahun.max' => 'Tahun kalender penomoran maksimal 2050.',
+            'tahun_akademik.integer' => 'Tahun penomoran harus berupa angka tahun yang sah.',
+            'tahun_akademik.min' => 'Tahun penomoran minimal 2020.',
+            'tahun_akademik.max' => 'Tahun penomoran maksimal 2050.',
             'kategori_nomor.required' => 'Kategori deret surat wajib dipilih.',
             'kategori_nomor.enum' => 'Kategori deret surat yang dipilih tidak dikenal.',
             'nomor_terakhir.required' => 'Nomor urut terakhir wajib diisi.',

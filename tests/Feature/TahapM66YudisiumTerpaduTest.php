@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\JenisRelasi;
+use App\Enums\KategoriNomorSurat;
 use App\Enums\KodeSurat;
 use App\Enums\PeranKode;
 use App\Enums\StatusDokumen;
@@ -463,6 +464,7 @@ class TahapM66YudisiumTerpaduTest extends TestCase
         $dokumen = $penerbitanService->terbitkan($pengajuan->fresh(), $this->adminFakultas);
 
         $this->assertSame(KodeSurat::SKL, $dokumen->kode_surat);
+        $this->assertSame(KategoriNomorSurat::Skl, $dokumen->kategori_nomor);
         $this->assertStringContainsString('/SKL', $dokumen->nomor_surat);
         $this->assertSame(StatusDokumen::Sah, $dokumen->status);
         $this->assertSame(32, strlen($dokumen->token_qr));

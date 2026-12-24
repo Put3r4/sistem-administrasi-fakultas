@@ -33,6 +33,7 @@ use Exception;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\Concerns\MenyiapkanSwafotoInventaris;
 use Tests\TestCase;
 
@@ -107,26 +108,58 @@ class KategoriPenomoranSuratTest extends TestCase
         ]);
     }
 
-    public function test_kategori_permohonan_dan_peminjaman_memiliki_deret_terpisah_per_tahun_akademik(): void
+    public function test_empat_kategori_surat_memiliki_deret_terpisah_dan_reset_per_tahun_kalender(): void
     {
         $penomoran = app(PenomoranService::class);
-        $tgl2026 = Carbon::create(2026, 12, 7, 10, 0, 0, 'Asia/Makassar');
+        $tglDes2026 = Carbon::create(2026, 12, 7, 10, 0, 0, 'Asia/Makassar');
 
-        $this->assertSame('0001/UTS/FRS/SPP/XII/2026', $penomoran->alokasiNomor(KodeSurat::SPP, $tgl2026));
-        $this->assertSame('0002/UTS/FRS/OB/XII/2026', $penomoran->alokasiNomor(KodeSurat::OB, $tgl2026));
-        $this->assertSame('0001/UTS/FRS/PP/XII/2026', $penomoran->alokasiNomor(KodeSurat::PP, $tgl2026));
-        $this->assertSame('0002/UTS/FRS/DISP/XII/2026', $penomoran->alokasiNomor(KodeSurat::DISP, $tgl2026));
-        $this->assertSame('0003/UTS/FRS/PIK/XII/2026', $penomoran->alokasiNomor(KodeSurat::PIK, $tgl2026));
+        // Permohonan mencakup SPP, OB, PP (gedung luar), dan PIK (izin kegiatan)
+        $this->assertSame('0001/UTS/FRS/SPP/XII/2026', $penomoran->alokasiNomor(KodeSurat::SPP, $tglDes2026));
+        $this->assertSame('0002/UTS/FRS/OB/XII/2026', $penomoran->alokasiNomor(KodeSurat::OB, $tglDes2026));
+        $this->assertSame('0003/UTS/FRS/PP/XII/2026', $penomoran->alokasiNomor(KodeSurat::PP, $tglDes2026));
+        $this->assertSame('0004/UTS/FRS/PIK/XII/2026', $penomoran->alokasiNomor(KodeSurat::PIK, $tglDes2026));
+
+        // Peminjaman khusus disposisi ruangan & inventaris fakultas (DISP)
+        $this->assertSame('0001/UTS/FRS/DISP/XII/2026', $penomoran->alokasiNomor(KodeSurat::DISP, $tglDes2026));
+
+        // SKL memiliki deret tersendiri dengan format SKL baku
+        $this->assertSame(
+            '0001/UTS/FRS/SKL.Ganjil.2026-2027/XII/2026',
+            $penomoran->alokasiNomor(KodeSurat::SKL, $tglDes2026, '{nomor}/UTS/FRS/SKL.Ganjil.2026-2027/{bulan_romawi}/{tahun}')
+        );
+
+        // Keuangan khusus kwitansi pembayaran (PA & SR)
+        $this->assertSame('0001/UTS/FRS/PA/XII/2026', $penomoran->alokasiNomor(KodeSurat::PA, $tglDes2026));
+        $this->assertSame('0002/UTS/FRS/SR/XII/2026', $penomoran->alokasiNomor(KodeSurat::SR, $tglDes2026));
 
         $this->assertSame(
-            3,
+            4,
             (int) PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Permohonan->value)->where('tahun', 2026)->value('nomor_terakhir')
         );
         $this->assertSame(
-            2,
+            1,
             (int) PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Peminjaman->value)->where('tahun', 2026)->value('nomor_terakhir')
         );
+        $this->assertSame(
+            1,
+            (int) PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Skl->value)->where('tahun', 2026)->value('nomor_terakhir')
+        );
+        $this->assertSame(
+            2,
+            (int) PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Keuangan->value)->where('tahun', 2026)->value('nomor_terakhir')
+        );
 
+        // Pergantian tahun kalender ke Januari 2027 (meski masih TA Ganjil 2026/2027) mereset semua deret ke 0001
+        $tglJan2027 = Carbon::create(2027, 1, 5, 9, 0, 0, 'Asia/Makassar');
+        $this->assertSame('0001/UTS/FRS/SPP/I/2027', $penomoran->alokasiNomor(KodeSurat::SPP, $tglJan2027));
+        $this->assertSame('0001/UTS/FRS/DISP/I/2027', $penomoran->alokasiNomor(KodeSurat::DISP, $tglJan2027));
+        $this->assertSame(
+            '0001/UTS/FRS/SKL.Ganjil.2026-2027/I/2027',
+            $penomoran->alokasiNomor(KodeSurat::SKL, $tglJan2027, '{nomor}/UTS/FRS/SKL.Ganjil.2026-2027/{bulan_romawi}/{tahun}')
+        );
+        $this->assertSame('0001/UTS/FRS/PA/I/2027', $penomoran->alokasiNomor(KodeSurat::PA, $tglJan2027));
+
+        // Pergantian periode akademik di tahun kalender 2027 yang sama TIDAK mereset deret 2027
         $periode2027 = PeriodeAkademik::factory()->create([
             'nama' => 'Ganjil 2027/2028',
             'tahun_mulai' => 2027,
@@ -137,12 +170,12 @@ class KategoriPenomoranSuratTest extends TestCase
         ]);
         $periode2027->aktifkan();
 
-        $tgl2027 = Carbon::create(2027, 9, 15, 9, 0, 0, 'Asia/Makassar');
-        $this->assertSame('0001/UTS/FRS/SPP/IX/2027', $penomoran->alokasiNomor(KodeSurat::SPP, $tgl2027));
-        $this->assertSame('0001/UTS/FRS/PP/IX/2027', $penomoran->alokasiNomor(KodeSurat::PP, $tgl2027));
+        $tglSep2027 = Carbon::create(2027, 9, 15, 9, 0, 0, 'Asia/Makassar');
+        $this->assertSame('0002/UTS/FRS/PP/IX/2027', $penomoran->alokasiNomor(KodeSurat::PP, $tglSep2027));
+        $this->assertSame('0002/UTS/FRS/DISP/IX/2027', $penomoran->alokasiNomor(KodeSurat::DISP, $tglSep2027));
     }
 
-    public function test_peminjaman_gedung_gabungan_menggunakan_kategori_terpisah_untuk_pp_dan_pik(): void
+    public function test_peminjaman_gedung_gabungan_menyatukan_pp_dan_pik_pada_kategori_permohonan(): void
     {
         $penerbitan = app(PenerbitanService::class);
 
@@ -199,13 +232,19 @@ class KategoriPenomoranSuratTest extends TestCase
 
         $this->assertNotNull($dokPP);
         $this->assertNotNull($dokPIK);
-        $this->assertSame(KategoriNomorSurat::Peminjaman, $dokPP->kategori_nomor);
-        $this->assertSame(1, $dokPP->nomor_urut);
-        $this->assertStringStartsWith('0001/UTS/FRS/PP/', $dokPP->nomor_surat);
+        $this->assertSame(KategoriNomorSurat::Permohonan, $dokPP->kategori_nomor);
+        $this->assertSame(2, $dokPP->nomor_urut);
+        $this->assertStringStartsWith('0002/UTS/FRS/PP/', $dokPP->nomor_surat);
 
         $this->assertSame(KategoriNomorSurat::Permohonan, $dokPIK->kategori_nomor);
-        $this->assertSame(2, $dokPIK->nomor_urut);
-        $this->assertStringStartsWith('0002/UTS/FRS/PIK/', $dokPIK->nomor_surat);
+        $this->assertSame(3, $dokPIK->nomor_urut);
+        $this->assertStringStartsWith('0003/UTS/FRS/PIK/', $dokPIK->nomor_surat);
+
+        $tahunAktif = (int) now('Asia/Makassar')->year;
+        $this->assertSame(
+            0,
+            (int) PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Peminjaman->value)->where('tahun', $tahunAktif)->value('nomor_terakhir')
+        );
     }
 
     public function test_peminjaman_gedung_izin_saja_hanya_menaikkan_kategori_permohonan(): void
@@ -245,7 +284,7 @@ class KategoriPenomoranSuratTest extends TestCase
         );
     }
 
-    public function test_peminjaman_ruangan_inventaris_dan_gedung_berbagi_satu_deret_kategori_peminjaman(): void
+    public function test_peminjaman_ruangan_dan_inventaris_fakultas_terpisah_dari_gedung_luar_pp_dan_pik(): void
     {
         $ruanganService = app(PeminjamanRuanganService::class);
         $inventarisService = app(PeminjamanInventarisService::class);
@@ -309,24 +348,25 @@ class KategoriPenomoranSuratTest extends TestCase
         $this->assertSame(2, $dokInv->nomor_urut);
         $this->assertStringStartsWith('0002/UTS/FRS/DISP/', $dokInv->nomor_surat);
 
-        $this->assertSame(KategoriNomorSurat::Peminjaman, $gedung->dokumenPengantar->kategori_nomor);
-        $this->assertSame(3, $gedung->dokumenPengantar->nomor_urut);
-        $this->assertStringStartsWith('0003/UTS/FRS/PP/', $gedung->dokumenPengantar->nomor_surat);
+        $this->assertSame(KategoriNomorSurat::Permohonan, $gedung->dokumenPengantar->kategori_nomor);
+        $this->assertSame(1, $gedung->dokumenPengantar->nomor_urut);
+        $this->assertStringStartsWith('0001/UTS/FRS/PP/', $gedung->dokumenPengantar->nomor_surat);
 
         $this->assertSame(KategoriNomorSurat::Permohonan, $gedung->dokumenIzin->kategori_nomor);
-        $this->assertSame(1, $gedung->dokumenIzin->nomor_urut);
-        $this->assertStringStartsWith('0001/UTS/FRS/PIK/', $gedung->dokumenIzin->nomor_surat);
+        $this->assertSame(2, $gedung->dokumenIzin->nomor_urut);
+        $this->assertStringStartsWith('0002/UTS/FRS/PIK/', $gedung->dokumenIzin->nomor_surat);
     }
 
-    public function test_rollback_atomik_mengembalikan_kedua_counter_kategori(): void
+    public function test_rollback_atomik_mengembalikan_counter_semua_kategori(): void
     {
         $penomoran = app(PenomoranService::class);
         $tgl = Carbon::create(2026, 12, 7, 10, 0, 0, 'Asia/Makassar');
 
         try {
             DB::transaction(function () use ($penomoran, $tgl): void {
-                $penomoran->alokasiNomor(KodeSurat::PP, $tgl, kategori: KategoriNomorSurat::Peminjaman);
-                $penomoran->alokasiNomor(KodeSurat::PIK, $tgl, kategori: KategoriNomorSurat::Permohonan);
+                $penomoran->alokasiNomor(KodeSurat::DISP, $tgl, kategori: KategoriNomorSurat::Peminjaman);
+                $penomoran->alokasiNomor(KodeSurat::PP, $tgl, kategori: KategoriNomorSurat::Permohonan);
+                $penomoran->alokasiNomor(KodeSurat::SKL, $tgl, kategori: KategoriNomorSurat::Skl);
 
                 throw new Exception('Simulasi kegagalan di tengah transaksi.');
             });
@@ -341,6 +381,10 @@ class KategoriPenomoranSuratTest extends TestCase
         $this->assertSame(
             0,
             (int) PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Permohonan->value)->where('tahun', 2026)->value('nomor_terakhir')
+        );
+        $this->assertSame(
+            0,
+            (int) PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Skl->value)->where('tahun', 2026)->value('nomor_terakhir')
         );
     }
 
@@ -405,17 +449,46 @@ class KategoriPenomoranSuratTest extends TestCase
         $ruanganService->setujui($pRuangan, $this->adminFakultas);
         $dokPeminjaman = $pRuangan->fresh()->dokumen;
 
+        $dokSkl = Dokumen::create([
+            'uuid' => (string) Str::uuid(),
+            'pengajuan_id' => $pengajuanPermohonan->id,
+            'jenis_dokumen' => 'Surat Keterangan Lulus',
+            'nomor_surat' => '0001/UTS/FRS/SKL.Ganjil.2026-2027/XII/2026',
+            'kode_surat' => KodeSurat::SKL,
+            'kategori_nomor' => KategoriNomorSurat::Skl,
+            'nomor_urut' => 1,
+            'tahun' => (int) now('Asia/Makassar')->year,
+            'tahun_akademik' => 2026,
+            'token_qr' => Str::random(32),
+            'hash_sha256' => hash('sha256', 'skl-uji'),
+            'path_berkas' => 'dokumen/uji/skl.pdf',
+            'ukuran_bita' => 128,
+            'penandatangan_snapshot' => ['nama' => 'Dekan'],
+            'status' => StatusDokumen::Sah,
+            'diterbitkan_oleh' => $this->adminFakultas->id,
+            'diterbitkan_pada' => now('Asia/Makassar'),
+        ]);
+
         $this->actingAs($this->adminFakultas)
             ->get(route('dasbor.admin-fakultas.dokumen-terbit', ['kategori' => 'permohonan']))
             ->assertOk()
             ->assertSee($dokPermohonan->nomor_surat)
+            ->assertDontSee($dokPeminjaman->nomor_surat)
+            ->assertDontSee($dokSkl->nomor_surat);
+
+        $this->actingAs($this->adminFakultas)
+            ->get(route('dasbor.admin-fakultas.dokumen-terbit', ['kategori' => 'skl']))
+            ->assertOk()
+            ->assertSee($dokSkl->nomor_surat)
+            ->assertDontSee($dokPermohonan->nomor_surat)
             ->assertDontSee($dokPeminjaman->nomor_surat);
 
         $this->actingAs($this->dekan)
             ->get(route('dasbor.dekan.dokumen-terbit', ['kategori' => 'peminjaman']))
             ->assertOk()
             ->assertSee($dokPeminjaman->nomor_surat)
-            ->assertDontSee($dokPermohonan->nomor_surat);
+            ->assertDontSee($dokPermohonan->nomor_surat)
+            ->assertDontSee($dokSkl->nomor_surat);
 
         $this->actingAs($this->adminFakultas)
             ->get(route('dasbor.admin-fakultas.dokumen-terbit', ['cari' => $pRuangan->nomor_peminjaman]))
@@ -426,6 +499,111 @@ class KategoriPenomoranSuratTest extends TestCase
             ->get(route('dokumen.show', $dokPeminjaman->id))
             ->assertOk()
             ->assertSee('Kategori Nomor Surat:')
-            ->assertSee('Peminjaman (Inventaris, Gedung &amp; Lab)', false);
+            ->assertSee('Peminjaman (Ruangan &amp; Inventaris Fakultas)', false);
+
+        $this->actingAs($this->adminFakultas)
+            ->get(route('dokumen.show', $dokSkl->id))
+            ->assertOk()
+            ->assertSee('Kategori Nomor Surat:')
+            ->assertSee('Surat Keterangan Lulus (SKL)');
+    }
+
+    public function test_surat_persetujuan_yudisium_direset_per_tahun_kalender(): void
+    {
+        $penomoran = app(PenomoranService::class);
+        $des2026 = Carbon::create(2026, 12, 20, 10, 0, 0, 'Asia/Makassar');
+        $jan2027 = Carbon::create(2027, 1, 5, 10, 0, 0, 'Asia/Makassar');
+
+        $spy1 = $penomoran->alokasiNomorSuratPersetujuanYudisium($des2026);
+        $this->assertSame('0001/UTS/FRS/SPY/XII/2026', $spy1);
+
+        Dokumen::create([
+            'uuid' => (string) Str::uuid(),
+            'pengajuan_id' => null,
+            'jenis_dokumen' => Dokumen::JENIS_SURAT_PERSETUJUAN_YUDISIUM,
+            'nomor_surat' => $spy1,
+            'kode_surat' => KodeSurat::SPY,
+            'kategori_nomor' => null,
+            'nomor_urut' => 1,
+            'tahun' => 2026,
+            'tahun_akademik' => 2026,
+            'token_qr' => Str::random(32),
+            'hash_sha256' => hash('sha256', $spy1),
+            'path_berkas' => 'dokumen/uji/spy1.pdf',
+            'ukuran_bita' => 128,
+            'penandatangan_snapshot' => ['pa_nama' => 'Dosen PA'],
+            'status' => StatusDokumen::Sah,
+            'diterbitkan_oleh' => $this->adminFakultas->id,
+            'diterbitkan_pada' => $des2026,
+        ]);
+
+        $spy2 = $penomoran->alokasiNomorSuratPersetujuanYudisium($des2026);
+        $this->assertSame('0002/UTS/FRS/SPY/XII/2026', $spy2);
+
+        // Masuk Januari 2027 (masih TA Ganjil 2026/2027): reset ke 0001
+        $spy2027 = $penomoran->alokasiNomorSuratPersetujuanYudisium($jan2027);
+        $this->assertSame('0001/UTS/FRS/SPY/I/2027', $spy2027);
+    }
+
+    public function test_migrasi_pemisahan_skl_menjaga_nomor_surat_lama_dan_tidak_menurunkan_penghitung(): void
+    {
+        // Simulasikan data legacy sebelum migrasi: SKL lama sempat memakai kategori permohonan (#15)
+        $nomorLamaSkl = '0015/UTS/FRS/SKL.Ganjil.2026-2027/XI/2026';
+        $dokSklLama = Dokumen::create([
+            'uuid' => (string) Str::uuid(),
+            'pengajuan_id' => null,
+            'jenis_dokumen' => 'Surat Keterangan Lulus',
+            'nomor_surat' => $nomorLamaSkl,
+            'kode_surat' => KodeSurat::SKL,
+            'kategori_nomor' => KategoriNomorSurat::Permohonan,
+            'nomor_urut' => 15,
+            'tahun' => 2026,
+            'tahun_akademik' => 2026,
+            'token_qr' => Str::random(32),
+            'hash_sha256' => hash('sha256', $nomorLamaSkl),
+            'path_berkas' => 'dokumen/uji/skl-lama.pdf',
+            'ukuran_bita' => 128,
+            'penandatangan_snapshot' => ['nama' => 'Dekan'],
+            'status' => StatusDokumen::Sah,
+            'diterbitkan_oleh' => $this->adminFakultas->id,
+            'diterbitkan_pada' => '2026-11-10 10:00:00',
+        ]);
+
+        PenghitungNomorSurat::query()->delete();
+        PenghitungNomorSurat::create([
+            'kode_surat' => '',
+            'kategori_nomor' => KategoriNomorSurat::Permohonan->value,
+            'tahun' => 2026,
+            'nomor_terakhir' => 12,
+            'nomor_awal' => 1,
+        ]);
+
+        $migrasi = require database_path('migrations/2026_12_24_130536_pisah_kategori_skl_dan_selaraskan_penghitung_tahun_kalender.php');
+        $migrasi->down();
+        $migrasi->up();
+
+        // Nomor surat lama TIDAK boleh berubah; kategori SKL tersinkronisasi
+        $dokSegar = $dokSklLama->fresh();
+        $this->assertSame($nomorLamaSkl, $dokSegar->nomor_surat);
+        $this->assertSame(KategoriNomorSurat::Skl, $dokSegar->kategori_nomor);
+
+        // Counter permohonan tetap >= 15 (tidak pernah turun), dan counter SKL terinisialisasi ke 15
+        $this->assertSame(
+            15,
+            (int) PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Permohonan->value)->where('tahun', 2026)->value('nomor_terakhir')
+        );
+        $this->assertSame(
+            15,
+            (int) PenghitungNomorSurat::where('kategori_nomor', KategoriNomorSurat::Skl->value)->where('tahun', 2026)->value('nomor_terakhir')
+        );
+
+        // Surat berikutnya di kedua kategori aman tanpa bentrok
+        $penomoran = app(PenomoranService::class);
+        $tgl = Carbon::create(2026, 12, 24, 10, 0, 0, 'Asia/Makassar');
+        $this->assertSame('0016/UTS/FRS/SPP/XII/2026', $penomoran->alokasiNomor(KodeSurat::SPP, $tgl));
+        $this->assertSame(
+            '0016/UTS/FRS/SKL.Ganjil.2026-2027/XII/2026',
+            $penomoran->alokasiNomor(KodeSurat::SKL, $tgl, '{nomor}/UTS/FRS/SKL.Ganjil.2026-2027/{bulan_romawi}/{tahun}')
+        );
     }
 }
