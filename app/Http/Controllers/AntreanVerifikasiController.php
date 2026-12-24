@@ -142,6 +142,16 @@ class AntreanVerifikasiController extends Controller
     public function show(Pengajuan $pengajuan): View
     {
         $user = Auth::user();
+        abort_unless(
+            $user && $user->punyaPeran([
+                PeranKode::AdminFakultas,
+                PeranKode::SuperAdmin,
+                PeranKode::Dekan,
+                PeranKode::WakilDekan,
+            ]),
+            403,
+            'Anda tidak memiliki wewenang untuk membuka halaman antrean verifikasi staf.'
+        );
         $this->pastikanBisaDiverifikasi($pengajuan);
         Gate::authorize('view', $pengajuan);
 
@@ -346,10 +356,21 @@ class AntreanVerifikasiController extends Controller
      */
     public function simpanCatatanInternal(Request $request, Pengajuan $pengajuan): RedirectResponse
     {
+        $user = Auth::user();
+        abort_unless(
+            $user && $user->punyaPeran([
+                PeranKode::AdminFakultas,
+                PeranKode::SuperAdmin,
+                PeranKode::Dekan,
+                PeranKode::WakilDekan,
+            ]),
+            403,
+            'Anda tidak memiliki wewenang untuk menulis catatan internal pada antrean fakultas.'
+        );
         $this->pastikanBisaDiverifikasi($pengajuan);
 
         $catatan = $request->input('catatan');
-        $this->transisiStatusService->tambahCatatanInternal($pengajuan, Auth::user(), $catatan);
+        $this->transisiStatusService->tambahCatatanInternal($pengajuan, $user, $catatan);
 
         return back()
             ->with('status_catatan', 'Catatan internal berhasil ditambahkan.')
@@ -479,6 +500,10 @@ class AntreanVerifikasiController extends Controller
             abort(403, 'Anda tidak memiliki wewenang untuk mengoreksi semester pengajuan.');
         }
 
+        if (! $this->bolehKoreksiIsianFormulir($pengajuan, $user)) {
+            abort(403, 'Semester pengajuan tidak dapat dikoreksi setelah dokumen diterbitkan atau pengajuan selesai.');
+        }
+
         $validated = $request->validate([
             'semester' => 'required',
             'alasan_koreksi' => 'required|string|min:3',
@@ -516,7 +541,7 @@ class AntreanVerifikasiController extends Controller
             'status_dari' => $pengajuan->status->value,
             'status_ke' => $pengajuan->status->value,
             'pelaku_id' => $user->id,
-            'peran_pelaku' => 'admin_fakultas',
+            'peran_pelaku' => $this->kodePeranPelaku($user),
             'aksi' => 'Koreksi Semester',
             'catatan' => "Semester pemohon dikoreksi dari {$semesterLama} menjadi {$semesterBaru}. Alasan: {$validated['alasan_koreksi']}",
             'created_at' => now(),
@@ -542,7 +567,7 @@ class AntreanVerifikasiController extends Controller
             abort(400, 'Layanan ini tidak memiliki penerima surat ber-Yth.');
         }
 
-        if (in_array($pengajuan->status, [StatusPengajuan::Diterbitkan, StatusPengajuan::Selesai, StatusPengajuan::Ditolak], true)) {
+        if (! $this->bolehKoreksiIsianFormulir($pengajuan, $user)) {
             abort(403, 'Penerima surat tidak dapat diubah pada status pengajuan saat ini.');
         }
 
@@ -661,7 +686,7 @@ class AntreanVerifikasiController extends Controller
             'status_dari' => $pengajuan->status->value,
             'status_ke' => $pengajuan->status->value,
             'pelaku_id' => $user->id,
-            'peran_pelaku' => 'admin_fakultas',
+            'peran_pelaku' => $this->kodePeranPelaku($user),
             'aksi' => 'Ubah Penerima Surat',
             'catatan' => $pencantuman === 'nama_pejabat'
                 ? "Penerima surat diubah menjadi Nama Pejabat ({$jabatanPimpinan}".($namaPimpinan !== '' ? " / {$namaPimpinan}" : '').').'
@@ -1024,7 +1049,7 @@ class AntreanVerifikasiController extends Controller
             'status_dari' => $pengajuan->status->value,
             'status_ke' => $pengajuan->status->value,
             'pelaku_id' => $user->id,
-            'peran_pelaku' => 'admin_fakultas',
+            'peran_pelaku' => $this->kodePeranPelaku($user),
             'aksi' => 'Koreksi Isian Formulir',
             'catatan' => "Isian dikoreksi: {$daftarLabel}.",
             'created_at' => now(),
@@ -1033,6 +1058,26 @@ class AntreanVerifikasiController extends Controller
         return back()
             ->with('status_isian', 'Isian formulir berhasil dikoreksi. Pratinjau dokumen akan memakai data terbaru.')
             ->withFragment('seksi-rincian-isian');
+    }
+
+    /**
+     * Tentukan kode peran pelaku aktual untuk pencatatan linimasa.
+     */
+    protected function kodePeranPelaku(mixed $user): string
+    {
+        if (! $user || ! method_exists($user, 'punyaPeran')) {
+            return 'admin_fakultas';
+        }
+
+        if ($user->punyaPeran(PeranKode::Dekan)) {
+            return PeranKode::Dekan->value;
+        }
+
+        if ($user->punyaPeran(PeranKode::SuperAdmin)) {
+            return PeranKode::SuperAdmin->value;
+        }
+
+        return PeranKode::AdminFakultas->value;
     }
 
     /**
@@ -1048,11 +1093,25 @@ class AntreanVerifikasiController extends Controller
             return false;
         }
 
-        return ! in_array($pengajuan->status, [
+        if (in_array($pengajuan->status, [
             StatusPengajuan::Diterbitkan,
             StatusPengajuan::Selesai,
             StatusPengajuan::Ditolak,
-        ], true);
+            StatusPengajuan::PerluRevisi,
+        ], true)) {
+            return false;
+        }
+
+        $pengajuan->loadMissing('layanan');
+        if ($pengajuan->status === StatusPengajuan::Disetujui && $pengajuan->layanan?->kerangka_pdf === 'tanpa_dokumen') {
+            return false;
+        }
+
+        if ($pengajuan->dokumenSah()->exists()) {
+            return false;
+        }
+
+        return true;
     }
 
     /**
@@ -1078,10 +1137,22 @@ class AntreanVerifikasiController extends Controller
         ];
 
         $isTurnitin = $pengajuan->layanan->kode === '13' || $pengajuan->layanan->slug === 'cek-turnitin';
+        $isYudisium = $pengajuan->layanan->kode === YudisiumService::KODE_LAYANAN_YUDISIUM || $pengajuan->layanan->slug === 'yudisium';
+        $isRemedial = $pengajuan->layanan->kode === '17_18' || $pengajuan->layanan->slug === 'remedial';
 
         return $pengajuan->layanan->kolom
-            ->filter(function (KolomLayanan $kolom) use ($tipeBoleh, $isTurnitin): bool {
+            ->filter(function (KolomLayanan $kolom) use ($tipeBoleh, $isTurnitin, $isYudisium, $isRemedial): bool {
                 if ($isTurnitin && in_array($kolom->nama_kolom, ['pengajuan_ke', 'pengajuan_sebelumnya_id'], true)) {
+                    return false;
+                }
+
+                // Data akademik yudisium yang sudah disetujui Dosen PA & Kaprodi tidak boleh diubah langsung oleh admin.
+                if ($isYudisium && in_array($kolom->nama_kolom, ['nilai_ta', 'judul_skripsi', 'judul_skripsi_en'], true)) {
+                    return false;
+                }
+
+                // Total SKS remedial dihitung dari rincian mata kuliah dan memengaruhi biaya.
+                if ($isRemedial && $kolom->nama_kolom === 'total_sks') {
                     return false;
                 }
 

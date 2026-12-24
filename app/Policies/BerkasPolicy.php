@@ -15,6 +15,7 @@ use App\Models\PermohonanPerubahanData;
 use App\Models\PrestasiMahasiswa;
 use App\Models\TagihanMahasiswa;
 use App\Models\User;
+use App\Services\BerkasService;
 use App\Services\PerubahanDataService;
 use App\Services\YudisiumService;
 use Illuminate\Support\Facades\Schema;
@@ -335,6 +336,21 @@ class BerkasPolicy
             }
 
             return in_array($pengajuan->status, [StatusPengajuan::Draf, StatusPengajuan::PerluRevisi, StatusPengajuan::Ditolak], true);
+        }
+
+        // Berkas non-pengajuan (profil KTM/identitas, selfie/surat peminjaman, bukti tagihan, prestasi, perubahan data, ormawa, dokumen terbit)
+        // tidak boleh dihapus langsung melalui endpoint hapus draf bila masih terikat atau bukan jenis berkas draf sementara.
+        $jenisDrafSaja = [
+            JenisBerkas::Persyaratan->value,
+            JenisBerkas::Pengajuan->value,
+        ];
+
+        if (! in_array($jenisValue, $jenisDrafSaja, true)) {
+            return false;
+        }
+
+        if (app(BerkasService::class)->berkasDireferensikanAktif($berkas)) {
+            return false;
         }
 
         return true;

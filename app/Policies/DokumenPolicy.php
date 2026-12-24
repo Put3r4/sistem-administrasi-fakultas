@@ -9,11 +9,11 @@ use App\Models\User;
 class DokumenPolicy
 {
     /**
-     * Izinkan Super Admin melakukan semua tindakan.
+     * Izinkan Super Admin melakukan tindakan baca/unduh, tetapi pembatalan tetap tunduk pada aturan batalkan().
      */
     public function before(User $user, string $ability): ?bool
     {
-        if ($user->punyaPeran(PeranKode::SuperAdmin)) {
+        if ($ability !== 'batalkan' && $user->punyaPeran(PeranKode::SuperAdmin)) {
             return true;
         }
 

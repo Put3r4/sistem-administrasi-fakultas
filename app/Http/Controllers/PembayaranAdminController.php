@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\PeranKode;
+use App\Enums\StatusPengajuan;
 use App\Enums\StatusPersyaratan;
 use App\Enums\StatusTagihanMahasiswa;
 use App\Models\AuditLog;
@@ -11,6 +12,8 @@ use App\Models\Pengajuan;
 use App\Models\PersyaratanLayanan;
 use App\Models\StatusPersyaratanPengajuan;
 use App\Models\TagihanMahasiswa;
+use App\Notifications\PerluRevisi;
+use App\Services\BerkasService;
 use App\Services\PembayaranEksporService;
 use App\Services\PembayaranLayananService;
 use App\Support\LencanaMenu;
@@ -161,6 +164,10 @@ class PembayaranAdminController extends Controller
             abort(403, 'Pengajuan berstatus Draf atau Dibatalkan tidak dapat diverifikasi pembayarannya.');
         }
 
+        if (! $this->pembayaranService->apakahLayananBerbayar($pengajuan)) {
+            abort(403, 'Layanan pada pengajuan ini bukan layanan berbayar.');
+        }
+
         $pengajuan->loadMissing(['layanan', 'statusPersyaratan.persyaratan']);
         $nominalBawaan = $this->pembayaranService->nominalPembayaran($pengajuan);
         $wajibNominal = $this->pembayaranService->apakahNominalWajibPadaVerifikasi(
@@ -221,6 +228,10 @@ class PembayaranAdminController extends Controller
             abort(403, 'Pengajuan berstatus Draf atau Dibatalkan tidak dapat diperbarui nominal pembayarannya.');
         }
 
+        if (! $this->pembayaranService->apakahLayananBerbayar($pengajuan)) {
+            abort(403, 'Layanan pada pengajuan ini bukan layanan berbayar.');
+        }
+
         $pengajuan->loadMissing(['layanan', 'statusPersyaratan.persyaratan']);
         if ($this->pembayaranService->statusBayar($pengajuan) !== 'lunas') {
             abort(403, 'Pembaruan nominal hanya tersedia untuk pembayaran yang sudah berstatus Lunas Sah.');
@@ -279,6 +290,10 @@ class PembayaranAdminController extends Controller
             abort(403, 'Pengajuan berstatus Draf atau Dibatalkan tidak dapat ditolak pembayarannya.');
         }
 
+        if (! $this->pembayaranService->apakahLayananBerbayar($pengajuan)) {
+            abort(403, 'Layanan pada pengajuan ini bukan layanan berbayar.');
+        }
+
         $request->validate([
             'alasan_penolakan' => 'required|string|min:5|max:500',
         ], [
@@ -286,7 +301,7 @@ class PembayaranAdminController extends Controller
             'alasan_penolakan.min' => 'Alasan penolakan minimal 5 karakter.',
         ]);
 
-        $pengajuan->loadMissing(['layanan.persyaratan', 'statusPersyaratan.persyaratan']);
+        $pengajuan->loadMissing(['layanan.persyaratan', 'statusPersyaratan.persyaratan', 'user']);
         $alasan = $request->input('alasan_penolakan');
         $statusBayar = $this->pembayaranService->temukanStatusSyaratBayar($pengajuan);
         if ($statusBayar) {
@@ -316,7 +331,24 @@ class PembayaranAdminController extends Controller
             }
         }
 
-        $peranPelaku = $user->perans->first()?->kode ?? 'admin_fakultas';
+        $statusDari = $pengajuan->status->value;
+        if (in_array($pengajuan->status, [StatusPengajuan::Diajukan, StatusPengajuan::DalamVerifikasi], true)) {
+            $pengajuan->status = StatusPengajuan::PerluRevisi;
+            $pengajuan->langkah_saat_ini = 'verifikasi_admin';
+            $pengajuan->alasan_penolakan = $alasan;
+            $pengajuan->diproses_oleh = null;
+            $pengajuan->diproses_pada = null;
+            $pengajuan->disetujui_oleh = null;
+            $pengajuan->disetujui_pada = null;
+            $pengajuan->save();
+
+            app(BerkasService::class)->tandaiBerkasPengajuanDikembalikan($pengajuan);
+        }
+        $statusKe = $pengajuan->status->value;
+
+        $peranPelaku = $user->punyaPeran(PeranKode::SuperAdmin)
+            ? PeranKode::SuperAdmin->value
+            : PeranKode::AdminFakultas->value;
         $sumberDana = $this->pembayaranService->labelSumberDana($pengajuan);
 
         LinimasaPengajuan::create([
@@ -324,8 +356,8 @@ class PembayaranAdminController extends Controller
             'pelaku_id' => $user->id,
             'peran_pelaku' => $peranPelaku,
             'aksi' => 'Tolak Pembayaran',
-            'status_dari' => $pengajuan->status->value,
-            'status_ke' => $pengajuan->status->value,
+            'status_dari' => $statusDari,
+            'status_ke' => $statusKe,
             'catatan' => "Bukti pembayaran {$sumberDana} ditolak: {$alasan}. Pemohon diminta mengunggah ulang bukti transfer valid.",
             'created_at' => now(),
         ]);
@@ -341,6 +373,11 @@ class PembayaranAdminController extends Controller
             ],
             $user
         );
+
+        if ($pengajuan->user) {
+            $pengajuan->user->notify(new PerluRevisi($pengajuan, "Bukti pembayaran {$sumberDana} ditolak: {$alasan}"));
+            LencanaMenu::bersihkanUntukUser($pengajuan->user);
+        }
 
         LencanaMenu::bersihkanStafAdministrasi();
 

@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Enums\JenisJabatan;
 use App\Enums\PeranKode;
 use App\Models\Berkas;
+use App\Models\Dokumen;
 use App\Models\JabatanDosen;
 use App\Models\PeminjamanInventaris;
 use App\Models\PeminjamanRuangan;
@@ -16,6 +17,7 @@ use App\Models\Tagihan;
 use App\Models\TagihanMahasiswa;
 use App\Models\User;
 use App\Policies\BerkasPolicy;
+use App\Policies\DokumenPolicy;
 use App\Policies\JabatanDosenPolicy;
 use App\Policies\PeminjamanInventarisPolicy;
 use App\Policies\PeminjamanRuanganPolicy;
@@ -30,9 +32,11 @@ use App\Support\Vite as AppVite;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Foundation\Vite as LaravelVite;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -52,6 +56,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $trustedProxies = trim((string) config('frs.trusted_proxies', ''));
+        if ($trustedProxies !== '') {
+            TrustProxies::at($trustedProxies === '*'
+                ? '*'
+                : array_values(array_filter(array_map('trim', explode(',', $trustedProxies)))));
+        }
+
+        if ($this->app->isProduction() || str_starts_with((string) config('app.url', ''), 'https://')) {
+            URL::forceScheme('https');
+        }
+
         Auth::resolved(function ($auth): void {
             $guard = $auth->guard('web');
             if ($guard instanceof SessionGuard) {
@@ -76,6 +91,7 @@ class AppServiceProvider extends ServiceProvider
 
         // Registrasi eksplisit Policy
         Gate::policy(Berkas::class, BerkasPolicy::class);
+        Gate::policy(Dokumen::class, DokumenPolicy::class);
         Gate::policy(Pengajuan::class, PengajuanPolicy::class);
         Gate::policy(RelasiAkademik::class, RelasiAkademikPolicy::class);
         Gate::policy(JabatanDosen::class, JabatanDosenPolicy::class);

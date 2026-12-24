@@ -212,10 +212,7 @@ class BerkasController extends Controller
      */
     public function riwayatVersi(Pengajuan $pengajuan, PersyaratanLayanan $persyaratan): JsonResponse
     {
-        // Pastikan pengguna berhak melihat pengajuan ini
-        if ((int) $pengajuan->user_id !== (int) auth()->id()) {
-            Gate::authorize('viewAny', Berkas::class);
-        }
+        Gate::authorize('view', $pengajuan);
 
         $riwayat = $this->berkasService->riwayatVersi($pengajuan, $persyaratan);
 

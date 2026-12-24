@@ -38,7 +38,7 @@ class PastikanDuaLangkahAktif
             PeranKode::WakilDekan,
         ];
 
-        $adalahPimpinan = collect($peranPimpinan)->contains(fn ($p) => $user->punyaPeran($p));
+        $adalahPimpinan = collect($peranPimpinan)->contains(fn ($p) => $user->punyaPeranDiDb($p));
 
         if (! $adalahPimpinan) {
             return $next($request);

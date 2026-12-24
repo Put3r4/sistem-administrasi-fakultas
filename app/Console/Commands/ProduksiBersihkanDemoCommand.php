@@ -156,7 +156,7 @@ class ProduksiBersihkanDemoCommand extends Command
             if ($userIds->isNotEmpty()) {
                 DB::table('peran_user')->whereIn('user_id', $userIds)->delete();
                 if (Schema::hasTable('jabatan_dosen')) {
-                    DB::table('jabatan_dosen')->whereIn('user_id', $userIds)->delete();
+                    DB::table('jabatan_dosen')->whereIn('dosen_id', $userIds)->delete();
                 }
                 if (Schema::hasTable('relasi_akademik')) {
                     DB::table('relasi_akademik')->whereIn('mahasiswa_id', $userIds)->orWhereIn('dosen_id', $userIds)->delete();

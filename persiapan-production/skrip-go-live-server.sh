@@ -35,13 +35,13 @@ fi
 
 rm -f public/hot
 
-echo "==> Cache & migrasi Mode A"
+echo "==> Cache & migrasi aman (aditif)"
 "$PHP_BIN" artisan config:clear
 "$PHP_BIN" artisan key:generate --force --show >/dev/null || true
+"$PHP_BIN" artisan migrate --force
 "$PHP_BIN" artisan config:cache
 "$PHP_BIN" artisan route:cache
 "$PHP_BIN" artisan view:cache
-"$PHP_BIN" artisan migrate:fresh --seed --force
 
 echo "==> Pemeriksaan produksi"
 "$PHP_BIN" artisan produksi:periksa

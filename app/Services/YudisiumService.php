@@ -131,7 +131,19 @@ class YudisiumService
                 }
             }
 
-            $ada = PendaftaranYudisium::query()->where('pengajuan_id', $pengajuan->id)->exists();
+            $eksisting = PendaftaranYudisium::query()->where('pengajuan_id', $pengajuan->id)->first();
+            $ada = $eksisting !== null;
+
+            // Kunci data terverifikasi PA/Kaprodi setelah mahasiswa melewati tahap Persiapan/RevisiMahasiswa
+            if ($ada && ! $dariDosen) {
+                $tahapSaatIni = $eksisting->tahap instanceof TahapYudisium
+                    ? $eksisting->tahap->value
+                    : (string) ($eksisting->tahap ?? TahapYudisium::Persiapan->value);
+
+                if (! in_array($tahapSaatIni, [TahapYudisium::Persiapan->value, TahapYudisium::RevisiMahasiswa->value], true)) {
+                    return $eksisting;
+                }
+            }
 
             $nilai = [
                 'dosen_pa_id' => $data['dosen_pa_id'] ?? ($ada ? null : $this->dosenPaDariRelasi($pemohon)),
@@ -166,13 +178,19 @@ class YudisiumService
                 $pendaftaran->update(['tahap' => TahapYudisium::Persiapan->value]);
             }
 
-            PersetujuanDosenPaYudisium::updateOrCreate(
-                ['pengajuan_id' => $pengajuan->id],
-                [
-                    'dosen_id' => $data['dosen_pa_id'],
-                    'status' => 'Menunggu',
-                ]
-            );
+            $persetujuanEksisting = PersetujuanDosenPaYudisium::query()
+                ->where('pengajuan_id', $pengajuan->id)
+                ->first();
+
+            if (! $persetujuanEksisting || $persetujuanEksisting->status !== 'Disetujui') {
+                PersetujuanDosenPaYudisium::updateOrCreate(
+                    ['pengajuan_id' => $pengajuan->id],
+                    [
+                        'dosen_id' => $data['dosen_pa_id'] ?? $pendaftaran->dosen_pa_id,
+                        'status' => 'Menunggu',
+                    ]
+                );
+            }
 
             return $pendaftaran;
         });
@@ -767,6 +785,16 @@ class YudisiumService
             }
         }
 
+        if (array_key_exists('sks_riil', $checklist) && $checklist['sks_riil'] !== null && $checklist['sks_riil'] !== '') {
+            $sksRiil = (int) $checklist['sks_riil'];
+            if ($sksRiil < 144) {
+                throw ValidationException::withMessages(['sks_riil' => 'SKS Riil minimal 144 SKS sesuai syarat kelulusan.']);
+            }
+            if ($sksRiil > 250) {
+                throw ValidationException::withMessages(['sks_riil' => 'SKS Riil tidak boleh melebihi 250 SKS.']);
+            }
+        }
+
         return PersetujuanDosenPaYudisium::updateOrCreate(
             ['pengajuan_id' => $pengajuan->id],
             [
@@ -835,6 +863,10 @@ class YudisiumService
     /** Pilih pengajuan Turnitin (layanan 13) secara manual oleh mahasiswa. */
     public function pilihTurnitin(Pengajuan $pengajuanYudisium, User $pemohon, string $pengajuanTurnitinId): PendaftaranYudisium
     {
+        if ((int) $pengajuanYudisium->user_id !== (int) $pemohon->id) {
+            throw new AuthorizationException('Anda tidak berwenang mengubah bukti Turnitin pada pengajuan yudisium ini.');
+        }
+
         $pendaftaran = $pengajuanYudisium->yudisium;
         if (! $pendaftaran) {
             throw ValidationException::withMessages(['yudisium' => 'Data pendaftaran yudisium tidak ditemukan.']);
@@ -1018,6 +1050,17 @@ class YudisiumService
         if ($pendaftaran->status_pa !== 'Disetujui') {
             throw ValidationException::withMessages([
                 'dosen_pa' => 'Kelulusan yudisium belum dapat diproses sebelum disetujui Dosen PA pada Surat Persetujuan Yudisium.',
+            ]);
+        }
+
+        // Validasi Kaprodi sudah menyetujui pada alur yudisium modern
+        $tahapPendaftaran = $pendaftaran->tahap instanceof TahapYudisium
+            ? $pendaftaran->tahap
+            : (TahapYudisium::tryFrom((string) ($pendaftaran->tahap ?? '')) ?? TahapYudisium::Persiapan);
+
+        if ($tahapPendaftaran !== TahapYudisium::Persiapan && $pendaftaran->status_kaprodi !== 'Disetujui') {
+            throw ValidationException::withMessages([
+                'kaprodi' => 'Kelulusan yudisium belum dapat diproses sebelum diverifikasi dan disetujui Ketua Program Studi (Kaprodi).',
             ]);
         }
 

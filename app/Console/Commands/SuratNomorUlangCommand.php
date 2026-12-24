@@ -16,6 +16,12 @@ class SuratNomorUlangCommand extends Command
      */
     public function handle(PenomoranUlangService $penomoranUlangService): int
     {
+        if (app()->isProduction()) {
+            $this->error('DITOLAK: Perintah surat:nomor-ulang dilarang dijalankan di lingkungan production karena mengubah nomor surat yang sudah terbit.');
+
+            return self::FAILURE;
+        }
+
         $hasil = $penomoranUlangService->jalankan(
             gambarUlangPdf: ! $this->option('tanpa-pdf'),
         );

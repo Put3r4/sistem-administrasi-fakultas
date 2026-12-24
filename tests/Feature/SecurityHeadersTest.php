@@ -15,7 +15,7 @@ class SecurityHeadersTest extends TestCase
         $response->assertHeader('X-Frame-Options', 'SAMEORIGIN');
         $response->assertHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
         $this->assertNotEmpty($response->headers->get('Content-Security-Policy'));
-        $this->assertNotEmpty($response->headers->get('Permissions-Policy'));
+        $response->assertHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(self)');
 
         $csp = (string) $response->headers->get('Content-Security-Policy');
         $this->assertStringContainsString("frame-src 'self' https://www.google.com https://maps.google.com", $csp);

@@ -277,53 +277,11 @@ class TugasJabatanDosenController extends Controller
     }
 
     /**
-     * Simpan keputusan verifikasi yudisium legacy (portal privat PA).
+     * Endpoint legacy Form-06 dinonaktifkan agar verifikasi yudisium selalu melewati alur resmi PA -> Kaprodi.
      */
     public function verifikasiForm06(Request $request, Pengajuan $pengajuan): RedirectResponse
     {
-        $user = $request->user();
-        abort_unless($user && $user->punyaPeran(PeranKode::Dosen), 403, 'Akses khusus peran Dosen aktif.');
-
-        if ($pengajuan->adalahDrafAtauDibatalkan()) {
-            abort(403, 'Pengajuan berstatus Draf atau Dibatalkan tidak dapat diverifikasi.');
-        }
-
-        $validated = $request->validate([
-            'keputusan' => ['required', 'in:setujui,tolak'],
-            'catatan' => ['required_if:keputusan,tolak', 'nullable', 'string', 'min:5', 'max:1000'],
-            'syarat_sks_lengkap' => ['nullable', 'boolean'],
-            'syarat_bebas_tunggakan' => ['nullable', 'boolean'],
-            'syarat_nilai_lengkap' => ['nullable', 'boolean'],
-            'syarat_naskah_skripsi' => ['nullable', 'boolean'],
-            'syarat_rekomendasi_kelulusan' => ['nullable', 'boolean'],
-        ], [
-            'keputusan.required' => 'Keputusan verifikasi yudisium wajib dipilih.',
-            'catatan.required_if' => 'Catatan alasan wajib diisi apabila rekomendasi yudisium ditolak.',
-            'catatan.min' => 'Catatan penolakan minimal 5 karakter.',
-        ]);
-
-        $setujui = $validated['keputusan'] === 'setujui';
-        $checklist = [
-            'syarat_sks_lengkap' => $request->boolean('syarat_sks_lengkap'),
-            'syarat_bebas_tunggakan' => $request->boolean('syarat_bebas_tunggakan'),
-            'syarat_nilai_lengkap' => $request->boolean('syarat_nilai_lengkap'),
-            'syarat_naskah_skripsi' => $request->boolean('syarat_naskah_skripsi'),
-            'syarat_rekomendasi_kelulusan' => $request->boolean('syarat_rekomendasi_kelulusan'),
-        ];
-
-        $this->yudisiumService->verifikasiForm06(
-            $pengajuan,
-            $user,
-            $checklist,
-            $setujui,
-            $validated['catatan'] ?? null
-        );
-
-        $pesan = $setujui
-            ? "Persetujuan yudisium tiket {$pengajuan->nomor_tiket} berhasil disetujui dan diteruskan ke Admin Fakultas."
-            : "Persetujuan yudisium tiket {$pengajuan->nomor_tiket} ditolak dengan catatan untuk mahasiswa.";
-
-        return back()->with('status', $pesan);
+        abort(403, 'Alur verifikasi yudisium lama telah dinonaktifkan. Gunakan menu Verifikasi Yudisium resmi.');
     }
 
     /**

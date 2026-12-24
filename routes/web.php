@@ -228,23 +228,27 @@ Route::post('/status-akun/perbaiki', [StatusAkunController::class, 'perbaiki'])-
 
 // Unduh / Pratinjau Berkas Aman (Privat) dengan BerkasPolicy
 Route::get('/berkas/{berkas}/lihat', [BerkasController::class, 'lihat'])->middleware('auth')->name('berkas.lihat');
-Route::get('/berkas/{berkas}/unduh', [BerkasController::class, 'unduh'])->middleware('auth')->name('berkas.unduh');
-Route::post('/berkas/unggah/{persyaratan}/{pengajuan?}', [BerkasController::class, 'unggah'])->middleware('auth')->name('berkas.unggah');
-Route::delete('/berkas/{berkas}', [BerkasController::class, 'hapus'])->middleware('auth')->name('berkas.hapus');
-Route::get('/pengajuan/{pengajuan}/berkas/{persyaratan}/riwayat', [BerkasController::class, 'riwayatVersi'])->middleware('auth')->name('berkas.riwayat');
+Route::get('/berkas/{berkas}/unduh', [BerkasController::class, 'unduh'])->middleware(['auth', 'akun.aktif'])->name('berkas.unduh');
+Route::post('/berkas/unggah/{persyaratan}/{pengajuan?}', [BerkasController::class, 'unggah'])->middleware(['auth', 'akun.aktif'])->name('berkas.unggah');
+Route::delete('/berkas/{berkas}', [BerkasController::class, 'hapus'])->middleware(['auth', 'akun.aktif'])->name('berkas.hapus');
+Route::get('/pengajuan/{pengajuan}/berkas/{persyaratan}/riwayat', [BerkasController::class, 'riwayatVersi'])->middleware(['auth', 'akun.aktif'])->name('berkas.riwayat');
 
 /*
 |--------------------------------------------------------------------------
 | Mode Pratinjau Peran (Tahap 5)
 |
 | Memungkinkan Super Admin memeriksa tampilan antarmuka keenam peran
-| dengan menu dan data dummy sebelum modul backend M2-M7 dihubungkan.
+| pada lingkungan lokal/pengujian saja.
 |--------------------------------------------------------------------------
 */
 Route::get('/pratinjau/{peran}', function (string $peran) {
+    if (! app()->environment(['local', 'testing'])) {
+        abort(403, 'Mode pratinjau peran dinonaktifkan di lingkungan production.');
+    }
+
     $user = auth()->user();
-    if (! $user || (! $user->perans()->where('kode', 'super_admin')->exists() && $user->email !== config('frs.superadmin.email', 'superadmin@frs.test'))) {
-        abort(403, 'Akses ditolak. Mode pratinjau peran hanya diizinkan untuk akun Super Admin.');
+    if (! $user || ! $user->aksesAktif() || (! $user->perans()->where('kode', 'super_admin')->exists() && $user->email !== config('frs.superadmin.email', 'superadmin@frs.test'))) {
+        abort(403, 'Akses ditolak. Mode pratinjau peran hanya diizinkan untuk akun Super Admin aktif.');
     }
 
     $peta = [
@@ -359,6 +363,7 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
         $entriDipilih = collect($daftarEntri)->firstWhere('tampilan', $tampilan);
         $peranFinal = $entriDipilih['peran'] ?? $peran ?? $peranLama;
 
+        session()->forget('mode_pratinjau');
         session([
             'peran_aktif' => $peranFinal,
             'tampilan_peran' => $tampilan,
@@ -388,6 +393,7 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
         $entriDipilih = collect($daftarEntri)->firstWhere('tampilan', $tampilan);
         $peranFinal = $entriDipilih['peran'] ?? $peran ?? MenuHelper::peranAktif();
 
+        session()->forget('mode_pratinjau');
         session([
             'peran_aktif' => $peranFinal,
             'tampilan_peran' => $tampilan,
@@ -396,38 +402,50 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
         return redirect()->route('dasbor')->with('status', "Peran aktif berhasil dialihkan ke: {$tampilan}");
     });
 
-    // Shortcut Rute Dasbor Per Peran Spesifik (Untuk Navigasi Cepat & Pengujian)
+    // Shortcut Rute Dasbor Per Peran Spesifik (Wajib sesuai peran yang dimiliki akun di DB)
     Route::get('/dasbor/mahasiswa', function () {
+        abort_unless(Auth::user()?->punyaPeranDiDb('mahasiswa'), 403, 'Anda tidak memiliki peran Mahasiswa.');
+        session()->forget('mode_pratinjau');
         session(['peran_aktif' => 'mahasiswa', 'tampilan_peran' => 'Mahasiswa']);
 
         return view('dasbor.index');
     })->name('dasbor.mahasiswa');
 
     Route::get('/dasbor/dosen', function () {
+        abort_unless(Auth::user()?->punyaPeranDiDb('dosen'), 403, 'Anda tidak memiliki peran Dosen.');
+        session()->forget('mode_pratinjau');
         session(['peran_aktif' => 'dosen', 'tampilan_peran' => 'Semua Jabatan']);
 
         return view('dasbor.index');
     })->name('dasbor.dosen');
 
     Route::get('/dasbor/admin-fakultas', function () {
+        abort_unless(Auth::user()?->punyaPeranDiDb('admin_fakultas'), 403, 'Anda tidak memiliki peran Admin Fakultas.');
+        session()->forget('mode_pratinjau');
         session(['peran_aktif' => 'admin_fakultas', 'tampilan_peran' => 'Admin Fakultas']);
 
         return view('dasbor.index');
     })->name('dasbor.admin-fakultas');
 
     Route::get('/dasbor/dekan', function () {
+        abort_unless(Auth::user()?->punyaPeranDiDb('dekan'), 403, 'Anda tidak memiliki peran Dekan.');
+        session()->forget('mode_pratinjau');
         session(['peran_aktif' => 'dekan', 'tampilan_peran' => 'Dekan']);
 
         return view('dasbor.index');
     })->name('dasbor.dekan');
 
     Route::get('/dasbor/wakil-dekan', function () {
+        abort_unless(Auth::user()?->punyaPeranDiDb('wakil_dekan'), 403, 'Anda tidak memiliki peran Wakil Dekan.');
+        session()->forget('mode_pratinjau');
         session(['peran_aktif' => 'wakil_dekan', 'tampilan_peran' => 'Wakil Dekan']);
 
         return view('dasbor.index');
     })->name('dasbor.wakil-dekan');
 
     Route::get('/dasbor/super-admin', function () {
+        abort_unless(Auth::user()?->punyaPeranDiDb('super_admin'), 403, 'Anda tidak memiliki peran Super Admin.');
+        session()->forget('mode_pratinjau');
         session(['peran_aktif' => 'super_admin', 'tampilan_peran' => 'Super Admin']);
 
         return view('dasbor.index');
@@ -1176,17 +1194,33 @@ Route::get('/_ui', function () {
 })->name('ui.galeri');
 
 Route::get('/_ui/templat/daftar', function () {
+    if (! app()->environment(['local', 'testing'])) {
+        abort(403, 'Akses templat UI hanya diizinkan pada lingkungan lokal dan pengujian.');
+    }
+
     return view('templat.daftar');
 })->name('ui.templat.daftar');
 
 Route::get('/_ui/templat/detail-pengajuan', function () {
+    if (! app()->environment(['local', 'testing'])) {
+        abort(403, 'Akses templat UI hanya diizinkan pada lingkungan lokal dan pengujian.');
+    }
+
     return view('templat.detail-pengajuan');
 })->name('ui.templat.detail-pengajuan');
 
 Route::get('/_ui/templat/formulir-bertahap', function () {
+    if (! app()->environment(['local', 'testing'])) {
+        abort(403, 'Akses templat UI hanya diizinkan pada lingkungan lokal dan pengujian.');
+    }
+
     return view('templat.formulir-bertahap');
 })->name('ui.templat.formulir-bertahap');
 
 Route::get('/_ui/templat/detail-dokumen', function () {
+    if (! app()->environment(['local', 'testing'])) {
+        abort(403, 'Akses templat UI hanya diizinkan pada lingkungan lokal dan pengujian.');
+    }
+
     return view('templat.detail-dokumen');
 })->name('ui.templat.detail-dokumen');

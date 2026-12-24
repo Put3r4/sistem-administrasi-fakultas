@@ -34,6 +34,7 @@ class PrestasiMahasiswaController extends Controller
     public function indexMahasiswa(Request $request): View
     {
         $user = auth()->user();
+        abort_unless($user && $user->punyaPeran(PeranKode::Mahasiswa), 403, 'Halaman prestasi mahasiswa hanya tersedia untuk akun Mahasiswa.');
 
         $query = PrestasiMahasiswa::where('user_id', $user->id)
             ->with(['prodi', 'sertifikat', 'dokumentasi', 'riwayat.aktor'])
@@ -61,6 +62,7 @@ class PrestasiMahasiswaController extends Controller
     public function createMahasiswa(): View
     {
         $user = auth()->user();
+        abort_unless($user && $user->punyaPeran(PeranKode::Mahasiswa), 403, 'Pengajuan prestasi mahasiswa hanya tersedia untuk akun Mahasiswa.');
         $prodi = $user->profilMahasiswa?->prodi;
 
         return view('dasbor.mahasiswa.prestasi.create', compact('prodi'));
@@ -74,6 +76,7 @@ class PrestasiMahasiswaController extends Controller
     public function storeMahasiswa(Request $request, BerkasService $berkasService): RedirectResponse
     {
         $user = auth()->user();
+        abort_unless($user && $user->punyaPeran(PeranKode::Mahasiswa), 403, 'Pengajuan prestasi mahasiswa hanya tersedia untuk akun Mahasiswa.');
 
         $validated = $request->validate([
             'nama_kompetisi' => ['required', 'string', 'max:255'],

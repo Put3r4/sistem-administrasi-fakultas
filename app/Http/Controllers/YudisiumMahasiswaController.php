@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\JenisJabatan;
+use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
 use App\Enums\TahapYudisium;
 use App\Enums\TipeKolom;
@@ -19,6 +20,7 @@ use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
@@ -38,6 +40,7 @@ class YudisiumMahasiswaController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
+        abort_unless($user && $user->punyaPeran(PeranKode::Mahasiswa), 403, 'Halaman Pendaftaran Yudisium hanya tersedia untuk akun Mahasiswa.');
         $layanan = Layanan::query()->where('kode', YudisiumService::KODE_LAYANAN_YUDISIUM)->first();
         $layanan?->load(['kolom' => fn ($q) => $q->orderBy('urutan')]);
 
@@ -103,6 +106,7 @@ class YudisiumMahasiswaController extends Controller
     public function kirimKePa(Request $request): RedirectResponse
     {
         $user = $request->user();
+        abort_unless($user && $user->punyaPeran(PeranKode::Mahasiswa), 403, 'Pengajuan yudisium hanya tersedia untuk akun Mahasiswa.');
         $layanan = Layanan::query()->where('kode', YudisiumService::KODE_LAYANAN_YUDISIUM)->firstOrFail();
         $layanan->load(['kolom' => fn ($q) => $q->orderBy('urutan')]);
 
@@ -137,10 +141,11 @@ class YudisiumMahasiswaController extends Controller
         }
 
         $pengajuan = $user->pengajuan()->where('layanan_id', $layanan->id)->latest('created_at')->first();
-        if ($pengajuan && ! in_array($pengajuan->status, [StatusPengajuan::Draf, StatusPengajuan::PerluRevisi, StatusPengajuan::Ditolak], true)) {
+        if ($pengajuan) {
+            $pengajuan->loadMissing('yudisium');
             $tahap = $pengajuan->yudisium?->tahap;
             $tahapVal = $tahap instanceof TahapYudisium ? $tahap->value : (string) ($tahap ?? '');
-            if (! in_array($tahapVal, [TahapYudisium::Persiapan->value, TahapYudisium::RevisiMahasiswa->value], true)) {
+            if ($tahapVal !== '' && ! in_array($tahapVal, [TahapYudisium::Persiapan->value, TahapYudisium::RevisiMahasiswa->value], true)) {
                 return back()->withErrors(['judul_skripsi' => 'Isian tidak dapat diubah atau dikirim pada tahap ini.']);
             }
         }
@@ -161,9 +166,11 @@ class YudisiumMahasiswaController extends Controller
             'no_hp' => $validated['no_hp'] ?? $user->no_wa,
         ]);
 
-        $pengajuan = $this->pengajuanService->simpanDraf($user, $layanan, $dataForm, $pengajuan);
-        $this->yudisiumService->daftarkanYudisium($pengajuan, $dataForm, $user);
-        $this->yudisiumService->kirimKePa($pengajuan->fresh(['yudisium', 'layanan', 'berkas']), $user);
+        DB::transaction(function () use ($user, $layanan, $dataForm, $pengajuan): void {
+            $pengajuanTersimpan = $this->pengajuanService->simpanDraf($user, $layanan, $dataForm, $pengajuan);
+            $this->yudisiumService->daftarkanYudisium($pengajuanTersimpan, $dataForm, $user);
+            $this->yudisiumService->kirimKePa($pengajuanTersimpan->fresh(['yudisium', 'layanan', 'berkas']), $user);
+        });
 
         return back()->with('status', 'Data yudisium berhasil dikirim ke Dosen PA untuk Surat Persetujuan Yudisium.');
     }
@@ -191,6 +198,8 @@ class YudisiumMahasiswaController extends Controller
 
     public function pilihTurnitin(Request $request, Pengajuan $pengajuan): RedirectResponse
     {
+        abort_unless((int) $pengajuan->user_id === (int) $request->user()->id, 403, 'Anda tidak berwenang mengubah pengajuan yudisium ini.');
+
         $validated = $request->validate([
             'pengajuan_turnitin_id' => ['required', 'string'],
         ]);

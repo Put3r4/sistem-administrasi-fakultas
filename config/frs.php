@@ -142,4 +142,16 @@ return [
         'ingat_saya_hari' => (int) env('FRS_INGAT_SAYA_HARI', 7),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Reverse Proxy Terpercaya (HTTPS / TLS Termination)
+    |--------------------------------------------------------------------------
+    |
+    | Daftar IP reverse proxy (Nginx/Cloudflare) yang dipercaya mengirim header
+    | X-Forwarded-Proto/For agar deteksi HTTPS dan HSTS bekerja tepat.
+    |
+    */
+
+    'trusted_proxies' => env('TRUSTED_PROXIES', '127.0.0.1,::1'),
+
 ];

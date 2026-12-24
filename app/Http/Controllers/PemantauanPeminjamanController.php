@@ -50,7 +50,10 @@ class PemantauanPeminjamanController extends Controller
         // Query Ruangan
         $queryRuangan = PeminjamanRuangan::with(['user', 'ruangan', 'details.ruangan']);
         if (! $isStafFakultas && $isKalab) {
-            $queryRuangan->whereIn('ruangan_id', $kalabRuanganIds);
+            $queryRuangan->where(function ($q) use ($kalabRuanganIds): void {
+                $q->whereIn('ruangan_id', $kalabRuanganIds)
+                    ->orWhereHas('details', fn ($dq) => $dq->whereIn('ruangan_id', $kalabRuanganIds));
+            });
         }
 
         if ($filterStatus) {
@@ -172,8 +175,9 @@ class PemantauanPeminjamanController extends Controller
     /**
      * Tampilkan detail peminjaman ruangan beserta riwayat status dan bahan audit.
      */
-    public function showRuangan(PeminjamanRuangan $peminjaman): View
+    public function showRuangan(Request $request, PeminjamanRuangan $peminjaman): View
     {
+        $this->pastikanAksesPemantauan($request->user());
         Gate::authorize('view', $peminjaman);
 
         $peminjaman->load(['user', 'ruangan.prodis', 'details.ruangan', 'suratPengantar', 'disetujuiOleh', 'dokumen', 'selfieSelesai']);
@@ -188,8 +192,9 @@ class PemantauanPeminjamanController extends Controller
     /**
      * Tampilkan detail peminjaman inventaris beserta riwayat status, sirkulasi, dan kondisi barang.
      */
-    public function showInventaris(PeminjamanInventaris $peminjaman): View
+    public function showInventaris(Request $request, PeminjamanInventaris $peminjaman): View
     {
+        $this->pastikanAksesPemantauan($request->user());
         Gate::authorize('view', $peminjaman);
 
         $peminjaman->load(['user', 'details.inventaris.ruangan', 'details.kelengkapan', 'suratPengantar', 'disetujuiOleh', 'petugasSerahTerima', 'petugasPengembalian', 'dokumen', 'selfieMulai', 'selfieSelesai']);
@@ -199,6 +204,24 @@ class PemantauanPeminjamanController extends Controller
             'peminjaman' => $peminjaman,
             'riwayat' => $riwayat,
         ]);
+    }
+
+    /**
+     * Pastikan hanya staf fakultas, pimpinan, atau Kepala Lab aktif yang mengakses halaman pemantauan internal.
+     */
+    protected function pastikanAksesPemantauan(mixed $user): void
+    {
+        $isStafFakultas = $user && $user->punyaPeran([
+            PeranKode::SuperAdmin,
+            PeranKode::AdminFakultas,
+            PeranKode::Dekan,
+            PeranKode::WakilDekan,
+        ]);
+        $isKalab = $user && $user->punyaPeran(PeranKode::Dosen) && $user->apakahKepalaLabAktif();
+
+        if (! $isStafFakultas && ! $isKalab) {
+            abort(403, 'Akses ditolak. Anda tidak berwenang memantau sirkulasi peminjaman.');
+        }
     }
 
     /**

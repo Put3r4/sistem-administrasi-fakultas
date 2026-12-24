@@ -335,18 +335,40 @@ class PengajuanService
 
                 $pengajuan->loadMissing('yudisium');
                 if ($pengajuan->yudisium) {
-                    $dataForm['judul_skripsi'] = filled($dataForm['judul_skripsi'] ?? null)
-                        ? $dataForm['judul_skripsi']
-                        : ($pengajuan->yudisium->judul_skripsi_id ?? null);
-                    $dataForm['judul_skripsi_en'] = filled($dataForm['judul_skripsi_en'] ?? null)
-                        ? $dataForm['judul_skripsi_en']
-                        : ($pengajuan->yudisium->judul_skripsi_en ?? null);
-                    $dataForm['nilai_ta'] = filled($dataForm['nilai_ta'] ?? null)
-                        ? $dataForm['nilai_ta']
-                        : ($pengajuan->yudisium->nilai_ta ?? null);
-                    $dataForm['ukuran_toga'] = filled($dataForm['ukuran_toga'] ?? null)
-                        ? $dataForm['ukuran_toga']
-                        : ($pengajuan->yudisium->ukuran_toga ?? null);
+                    $tahapYud = $pengajuan->yudisium->tahap instanceof TahapYudisium
+                        ? $pengajuan->yudisium->tahap->value
+                        : (string) ($pengajuan->yudisium->tahap ?? TahapYudisium::Persiapan->value);
+                    $terkunciPaKaprodi = $tahapYud === TahapYudisium::SiapDiajukan->value
+                        || $pengajuan->yudisium->status_pa === 'Disetujui';
+
+                    if ($terkunciPaKaprodi) {
+                        $dataFormTersimpan = is_array($pengajuan->snapshot_data['data_form'] ?? null)
+                            ? $pengajuan->snapshot_data['data_form']
+                            : [];
+                        $dataForm['judul_skripsi'] = $pengajuan->yudisium->judul_skripsi_id ?? ($dataFormTersimpan['judul_skripsi'] ?? null);
+                        $dataForm['judul_skripsi_en'] = $pengajuan->yudisium->judul_skripsi_en ?? ($dataFormTersimpan['judul_skripsi_en'] ?? null);
+                        $dataForm['nilai_ta'] = $pengajuan->yudisium->nilai_ta ?? ($dataFormTersimpan['nilai_ta'] ?? null);
+                        $dataForm['ukuran_toga'] = $pengajuan->yudisium->ukuran_toga ?? ($dataFormTersimpan['ukuran_toga'] ?? null);
+
+                        foreach (['pembimbing_nama', 'penguji_1_nama', 'penguji_2_nama'] as $kolomDosen) {
+                            if (filled($dataFormTersimpan[$kolomDosen] ?? null)) {
+                                $dataForm[$kolomDosen] = $dataFormTersimpan[$kolomDosen];
+                            }
+                        }
+                    } else {
+                        $dataForm['judul_skripsi'] = filled($dataForm['judul_skripsi'] ?? null)
+                            ? $dataForm['judul_skripsi']
+                            : ($pengajuan->yudisium->judul_skripsi_id ?? null);
+                        $dataForm['judul_skripsi_en'] = filled($dataForm['judul_skripsi_en'] ?? null)
+                            ? $dataForm['judul_skripsi_en']
+                            : ($pengajuan->yudisium->judul_skripsi_en ?? null);
+                        $dataForm['nilai_ta'] = filled($dataForm['nilai_ta'] ?? null)
+                            ? $dataForm['nilai_ta']
+                            : ($pengajuan->yudisium->nilai_ta ?? null);
+                        $dataForm['ukuran_toga'] = filled($dataForm['ukuran_toga'] ?? null)
+                            ? $dataForm['ukuran_toga']
+                            : ($pengajuan->yudisium->ukuran_toga ?? null);
+                    }
                 }
             }
 

@@ -99,7 +99,11 @@ class PeminjamanRuanganPolicy
                 $ruangs = collect([$peminjaman->ruangan]);
             }
 
-            return $ruangs->contains(fn ($r) => $user->isKepalaLabUntukRuangan($r));
+            if ($ruangs->isEmpty()) {
+                return false;
+            }
+
+            return $ruangs->every(fn ($r) => $user->isKepalaLabUntukRuangan($r));
         }
 
         return false;

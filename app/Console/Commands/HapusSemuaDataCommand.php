@@ -39,6 +39,12 @@ class HapusSemuaDataCommand extends Command
      */
     public function handle(): int
     {
+        if (app()->isProduction()) {
+            $this->error('DITOLAK: Perintah frs:hapus-semua dilarang dijalankan di lingkungan production.');
+
+            return Command::FAILURE;
+        }
+
         $terapkan = (bool) $this->option('terapkan');
         $paksa = (bool) $this->option('paksa');
         $kosongTotal = (bool) $this->option('kosong-total');
@@ -103,27 +109,47 @@ class HapusSemuaDataCommand extends Command
         $this->info("\nMemulai proses pembersihan total...");
 
         // EKSEKUSI PEMBERSIHAN (TRUNCATE secara langsung tanpa transaksi karena DDL di MySQL memicu implicit commit)
-        DB::statement('SET FOREIGN_KEY_CHECKS=0;');
+        $driver = DB::getDriverName();
+        if ($driver === 'mysql' || $driver === 'mariadb') {
+            DB::statement('SET FOREIGN_KEY_CHECKS=0;');
+        } elseif ($driver === 'sqlite') {
+            DB::statement('PRAGMA foreign_keys = OFF;');
+        }
 
         $tabelDibersihkan = [
             'linimasa_pengajuan',
             'status_persyaratan_pengajuan',
             'anggota_kelompok_pengajuan',
             'catatan_internal',
+            'penilaian_persyaratan_pa',
             'pendaftaran_yudisium',
             'persetujuan_dosen_pa_yudisium',
             'peminjaman_gedung',
+            'kelengkapan_peminjaman_inventaris',
             'detail_peminjaman_inventaris',
+            'detail_peminjaman_ruangan',
             'riwayat_peminjaman',
             'peminjaman_inventaris',
             'peminjaman_ruangan',
+            'riwayat_tagihan_mahasiswa',
+            'tagihan_mahasiswa',
+            'tagihan_prodi',
+            'item_tagihan',
+            'tagihan',
+            'cuti_mahasiswa',
+            'item_permohonan_perubahan_data',
+            'permohonan_perubahan_data',
+            'ormawa_riwayat',
+            'ormawa_dokumen',
+            'ormawa',
             'prestasi_riwayat',
             'prestasi_mahasiswa',
             'dokumen',
+            'berkas_profil',
             'berkas',
             'pengajuan',
             'notifications',
-            'audit_logs',
+            'audit_log',
             'relasi_akademik',
             'jabatan_dosen',
             'profil_pejabat',
@@ -150,7 +176,11 @@ class HapusSemuaDataCommand extends Command
             DB::table('penghitung_nomor_tiket')->update(['nomor_terakhir' => 0]);
         }
 
-        DB::statement('SET FOREIGN_KEY_CHECKS=1;');
+        if ($driver === 'mysql' || $driver === 'mariadb') {
+            DB::statement('SET FOREIGN_KEY_CHECKS=1;');
+        } elseif ($driver === 'sqlite') {
+            DB::statement('PRAGMA foreign_keys = ON;');
+        }
 
         // Bersihkan berkas fisik dokumen private PDF
         if (! $tanpaBerkas && File::isDirectory($storageDokumen)) {

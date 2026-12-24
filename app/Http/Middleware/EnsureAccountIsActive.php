@@ -25,7 +25,7 @@ class EnsureAccountIsActive
         }
 
         // 1. Akun Super Admin tidak pernah kedaluwarsa
-        if ($user->punyaPeran('super_admin')) {
+        if ($user->punyaPeranDiDb('super_admin')) {
             return $next($request);
         }
 

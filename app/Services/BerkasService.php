@@ -842,18 +842,18 @@ class BerkasService
 
             $berkasSebelumnyaId = $berkasSebelumnya instanceof Berkas ? (int) $berkasSebelumnya->id : null;
 
-            $this->pangkasKeMaksimalDuaBerkas(
-                kandidat: $berkasEksisting,
-                berkasAktifId: (int) $berkasBaru->id,
-                berkasSebelumnyaId: $berkasSebelumnyaId,
-            );
-
             $idsDipertahankan = array_values(array_filter([(int) $berkasBaru->id, $berkasSebelumnyaId]));
             BerkasProfil::query()
                 ->where('user_id', $user->id)
                 ->where('jenis', $jenisBerkas->value)
                 ->whereNotIn('berkas_id', $idsDipertahankan)
                 ->delete();
+
+            $this->pangkasKeMaksimalDuaBerkas(
+                kandidat: $berkasEksisting,
+                berkasAktifId: (int) $berkasBaru->id,
+                berkasSebelumnyaId: $berkasSebelumnyaId,
+            );
 
             return $berkasBaru;
         });
@@ -1059,17 +1059,75 @@ class BerkasService
     }
 
     /**
+     * Periksa apakah berkas masih direferensikan secara aktif oleh tabel non-pengajuan
+     * (profil, peminjaman sarpras, prestasi, perubahan data, tagihan, ormawa, atau penilaian PA).
+     */
+    public function berkasDireferensikanAktif(Berkas $berkas): bool
+    {
+        $id = $berkas->id;
+
+        if (Schema::hasTable('ormawa_dokumen') && OrmawaDokumen::query()->where('berkas_id', $id)->exists()) {
+            return true;
+        }
+
+        if (Schema::hasTable('prestasi_mahasiswa') && PrestasiMahasiswa::query()
+            ->where('berkas_sertifikat_id', $id)
+            ->orWhere('berkas_dokumentasi_id', $id)
+            ->exists()) {
+            return true;
+        }
+
+        if (Schema::hasTable('berkas_profil') && BerkasProfil::query()->where('berkas_id', $id)->exists()) {
+            return true;
+        }
+
+        if (Schema::hasTable('peminjaman_ruangan') && DB::table('peminjaman_ruangan')
+            ->where('surat_pengantar_berkas_id', $id)
+            ->orWhere('selfie_mulai_berkas_id', $id)
+            ->orWhere('selfie_selesai_berkas_id', $id)
+            ->exists()) {
+            return true;
+        }
+
+        if (Schema::hasTable('peminjaman_inventaris') && DB::table('peminjaman_inventaris')
+            ->where('surat_pengantar_berkas_id', $id)
+            ->orWhere('selfie_mulai_berkas_id', $id)
+            ->orWhere('selfie_selesai_berkas_id', $id)
+            ->exists()) {
+            return true;
+        }
+
+        if (Schema::hasTable('permohonan_perubahan_data') && DB::table('permohonan_perubahan_data')
+            ->where('berkas_bukti_id', $id)
+            ->exists()) {
+            return true;
+        }
+
+        if (Schema::hasTable('tagihan_mahasiswa') && DB::table('tagihan_mahasiswa')
+            ->where('berkas_krs_id', $id)
+            ->orWhere('berkas_bukti_transfer_id', $id)
+            ->orWhere('berkas_bukti_siakad_id', $id)
+            ->exists()) {
+            return true;
+        }
+
+        if (Schema::hasTable('penilaian_persyaratan_pa') && DB::table('penilaian_persyaratan_pa')
+            ->where('berkas_id', $id)
+            ->exists()) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
      * Hapus baris berkas beserta berkas fisiknya secara aman
-     * (tidak menghapus baris yang masih dipakai FK cascade Ormawa/Prestasi
+     * (tidak menghapus baris yang masih direferensikan tabel aktif lain
      * dan tidak menghapus berkas fisik yang masih dirujuk Berkas atau Dokumen lain).
      */
     public function hapusBerkasInternal(Berkas $berkas): bool
     {
-        if (Schema::hasTable('ormawa_dokumen') && OrmawaDokumen::query()->where('berkas_id', $berkas->id)->exists()) {
-            return false;
-        }
-
-        if (Schema::hasTable('prestasi_mahasiswa') && PrestasiMahasiswa::query()->where('berkas_sertifikat_id', $berkas->id)->exists()) {
+        if ($this->berkasDireferensikanAktif($berkas)) {
             return false;
         }
 
@@ -1237,15 +1295,18 @@ class BerkasService
     }
 
     /**
-     * Bersihkan berkas draf yatim (berkas draf tanpa pengajuan yang lebih tua dari X hari).
+     * Bersihkan berkas draf yatim (hanya berkas persyaratan/pengajuan tanpa pengajuan yang lebih tua dari X hari
+     * dan tidak direferensikan oleh entitas aktif mana pun).
      */
     public function bersihkanBerkasYatim(int $hari = 7): int
     {
         $batasWaktu = now()->subDays($hari);
 
         $berkasYatim = Berkas::whereNull('pengajuan_id')
-            ->where('jenis', '!=', JenisBerkas::DokumenOrmawa->value)
-            ->where('jenis', '!=', JenisBerkas::BuktiPembayaranTagihan->value)
+            ->whereIn('jenis', [
+                JenisBerkas::Persyaratan->value,
+                JenisBerkas::Pengajuan->value,
+            ])
             ->where(function ($q): void {
                 $q->whereNull('path_privat')
                     ->orWhere('path_privat', 'not like', 'berkas_privat/tagihan/%');

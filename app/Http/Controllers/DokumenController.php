@@ -143,6 +143,18 @@ class DokumenController extends Controller
      */
     public function indexAdmin(Request $request): View
     {
+        $user = $request->user();
+        abort_unless(
+            $user && $user->punyaPeran([
+                PeranKode::AdminFakultas,
+                PeranKode::SuperAdmin,
+                PeranKode::Dekan,
+                PeranKode::WakilDekan,
+            ]),
+            403,
+            'Anda tidak memiliki wewenang untuk membuka arsip dokumen terbit fakultas.'
+        );
+
         $dokumenList = $this->arsipTersaring($request, [
             'pengajuan.layanan',
             'pengajuan.user.profilMahasiswa',
@@ -167,6 +179,18 @@ class DokumenController extends Controller
      */
     public function indexDekan(Request $request): View
     {
+        $user = $request->user();
+        abort_unless(
+            $user && $user->punyaPeran([
+                PeranKode::Dekan,
+                PeranKode::WakilDekan,
+                PeranKode::AdminFakultas,
+                PeranKode::SuperAdmin,
+            ]),
+            403,
+            'Anda tidak memiliki wewenang untuk membuka arsip dokumen pimpinan.'
+        );
+
         $dokumenList = $this->arsipTersaring($request, [
             'pengajuan.layanan',
             'pengajuan.user.profilMahasiswa',

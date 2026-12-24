@@ -214,6 +214,32 @@ class PembayaranLayananService
     }
 
     /**
+     * Periksa apakah pengajuan termasuk layanan berbayar atau memiliki persyaratan bukti bayar.
+     */
+    public function apakahLayananBerbayar(Pengajuan $pengajuan): bool
+    {
+        $pengajuan->loadMissing(['layanan.persyaratan', 'statusPersyaratan.persyaratan']);
+
+        $kode = $pengajuan->layanan?->kode;
+        $slug = $pengajuan->layanan?->slug;
+
+        if (
+            ($kode !== null && in_array($kode, self::KODE_LAYANAN_FOKUS, true))
+            || ($slug !== null && in_array($slug, self::SLUG_LAYANAN_FOKUS, true))
+        ) {
+            return true;
+        }
+
+        if ($this->temukanStatusSyaratBayar($pengajuan) !== null) {
+            return true;
+        }
+
+        return (bool) $pengajuan->layanan?->persyaratan?->contains(
+            fn (PersyaratanLayanan $p): bool => str_contains((string) ($p->kode_slot ?? ''), 'bayar')
+        );
+    }
+
+    /**
      * Hitung/ambil nominal pembayaran layanan (kolom DB -> snapshot -> kalkulasi bawaan).
      */
     public function nominalPembayaran(Pengajuan $pengajuan): int
@@ -235,9 +261,12 @@ class PembayaranLayananService
             return $nominalForm;
         }
 
-        $totalSks = (int) ($dataForm['total_sks'] ?? 0);
-        if ($totalSks > 0) {
-            return PengajuanService::hitungBiayaRemedial($totalSks);
+        $adalahRemedial = $pengajuan->layanan?->kode === '17_18' || $pengajuan->layanan?->slug === 'remedial';
+        if ($adalahRemedial) {
+            $totalSks = (int) ($dataForm['total_sks'] ?? 0);
+            if ($totalSks > 0) {
+                return PengajuanService::hitungBiayaRemedial($totalSks);
+            }
         }
 
         if ($pengajuan->layanan?->kode === '15_16' || $pengajuan->layanan?->slug === 'yudisium') {

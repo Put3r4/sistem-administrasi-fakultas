@@ -617,7 +617,8 @@ class PengajuanMahasiswaController extends Controller
 
         // Jika membuka draf atau pengajuan ditolak/revisi yang sudah ada
         if ($pengajuan) {
-            Gate::authorize('view', $pengajuan);
+            abort_unless((int) $pengajuan->user_id === (int) $user->id, 403, 'Anda tidak memiliki hak untuk mengakses pengajuan ini.');
+            abort_unless((int) $pengajuan->layanan_id === (int) $layanan->id, 404);
             if (! in_array($pengajuan->status, [StatusPengajuan::Draf, StatusPengajuan::PerluRevisi, StatusPengajuan::Ditolak], true)) {
                 return redirect()->route("{$rutePrefix}.pengajuan.show", $pengajuan->id)
                     ->with('warning', 'Pengajuan ini telah diserahkan dan tidak dapat diubah sebagai draf.');
@@ -838,6 +839,11 @@ class PengajuanMahasiswaController extends Controller
         $user = Auth::user();
         Gate::authorize('create', [Pengajuan::class, $layanan]);
 
+        if ($pengajuan) {
+            Gate::authorize('update', $pengajuan);
+            abort_unless((int) $pengajuan->layanan_id === (int) $layanan->id, 404);
+        }
+
         $bersihkanFile = function ($data) use (&$bersihkanFile) {
             if (! is_array($data)) {
                 return $data instanceof UploadedFile ? null : $data;
@@ -857,7 +863,14 @@ class PengajuanMahasiswaController extends Controller
 
         $draf = $this->pengajuanService->simpanDraf($user, $layanan, $dataForm, $pengajuan);
         if ($layanan->kode === '15_16') {
-            $this->yudisiumService->daftarkanYudisium($draf, $dataForm, $user);
+            $draf->loadMissing('yudisium');
+            $tahapYudisium = $draf->yudisium?->tahap;
+            $tahapVal = $tahapYudisium instanceof TahapYudisium
+                ? $tahapYudisium->value
+                : (string) ($tahapYudisium ?? TahapYudisium::Persiapan->value);
+            if ($draf->yudisium === null || in_array($tahapVal, [TahapYudisium::Persiapan->value, TahapYudisium::RevisiMahasiswa->value], true)) {
+                $this->yudisiumService->daftarkanYudisium($draf, $dataForm, $user);
+            }
         }
         $rutePrefix = ($this->isKonteksDosen($user) || $layanan->kelompok === 'dosen')
             ? 'dasbor.dosen'
@@ -874,6 +887,11 @@ class PengajuanMahasiswaController extends Controller
     {
         $user = Auth::user();
         Gate::authorize('create', [Pengajuan::class, $layanan]);
+
+        if ($pengajuan) {
+            Gate::authorize('update', $pengajuan);
+            abort_unless((int) $pengajuan->layanan_id === (int) $layanan->id, 404);
+        }
 
         $bersihkanFile = function ($data) use (&$bersihkanFile) {
             if (! is_array($data)) {

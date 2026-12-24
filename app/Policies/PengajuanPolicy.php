@@ -169,7 +169,8 @@ class PengajuanPolicy
         }
 
         // Kaprodi prodi pemohon
-        if ($user->punyaPeran(PeranKode::Dosen) && $user->dosenBerjabatan()) {
+        $pemohon = $pengajuan->user;
+        if ($user->punyaPeran(PeranKode::Dosen) && $pemohon && $user->apakahKaprodiDari($pemohon)) {
             return true;
         }
 
