@@ -124,7 +124,13 @@
                             </td>
                             <td class="px-4 py-3.5 text-xs max-w-md">
                                 <div class="font-semibold text-[#191919] line-clamp-2">{{ $yud->judul_skripsi_id ?? '-' }}</div>
-                                <div class="text-[11px] text-neutral-500 mt-0.5">Nilai Tugas Akhir: <strong>{{ $yud->nilai_ta ?? '-' }}</strong></div>
+                                <div class="text-xs text-carbon-muted mt-0.5 tabular-nums">
+                                    Nilai Tugas Akhir: <strong class="text-carbon">{{ \App\Models\PendaftaranYudisium::labelNilaiTa($yud->nilai_ta) }}</strong>
+                                    @if($yud->ipk_riil !== null || $yud->sks_riil !== null)
+                                        &bull; IPK {{ $yud->ipk_riil !== null ? number_format((float) $yud->ipk_riil, 2, '.', '') : '-' }}
+                                        &bull; {{ $yud->sks_riil !== null ? $yud->sks_riil.' SKS' : '-' }}
+                                    @endif
+                                </div>
                             </td>
                             <td class="px-4 py-3.5 whitespace-nowrap">
                                 @if($yud->status_pa === 'Disetujui')

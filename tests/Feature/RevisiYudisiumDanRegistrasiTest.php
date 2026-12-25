@@ -381,7 +381,7 @@ class RevisiYudisiumDanRegistrasiTest extends TestCase
         $yudisiumService->putusPa($pengajuan->fresh(['yudisium']), $pa, $checklist, true, null);
         $this->assertSame(TahapYudisium::MenungguKaprodi, $pengajuan->fresh('yudisium')->yudisium->tahap);
 
-        $yudisiumService->putusKaprodi($pengajuan->fresh(['yudisium', 'user', 'layanan.persyaratan']), $kaprodi, true, null);
+        $yudisiumService->putusKaprodi($pengajuan->fresh(['yudisium', 'user', 'layanan.persyaratan']), $kaprodi, true, 'Transkrip dan persyaratan yudisium telah diverifikasi dan sesuai.');
         $this->assertSame(TahapYudisium::SiapDiajukan, $pengajuan->fresh('yudisium')->yudisium->tahap);
 
         $pengajuan->update([
@@ -546,6 +546,7 @@ class RevisiYudisiumDanRegistrasiTest extends TestCase
             ->post(route('dasbor.dosen.tugas.yudisium.putus-kaprodi', $pengajuan->id), [
                 'keputusan' => 'setujui',
                 'konfirmasi_kaprodi' => '1',
+                'catatan' => 'Transkrip nilai, IPK, dan SKS sesuai persyaratan yudisium.',
             ])
             ->assertRedirect()
             ->assertSessionDoesntHaveErrors();

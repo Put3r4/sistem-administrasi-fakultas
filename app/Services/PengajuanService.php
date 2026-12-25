@@ -16,6 +16,7 @@ use App\Models\FiturProdi;
 use App\Models\Layanan;
 use App\Models\LinimasaPengajuan;
 use App\Models\Ormawa;
+use App\Models\PendaftaranYudisium;
 use App\Models\Pengajuan;
 use App\Models\PeriodeAkademik;
 use App\Models\StatusPersyaratanPengajuan;
@@ -560,7 +561,17 @@ class PengajuanService
                     }
 
                     // Validasi isian terhadap aturan kolom (tipe, panjang, rentang angka, tanggal, pilihan)
-                    $pesanAturan = $kolom->tipe_kolom === TipeKolom::OtomatisDariAkun ? null : $kolom->pesanGalatAturan($val);
+                    // Izinkan nilai_ta lama (skala angka) yang sudah disetujui PA/Kaprodi sebelum migrasi dropdown mutu.
+                    $adalahNilaiTaLamaTerkunci = ($layanan->kode === '15_16' || $layanan->slug === 'yudisium')
+                        && $field === 'nilai_ta'
+                        && $pengajuan->yudisium !== null
+                        && ($pengajuan->yudisium->status_pa === 'Disetujui' || $pengajuan->yudisium->status_kaprodi === 'Disetujui')
+                        && (string) $val === (string) ($pengajuan->yudisium->nilai_ta ?? '')
+                        && PendaftaranYudisium::konversiNilaiTaAngka($val) !== null;
+
+                    $pesanAturan = ($kolom->tipe_kolom === TipeKolom::OtomatisDariAkun || $adalahNilaiTaLamaTerkunci)
+                        ? null
+                        : $kolom->pesanGalatAturan($val);
                     if ($pesanAturan !== null) {
                         $errors[$field] = $pesanAturan;
                     }

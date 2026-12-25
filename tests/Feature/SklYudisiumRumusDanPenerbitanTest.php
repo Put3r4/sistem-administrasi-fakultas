@@ -97,20 +97,17 @@ class SklYudisiumRumusDanPenerbitanTest extends TestCase
 
     public function test_rumus_estimasi_ipk_kumulatif_memperhitungkan_bobot_enam_sks_tugas_akhir(): void
     {
-        // ((2.45 * (144 - 6)) + (3.7 * 6)) / 144 = 360.30 / 144 = 2.502... -> 2.50
-        $this->assertSame(2.50, PendaftaranYudisium::hitungEstimasiIpkKumulatif(2.45, '3.7', 144));
-        // ((3.20 * (148 - 6)) + (4.00 * 6)) / 148 = 478.40 / 148 = 3.232... -> 3.23
-        $this->assertSame(3.23, PendaftaranYudisium::hitungEstimasiIpkKumulatif(3.20, '4.00', 148));
-        // ((3.00 * (150 - 6)) + (4.00 * 6)) / 150 = 456.00 / 150 = 3.04
-        $this->assertSame(3.04, PendaftaranYudisium::hitungEstimasiIpkKumulatif(3.00, '4.00', 150));
-        // Konversi huruf mutu lama: ((3.50 * 138) + (4.00 * 6)) / 144 = 507.00 / 144 = 3.5208... -> 3.52
-        $this->assertSame(3.52, PendaftaranYudisium::hitungEstimasiIpkKumulatif(3.50, 'A', 144));
+        // IPK Riil transkrip sudah termasuk nilai Tugas Akhir sehingga langsung dipakai tanpa pengurangan 6 SKS
+        $this->assertSame(2.45, PendaftaranYudisium::hitungEstimasiIpkKumulatif(2.45, 'A-', 144));
+        $this->assertSame(3.20, PendaftaranYudisium::hitungEstimasiIpkKumulatif(3.20, 'A', 148));
+        $this->assertSame(3.00, PendaftaranYudisium::hitungEstimasiIpkKumulatif(3.00, 'A', 150));
+        $this->assertSame(3.50, PendaftaranYudisium::hitungEstimasiIpkKumulatif(3.50, 'A', 144));
         $this->assertSame(3.40, PendaftaranYudisium::hitungEstimasiIpkKumulatif(3.40, null, 144));
-        $this->assertNull(PendaftaranYudisium::hitungEstimasiIpkKumulatif(2.45, '3.70', 6));
-        $this->assertNull(PendaftaranYudisium::hitungEstimasiIpkKumulatif(2.45, '3.70', null));
+        $this->assertSame(2.45, PendaftaranYudisium::hitungEstimasiIpkKumulatif(2.45, '3.70', 6));
+        $this->assertSame(2.45, PendaftaranYudisium::hitungEstimasiIpkKumulatif(2.45, '3.70', null));
         $this->assertNull(PendaftaranYudisium::hitungEstimasiIpkKumulatif(null, '3.70', 144));
-        $this->assertSame(2.00, PendaftaranYudisium::hitungEstimasiIpkKumulatif(2.00, '2.00', 144));
-        $this->assertSame(4.00, PendaftaranYudisium::hitungEstimasiIpkKumulatif(4.00, '4.00', 144));
+        $this->assertSame(2.00, PendaftaranYudisium::hitungEstimasiIpkKumulatif(2.00, 'B', 144));
+        $this->assertSame(4.00, PendaftaranYudisium::hitungEstimasiIpkKumulatif(4.00, 'A', 144));
     }
 
     public function test_halaman_detail_admin_menampilkan_rumus_ipk_pratinjau_live_dan_tombol_setujui_terbitkan_skl(): void
@@ -118,7 +115,7 @@ class SklYudisiumRumusDanPenerbitanTest extends TestCase
         $pengajuan = $this->buatPengajuanYudisium([
             'ipk_riil' => 3.20,
             'sks_riil' => 148,
-            'nilai_ta' => '4.00',
+            'nilai_ta' => 'A',
             'status_pa' => 'Disetujui',
             'status_kaprodi' => 'Disetujui',
         ]);
@@ -127,19 +124,21 @@ class SklYudisiumRumusDanPenerbitanTest extends TestCase
             ->get(route('dasbor.admin-fakultas.antrean.show', $pengajuan->id));
 
         $response->assertOk();
-        $response->assertSee('value="3.23"', false);
+        $response->assertSee('value="3.20"', false);
         $response->assertSee('value="148"', false);
         $response->assertDontSee('Rumus bobot SKS:', false);
         $response->assertDontSee('Bawaan SKS Riil', false);
         $response->assertDontSee('Tanggal penetapan kelulusan / sidang yudisium pada SKL.', false);
-        $response->assertSee('Sudah termasuk TA 6 SKS', false);
-        $response->assertSee('Belum termasuk nilai TA', false);
-        $response->assertSee('Bobot 6 SKS', false);
+        $response->assertSee('Sudah termasuk nilai Tugas Akhir', false);
+        $response->assertSee('Minimal 144 SKS (sudah termasuk TA)', false);
+        $response->assertSee('Rasio nilai mutu resmi (minimal B)', false);
+        $response->assertDontSee('Belum termasuk nilai TA', false);
+        $response->assertDontSee('Bobot 6 SKS', false);
         $response->assertSee('Pratinjau Isian SKL Akhir', false);
         $response->assertSee('Pratinjau PDF SKL', false);
         $response->assertSee('Setujui &amp; Terbitkan SKL', false);
         $response->assertSee('Simpan Data Kelulusan', false);
-        $response->assertSee('pratinjau?ipk=3.23', false);
+        $response->assertSee('pratinjau?ipk=3.20', false);
     }
 
     public function test_tombol_setujui_terbitkan_skl_dinonaktifkan_bila_kaprodi_belum_menyetujui(): void

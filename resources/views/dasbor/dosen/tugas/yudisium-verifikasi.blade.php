@@ -78,21 +78,29 @@
                 <dt class="text-xs font-semibold text-neutral-500">Judul Skripsi (EN)</dt>
                 <dd class="mt-1 font-medium text-[#191919] leading-relaxed">{{ filled($py?->judul_skripsi_en) ? $py->judul_skripsi_en : '-' }}</dd>
             </div>
-            <div class="p-3.5 rounded-xl bg-[#F0EDE8]/40 border border-[#C9C5BE]">
-                <dt class="text-xs font-semibold text-neutral-500">Nilai Tugas Akhir</dt>
-                <dd class="mt-1 font-semibold text-[#191919] tabular-nums">{{ $py?->nilai_ta ?? '-' }}</dd>
+            <div class="p-3.5 rounded-xl bg-carrara/40 border border-slate-warm">
+                <dt class="text-xs font-semibold text-carbon-muted">Nilai Tugas Akhir</dt>
+                <dd class="mt-1 font-semibold text-carbon tabular-nums">{{ \App\Models\PendaftaranYudisium::labelNilaiTa($py?->nilai_ta) }}</dd>
             </div>
-            <div class="p-3.5 rounded-xl bg-[#F0EDE8]/40 border border-[#C9C5BE]">
-                <dt class="text-xs font-semibold text-neutral-500">Ukuran Toga</dt>
-                <dd class="mt-1 font-semibold text-[#191919]">{{ $py?->ukuran_toga ?? '-' }}</dd>
+            <div class="p-3.5 rounded-xl bg-carrara/40 border border-slate-warm">
+                <dt class="text-xs font-semibold text-carbon-muted">Ukuran Toga</dt>
+                <dd class="mt-1 font-semibold text-carbon">{{ $py?->ukuran_toga ?? '-' }}</dd>
             </div>
-            <div class="p-3.5 rounded-xl bg-[#F0EDE8]/40 border border-[#C9C5BE]">
-                <dt class="text-xs font-semibold text-neutral-500">Keputusan PA</dt>
-                <dd class="mt-1 font-semibold text-[#191919]">{{ $py?->status_pa ?? '-' }}</dd>
+            <div class="p-3.5 rounded-xl bg-carrara/40 border border-slate-warm">
+                <dt class="text-xs font-semibold text-carbon-muted">IPK Riil (Transkrip)</dt>
+                <dd class="mt-1 font-semibold text-carbon tabular-nums">{{ $py?->ipk_riil !== null ? number_format((float) $py->ipk_riil, 2, '.', '') : 'Belum dicatat PA' }}</dd>
             </div>
-            <div class="p-3.5 rounded-xl bg-[#F0EDE8]/40 border border-[#C9C5BE]">
-                <dt class="text-xs font-semibold text-neutral-500">Keputusan Kaprodi</dt>
-                <dd class="mt-1 font-semibold text-[#191919]">{{ $py?->status_kaprodi ?? '-' }}</dd>
+            <div class="p-3.5 rounded-xl bg-carrara/40 border border-slate-warm">
+                <dt class="text-xs font-semibold text-carbon-muted">SKS Riil (Syarat ≥ 144 SKS)</dt>
+                <dd class="mt-1 font-semibold text-carbon tabular-nums">{{ $py?->sks_riil !== null ? $py->sks_riil.' SKS' : 'Belum dicatat PA' }}</dd>
+            </div>
+            <div class="p-3.5 rounded-xl bg-carrara/40 border border-slate-warm">
+                <dt class="text-xs font-semibold text-carbon-muted">Keputusan PA</dt>
+                <dd class="mt-1 font-semibold text-carbon">{{ $py?->status_pa ?? '-' }}</dd>
+            </div>
+            <div class="p-3.5 rounded-xl bg-carrara/40 border border-slate-warm">
+                <dt class="text-xs font-semibold text-carbon-muted">Keputusan Kaprodi</dt>
+                <dd class="mt-1 font-semibold text-carbon">{{ $py?->status_kaprodi ?? '-' }}</dd>
             </div>
         </dl>
         @php
@@ -195,13 +203,13 @@
                     <dt class="text-[#66625C]">Waktu Persetujuan PA</dt>
                     <dd class="mt-0.5 font-semibold text-[#191919] tabular-nums">{{ $py?->ttd_pa_waktu ? $py->ttd_pa_waktu->copy()->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-' }}</dd>
                 </div>
-                <div class="p-3 rounded-xl bg-[#F0EDE8]/40 border border-[#C9C5BE]">
-                    <dt class="text-[#66625C]">IPK Riil</dt>
-                    <dd class="mt-0.5 font-bold text-[#191919] tabular-nums">{{ $py?->ipk_riil !== null ? number_format((float) $py->ipk_riil, 2, '.', '') : '-' }}</dd>
+                <div class="p-3 rounded-xl bg-carrara/40 border border-slate-warm">
+                    <dt class="text-carbon-muted">IPK Riil (Sudah Termasuk TA)</dt>
+                    <dd class="mt-0.5 font-bold text-carbon tabular-nums">{{ $py?->ipk_riil !== null ? number_format((float) $py->ipk_riil, 2, '.', '') : '-' }}</dd>
                 </div>
-                <div class="p-3 rounded-xl bg-[#F0EDE8]/40 border border-[#C9C5BE]">
-                    <dt class="text-[#66625C]">SKS Riil</dt>
-                    <dd class="mt-0.5 font-bold text-[#191919] tabular-nums">{{ $py?->sks_riil ?? '-' }}</dd>
+                <div class="p-3 rounded-xl bg-carrara/40 border border-slate-warm">
+                    <dt class="text-carbon-muted">SKS Riil (Minimal 144 SKS)</dt>
+                    <dd class="mt-0.5 font-bold text-carbon tabular-nums">{{ $py?->sks_riil !== null ? $py->sks_riil.' SKS' : '-' }}</dd>
                 </div>
             </dl>
             <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#403E3B]">
@@ -287,18 +295,27 @@
                             @enderror
                         </div>
 
+                        @php
+                            $opsiNilaiTaKaprodi = \App\Models\PendaftaranYudisium::opsiDropdownNilaiTa();
+                            $nilaiTaTerpilihKaprodi = (string) old('nilai_ta', $py?->nilai_ta ?? '');
+                            $nilaiTaTerpilihKaprodiNormal = strtoupper(trim($nilaiTaTerpilihKaprodi));
+                            $adalahNilaiTaLama = $nilaiTaTerpilihKaprodiNormal !== '' && ! array_key_exists($nilaiTaTerpilihKaprodiNormal, $opsiNilaiTaKaprodi);
+                        @endphp
                         <div class="space-y-1">
-                            <label for="kaprodi_nilai_ta" class="block font-semibold text-carbon">Nilai Tugas Akhir</label>
-                            <input
+                            <label for="kaprodi_nilai_ta" class="block font-semibold text-carbon">Nilai Tugas Akhir (Minimal B)</label>
+                            <select
                                 id="kaprodi_nilai_ta"
                                 name="nilai_ta"
-                                type="text"
-                                maxlength="10"
-                                autocomplete="off"
-                                placeholder="Contoh: 3.75 atau A"
-                                value="{{ old('nilai_ta', $py?->nilai_ta ?? '') }}"
-                                class="w-full min-h-[44px] px-3 py-2 rounded-xl border {{ $errors->has('nilai_ta') ? 'border-status-danger bg-status-danger-bg/20' : 'border-slate-warm bg-surface' }} text-sm text-carbon tabular-nums"
+                                class="w-full min-h-[44px] px-3 py-2 rounded-xl border {{ $errors->has('nilai_ta') ? 'border-status-danger bg-status-danger-bg/20' : 'border-slate-warm bg-surface' }} text-sm text-carbon"
                             >
+                                <option value="">Pertahankan nilai saat ini</option>
+                                @if($adalahNilaiTaLama)
+                                    <option value="{{ $nilaiTaTerpilihKaprodi }}" selected>{{ \App\Models\PendaftaranYudisium::labelNilaiTa($nilaiTaTerpilihKaprodi) }} (Data Lama)</option>
+                                @endif
+                                @foreach($opsiNilaiTaKaprodi as $kodeNilai => $labelNilai)
+                                    <option value="{{ $kodeNilai }}" @selected($nilaiTaTerpilihKaprodiNormal === $kodeNilai)>{{ $labelNilai }}</option>
+                                @endforeach
+                            </select>
                             @error('nilai_ta')
                                 <p class="text-xs font-medium text-status-danger">{{ $message }}</p>
                             @enderror
@@ -314,7 +331,19 @@
                     <p class="text-xs font-medium text-status-danger">{{ $message }}</p>
                 @enderror
                 <div class="space-y-1">
-                    <textarea name="catatan" rows="3" class="w-full border {{ $errors->has('catatan') ? 'border-status-danger bg-status-danger-bg/20' : 'border-slate-warm bg-surface' }} rounded-xl p-3 text-sm text-carbon" placeholder="Catatan (wajib saat mengembalikan ke Dosen PA atau ke mahasiswa)">{{ old('catatan') }}</textarea>
+                    <label for="kaprodi_catatan" class="block text-xs font-semibold text-carbon">
+                        Keterangan Hasil Pemeriksaan Kaprodi <span class="text-milano">*</span>
+                    </label>
+                    <textarea
+                        id="kaprodi_catatan"
+                        name="catatan"
+                        rows="3"
+                        required
+                        minlength="3"
+                        class="w-full border {{ $errors->has('catatan') ? 'border-status-danger bg-status-danger-bg/20' : 'border-slate-warm bg-surface' }} rounded-xl p-3 text-sm text-carbon"
+                        placeholder="Contoh: Transkrip nilai, IPK, SKS (≥ 144), dan kelengkapan yudisium telah diperiksa dan sesuai."
+                    >{{ old('catatan') }}</textarea>
+                    <p class="text-xs text-carbon-muted">Wajib diisi sebagai keterangan resmi hasil pemeriksaan Kaprodi untuk semua keputusan (setujui, kembalikan ke Dosen PA, maupun kembalikan ke mahasiswa).</p>
                     @error('catatan')
                         <p class="text-xs font-medium text-status-danger">{{ $message }}</p>
                     @enderror
@@ -341,9 +370,14 @@
         <div class="bg-[#EAF5ED] p-5 rounded-2xl border border-[#B6DFCA] text-sm text-[#1E6B37] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div class="space-y-1">
                 <h2 class="font-bold">Surat Persetujuan Yudisium telah disahkan</h2>
-                <p class="text-xs text-[#1E6B37]/90">
+                <p class="text-xs text-status-success/90">
                     Disetujui Dosen PA dan Ketua Program Studi dengan kode QR terpisah. Berkas telah masuk otomatis ke persyaratan mahasiswa.
                 </p>
+                @if(filled($py?->catatan_kaprodi))
+                    <p class="text-xs text-carbon bg-surface/80 border border-status-success-border rounded-xl px-3 py-2 mt-2">
+                        <strong>Keterangan Pemeriksaan Kaprodi:</strong> {{ $py->catatan_kaprodi }}
+                    </p>
+                @endif
             </div>
             @if($berkasSuratPersetujuan)
                 <div class="flex flex-wrap gap-2 shrink-0">

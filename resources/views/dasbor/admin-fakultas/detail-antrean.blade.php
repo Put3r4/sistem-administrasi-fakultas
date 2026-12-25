@@ -1047,16 +1047,7 @@
                         if (this.ipkRiil === null) {
                             return null;
                         }
-                        if (this.nilaiTa === null) {
-                            return Number(this.ipkRiil).toFixed(2);
-                        }
-                        const totalSks = this.totalSksEfektif();
-                        if (totalSks === null || totalSks <= this.sksTa) {
-                            return null;
-                        }
-                        const sksNonTa = totalSks - this.sksTa;
-                        const hasil = ((Number(this.ipkRiil) * sksNonTa) + (Number(this.nilaiTa) * this.sksTa)) / totalSks;
-                        return Math.min(4, Math.max(2, hasil)).toFixed(2);
+                        return Math.min(4, Math.max(2, Number(this.ipkRiil))).toFixed(2);
                     },
                     urlPratinjauLive() {
                         const params = new URLSearchParams();
@@ -1092,10 +1083,6 @@
                         }));
                     },
                     ubahSks() {
-                        const estimasi = this.ipkRumus();
-                        if (!this.ipkDiubahManual && estimasi !== null) {
-                            this.ipk = estimasi;
-                        }
                         this.kirimPerubahanKePanelLain();
                     },
                     pakaiRumusIpk() {
@@ -1165,19 +1152,19 @@
 
                 <dl class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                     <div class="p-3.5 rounded-xl bg-carrara/50 border border-slate-warm">
-                        <dt class="font-semibold text-carbon-muted">IPK Riil (PA)</dt>
-                        <dd class="mt-1 text-sm font-bold text-carbon tabular-nums">{{ $pendaftaranYudisium->ipk_riil ?? '-' }}</dd>
-                        <dd class="mt-0.5 text-xs text-carbon-muted">Belum termasuk nilai TA</dd>
+                        <dt class="font-semibold text-carbon-muted">IPK Riil (Transkrip PA)</dt>
+                        <dd class="mt-1 text-sm font-bold text-carbon tabular-nums">{{ $pendaftaranYudisium->ipk_riil !== null ? number_format((float) $pendaftaranYudisium->ipk_riil, 2, '.', '') : '-' }}</dd>
+                        <dd class="mt-0.5 text-xs text-carbon-muted">Sudah termasuk nilai Tugas Akhir</dd>
                     </div>
                     <div class="p-3.5 rounded-xl bg-carrara/50 border border-slate-warm">
-                        <dt class="font-semibold text-carbon-muted">SKS Riil (PA)</dt>
+                        <dt class="font-semibold text-carbon-muted">SKS Riil (Transkrip PA)</dt>
                         <dd class="mt-1 text-sm font-bold text-carbon tabular-nums">{{ $pendaftaranYudisium->sks_riil ?? '-' }}</dd>
-                        <dd class="mt-0.5 text-xs text-carbon-muted">Sudah termasuk TA {{ $sksTaYudisium }} SKS</dd>
+                        <dd class="mt-0.5 text-xs text-carbon-muted">Minimal 144 SKS (sudah termasuk TA)</dd>
                     </div>
                     <div class="p-3.5 rounded-xl bg-carrara/50 border border-slate-warm">
                         <dt class="font-semibold text-carbon-muted">Nilai Tugas Akhir</dt>
-                        <dd class="mt-1 text-sm font-bold text-carbon tabular-nums">{{ $pendaftaranYudisium->nilai_ta ?? '-' }}</dd>
-                        <dd class="mt-0.5 text-xs text-carbon-muted">Bobot {{ $sksTaYudisium }} SKS</dd>
+                        <dd class="mt-1 text-sm font-bold text-carbon tabular-nums">{{ \App\Models\PendaftaranYudisium::labelNilaiTa($pendaftaranYudisium->nilai_ta) }}</dd>
+                        <dd class="mt-0.5 text-xs text-carbon-muted">Rasio nilai mutu resmi (minimal B)</dd>
                     </div>
                     <div class="p-3.5 rounded-xl bg-carrara/50 border border-slate-warm">
                         <dt class="font-semibold text-carbon-muted">Ukuran Toga</dt>
@@ -1203,6 +1190,12 @@
                         <dt class="font-semibold text-carbon-muted">Dosen Penguji 2</dt>
                         <dd class="mt-1 font-semibold text-carbon">{{ $pendaftaranYudisium->penguji_2_nama ?? '-' }}</dd>
                     </div>
+                    @if(filled($pendaftaranYudisium->catatan_kaprodi))
+                        <div class="sm:col-span-2 lg:col-span-4 p-3.5 rounded-xl bg-status-info-bg/70 border border-status-info-border">
+                            <dt class="font-semibold text-status-info">Keterangan Hasil Pemeriksaan Kaprodi</dt>
+                            <dd class="mt-1 text-carbon leading-relaxed">{{ $pendaftaranYudisium->catatan_kaprodi }}</dd>
+                        </div>
+                    @endif
                 </dl>
 
                 @if($bolehInputKelulusan)

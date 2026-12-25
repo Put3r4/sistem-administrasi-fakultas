@@ -150,6 +150,9 @@ class YudisiumService
                 }
             }
 
+            $nilaiTaMasuk = $data['nilai_ta'] ?? null;
+            $predikatTaOtomatis = $data['predikat_ta'] ?? ($nilaiTaMasuk !== null ? PendaftaranYudisium::predikatNilaiTa($nilaiTaMasuk) : null);
+
             $nilai = [
                 'dosen_pa_id' => $data['dosen_pa_id'] ?? ($ada ? null : $this->dosenPaDariRelasi($pemohon)),
                 'judul_skripsi_id' => $data['judul_skripsi'] ?? $data['judul_skripsi_id'] ?? null,
@@ -157,8 +160,8 @@ class YudisiumService
                 'pembimbing_nama' => $this->namaDosenYudisium(array_key_exists('pembimbing_nama', $data) ? $data['pembimbing_nama'] : ($ada ? null : $this->pembimbingTugasAkhirDariRelasi($pemohon))),
                 'penguji_1_nama' => $this->namaDosenYudisium($data['penguji_1_nama'] ?? null),
                 'penguji_2_nama' => $this->namaDosenYudisium($data['penguji_2_nama'] ?? null),
-                'nilai_ta' => $data['nilai_ta'] ?? null,
-                'predikat_ta' => $data['predikat_ta'] ?? null,
+                'nilai_ta' => $nilaiTaMasuk,
+                'predikat_ta' => $predikatTaOtomatis,
                 'ukuran_toga' => $data['ukuran_toga'] ?? $data['ukuran_jas'] ?? null,
                 'pesan_kesan' => $data['pesan_kesan'] ?? null,
             ];
@@ -654,11 +657,13 @@ class YudisiumService
         }
 
         $catatanBersih = trim((string) ($catatan ?? ''));
-        if ($aksi !== 'setujui' && $catatanBersih === '') {
+        if ($catatanBersih === '' || mb_strlen($catatanBersih) < 3) {
             throw ValidationException::withMessages([
-                'catatan' => $aksi === 'kembalikan_pa'
-                    ? 'Catatan wajib diisi saat mengembalikan data yudisium ke Dosen PA.'
-                    : 'Catatan wajib diisi saat mengembalikan data yudisium kepada mahasiswa.',
+                'catatan' => match ($aksi) {
+                    'kembalikan_pa' => 'Keterangan hasil pemeriksaan wajib diisi minimal 3 karakter saat mengembalikan data yudisium ke Dosen PA.',
+                    'tolak' => 'Keterangan hasil pemeriksaan wajib diisi minimal 3 karakter saat mengembalikan data yudisium kepada mahasiswa.',
+                    default => 'Keterangan hasil pemeriksaan Kaprodi wajib diisi minimal 3 karakter sebelum menyetujui yudisium.',
+                },
             ]);
         }
 
@@ -702,12 +707,16 @@ class YudisiumService
 
             if (array_key_exists('nilai_ta', $koreksiNilai) && trim((string) ($koreksiNilai['nilai_ta'] ?? '')) !== '') {
                 $nilaiTaBaru = strtoupper(trim((string) $koreksiNilai['nilai_ta']));
-                if (PendaftaranYudisium::konversiNilaiTaAngka($nilaiTaBaru) === null) {
-                    throw ValidationException::withMessages(['nilai_ta' => 'Nilai Tugas Akhir tidak valid.']);
-                }
                 $nilaiTaLama = $pendaftaran->nilai_ta !== null ? strtoupper(trim((string) $pendaftaran->nilai_ta)) : null;
+
                 if ($nilaiTaLama !== $nilaiTaBaru) {
+                    if (! PendaftaranYudisium::apakahNilaiTaMemenuhiBatas($nilaiTaBaru)) {
+                        throw ValidationException::withMessages([
+                            'nilai_ta' => 'Nilai Tugas Akhir minimal B (pilih A, A-, B+, atau B).',
+                        ]);
+                    }
                     $nilaiUpdatePendaftaran['nilai_ta'] = $nilaiTaBaru;
+                    $nilaiUpdatePendaftaran['predikat_ta'] = PendaftaranYudisium::predikatNilaiTa($nilaiTaBaru);
                     $perubahanNilai['nilai_ta'] = ['lama' => $nilaiTaLama, 'baru' => $nilaiTaBaru];
                 }
             }
@@ -799,6 +808,7 @@ class YudisiumService
                     'keputusan' => 'Disetujui',
                     'tahap_berikut' => TahapYudisium::SiapDiajukan->value,
                     'kaprodi_id' => $kaprodi->id,
+                    'catatan' => $catatanBersih,
                     'koreksi_nilai' => $perubahanNilai,
                 ], $kaprodi);
 

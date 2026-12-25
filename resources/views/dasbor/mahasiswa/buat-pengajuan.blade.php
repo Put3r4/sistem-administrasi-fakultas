@@ -422,9 +422,16 @@
                             <dt class="text-[11px] font-semibold text-[#945B00]">Judul (EN)</dt>
                             <dd class="mt-0.5 font-medium text-[#191919] leading-relaxed">{{ $pendaftaranYudisium->judul_skripsi_en ?: '-' }}</dd>
                         </div>
-                        <div class="p-3 rounded-xl bg-white/80 border border-[#F7DCB0]">
-                            <dt class="text-[11px] font-semibold text-[#945B00]">Nilai TA</dt>
-                            <dd class="mt-0.5 font-semibold text-[#191919] tabular-nums">{{ $pendaftaranYudisium->nilai_ta ?: '-' }}</dd>
+                        <div class="p-3 rounded-xl bg-surface border border-status-warning-border">
+                            <dt class="text-xs font-semibold text-status-warning">Nilai TA</dt>
+                            <dd class="mt-0.5 font-semibold text-carbon tabular-nums">{{ \App\Models\PendaftaranYudisium::labelNilaiTa($pendaftaranYudisium->nilai_ta) }}</dd>
+                        </div>
+                        <div class="p-3 rounded-xl bg-surface border border-status-warning-border">
+                            <dt class="text-xs font-semibold text-status-warning">IPK &amp; SKS Riil (Transkrip)</dt>
+                            <dd class="mt-0.5 font-semibold text-carbon tabular-nums">
+                                IPK {{ $pendaftaranYudisium->ipk_riil !== null ? number_format((float) $pendaftaranYudisium->ipk_riil, 2, '.', '') : '-' }}
+                                &bull; {{ $pendaftaranYudisium->sks_riil !== null ? $pendaftaranYudisium->sks_riil.' SKS' : '-' }}
+                            </dd>
                         </div>
                         <div class="p-3 rounded-xl bg-white/80 border border-[#F7DCB0]">
                             <dt class="text-[11px] font-semibold text-[#945B00]">Ukuran Toga</dt>
@@ -1797,7 +1804,7 @@
                     },
 
                     galatAturan(aturan, teks, nama = '') {
-                        if ((nama === 'ipk' || nama === 'nilai_ta') && aturan.numerik) {
+                        if (nama === 'ipk' && aturan.numerik) {
                             if (!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(teks)) {
                                 return `${aturan.label} hanya boleh berisi angka dengan pemisah titik (.) maksimal 2 desimal tanpa nol di depan, contoh 3.75.`;
                             }

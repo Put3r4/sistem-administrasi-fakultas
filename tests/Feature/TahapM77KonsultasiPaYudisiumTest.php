@@ -242,7 +242,7 @@ class TahapM77KonsultasiPaYudisiumTest extends TestCase
             ->post(route('dasbor.mahasiswa.yudisium.kirim'), [
                 'judul_skripsi' => 'Judul Skripsi Tanpa Relasi Dosen PA',
                 'judul_skripsi_en' => 'Thesis Without Advisor Relation',
-                'nilai_ta' => '3.50',
+                'nilai_ta' => 'B+',
                 'ukuran_toga' => 'L',
                 'pembimbing_nama' => $pembimbing->id,
                 'penguji_1_nama' => $penguji1->id,
@@ -294,7 +294,7 @@ class TahapM77KonsultasiPaYudisiumTest extends TestCase
         $responsGagal->assertSee('id="galat-judul_skripsi_en"', false);
         $responsGagal->assertSee('Judul skripsi (EN) minimal 10 karakter.');
         $responsGagal->assertSee('id="galat-nilai_ta"', false);
-        $responsGagal->assertSee('Nilai Tugas Akhir harus bernilai antara 2.00 sampai 4.00.');
+        $responsGagal->assertSee('Nilai Tugas Akhir minimal B (pilih A, A-, B+, atau B).');
         $this->assertDatabaseMissing('pengajuan', [
             'user_id' => $mahasiswaBaru->id,
             'layanan_id' => $this->layananYudisium->id,
@@ -306,7 +306,7 @@ class TahapM77KonsultasiPaYudisiumTest extends TestCase
             ->post(route('dasbor.mahasiswa.yudisium.kirim'), [
                 'judul_skripsi' => 'Judul Skripsi Siap Yudisium',
                 'judul_skripsi_en' => 'Ready Thesis Title',
-                'nilai_ta' => '3.75',
+                'nilai_ta' => 'A-',
                 'ukuran_toga' => 'L',
             ]);
 
@@ -319,7 +319,7 @@ class TahapM77KonsultasiPaYudisiumTest extends TestCase
             ->post(route('dasbor.mahasiswa.yudisium.kirim'), [
                 'judul_skripsi' => 'Judul Skripsi Siap Yudisium',
                 'judul_skripsi_en' => 'Ready Thesis Title',
-                'nilai_ta' => '3.75',
+                'nilai_ta' => 'A-',
                 'ukuran_toga' => 'L',
                 'pembimbing_nama' => $pembimbing->id,
                 'penguji_1_nama' => $penguji1->id,
@@ -341,7 +341,7 @@ class TahapM77KonsultasiPaYudisiumTest extends TestCase
             ->post(route('dasbor.mahasiswa.yudisium.kirim'), [
                 'judul_skripsi' => 'Judul Skripsi Siap Yudisium',
                 'judul_skripsi_en' => 'Ready Thesis Title',
-                'nilai_ta' => '3.75',
+                'nilai_ta' => 'A-',
                 'ukuran_toga' => 'L',
                 'pembimbing_nama' => $pembimbing->id,
                 'penguji_1_nama' => $penguji1->id,
@@ -435,7 +435,7 @@ class TahapM77KonsultasiPaYudisiumTest extends TestCase
         $this->assertSame(TahapYudisium::MenungguKaprodi, $pendaftaranMenunggu->tahap);
         $this->assertNull($pendaftaranMenunggu->dokumen_persetujuan_id);
 
-        $service->putusKaprodi($pengajuan->fresh(['yudisium', 'user.profilMahasiswa', 'layanan.persyaratan']), $kaprodi, true);
+        $service->putusKaprodi($pengajuan->fresh(['yudisium', 'user.profilMahasiswa', 'layanan.persyaratan']), $kaprodi, true, 'Transkrip nilai dan syarat yudisium sesuai.');
 
         $pendaftaran = $pengajuan->fresh('yudisium')->yudisium;
         $this->assertSame(TahapYudisium::SiapDiajukan, $pendaftaran->tahap);

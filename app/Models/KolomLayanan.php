@@ -90,7 +90,7 @@ class KolomLayanan extends Model
      */
     public function apakahKolomIpk(): bool
     {
-        return in_array($this->nama_kolom, ['ipk', 'nilai_ta'], true) && $this->ringkasanAturan()['numerik'];
+        return $this->nama_kolom === 'ipk' && $this->ringkasanAturan()['numerik'];
     }
 
     /**
@@ -266,11 +266,11 @@ class KolomLayanan extends Model
 
         $ringkasan = $this->ringkasanAturan();
 
-        if (in_array($this->nama_kolom, ['ipk', 'nilai_ta'], true) && $ringkasan['numerik']) {
+        if ($this->nama_kolom === 'ipk' && $ringkasan['numerik']) {
             return self::pesanGalatIpk(
                 $nilai,
                 $this->label,
-                (float) ($ringkasan['min'] ?? ($this->nama_kolom === 'nilai_ta' ? 2 : 0)),
+                (float) ($ringkasan['min'] ?? 0),
                 (float) ($ringkasan['max'] ?? 4),
             );
         }
@@ -348,7 +348,9 @@ class KolomLayanan extends Model
                     'string' => ':attribute maksimal :max karakter.',
                     'numeric' => ':attribute maksimal :max.',
                 ],
-                'in' => 'Pilihan pada :attribute tidak valid.',
+                'in' => $this->nama_kolom === 'nilai_ta'
+                    ? 'Nilai Tugas Akhir minimal B (pilih A, A-, B+, atau B).'
+                    : 'Pilihan pada :attribute tidak valid.',
                 'digits_between' => ':attribute harus berupa deretan angka sebanyak :min sampai :max digit.',
                 'regex' => ':attribute hanya boleh berisi angka.',
             ],

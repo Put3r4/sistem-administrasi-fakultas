@@ -450,7 +450,7 @@ class BatasDuaVersiBerkasRevisiTest extends TestCase
             'sks_riil' => 144,
         ];
         $yudisiumService->putusPa($pengajuan->fresh(['yudisium', 'user.profilMahasiswa']), $dosenPa, $checklist, true);
-        $yudisiumService->putusKaprodi($pengajuan->fresh(['yudisium', 'user.profilMahasiswa', 'layanan.persyaratan']), $kaprodi, true);
+        $yudisiumService->putusKaprodi($pengajuan->fresh(['yudisium', 'user.profilMahasiswa', 'layanan.persyaratan']), $kaprodi, true, 'Transkrip nilai dan syarat yudisium sesuai.');
 
         $suratBerkas1 = Berkas::query()
             ->where('pengajuan_id', $pengajuan->id)

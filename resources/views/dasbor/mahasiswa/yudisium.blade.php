@@ -27,15 +27,23 @@
         return $status;
     };
     $prodiIdPemohon = auth()->user()?->profilMahasiswa?->prodi_id;
+    $opsiNilaiTa = \App\Models\PendaftaranYudisium::opsiDropdownNilaiTa();
+    $sumberPraisi = $sumberPraisi ?? [];
     $ringkasanIsian = [
         'Judul (ID)' => $py?->judul_skripsi_id,
         'Judul (EN)' => $py?->judul_skripsi_en,
-        'Nilai TA' => $py?->nilai_ta,
+        'Nilai TA' => filled($py?->nilai_ta) ? \App\Models\PendaftaranYudisium::labelNilaiTa($py->nilai_ta) : null,
         'Ukuran toga' => $py?->ukuran_toga,
         'Pembimbing' => $py?->pembimbing_nama,
         'Penguji 1' => $py?->penguji_1_nama,
         'Penguji 2' => $py?->penguji_2_nama,
     ];
+    if ($py?->ipk_riil !== null) {
+        $ringkasanIsian['IPK Riil (Transkrip)'] = number_format((float) $py->ipk_riil, 2, '.', '').' (sudah termasuk TA)';
+    }
+    if ($py?->sks_riil !== null) {
+        $ringkasanIsian['SKS Riil (Transkrip)'] = $py->sks_riil.' SKS (syarat minimal 144 SKS)';
+    }
 @endphp
 
 <div class="max-w-5xl mx-auto py-6 space-y-6">
@@ -115,11 +123,19 @@
 
     @if($bolehEdit)
         <div
-            class="bg-white p-5 rounded-2xl border border-[#C9C5BE] space-y-4"
+            class="bg-surface p-5 rounded-2xl border border-slate-warm space-y-4"
             x-data="{ berkasTranskripTerisi: {{ $berkasTranskrip ? 'true' : 'false' }} }"
             @berkas-berubah="if ($event.detail.slot === '{{ \App\Services\YudisiumService::KODE_SLOT_TRANSKRIP_PA }}') { berkasTranskripTerisi = $event.detail.terisi; if ($event.detail.terisi) { const g = $el.querySelector('[data-galat=berkas_transkrip]'); if (g) { g.textContent = ''; g.classList.add('hidden'); } } }"
         >
-            <h2 class="font-bold">Isian formulir</h2>
+            <h2 class="font-bold text-carbon">Isian formulir</h2>
+            @if(! empty($sumberPraisi))
+                <div class="p-3.5 rounded-xl bg-status-info-bg border border-status-info-border text-xs text-status-info space-y-1">
+                    <p class="font-semibold">Data terisi otomatis dari SPRINT</p>
+                    <p class="text-carbon-body leading-relaxed">
+                        Kolom {{ implode(' dan ', $sumberPraisi) }} telah diisi otomatis. Periksa kembali atau ubah bila diperlukan sebelum mengirim ke Dosen PA.
+                    </p>
+                </div>
+            @endif
             <form method="POST" action="{{ route('dasbor.mahasiswa.yudisium.kirim') }}" class="space-y-4" data-form-yudisium novalidate>
                 @csrf
 
@@ -145,22 +161,31 @@
                         </div>
                     @elseif($tipe === 'pilihan')
                         <div>
-                            <label class="text-xs font-semibold" for="{{ $namaKolom }}">
+                            <label class="text-xs font-semibold text-carbon" for="{{ $namaKolom }}">
                                 {{ $kolom->label }}
-                                @if($kolom->wajib) <span class="text-[#BB080B]">*</span> @endif
+                                @if($kolom->wajib) <span class="text-milano">*</span> @endif
                             </label>
                             <select
                                 id="{{ $namaKolom }}"
                                 name="{{ $namaKolom }}"
                                 aria-describedby="galat-{{ $namaKolom }}"
-                                class="mt-1 w-full rounded-lg border px-3 py-2 text-sm bg-white {{ $adaGalat ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE]' }}"
+                                class="mt-1 w-full min-h-[44px] rounded-xl border px-3 py-2 text-sm bg-surface text-carbon {{ $adaGalat ? 'border-status-danger bg-status-danger-bg/20' : 'border-slate-warm' }}"
                             >
                                 <option value="">Pilih {{ strtolower($kolom->label) }}</option>
-                                @foreach($kolom->opsiPilihan() as $opsi)
-                                    <option value="{{ $opsi }}" @selected($nilai === $opsi)>{{ $opsi }}</option>
-                                @endforeach
+                                @if($namaKolom === 'nilai_ta')
+                                    @foreach($opsiNilaiTa as $kodeNilai => $labelNilai)
+                                        <option value="{{ $kodeNilai }}" @selected($nilai === $kodeNilai)>{{ $labelNilai }}</option>
+                                    @endforeach
+                                @else
+                                    @foreach($kolom->opsiPilihan() as $opsi)
+                                        <option value="{{ $opsi }}" @selected($nilai === $opsi)>{{ $opsi }}</option>
+                                    @endforeach
+                                @endif
                             </select>
-                            <p id="galat-{{ $namaKolom }}" data-galat="{{ $namaKolom }}" class="mt-1 text-xs text-[#BB080B] {{ $adaGalat ? '' : 'hidden' }}">{{ $errors->first($namaKolom) }}</p>
+                            @if($namaKolom === 'nilai_ta')
+                                <p class="mt-1 text-xs text-carbon-muted">Hanya nilai mutu minimal B (70–100) sesuai ketentuan yudisium yang dapat dipilih.</p>
+                            @endif
+                            <p id="galat-{{ $namaKolom }}" data-galat="{{ $namaKolom }}" class="mt-1 text-xs text-status-danger {{ $adaGalat ? '' : 'hidden' }}">{{ $errors->first($namaKolom) }}</p>
                         </div>
                     @elseif($tipe === 'area_teks')
                         <div>
@@ -316,17 +341,14 @@
                         }
                         return '';
                     };
+                    const nilaiTaSah = ['A', 'A-', 'B+', 'B'];
                     const pesanNilai = (nilai) => {
-                        const teks = nilai.trim();
+                        const teks = nilai.trim().toUpperCase();
                         if (teks === '') {
-                            return 'Nilai Tugas Akhir wajib diisi.';
+                            return 'Nilai Tugas Akhir wajib dipilih.';
                         }
-                        if (!/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(teks)) {
-                            return 'Nilai Tugas Akhir hanya boleh berisi angka dengan pemisah titik (.) maksimal 2 desimal tanpa nol di depan, contoh 3.75.';
-                        }
-                        const angka = Number(teks);
-                        if (angka < 2 || angka > 4) {
-                            return 'Nilai Tugas Akhir harus bernilai antara 2.00 sampai 4.00.';
+                        if (!nilaiTaSah.includes(teks)) {
+                            return 'Nilai Tugas Akhir minimal B (pilih A, A-, B+, atau B).';
                         }
                         return '';
                     };
@@ -495,10 +517,12 @@
                 </p>
             @endif
             @if($py?->catatan_pa && $tahap === 'RevisiMahasiswa')
-                <p class="text-xs text-[#945B00] bg-[#FEF7E8] border border-[#F7DCB0] rounded-xl p-3">Catatan PA: {{ $py->catatan_pa }}</p>
+                <p class="text-xs text-status-warning bg-status-warning-bg border border-status-warning-border rounded-xl p-3">Catatan PA: {{ $py->catatan_pa }}</p>
             @endif
-            @if($py?->catatan_kaprodi && $tahap === 'RevisiMahasiswa')
-                <p class="text-xs text-[#945B00] bg-[#FEF7E8] border border-[#F7DCB0] rounded-xl p-3">Catatan Kaprodi: {{ $py->catatan_kaprodi }}</p>
+            @if(filled($py?->catatan_kaprodi) && $tahap === 'RevisiMahasiswa')
+                <p class="text-xs text-status-warning bg-status-warning-bg border border-status-warning-border rounded-xl p-3">Catatan Kaprodi: {{ $py->catatan_kaprodi }}</p>
+            @elseif(filled($py?->catatan_kaprodi) && $py?->status_kaprodi === 'Disetujui')
+                <p class="text-xs text-status-success bg-status-success-bg border border-status-success-border rounded-xl p-3">Keterangan Hasil Pemeriksaan Kaprodi: {{ $py->catatan_kaprodi }}</p>
             @endif
         </div>
 

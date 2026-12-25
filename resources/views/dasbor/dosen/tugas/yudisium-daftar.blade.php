@@ -63,6 +63,11 @@
                         <p class="text-xs text-neutral-600">NIM {{ $mhs?->profilMahasiswa?->nim ?? '-' }}</p>
                         <p class="text-xs text-neutral-600">{{ $mhs?->profilMahasiswa?->prodi?->nama ?? '' }}</p>
                         <p class="text-xs mt-2">Tahap: <span class="font-semibold">{{ $py?->tahap instanceof \App\Enums\TahapYudisium ? $py->tahap->label() : ($py?->tahap ?? '-') }}</span></p>
+                        @if($py?->ipk_riil !== null || $py?->sks_riil !== null)
+                            <p class="text-xs text-carbon-body tabular-nums mt-1">
+                                IPK {{ $py?->ipk_riil !== null ? number_format((float) $py->ipk_riil, 2, '.', '') : '-' }} &bull; {{ $py?->sks_riil !== null ? $py->sks_riil.' SKS' : '-' }}
+                            </p>
+                        @endif
                         <p class="text-xs text-neutral-500">{{ $p->nomor_tiket ?? '' }}</p>
                     </div>
                     <a href="{{ route('dasbor.dosen.tugas.yudisium.verifikasi', $p) }}" class="mt-2 min-h-[40px] inline-flex items-center justify-center px-4 py-2 rounded-lg bg-[#191919] text-white text-xs font-semibold hover:bg-[#BB080B]">{{ $labelTombol }}</a>

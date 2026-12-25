@@ -579,7 +579,7 @@ class RevisiKelompokCBerkasKoreksiYudisiumTest extends TestCase
                 'konfirmasi_kaprodi' => '1',
                 'ipk_riil' => '3.68',
                 'sks_riil' => 146,
-                'nilai_ta' => '3.75',
+                'nilai_ta' => 'A-',
                 'catatan' => 'Sudah dikoreksi sesuai transkrip resmi prodi.',
             ])
             ->assertRedirect()
@@ -595,8 +595,9 @@ class RevisiKelompokCBerkasKoreksiYudisiumTest extends TestCase
         $this->assertSame(TahapYudisium::SiapDiajukan, $pendaftaran->tahap);
         $this->assertSame('3.68', number_format((float) $pendaftaran->ipk_riil, 2, '.', ''));
         $this->assertSame(146, (int) $pendaftaran->sks_riil);
-        $this->assertSame('3.75', $pendaftaran->nilai_ta);
-        $this->assertSame('3.75', $pengajuan->snapshot_data['data_form']['nilai_ta'] ?? null);
+        $this->assertSame('A-', $pendaftaran->nilai_ta);
+        $this->assertSame('Istimewa', $pendaftaran->predikat_ta);
+        $this->assertSame('A-', $pengajuan->snapshot_data['data_form']['nilai_ta'] ?? null);
 
         // Karena pengajuan sudah memiliki tiket fakultas dan tanpa berkas ditolak, otomatis kembali ke antrean Diajukan
         $this->assertSame(StatusPengajuan::Diajukan, $pengajuan->status);

@@ -28,7 +28,7 @@ class YudisiumEksporService
 
     /**
      * Hasilkan berkas spreadsheet .xlsx murni dengan sheet 'page 1' dan tepat 8 kolom:
-     * NO, NAMA, NIM, PRODI, IPK, TANGGAL LULUS, TANGAL SURAT, NO SURAT.
+     * NO, NAMA, NIM, PRODI, IPK, TANGGAL LULUS, TANGGAL SURAT, NO SURAT.
      */
     public function eksporExcelBinary(User $user): string
     {
@@ -80,7 +80,7 @@ class YudisiumEksporService
      */
     protected function buatSpreadsheetXlsx(array $rows): string
     {
-        $headers = ['NO', 'NAMA', 'NIM', 'PRODI', 'IPK', 'TANGGAL LULUS', 'TANGAL SURAT', 'NO SURAT'];
+        $headers = ['NO', 'NAMA', 'NIM', 'PRODI', 'IPK', 'TANGGAL LULUS', 'TANGGAL SURAT', 'NO SURAT'];
         $cols = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
         $sheetXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'."\n";

@@ -44,24 +44,25 @@ class ValidasiNilaiTaYudisiumTest extends TestCase
             ->where('nama_kolom', 'nilai_ta')
             ->firstOrFail();
 
-        $this->assertSame(TipeKolom::Teks, $kolom->tipe_kolom);
+        $this->assertSame(TipeKolom::Pilihan, $kolom->tipe_kolom);
         $this->assertSame('Nilai Tugas Akhir', $kolom->label);
-        $this->assertSame([], $kolom->opsiPilihan());
+        $this->assertSame(['A', 'A-', 'B+', 'B'], $kolom->opsiPilihan());
 
-        $this->assertNull(KolomLayanan::pesanGalatIpk('2.00', 'Nilai Tugas Akhir', 2.0, 4.0));
-        $this->assertNull(KolomLayanan::pesanGalatIpk('3.75', 'Nilai Tugas Akhir', 2.0, 4.0));
-        $this->assertNull(KolomLayanan::pesanGalatIpk('4.00', 'Nilai Tugas Akhir', 2.0, 4.0));
-        $this->assertNotNull(KolomLayanan::pesanGalatIpk('1.99', 'Nilai Tugas Akhir', 2.0, 4.0));
-        $this->assertNotNull(KolomLayanan::pesanGalatIpk('4.01', 'Nilai Tugas Akhir', 2.0, 4.0));
-        $this->assertNotNull(KolomLayanan::pesanGalatIpk('3,75', 'Nilai Tugas Akhir', 2.0, 4.0));
-        $this->assertNotNull(KolomLayanan::pesanGalatIpk('3.123', 'Nilai Tugas Akhir', 2.0, 4.0));
+        $this->assertNull($kolom->pesanGalatAturan('A'));
+        $this->assertNull($kolom->pesanGalatAturan('A-'));
+        $this->assertNull($kolom->pesanGalatAturan('B+'));
+        $this->assertNull($kolom->pesanGalatAturan('B'));
+        $this->assertNotNull($kolom->pesanGalatAturan('B-'));
+        $this->assertNotNull($kolom->pesanGalatAturan('C'));
+        $this->assertNotNull($kolom->pesanGalatAturan('3.75'));
 
         $halaman = $this->actingAs($this->buatMahasiswa())
             ->get(route('dasbor.mahasiswa.yudisium'));
 
         $halaman->assertOk();
         $halaman->assertSee('Nilai Tugas Akhir');
-        $halaman->assertDontSee('value="B"', false);
+        $halaman->assertSee('value="B"', false);
+        $halaman->assertDontSee('value="B-"', false);
     }
 
     public function test_nilai_ta_di_luar_rentang_ditolak_dan_angka_sah_lolos_validasi_kolom(): void
@@ -91,7 +92,7 @@ class ValidasiNilaiTaYudisiumTest extends TestCase
             'no_hp' => '081234567890',
         ];
 
-        foreach (['1.99', '4.01', 'A', 'B+', '3,50', '3.123'] as $nilaiDitolak) {
+        foreach (['B-', 'C+', 'C', 'D', 'E', '1.99', '3.50', '4.01'] as $nilaiDitolak) {
             $pengajuan = Pengajuan::create([
                 'user_id' => $mahasiswa->id,
                 'layanan_id' => $layanan->id,
@@ -127,7 +128,7 @@ class ValidasiNilaiTaYudisiumTest extends TestCase
         ]);
 
         try {
-            app(PengajuanService::class)->ajukan($pengajuanSah->fresh(['yudisium', 'layanan']), $isianDasar + ['nilai_ta' => '3.50']);
+            app(PengajuanService::class)->ajukan($pengajuanSah->fresh(['yudisium', 'layanan']), $isianDasar + ['nilai_ta' => 'B+']);
             $this->fail('Seharusnya gagal karena berkas belum lengkap, bukan karena nilai tugas akhir.');
         } catch (ValidationException $e) {
             $this->assertArrayNotHasKey('nilai_ta', $e->errors());

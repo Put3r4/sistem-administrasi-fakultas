@@ -246,6 +246,8 @@ class YudisiumVerifikasiController extends Controller
 
     public function putusKaprodi(Request $request, Pengajuan $pengajuan): RedirectResponse
     {
+        $nilaiTaEksisting = strtoupper(trim((string) ($pengajuan->yudisium?->nilai_ta ?? '')));
+
         $validated = $request->validate([
             'keputusan' => ['required', 'in:setujui,kembalikan_pa,tolak'],
             'konfirmasi_kaprodi' => [
@@ -253,9 +255,9 @@ class YudisiumVerifikasiController extends Controller
                 'accepted',
             ],
             'catatan' => [
-                Rule::requiredIf(fn () => in_array($request->input('keputusan'), ['tolak', 'kembalikan_pa'], true)),
-                'nullable',
+                'required',
                 'string',
+                'min:3',
                 'max:1000',
             ],
             'ipk_riil' => [
@@ -277,12 +279,16 @@ class YudisiumVerifikasiController extends Controller
                 'nullable',
                 'string',
                 'max:10',
-                function (string $attribute, mixed $value, Closure $fail): void {
+                function (string $attribute, mixed $value, Closure $fail) use ($nilaiTaEksisting): void {
                     if ($value === null || trim((string) $value) === '') {
                         return;
                     }
-                    if (PendaftaranYudisium::konversiNilaiTaAngka($value) === null) {
-                        $fail('Nilai Tugas Akhir tidak valid.');
+                    $normal = strtoupper(trim((string) $value));
+                    if ($nilaiTaEksisting !== '' && $normal === $nilaiTaEksisting) {
+                        return;
+                    }
+                    if (! PendaftaranYudisium::apakahNilaiTaMemenuhiBatas($normal)) {
+                        $fail('Nilai Tugas Akhir minimal B (pilih A, A-, B+, atau B).');
                     }
                 },
             ],
@@ -291,8 +297,9 @@ class YudisiumVerifikasiController extends Controller
             'keputusan.in' => 'Keputusan tidak valid.',
             'konfirmasi_kaprodi.required' => 'Centang pernyataan verifikasi sebelum menerbitkan tanda tangan digital Kaprodi.',
             'konfirmasi_kaprodi.accepted' => 'Centang pernyataan verifikasi sebelum menerbitkan tanda tangan digital Kaprodi.',
-            'catatan.required' => 'Catatan wajib diisi saat mengembalikan data yudisium ke Dosen PA atau mahasiswa.',
-            'catatan.max' => 'Catatan maksimal 1000 karakter.',
+            'catatan.required' => 'Keterangan hasil pemeriksaan Kaprodi wajib diisi untuk semua keputusan.',
+            'catatan.min' => 'Keterangan hasil pemeriksaan Kaprodi minimal 3 karakter.',
+            'catatan.max' => 'Keterangan hasil pemeriksaan Kaprodi maksimal 1000 karakter.',
             'sks_riil.integer' => 'SKS Riil harus berupa angka bulat.',
             'sks_riil.min' => 'SKS Riil minimal 144 SKS.',
             'sks_riil.max' => 'SKS Riil maksimal 250 SKS.',

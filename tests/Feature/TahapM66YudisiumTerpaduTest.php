@@ -555,8 +555,8 @@ class TahapM66YudisiumTerpaduTest extends TestCase
         $zip->close();
         @unlink($tempFile);
 
-        // Verifikasi tepat 8 kolom pada baris pertama: NO, NAMA, NIM, PRODI, IPK, TANGGAL LULUS, TANGAL SURAT, NO SURAT
-        $expectedHeaders = ['NO', 'NAMA', 'NIM', 'PRODI', 'IPK', 'TANGGAL LULUS', 'TANGAL SURAT', 'NO SURAT'];
+        // Verifikasi tepat 8 kolom pada baris pertama: NO, NAMA, NIM, PRODI, IPK, TANGGAL LULUS, TANGGAL SURAT, NO SURAT
+        $expectedHeaders = ['NO', 'NAMA', 'NIM', 'PRODI', 'IPK', 'TANGGAL LULUS', 'TANGGAL SURAT', 'NO SURAT'];
         foreach ($expectedHeaders as $header) {
             $this->assertStringContainsString("<t>{$header}</t>", $sheetXml);
         }

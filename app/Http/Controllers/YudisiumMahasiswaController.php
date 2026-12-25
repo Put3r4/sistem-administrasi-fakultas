@@ -11,6 +11,7 @@ use App\Enums\TipeKolom;
 use App\Models\Dokumen;
 use App\Models\KolomLayanan;
 use App\Models\Layanan;
+use App\Models\PendaftaranYudisium;
 use App\Models\Pengajuan;
 use App\Models\User;
 use App\Services\PengajuanService;
@@ -83,6 +84,8 @@ class YudisiumMahasiswaController extends Controller
             ? $layanan->kolom->reject(fn (KolomLayanan $kolom) => in_array($kolom->nama_kolom, self::KOLOM_OTOMATIS, true))->values()
             : collect();
 
+        $praisi = $this->siapkanIsianFormulir($pengajuan, $user);
+
         return view('dasbor.mahasiswa.yudisium', [
             'layanan' => $layanan,
             'pengajuan' => $pengajuan,
@@ -99,7 +102,8 @@ class YudisiumMahasiswaController extends Controller
             'persyaratanTranskrip' => $persyaratanTranskrip,
             'berkasTranskrip' => $berkasTranskrip,
             'kolomIsian' => $kolomIsian,
-            'nilaiIsian' => $this->nilaiIsianFormulir($pengajuan, $user),
+            'nilaiIsian' => $praisi['nilai'],
+            'sumberPraisi' => $praisi['sumber'],
             'logTrail' => $pengajuan?->cuplikanLinimasa(5) ?? ['items' => [], 'total' => 0, 'dipotong' => false],
         ]);
     }
@@ -118,7 +122,8 @@ class YudisiumMahasiswaController extends Controller
             'judul_skripsi_en.required' => 'Judul skripsi (EN) wajib diisi, minimal 10 karakter.',
             'judul_skripsi_en.min' => 'Judul skripsi (EN) minimal 10 karakter.',
             'judul_skripsi_en.max' => 'Judul skripsi (EN) maksimal 500 karakter.',
-            'nilai_ta.required' => 'Nilai Tugas Akhir wajib diisi.',
+            'nilai_ta.required' => 'Nilai Tugas Akhir wajib dipilih.',
+            'nilai_ta.in' => 'Nilai Tugas Akhir minimal B (pilih A, A-, B+, atau B).',
             'ukuran_toga.required' => 'Ukuran toga wajib dipilih.',
             'ukuran_toga.in' => 'Pilih ukuran toga yang tersedia.',
             'pembimbing_nama.required' => 'Dosen Pembimbing Skripsi wajib dipilih.',
@@ -220,12 +225,8 @@ class YudisiumMahasiswaController extends Controller
             'judul_skripsi_en' => ['required', 'string', 'min:10', 'max:500'],
             'nilai_ta' => [
                 'required',
-                function (string $attribute, mixed $value, Closure $fail): void {
-                    $pesan = KolomLayanan::pesanGalatIpk($value, 'Nilai Tugas Akhir', 2.0, 4.0);
-                    if ($pesan !== null) {
-                        $fail($pesan);
-                    }
-                },
+                'string',
+                Rule::in(PendaftaranYudisium::OPSI_NILAI_TA_LULUS),
             ],
             'ukuran_toga' => ['required', 'in:S,M,L,XL,XXL,XXXL,XXXXL'],
             'pembimbing_nama' => ['required', Rule::exists('users', 'id')],
@@ -283,49 +284,173 @@ class YudisiumMahasiswaController extends Controller
     }
 
     /**
-     * @return array<string, string>
+     * Siapkan nilai isian formulir yudisium beserta praisi otomatis dari data SPRINT
+     * (Relasi Pembimbing, pengajuan Cek Turnitin, dan Izin Penelitian Tugas Akhir).
+     *
+     * @return array{nilai: array<string, string>, sumber: list<string>}
      */
-    private function nilaiIsianFormulir(?Pengajuan $pengajuan, $user): array
+    private function siapkanIsianFormulir(?Pengajuan $pengajuan, User $user): array
     {
         $draft = $pengajuan?->snapshot_data['data_form'] ?? [];
         $py = $pengajuan?->yudisium;
+        $sumber = [];
 
         $pembimbingDraft = $draft['pembimbing_nama'] ?? null;
         $penguji1Draft = $draft['penguji_1_nama'] ?? null;
         $penguji2Draft = $draft['penguji_2_nama'] ?? null;
 
-        $pembimbingRelasi = null;
-        try {
-            $relasi = $user->relasiSebagaiMahasiswa()
-                ->whereIn('jenis', [JenisRelasi::Pembimbing1->value, JenisRelasi::Pembimbing2->value])
-                ->aktif()
-                ->whereHas('dosen', fn ($q) => $q->aktifUntukPilihan())
-                ->orderByRaw("CASE WHEN jenis = 'pembimbing_1' THEN 0 ELSE 1 END")
-                ->first();
-            $pembimbingRelasi = $relasi?->dosen_id ? (string) $relasi->dosen_id : null;
-        } catch (\Throwable) {
-            $pembimbingRelasi = null;
+        $judulTersimpan = trim((string) ($py?->judul_skripsi_id ?? $draft['judul_skripsi'] ?? ''));
+        $pembimbingTersimpan = $this->nilaiIdDosen($pembimbingDraft, $py?->pembimbing_nama);
+
+        $dataLayananSebelumnya = ($judulTersimpan === '' || $pembimbingTersimpan === null)
+            ? $this->ambilPraisiDariLayananSebelumnya($user)
+            : ['judul_skripsi' => null, 'judul_sumber' => null, 'pembimbing_id' => null, 'pembimbing_sumber' => null];
+
+        $judulDefault = $judulTersimpan;
+        if ($judulDefault === '' && filled($dataLayananSebelumnya['judul_skripsi'])) {
+            $judulDefault = (string) $dataLayananSebelumnya['judul_skripsi'];
+            if (old('judul_skripsi') === null && filled($dataLayananSebelumnya['judul_sumber'])) {
+                $sumber[] = "Judul Skripsi dari {$dataLayananSebelumnya['judul_sumber']}";
+            }
+        }
+
+        $pembimbingDefault = $pembimbingTersimpan;
+        if ($pembimbingDefault === null) {
+            try {
+                $relasi = $user->relasiSebagaiMahasiswa()
+                    ->whereIn('jenis', [JenisRelasi::Pembimbing1->value, JenisRelasi::Pembimbing2->value])
+                    ->aktif()
+                    ->whereHas('dosen', fn ($q) => $q->aktifUntukPilihan())
+                    ->orderByRaw("CASE WHEN jenis = 'pembimbing_1' THEN 0 ELSE 1 END")
+                    ->first();
+                if ($relasi?->dosen_id) {
+                    $pembimbingDefault = (string) $relasi->dosen_id;
+                    if (old('pembimbing_nama') === null) {
+                        $sumber[] = 'Dosen Pembimbing Skripsi dari Relasi Akademik SPRINT';
+                    }
+                }
+            } catch (\Throwable) {
+                $pembimbingDefault = null;
+            }
+        }
+
+        if ($pembimbingDefault === null && filled($dataLayananSebelumnya['pembimbing_id'])) {
+            $pembimbingDefault = (string) $dataLayananSebelumnya['pembimbing_id'];
+            if (old('pembimbing_nama') === null && filled($dataLayananSebelumnya['pembimbing_sumber'])) {
+                $sumber[] = "Dosen Pembimbing Skripsi dari {$dataLayananSebelumnya['pembimbing_sumber']}";
+            }
+        }
+
+        $nilaiTaMentah = $py?->nilai_ta ?? $draft['nilai_ta'] ?? '';
+        $nilaiTaDefault = (string) $nilaiTaMentah;
+        if ($nilaiTaDefault !== '' && ! PendaftaranYudisium::apakahNilaiTaMemenuhiBatas($nilaiTaDefault)) {
+            $infoNilai = PendaftaranYudisium::infoNilaiTa($nilaiTaDefault);
+            if ($infoNilai !== null && $infoNilai['memenuhi_batas']) {
+                $nilaiTaDefault = $infoNilai['huruf'];
+            }
         }
 
         return [
-            'judul_skripsi' => (string) old('judul_skripsi', $py?->judul_skripsi_id ?? $draft['judul_skripsi'] ?? ''),
-            'judul_skripsi_en' => (string) old('judul_skripsi_en', $py?->judul_skripsi_en ?? $draft['judul_skripsi_en'] ?? ''),
-            'nilai_ta' => (string) old('nilai_ta', $py?->nilai_ta ?? $draft['nilai_ta'] ?? ''),
-            'ukuran_toga' => (string) old('ukuran_toga', $py?->ukuran_toga ?? $draft['ukuran_toga'] ?? ''),
-            'pesan_kesan' => (string) old('pesan_kesan', $py?->pesan_kesan ?? $draft['pesan_kesan'] ?? ''),
-            'pembimbing_nama' => (string) old(
-                'pembimbing_nama',
-                $this->nilaiIdDosen($pembimbingDraft, $py?->pembimbing_nama) ?? $pembimbingRelasi ?? ''
-            ),
-            'penguji_1_nama' => (string) old(
-                'penguji_1_nama',
-                $this->nilaiIdDosen($penguji1Draft, $py?->penguji_1_nama) ?? ''
-            ),
-            'penguji_2_nama' => (string) old(
-                'penguji_2_nama',
-                $this->nilaiIdDosen($penguji2Draft, $py?->penguji_2_nama) ?? ''
-            ),
+            'nilai' => [
+                'judul_skripsi' => (string) old('judul_skripsi', $judulDefault),
+                'judul_skripsi_en' => (string) old('judul_skripsi_en', $py?->judul_skripsi_en ?? $draft['judul_skripsi_en'] ?? ''),
+                'nilai_ta' => (string) old('nilai_ta', $nilaiTaDefault),
+                'ukuran_toga' => (string) old('ukuran_toga', $py?->ukuran_toga ?? $draft['ukuran_toga'] ?? ''),
+                'pesan_kesan' => (string) old('pesan_kesan', $py?->pesan_kesan ?? $draft['pesan_kesan'] ?? ''),
+                'pembimbing_nama' => (string) old('pembimbing_nama', $pembimbingDefault ?? ''),
+                'penguji_1_nama' => (string) old(
+                    'penguji_1_nama',
+                    $this->nilaiIdDosen($penguji1Draft, $py?->penguji_1_nama) ?? ''
+                ),
+                'penguji_2_nama' => (string) old(
+                    'penguji_2_nama',
+                    $this->nilaiIdDosen($penguji2Draft, $py?->penguji_2_nama) ?? ''
+                ),
+            ],
+            'sumber' => $sumber,
         ];
+    }
+
+    /**
+     * Tarik judul skripsi & pembimbing dari riwayat layanan Cek Turnitin (13) atau Izin Penelitian TA (06) milik mahasiswa.
+     *
+     * @return array{judul_skripsi: ?string, judul_sumber: ?string, pembimbing_id: ?string, pembimbing_sumber: ?string}
+     */
+    private function ambilPraisiDariLayananSebelumnya(User $user): array
+    {
+        $hasil = [
+            'judul_skripsi' => null,
+            'judul_sumber' => null,
+            'pembimbing_id' => null,
+            'pembimbing_sumber' => null,
+        ];
+
+        $riwayat = Pengajuan::query()
+            ->where('user_id', $user->id)
+            ->whereHas('layanan', fn ($q) => $q->whereIn('kode', ['13', '06']))
+            ->whereNotIn('status', [
+                StatusPengajuan::Draf->value,
+                StatusPengajuan::Dibatalkan->value,
+                StatusPengajuan::Ditolak->value,
+            ])
+            ->with('layanan:id,kode,nama')
+            ->orderByDesc('updated_at')
+            ->get();
+
+        if ($riwayat->isEmpty()) {
+            return $hasil;
+        }
+
+        $turnitin = $riwayat
+            ->filter(fn (Pengajuan $p) => $p->layanan?->kode === '13')
+            ->sortByDesc(function (Pengajuan $p): int {
+                $lolos = data_get($p->snapshot_data, 'hasil_turnitin.status_kelolosan') === 'LOLOS' ? 20 : 0;
+                $terbit = in_array($p->status, [StatusPengajuan::Diterbitkan, StatusPengajuan::Selesai], true) ? 10 : 0;
+
+                return $lolos + $terbit;
+            })
+            ->first();
+
+        $penelitian = $riwayat
+            ->filter(fn (Pengajuan $p) => $p->layanan?->kode === '06')
+            ->sortByDesc(fn (Pengajuan $p): int => in_array($p->status, [StatusPengajuan::Diterbitkan, StatusPengajuan::Selesai, StatusPengajuan::Disetujui], true) ? 10 : 0)
+            ->first();
+
+        if ($turnitin !== null) {
+            $dataTurnitin = is_array($turnitin->snapshot_data['data_form'] ?? null) ? $turnitin->snapshot_data['data_form'] : [];
+            $judulTurnitin = trim((string) ($dataTurnitin['judul_skripsi'] ?? $dataTurnitin['judul_dokumen'] ?? $turnitin->judul_dokumen ?? ''));
+            if ($judulTurnitin !== '') {
+                $hasil['judul_skripsi'] = $judulTurnitin;
+                $hasil['judul_sumber'] = 'riwayat Cek Turnitin';
+            }
+
+            $pembimbingTurnitin = $dataTurnitin['pembimbing_1_id'] ?? null;
+            if ($pembimbingTurnitin !== null && DaftarDosenPilihan::adalahDosenAktif($pembimbingTurnitin)) {
+                $hasil['pembimbing_id'] = (string) (int) $pembimbingTurnitin;
+                $hasil['pembimbing_sumber'] = 'riwayat Cek Turnitin';
+            }
+        }
+
+        if ($penelitian !== null) {
+            $dataPenelitian = is_array($penelitian->snapshot_data['data_form'] ?? null) ? $penelitian->snapshot_data['data_form'] : [];
+            if ($hasil['judul_skripsi'] === null) {
+                $judulPenelitian = trim((string) ($dataPenelitian['judul_penelitian'] ?? ''));
+                if ($judulPenelitian !== '') {
+                    $hasil['judul_skripsi'] = $judulPenelitian;
+                    $hasil['judul_sumber'] = 'riwayat Izin Penelitian TA';
+                }
+            }
+
+            if ($hasil['pembimbing_id'] === null) {
+                $pembimbingPenelitian = $dataPenelitian['pembimbing_1_id'] ?? null;
+                if ($pembimbingPenelitian !== null && DaftarDosenPilihan::adalahDosenAktif($pembimbingPenelitian)) {
+                    $hasil['pembimbing_id'] = (string) (int) $pembimbingPenelitian;
+                    $hasil['pembimbing_sumber'] = 'riwayat Izin Penelitian TA';
+                }
+            }
+        }
+
+        return $hasil;
     }
 
     private function nilaiIdDosen(mixed $dariDraft, ?string $namaArsip): ?string

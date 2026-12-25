@@ -3217,9 +3217,9 @@ class LayananKatalogSeeder extends Seeder
                 [
                     'nama_kolom' => 'nilai_ta',
                     'label' => 'Nilai Tugas Akhir',
-                    'tipe_kolom' => TipeKolom::Teks,
-                    'aturan_validasi' => json_encode(['required', 'numeric', 'min:2', 'max:4', 'regex:/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/']),
-                    'nilai_pilihan' => null,
+                    'tipe_kolom' => TipeKolom::Pilihan,
+                    'aturan_validasi' => json_encode(['required', 'in:A,A-,B+,B']),
+                    'nilai_pilihan' => json_encode(['A', 'A-', 'B+', 'B']),
                     'urutan' => 7,
                     'wajib' => true,
                 ],
