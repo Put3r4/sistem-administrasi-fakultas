@@ -138,4 +138,66 @@ class LupaKataSandiTest extends TestCase
         $response->assertSee(route('password.request'), false);
         $response->assertSee('Hubungi Super Admin');
     }
+
+    public function test_notifikasi_reset_memakai_subjek_tanpa_tanda_hubung_durasi_3_menit_dan_logo_fakultas(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'email.reset@frs.test',
+        ]);
+
+        $notifikasi = new ResetKataSandi('token-contoh');
+        $mailMessage = $notifikasi->toMail($user);
+        $html = (string) $mailMessage->render();
+
+        $this->assertSame('Reset Kata Sandi Sistem Administrasi FRS', $mailMessage->subject);
+        $this->assertStringNotContainsString('—', $mailMessage->subject);
+        $this->assertStringNotContainsString('-', $mailMessage->subject);
+        $this->assertStringContainsString('Tautan ini berlaku selama 3 menit.', $html);
+        $this->assertStringContainsString(asset('images/logo.jpg'), $html);
+        $this->assertStringNotContainsString('notification-logo-v2.1.png', $html);
+    }
+
+    public function test_reset_berhasil_sebelum_3_menit_dan_gagal_setelah_3_menit(): void
+    {
+        $userMasihBerlaku = User::factory()->create([
+            'email' => 'masih.berlaku@frs.test',
+            'password' => Hash::make('PasswordLama1'),
+        ]);
+
+        $tokenBerlaku = Password::broker()->createToken($userMasihBerlaku);
+
+        $this->travel(2)->minutes();
+
+        $this->post(route('password.update'), [
+            'token' => $tokenBerlaku,
+            'email' => $userMasihBerlaku->email,
+            'password' => 'PasswordBaru1',
+            'password_confirmation' => 'PasswordBaru1',
+        ])->assertRedirect(route('login'));
+
+        $userMasihBerlaku->refresh();
+        $this->assertTrue(Hash::check('PasswordBaru1', $userMasihBerlaku->password));
+
+        $userKedaluwarsa = User::factory()->create([
+            'email' => 'kedaluwarsa@frs.test',
+            'password' => Hash::make('PasswordLama1'),
+        ]);
+
+        $tokenKedaluwarsa = Password::broker()->createToken($userKedaluwarsa);
+
+        $this->travel(4)->minutes();
+
+        $this->from(route('password.reset', ['token' => $tokenKedaluwarsa, 'email' => $userKedaluwarsa->email]))
+            ->post(route('password.update'), [
+                'token' => $tokenKedaluwarsa,
+                'email' => $userKedaluwarsa->email,
+                'password' => 'PasswordBaru1',
+                'password_confirmation' => 'PasswordBaru1',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('email');
+
+        $userKedaluwarsa->refresh();
+        $this->assertTrue(Hash::check('PasswordLama1', $userKedaluwarsa->password));
+    }
 }

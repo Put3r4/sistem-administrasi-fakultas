@@ -27,10 +27,10 @@ class ResetKataSandi extends Notification
             'email' => $notifiable->getEmailForPasswordReset(),
         ], false));
 
-        $menit = (int) config('auth.passwords.'.config('auth.defaults.passwords').'.expire', 60);
+        $menit = (int) config('auth.passwords.'.config('auth.defaults.passwords').'.expire', 3);
 
         return (new MailMessage)
-            ->subject('Reset Kata Sandi — Sistem Administrasi FRS')
+            ->subject('Reset Kata Sandi Sistem Administrasi FRS')
             ->greeting('Halo,')
             ->line('Anda menerima email ini karena ada permintaan reset kata sandi untuk akun Anda.')
             ->action('Atur Ulang Kata Sandi', $url)
