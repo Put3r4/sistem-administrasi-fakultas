@@ -21,6 +21,7 @@ enum KodeSurat: string
     case SR = 'SR';
     case CT = 'CT';
     case SPY = 'SPY';
+    case FRM = 'FRM';
 
     /**
      * Label resmi klasifikasi surat dinas FRS UTS.
@@ -45,6 +46,7 @@ enum KodeSurat: string
             self::SR => 'Kwitansi Pembayaran Skripsi (SR)',
             self::CT => 'Kwitansi Pembayaran Cuti Akademik (CT)',
             self::SPY => 'Surat Persetujuan Yudisium (SPY)',
+            self::FRM => 'Formulir Pendaftaran Remedial (FRM)',
         };
     }
 

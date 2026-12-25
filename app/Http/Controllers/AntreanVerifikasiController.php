@@ -22,6 +22,8 @@ use App\Services\BerkasService;
 use App\Services\NormalisasiService;
 use App\Services\PenerbitanService;
 use App\Services\PengajuanService;
+use App\Services\PengaturanService;
+use App\Services\RemedialService;
 use App\Services\TransisiStatusService;
 use App\Services\YudisiumService;
 use Carbon\Carbon;
@@ -1429,16 +1431,16 @@ class AntreanVerifikasiController extends Controller
         $validated = $validator->validated();
 
         $persen = (int) $validated['persentase_similaritas'];
-        $ambangBatas = (int) round((float) config('frs.turnitin.ambang_batas_lolos', 25));
+        $ambangBatas = app(PengaturanService::class)->ambangBatasTurnitin();
 
+        // Status kelolosan & klasifikasi dihitung otomatis dari persentase vs ambang batas (admin tidak dapat override).
         $isLolos = ($persen <= $ambangBatas);
         $statusKelolosan = $isLolos ? 'LOLOS' : 'TIDAK LOLOS';
 
-        // Hitung Kategori & Anjuran (Keputusan D7: 0–25, 26–49, 50–74, 75–100)
-        if ($persen <= 25) {
+        if ($isLolos) {
             $kategori = 'Tidak Terindikasi Plagiat';
-            $anjuran = 'Naskah memenuhi syarat indeks kesamaan dan direkomendasikan untuk melanjutkan ke tahapan akademik berikutnya.';
-        } elseif ($persen <= 49) {
+            $anjuran = "Naskah memenuhi syarat indeks kesamaan (≤ {$ambangBatas}%) dan direkomendasikan untuk melanjutkan ke tahapan akademik berikutnya.";
+        } elseif ($persen <= max($ambangBatas + 1, 49) && $persen < 50) {
             $kategori = 'Revisi Minor';
             $anjuran = 'Disarankan melakukan sitasi ulang dan parafrase pada bagian yang terindikasi memiliki kesamaan minor sebelum mengajukan pemeriksaan ulang.';
         } elseif ($persen <= 74) {
@@ -1768,5 +1770,61 @@ class AntreanVerifikasiController extends Controller
         return redirect()->route('dasbor.admin-fakultas.antrean.show', $pengajuan->id)
             ->with('status_yudisium', 'Pengajuan yudisium berhasil dikembalikan ke Ketua Program Studi. Surat Persetujuan Yudisium sebelumnya telah dibatalkan otomatis.')
             ->withFragment('seksi-yudisium');
+    }
+
+    /**
+     * Sahkan TTD digital a.n. Ketua Program Studi pada Formulir Pendaftaran Remedial
+     * oleh Admin Fakultas, Dekan, Wakil Dekan, atau Super Admin (Kaprodi tetap berhak mencabut).
+     */
+    public function sahkanRemedial(
+        Request $request,
+        Pengajuan $pengajuan,
+        RemedialService $remedialService
+    ): RedirectResponse {
+        $this->pastikanBisaDiverifikasi($pengajuan);
+
+        $user = Auth::user();
+        if (! $user || ! $remedialService->bolehSahkanKaprodi($user, $pengajuan)) {
+            abort(403, 'Anda tidak berwenang mengesahkan Formulir Pendaftaran Remedial ini.');
+        }
+
+        $validated = $request->validate([
+            'catatan' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $dokumen = $remedialService->sahkanKaprodi($pengajuan, $user, $validated['catatan'] ?? null);
+
+        return back()
+            ->with('status_remedial', "Formulir Pendaftaran Remedial ({$dokumen->nomor_surat}) berhasil disahkan secara digital.")
+            ->withFragment('seksi-remedial');
+    }
+
+    /**
+     * Cabut pengesahan TTD digital Kaprodi pada Formulir Pendaftaran Remedial (khusus Kaprodi prodi terkait / Super Admin).
+     */
+    public function cabutRemedial(
+        Request $request,
+        Pengajuan $pengajuan,
+        RemedialService $remedialService
+    ): RedirectResponse {
+        $this->pastikanBisaDiverifikasi($pengajuan);
+
+        $user = Auth::user();
+        if (! $user || ! $remedialService->bolehCabutPengesahanKaprodi($user, $pengajuan)) {
+            abort(403, 'Hanya Ketua Program Studi terkait atau Super Admin yang berwenang mencabut pengesahan Kaprodi.');
+        }
+
+        $validated = $request->validate([
+            'alasan_pencabutan' => ['required', 'string', 'min:5', 'max:1000'],
+        ], [
+            'alasan_pencabutan.required' => 'Alasan pencabutan pengesahan Kaprodi wajib diisi.',
+            'alasan_pencabutan.min' => 'Alasan pencabutan minimal 5 karakter.',
+        ]);
+
+        $remedialService->cabutPengesahanKaprodi($pengajuan, $user, $validated['alasan_pencabutan']);
+
+        return back()
+            ->with('status_remedial', 'Pengesahan TTD digital Kaprodi pada Formulir Pendaftaran Remedial berhasil dicabut.')
+            ->withFragment('seksi-remedial');
     }
 }

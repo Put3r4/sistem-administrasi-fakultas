@@ -721,16 +721,21 @@ class BerkasService
             explode(',', $persyaratan->format_diizinkan)
         );
 
-        // Naskah skripsi Turnitin (M5-5) mengizinkan PDF, DOC, atau DOCX
-        if ($persyaratan->kode_slot === 'turnitin_naskah' && ! in_array('pdf', $ekstensiDiizinkan, true)) {
-            $ekstensiDiizinkan[] = 'pdf';
+        // Naskah plagiasi Turnitin khusus format Microsoft Word (.doc / .docx), bukan PDF
+        if ($persyaratan->kode_slot === 'turnitin_naskah') {
+            $ekstensiDiizinkan = ['doc', 'docx'];
         }
 
         $ext = strtolower($file->getClientOriginalExtension());
         if (! in_array($ext, $ekstensiDiizinkan, true) && ! ($ext === 'jpeg' && in_array('jpg', $ekstensiDiizinkan, true))) {
-            $formatDisplay = $persyaratan->kode_slot === 'turnitin_naskah' ? 'DOC, DOCX, PDF' : $persyaratan->format_diizinkan;
+            if ($persyaratan->kode_slot === 'turnitin_naskah') {
+                throw ValidationException::withMessages([
+                    'berkas' => "Naskah Turnitin hanya menerima berkas format Microsoft Word (.doc atau .docx), bukan .{$ext}.",
+                ]);
+            }
+
             throw ValidationException::withMessages([
-                'berkas' => "Format berkas .{$ext} tidak diizinkan. Gunakan salah satu format berikut: {$formatDisplay}.",
+                'berkas' => "Format berkas .{$ext} tidak diizinkan. Gunakan salah satu format berikut: {$persyaratan->format_diizinkan}.",
             ]);
         }
 

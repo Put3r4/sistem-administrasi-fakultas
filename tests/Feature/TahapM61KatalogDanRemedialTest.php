@@ -130,9 +130,6 @@ class TahapM61KatalogDanRemedialTest extends TestCase
         $layananRemedial = Layanan::where('slug', 'remedial')->firstOrFail();
         $this->assertTrue($layananRemedial->is_active);
 
-        $syaratFormulir = $layananRemedial->persyaratan()->where('kode_slot', 'remedial_formulir')->firstOrFail();
-        $syaratBayar = $layananRemedial->persyaratan()->where('kode_slot', 'remedial_bukti_bayar')->firstOrFail();
-
         // Buat pengajuan draf
         $pengajuan = Pengajuan::create([
             'user_id' => $this->mahasiswa->id,
@@ -140,32 +137,22 @@ class TahapM61KatalogDanRemedialTest extends TestCase
             'status' => StatusPengajuan::Draf,
         ]);
 
-        // Lampirkan berkas wajib
-        Berkas::create([
-            'pengajuan_id' => $pengajuan->id,
-            'persyaratan_id' => $syaratFormulir->id,
-            'jenis' => JenisBerkas::Persyaratan->value,
-            'path_privat' => 'berkas/formulir.pdf',
-            'nama_asli' => 'formulir.pdf',
-            'mime' => 'application/pdf',
-            'ukuran' => 1024,
-            'hash_sha256' => hash('sha256', 'formulir'),
-            'diunggah_oleh' => $this->mahasiswa->id,
-            'aktif' => true,
-        ]);
-
-        Berkas::create([
-            'pengajuan_id' => $pengajuan->id,
-            'persyaratan_id' => $syaratBayar->id,
-            'jenis' => JenisBerkas::Persyaratan->value,
-            'path_privat' => 'berkas/struk.png',
-            'nama_asli' => 'struk.png',
-            'mime' => 'image/png',
-            'ukuran' => 2048,
-            'hash_sha256' => hash('sha256', 'struk'),
-            'diunggah_oleh' => $this->mahasiswa->id,
-            'aktif' => true,
-        ]);
+        // Lampirkan berkas wajib (formulir remedial kini otomatis dari sistem)
+        foreach (['remedial_krs', 'remedial_khs', 'remedial_bukti_bayar'] as $kodeSlot) {
+            $syarat = $layananRemedial->persyaratan()->where('kode_slot', $kodeSlot)->firstOrFail();
+            Berkas::create([
+                'pengajuan_id' => $pengajuan->id,
+                'persyaratan_id' => $syarat->id,
+                'jenis' => JenisBerkas::Persyaratan->value,
+                'path_privat' => "berkas/{$kodeSlot}.pdf",
+                'nama_asli' => "{$kodeSlot}.pdf",
+                'mime' => 'application/pdf',
+                'ukuran' => 2048,
+                'hash_sha256' => hash('sha256', $kodeSlot),
+                'diunggah_oleh' => $this->mahasiswa->id,
+                'aktif' => true,
+            ]);
+        }
 
         $pengajuanService = app(PengajuanService::class);
 
@@ -211,40 +198,27 @@ class TahapM61KatalogDanRemedialTest extends TestCase
         $this->actingAs($this->mahasiswa);
         $layananRemedial = Layanan::where('slug', 'remedial')->firstOrFail();
 
-        $syaratFormulir = $layananRemedial->persyaratan()->where('kode_slot', 'remedial_formulir')->firstOrFail();
-        $syaratBayar = $layananRemedial->persyaratan()->where('kode_slot', 'remedial_bukti_bayar')->firstOrFail();
-
         $pengajuan = Pengajuan::create([
             'user_id' => $this->mahasiswa->id,
             'layanan_id' => $layananRemedial->id,
             'status' => StatusPengajuan::Draf,
         ]);
 
-        Berkas::create([
-            'pengajuan_id' => $pengajuan->id,
-            'persyaratan_id' => $syaratFormulir->id,
-            'jenis' => JenisBerkas::Persyaratan->value,
-            'path_privat' => 'berkas/formulir.pdf',
-            'nama_asli' => 'formulir.pdf',
-            'mime' => 'application/pdf',
-            'ukuran' => 1024,
-            'hash_sha256' => hash('sha256', 'formulir'),
-            'diunggah_oleh' => $this->mahasiswa->id,
-            'aktif' => true,
-        ]);
-
-        Berkas::create([
-            'pengajuan_id' => $pengajuan->id,
-            'persyaratan_id' => $syaratBayar->id,
-            'jenis' => JenisBerkas::Persyaratan->value,
-            'path_privat' => 'berkas/struk.png',
-            'nama_asli' => 'struk.png',
-            'mime' => 'image/png',
-            'ukuran' => 2048,
-            'hash_sha256' => hash('sha256', 'struk'),
-            'diunggah_oleh' => $this->mahasiswa->id,
-            'aktif' => true,
-        ]);
+        foreach (['remedial_krs', 'remedial_khs', 'remedial_bukti_bayar'] as $kodeSlot) {
+            $syarat = $layananRemedial->persyaratan()->where('kode_slot', $kodeSlot)->firstOrFail();
+            Berkas::create([
+                'pengajuan_id' => $pengajuan->id,
+                'persyaratan_id' => $syarat->id,
+                'jenis' => JenisBerkas::Persyaratan->value,
+                'path_privat' => "berkas/{$kodeSlot}.pdf",
+                'nama_asli' => "{$kodeSlot}.pdf",
+                'mime' => 'application/pdf',
+                'ukuran' => 2048,
+                'hash_sha256' => hash('sha256', $kodeSlot),
+                'diunggah_oleh' => $this->mahasiswa->id,
+                'aktif' => true,
+            ]);
+        }
 
         $pengajuanService = app(PengajuanService::class);
         $pengajuanDiajukan = $pengajuanService->ajukan($pengajuan, [
@@ -258,7 +232,7 @@ class TahapM61KatalogDanRemedialTest extends TestCase
         $this->assertSame(6, $pengajuanDiajukan->snapshot_data['data_form']['total_sks']);
         $this->assertSame(450000, $pengajuanDiajukan->snapshot_data['data_form']['nominal_bayar']);
         $this->assertSame(75000, $pengajuanDiajukan->snapshot_data['data_form']['biaya_per_sks']);
-        $this->assertSame('Bank Mandiri 610007663755 a.n. FRS UTS', $pengajuanDiajukan->snapshot_data['data_form']['rekening_tujuan']);
+        $this->assertSame('Bank Mandiri 161-00-0766375-5 a.n. Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa', $pengajuanDiajukan->snapshot_data['data_form']['rekening_tujuan']);
     }
 
     /**

@@ -19,6 +19,7 @@ use App\Models\Prodi;
 use App\Models\RelasiAkademik;
 use App\Models\Ruangan;
 use App\Models\User;
+use App\Services\RemedialService;
 use App\Services\TransisiStatusService;
 use App\Services\YudisiumService;
 use Illuminate\Http\RedirectResponse;
@@ -389,6 +390,7 @@ class TugasJabatanDosenController extends Controller
             'linimasa.pelaku',
             'catatanInternal.user',
             'dokumenSah',
+            'dokumenFormulirRemedial',
             'yudisium',
             'persetujuanDosenPaYudisium',
         ]);
@@ -401,14 +403,63 @@ class TugasJabatanDosenController extends Controller
             && (int) $yudisium->dosen_pa_id === (int) $user->id
             && $tahapYudisium === TahapYudisium::VerifikasiPa;
 
+        $remedialService = app(RemedialService::class);
+        $isRemedial = $pengajuan->adalahLayananRemedial();
+
         return view('dasbor.dosen.tugas.detail-pengajuan', [
             'pengajuan' => $pengajuan,
             'layanan' => $pengajuan->layanan,
             'statusPersyaratan' => $pengajuan->statusPersyaratan->keyBy('persyaratan_id'),
             'berkasAktif' => $pengajuan->berkas->where('aktif', true)->keyBy('persyaratan_id'),
             'bisaVerifikasiYudisium' => $bisaVerifikasiYudisium,
+            'isRemedial' => $isRemedial,
+            'bisaSahkanRemedial' => $isRemedial && $remedialService->bolehSahkanKaprodi($user, $pengajuan),
+            'bisaCabutRemedial' => $isRemedial && $remedialService->bolehCabutPengesahanKaprodi($user, $pengajuan),
             'rincianForm' => $pengajuan->rincianFormUntukTampilan(['kontak_simpan', 'whatsapp_simpan']),
         ]);
+    }
+
+    /**
+     * Sahkan TTD digital Ketua Program Studi pada Formulir Pendaftaran Remedial.
+     */
+    public function sahkanRemedial(
+        Request $request,
+        Pengajuan $pengajuan,
+        RemedialService $remedialService
+    ): RedirectResponse {
+        $user = $request->user();
+        abort_unless($user && $user->punyaPeran(PeranKode::Dosen), 403, 'Akses khusus peran Dosen aktif.');
+
+        $validated = $request->validate([
+            'catatan' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $dokumen = $remedialService->sahkanKaprodi($pengajuan, $user, $validated['catatan'] ?? null);
+
+        return back()->with('status', "Formulir Pendaftaran Remedial ({$dokumen->nomor_surat}) berhasil disahkan dengan TTD digital Ketua Program Studi.");
+    }
+
+    /**
+     * Cabut pengesahan TTD digital Ketua Program Studi pada Formulir Pendaftaran Remedial.
+     */
+    public function cabutRemedial(
+        Request $request,
+        Pengajuan $pengajuan,
+        RemedialService $remedialService
+    ): RedirectResponse {
+        $user = $request->user();
+        abort_unless($user && $user->punyaPeran(PeranKode::Dosen), 403, 'Akses khusus peran Dosen aktif.');
+
+        $validated = $request->validate([
+            'alasan_pencabutan' => ['required', 'string', 'min:5', 'max:1000'],
+        ], [
+            'alasan_pencabutan.required' => 'Alasan pencabutan pengesahan Kaprodi wajib diisi.',
+            'alasan_pencabutan.min' => 'Alasan pencabutan minimal 5 karakter.',
+        ]);
+
+        $remedialService->cabutPengesahanKaprodi($pengajuan, $user, $validated['alasan_pencabutan']);
+
+        return back()->with('status', 'Pengesahan TTD digital Kaprodi pada Formulir Pendaftaran Remedial telah dicabut.');
     }
 
     /**

@@ -96,6 +96,139 @@
             </div>
         @endif
 
+        <!-- Panel Pengesahan Formulir Pendaftaran Remedial (Kaprodi) -->
+        @if(($isRemedial ?? false) && (($bisaSahkanRemedial ?? false) || ($bisaCabutRemedial ?? false)))
+            @php
+                $pengesahanRem = is_array($snapshot['pengesahan_remedial'] ?? null) ? $snapshot['pengesahan_remedial'] : [];
+                $statusRem = (string) ($pengesahanRem['status'] ?? 'menunggu_kaprodi');
+                $dokRem = $pengajuan->dokumenFormulirRemedial;
+                $labelStatusRem = match ($statusRem) {
+                    'disahkan' => ($pengesahanRem['ttd_kaprodi_mode'] ?? '') === 'atas_nama'
+                        ? 'Disahkan a.n. Ketua Program Studi'
+                        : 'Disahkan Ketua Program Studi',
+                    'dicabut' => 'Pengesahan Kaprodi Dicabut',
+                    default => 'Menunggu Pengesahan Kaprodi',
+                };
+                $kelasStatusRem = match ($statusRem) {
+                    'disahkan' => 'bg-status-success-bg text-status-success border-status-success-border',
+                    'dicabut' => 'bg-status-danger-bg text-status-danger border-status-danger-border',
+                    default => 'bg-status-warning-bg text-status-warning border-status-warning-border',
+                };
+            @endphp
+            <div id="seksi-remedial" class="bg-surface p-6 rounded-2xl border-2 border-slate-warm shadow-xs space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-subtle pb-3">
+                    <div>
+                        <h2 class="text-base font-bold text-carbon">Pengesahan Formulir Pendaftaran Remedial</h2>
+                        <p class="text-xs text-carbon-muted mt-0.5">
+                            Tanda tangan digital Ketua Program Studi untuk formulir pendaftaran remedial mahasiswa. Anda berhak mengesahkan secara langsung maupun mencabut pengesahan yang diterbitkan atas nama Kaprodi.
+                        </p>
+                    </div>
+                    <span class="px-3 py-1 rounded-full text-xs font-semibold border {{ $kelasStatusRem }}">
+                        {{ $labelStatusRem }}
+                    </span>
+                </div>
+
+                @if($statusRem === 'disahkan')
+                    <div class="p-4 rounded-xl bg-status-success-bg/60 border border-status-success-border text-xs space-y-1.5">
+                        <p class="font-semibold text-status-success">
+                            Disahkan oleh {{ $pengesahanRem['ttd_kaprodi_nama'] ?? '-' }}
+                            @if(! empty($pengesahanRem['ttd_kaprodi_keterangan_an']))
+                                ({{ $pengesahanRem['ttd_kaprodi_keterangan_an'] }})
+                            @endif
+                        </p>
+                        @if(! empty($pengesahanRem['catatan_kaprodi']))
+                            <p class="text-carbon-body">Catatan: {{ $pengesahanRem['catatan_kaprodi'] }}</p>
+                        @endif
+                    </div>
+                @elseif($statusRem === 'dicabut')
+                    <div class="p-4 rounded-xl bg-status-danger-bg border border-status-danger-border text-xs text-status-danger space-y-1">
+                        <p class="font-bold">Pengesahan sebelumnya dicabut oleh {{ $pengesahanRem['dicabut_oleh_nama'] ?? 'Kaprodi' }}</p>
+                        <p class="text-carbon-body">Alasan: {{ $pengesahanRem['alasan_pencabutan'] ?? '-' }}</p>
+                    </div>
+                @endif
+
+                <div class="flex flex-wrap items-center gap-3">
+                    @if($dokRem && $dokRem->punyaBerkasFisik())
+                        <a
+                            href="{{ route('dokumen.lihat', $dokRem->id) }}"
+                            target="_blank"
+                            class="min-h-[44px] inline-flex items-center px-4 py-2 rounded-xl border border-status-info bg-surface text-status-info text-xs font-semibold hover:bg-status-info-bg transition-colors"
+                        >
+                            Lihat Formulir Remedial (PDF)
+                        </a>
+                        <a
+                            href="{{ route('dokumen.unduh', $dokRem->id) }}"
+                            class="min-h-[44px] inline-flex items-center px-4 py-2 rounded-xl border border-slate-warm bg-surface text-carbon text-xs font-semibold hover:bg-carrara transition-colors"
+                        >
+                            Unduh PDF
+                        </a>
+                    @endif
+                </div>
+
+                @if($statusRem !== 'disahkan' && ($bisaSahkanRemedial ?? false))
+                    <form method="POST" action="{{ route('dasbor.dosen.tugas.remedial.sahkan', $pengajuan->id) }}" class="pt-3 border-t border-slate-subtle space-y-3">
+                        @csrf
+                        <div class="space-y-1">
+                            <label for="kaprodi_catatan_remedial" class="block text-xs font-semibold text-carbon">Catatan Pengesahan (Opsional)</label>
+                            <input
+                                id="kaprodi_catatan_remedial"
+                                type="text"
+                                name="catatan"
+                                value="{{ old('catatan') }}"
+                                placeholder="Contoh: Rincian MK remedial dan batas SKS telah diperiksa dan disetujui."
+                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm bg-surface text-xs text-carbon"
+                            >
+                        </div>
+                        <button
+                            type="submit"
+                            class="min-h-[44px] px-5 py-2.5 rounded-xl bg-status-success text-white text-xs font-semibold hover:bg-status-success/90 transition-colors"
+                        >
+                            Sahkan TTD Digital Kaprodi
+                        </button>
+                    </form>
+                @endif
+
+                @if($statusRem === 'disahkan' && ($bisaCabutRemedial ?? false))
+                    <div class="pt-3 border-t border-slate-subtle" x-data="{ bukaCabut: false }">
+                        <button
+                            type="button"
+                            @click="bukaCabut = true"
+                            class="min-h-[44px] px-4 py-2 rounded-xl border border-milano bg-surface text-milano text-xs font-semibold hover:bg-milano-subtle transition-colors"
+                        >
+                            Cabut Pengesahan Kaprodi
+                        </button>
+                        <div x-show="bukaCabut" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-2xs">
+                            <div @click.away="bukaCabut = false" class="bg-surface rounded-2xl border border-slate-warm p-6 max-w-md w-full shadow-xl space-y-4">
+                                <h3 class="text-sm font-bold text-milano">Cabut Pengesahan TTD Kaprodi</h3>
+                                <p class="text-xs text-carbon-body leading-relaxed">
+                                    Dokumen dan kode QR pengesahan Kaprodi akan langsung dibatalkan sehingga pemindaian QR menampilkan status dicabut.
+                                </p>
+                                <form method="POST" action="{{ route('dasbor.dosen.tugas.remedial.cabut', $pengajuan->id) }}" class="space-y-3">
+                                    @csrf
+                                    <div class="space-y-1">
+                                        <label for="alasan_pencabutan_kaprodi" class="block text-xs font-semibold text-carbon">Alasan Pencabutan <span class="text-milano">*</span></label>
+                                        <textarea
+                                            id="alasan_pencabutan_kaprodi"
+                                            name="alasan_pencabutan"
+                                            rows="3"
+                                            required
+                                            minlength="5"
+                                            placeholder="Jelaskan alasan pencabutan pengesahan TTD Kaprodi..."
+                                            class="w-full p-3 rounded-xl border border-slate-warm bg-surface text-xs text-carbon"
+                                        ></textarea>
+                                    </div>
+                                    <div class="flex justify-end gap-2">
+                                        <button type="button" @click="bukaCabut = false" class="min-h-[44px] px-4 py-2 rounded-xl border border-slate-warm text-xs font-semibold text-carbon-body hover:bg-carrara">Batal</button>
+                                        <button type="submit" class="min-h-[44px] px-4 py-2 rounded-xl bg-milano text-white text-xs font-semibold hover:bg-milano-hover">Ya, Cabut Pengesahan</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+            </div>
+        @endif
+
         <!-- Rincian Formulir & Berkas -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div class="lg:col-span-7 space-y-6">

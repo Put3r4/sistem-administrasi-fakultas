@@ -781,6 +781,16 @@ class PengajuanService
                     app(CutiMahasiswaService::class)->tautkanBerkasCutiOtomatisKePengajuan($pengajuan, $syarat, $pemohon);
                 }
 
+                // Remedial (17_18): Formulir Pendaftaran Remedial diotomatisasi sistem (tidak perlu unggah manual)
+                if ($this->adalahLayananRemedial($layanan) && $syarat->kode_slot === RemedialService::SLOT_FORMULIR) {
+                    continue;
+                }
+
+                // Remedial (17_18): KTM opsional otomatis ditarik dari berkas profil akun bila tersedia
+                if ($this->adalahLayananRemedial($layanan) && $syarat->kode_slot === RemedialService::SLOT_KTM) {
+                    app(RemedialService::class)->tautkanKtmOtomatisKePengajuan($pengajuan, $syarat, $pemohon);
+                }
+
                 if (! $syarat->apakahWajib($dataForm)) {
                     continue;
                 }
@@ -963,6 +973,11 @@ class PengajuanService
                 $pengajuan->ditolak_pada = null;
             }
             $pengajuan->save();
+
+            // Otomatisasi Remedial: terbitkan Formulir Pendaftaran Remedial ber-TTD digital Mahasiswa ke slot formulir
+            if ($this->adalahLayananRemedial($layanan)) {
+                app(RemedialService::class)->terbitkanFormulirMahasiswa($pengajuan, $pemohon);
+            }
 
             // Tandai berkas aktif sebagai pernah diajukan dan pangkas setiap slot maksimal 2 berkas unik
             app(BerkasService::class)->tandaiBerkasPengajuanDiajukan($pengajuan);
@@ -1192,11 +1207,13 @@ class PengajuanService
     }
 
     /**
-     * Kalkulasi otomatis nominal biaya remedial (Rp 75.000 / SKS).
+     * Kalkulasi otomatis nominal biaya remedial per SKS (mengikuti pengaturan tarif, default Rp 75.000 / SKS).
      */
-    public static function hitungBiayaRemedial(int $totalSks): int
+    public static function hitungBiayaRemedial(int $totalSks, ?int $tarifPerSks = null): int
     {
-        return $totalSks * 75000;
+        $tarif = $tarifPerSks ?? app(PengaturanService::class)->biayaRemedialPerSks();
+
+        return max(0, $totalSks) * $tarif;
     }
 
     /**
@@ -1484,6 +1501,10 @@ class PengajuanService
                     $errors['mata_kuliah'] = "Nama mata kuliah pada baris {$nomorBaris} wajib diisi.";
                 }
 
+                if ($kodeMk === '' && ! isset($errors['mata_kuliah'])) {
+                    $errors['mata_kuliah'] = "Kode mata kuliah pada baris {$nomorBaris} wajib diisi.";
+                }
+
                 $sksValid = $this->parseSksMataKuliahRemedial($sksRaw);
                 if ($sksValid === null) {
                     if (! isset($errors['mata_kuliah'])) {
@@ -1501,22 +1522,30 @@ class PengajuanService
                     $totalSksAkumulasi += $sksValid;
                 }
 
-                if (array_key_exists('nilai_lama', $baris)) {
+                $nilaiLamaNormal = null;
+                if ($adaNilaiLama) {
                     $nilaiLama = strtoupper(trim((string) ($baris['nilai_lama'] ?? '')));
                     if (! in_array($nilaiLama, $nilaiLamaDiizinkan, true)) {
                         $labelNama = $namaMk !== '' ? $namaMk : 'Mata Kuliah '.$nomorBaris;
                         $errors["mata_kuliah_{$idx}_nilai"] = "Nilai lama {$labelNama} ({$nilaiLama}) tidak memenuhi syarat remedial. Hanya nilai B-, C+, C, D, dan E yang diizinkan.";
+                    } else {
+                        $nilaiLamaNormal = $nilaiLama;
                     }
                 }
 
                 if ($ekstrak['format'] === 'rincian_mk') {
-                    $barisTerisi[] = [
+                    $itemBaris = [
                         'nama' => $namaMk,
-                        'kode' => $kodeMk,
+                        'kode' => strtoupper($kodeMk),
                         'sks' => $sksValid,
                     ];
+                    if ($nilaiLamaNormal !== null) {
+                        $itemBaris['nilai_lama'] = $nilaiLamaNormal;
+                    }
+                    $barisTerisi[] = $itemBaris;
                 } else {
                     $barisNormal = $baris;
+                    $barisNormal['kode_mk'] = strtoupper($kodeMk);
                     if ($sksValid !== null) {
                         $barisNormal['sks'] = $sksValid;
                     }
@@ -1561,11 +1590,12 @@ class PengajuanService
             $errors['total_sks'] = 'Total SKS remedial tidak boleh melebihi batas kumulatif 9 SKS.';
         }
 
-        $tarifPerSks = 75000;
+        $pengaturan = app(PengaturanService::class);
+        $tarifPerSks = $pengaturan->biayaRemedialPerSks();
         $dataForm['total_sks'] = $totalSksAkumulasi;
-        $dataForm['nominal_bayar'] = self::hitungBiayaRemedial($totalSksAkumulasi);
+        $dataForm['nominal_bayar'] = self::hitungBiayaRemedial($totalSksAkumulasi, $tarifPerSks);
         $dataForm['biaya_per_sks'] = $tarifPerSks;
-        $dataForm['rekening_tujuan'] = 'Bank Mandiri 610007663755 a.n. FRS UTS';
+        $dataForm['rekening_tujuan'] = $pengaturan->rekeningRemedialTeks();
 
         return [
             'dataForm' => $dataForm,

@@ -230,32 +230,38 @@
             <tbody>
                 <tr>
                     <td class="tengah">1</td>
-                    <td class="tengah">0% - 25%</td>
+                    <td class="tengah">0% - {{ $ambangBatasBulat }}%</td>
                     <td>Tidak Terindikasi Plagiat</td>
                     <td class="tengah" style="font-weight: bold;">LOLOS</td>
                     <td>Memenuhi syarat pendaftaran Sidang / Yudisium</td>
                 </tr>
+                @if($ambangBatasBulat < 49)
                 <tr>
                     <td class="tengah">2</td>
-                    <td class="tengah">26% - 49%</td>
+                    <td class="tengah">{{ $ambangBatasBulat + 1 }}% - 49%</td>
                     <td>Revisi Minor</td>
                     <td class="tengah" style="font-weight: bold;">TIDAK LOLOS</td>
                     <td>Sitasi ulang, parafrase &amp; ajukan ulang di aplikasi</td>
                 </tr>
+                @endif
+                @if($ambangBatasBulat < 74)
                 <tr>
-                    <td class="tengah">3</td>
-                    <td class="tengah">50% - 74%</td>
+                    <td class="tengah">{{ $ambangBatasBulat < 49 ? 3 : 2 }}</td>
+                    <td class="tengah">{{ max($ambangBatasBulat + 1, 50) }}% - 74%</td>
                     <td>Revisi Mayor</td>
                     <td class="tengah" style="font-weight: bold;">TIDAK LOLOS</td>
                     <td>Rekonstruksi naskah &amp; ajukan ulang di aplikasi</td>
                 </tr>
+                @endif
+                @if($ambangBatasBulat < 100)
                 <tr>
-                    <td class="tengah">4</td>
-                    <td class="tengah">75% - 100%</td>
+                    <td class="tengah">{{ $ambangBatasBulat < 49 ? 4 : ($ambangBatasBulat < 74 ? 3 : 2) }}</td>
+                    <td class="tengah">{{ max($ambangBatasBulat + 1, 75) }}% - 100%</td>
                     <td>Revisi Total</td>
                     <td class="tengah" style="font-weight: bold;">TIDAK LOLOS</td>
                     <td>Penulisan ulang komprehensif &amp; ajukan ulang</td>
                 </tr>
+                @endif
             </tbody>
         </table>
         <p style="font-size: 8.5pt; margin: 6px 0 0 0; text-align: left;">

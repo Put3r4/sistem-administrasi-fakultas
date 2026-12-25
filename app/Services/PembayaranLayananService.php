@@ -346,7 +346,7 @@ class PembayaranLayananService
             return app(PengaturanService::class)->rekeningFakultasTeks();
         }
         if ($kode === '17_18' || $slug === 'remedial') {
-            return 'Bank Mandiri 610007663755';
+            return app(PengaturanService::class)->rekeningRemedialTeks();
         }
 
         return null;

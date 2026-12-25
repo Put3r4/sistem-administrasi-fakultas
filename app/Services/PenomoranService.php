@@ -202,6 +202,46 @@ class PenomoranService
     }
 
     /**
+     * Alokasi nomor dokumen Formulir Pendaftaran Remedial (FRM) dengan deret urut tersendiri
+     * per tahun kalender agar tidak menggeser deret nomor surat dinas fakultas.
+     * Contoh: 0001/UTS/FRS/FRM/XII/2026
+     */
+    public function alokasiNomorFormulirRemedial(?CarbonInterface $tanggalTerbit = null): string
+    {
+        $dt = $tanggalTerbit ?? Carbon::now('Asia/Makassar');
+        $tahunKalender = (int) $dt->year;
+        $bulanRomawi = $this->normalisasiService->formatBulanRomawi($dt);
+
+        return DB::transaction(function () use ($tahunKalender, $bulanRomawi): string {
+            $urutTertinggi = (int) (Dokumen::query()
+                ->where('tahun', $tahunKalender)
+                ->where('kode_surat', KodeSurat::FRM->value)
+                ->lockForUpdate()
+                ->max('nomor_urut') ?? 0);
+
+            $nomorBerikutnya = $urutTertinggi + 1;
+
+            do {
+                $nomorSurat = sprintf(
+                    '%s/UTS/FRS/%s/%s/%d',
+                    $this->formatNomorUrut($nomorBerikutnya),
+                    KodeSurat::FRM->value,
+                    $bulanRomawi,
+                    $tahunKalender
+                );
+
+                if (! Dokumen::where('nomor_surat', $nomorSurat)->exists()) {
+                    break;
+                }
+
+                $nomorBerikutnya++;
+            } while (true);
+
+            return $nomorSurat;
+        });
+    }
+
+    /**
      * Alokasi nomor tiket pengajuan surat umum FRS secara atomik dan no-gap (reset per tahun kalender).
      * Format: FRS-{tahun}-{urut 6 digit}
      * Contoh: FRS-2026-000001
@@ -629,7 +669,7 @@ class PenomoranService
         return Dokumen::query()
             ->where('tahun', $tahun)
             ->whereNotNull('nomor_surat')
-            ->where('kode_surat', '!=', 'SPY')
+            ->whereNotIn('kode_surat', [KodeSurat::SPY->value, KodeSurat::FRM->value])
             ->where(function (Builder $query) use ($kategori): void {
                 $query->where('kategori_nomor', $kategori->value)
                     ->orWhere(function (Builder $fallback) use ($kategori): void {

@@ -1579,10 +1579,37 @@
                         </div>
                     @endif
 
+                    @php
+                        $ambangBatasTurnitinForm = app(\App\Services\PengaturanService::class)->ambangBatasTurnitin();
+                        $nilaiPersenAwalTurnitin = old('persentase_similaritas', \App\Models\Pengajuan::bulatkanPersentaseTurnitin($hasilTurnitin['persentase_similaritas'] ?? null) ?? '');
+                    @endphp
                     <!-- Form 1 Langkah: Simpan Hasil Turnitin & Langsung Terbitkan SKT -->
                     <form
                         x-ref="formTurnitin"
-                        x-data="{ bukaKonfirmasiTerbit: false }"
+                        x-data="{
+                            bukaKonfirmasiTerbit: false,
+                            persen: @js((string) $nilaiPersenAwalTurnitin),
+                            ambang: @js($ambangBatasTurnitinForm),
+                            hasilOtomatis() {
+                                if (this.persen === '' || isNaN(Number(this.persen))) {
+                                    return null;
+                                }
+                                const p = parseInt(this.persen, 10);
+                                if (p < 0 || p > 100) {
+                                    return null;
+                                }
+                                if (p <= this.ambang) {
+                                    return { lolos: true, label: 'LOLOS — Tidak Terindikasi Plagiat' };
+                                }
+                                if (p < 50) {
+                                    return { lolos: false, label: 'TIDAK LOLOS — Revisi Minor' };
+                                }
+                                if (p <= 74) {
+                                    return { lolos: false, label: 'TIDAK LOLOS — Revisi Mayor' };
+                                }
+                                return { lolos: false, label: 'TIDAK LOLOS — Revisi Total' };
+                            }
+                        }"
                         method="POST"
                         action="{{ route('dasbor.admin-fakultas.antrean.catat-turnitin', $pengajuan->id) }}"
                         enctype="multipart/form-data"
@@ -1591,23 +1618,34 @@
                         @csrf
                         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div>
-                                <label class="block text-xs font-bold text-[#191919] mb-1">
-                                    Persentase Kemiripan (Similarity %) <span class="text-[#BB080B]">*</span>
+                                <label class="block text-xs font-bold text-carbon mb-1">
+                                    Persentase Kemiripan (Similarity %) <span class="text-milano">*</span>
                                 </label>
-                                <input 
-                                    type="number" 
-                                    name="persentase_similaritas" 
-                                    step="1" 
+                                <input
+                                    type="number"
+                                    name="persentase_similaritas"
+                                    x-model="persen"
+                                    step="1"
                                     inputmode="numeric"
-                                    min="0" 
-                                    max="100" 
+                                    min="0"
+                                    max="100"
                                     required
-                                    value="{{ old('persentase_similaritas', \App\Models\Pengajuan::bulatkanPersentaseTurnitin($hasilTurnitin['persentase_similaritas'] ?? null) ?? '') }}"
+                                    value="{{ $nilaiPersenAwalTurnitin }}"
                                     placeholder="Contoh: 18"
-                                    class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919]"
+                                    class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-warm bg-surface text-xs text-carbon tabular-nums"
                                 >
+                                <p class="mt-1.5 text-xs text-carbon-muted">
+                                    Status kelolosan dihitung otomatis dari persentase (<strong>≤ {{ $ambangBatasTurnitinForm }}% = LOLOS</strong>, <strong>&gt; {{ $ambangBatasTurnitinForm }}% = TIDAK LOLOS</strong>) dan tidak dapat diubah manual.
+                                </p>
+                                <template x-if="hasilOtomatis()">
+                                    <p
+                                        class="mt-1.5 inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border"
+                                        :class="hasilOtomatis().lolos ? 'bg-status-success-bg text-status-success border-status-success-border' : 'bg-status-danger-bg text-status-danger border-status-danger-border'"
+                                        x-text="'Hasil Otomatis: ' + hasilOtomatis().label"
+                                    ></p>
+                                </template>
                                 @error('persentase_similaritas')
-                                    <p class="text-[11px] text-[#BB080B] mt-1">{{ $message }}</p>
+                                    <p class="text-xs text-status-danger mt-1">{{ $message }}</p>
                                 @enderror
                             </div>
                             <div>
@@ -1713,6 +1751,151 @@
                     <p class="text-[11px] text-neutral-500">
                         Hasil Turnitin terkunci karena dokumen resmi telah diterbitkan. Gunakan <strong>Batalkan Dokumen</strong> jika perlu perubahan.
                     </p>
+                @endif
+            </div>
+        @endif
+
+        @if($pengajuan->adalahLayananRemedial())
+            @php
+                $remedialSvc = app(\App\Services\RemedialService::class);
+                $pengesahanRemAdmin = is_array($pengajuan->snapshot_data['pengesahan_remedial'] ?? null) ? $pengajuan->snapshot_data['pengesahan_remedial'] : [];
+                $statusRemAdmin = (string) ($pengesahanRemAdmin['status'] ?? 'menunggu_kaprodi');
+                $dokRemAdmin = $pengajuan->dokumenFormulirRemedial;
+                $userSaatIniRem = Auth::user();
+                $bisaSahkanRemAdmin = $userSaatIniRem && $remedialSvc->bolehSahkanKaprodi($userSaatIniRem, $pengajuan)
+                    && ! in_array($pengajuan->status->value, ['Draf', 'Dibatalkan', 'Ditolak'], true);
+                $bisaCabutRemAdmin = $userSaatIniRem && $remedialSvc->bolehCabutPengesahanKaprodi($userSaatIniRem, $pengajuan);
+                $labelRemAdmin = match ($statusRemAdmin) {
+                    'disahkan' => ($pengesahanRemAdmin['ttd_kaprodi_mode'] ?? '') === 'atas_nama'
+                        ? 'Disahkan a.n. Ketua Program Studi'
+                        : 'Disahkan Ketua Program Studi',
+                    'dicabut' => 'Pengesahan Kaprodi Dicabut',
+                    default => 'Menunggu Pengesahan Kaprodi',
+                };
+                $kelasRemAdmin = match ($statusRemAdmin) {
+                    'disahkan' => 'bg-status-success-bg text-status-success border-status-success-border',
+                    'dicabut' => 'bg-status-danger-bg text-status-danger border-status-danger-border',
+                    default => 'bg-status-warning-bg text-status-warning border-status-warning-border',
+                };
+            @endphp
+            <div id="seksi-remedial" class="bg-surface p-6 rounded-2xl border border-slate-warm shadow-xs space-y-4 scroll-mt-24">
+                <div class="border-b border-slate-subtle pb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-bold text-carbon">Formulir Pendaftaran Remedial &amp; Pengesahan Kaprodi</h2>
+                        <p class="text-xs text-carbon-muted mt-0.5">
+                            TTD Mahasiswa terbit otomatis saat pengajuan. Pengesahan Kaprodi dapat diterbitkan langsung oleh Kaprodi atau atas nama Kaprodi oleh Admin, Dekan, maupun Wakil Dekan (Kaprodi tetap berhak mencabutnya).
+                        </p>
+                    </div>
+                    <span class="px-3 py-1 rounded-full text-xs font-semibold border {{ $kelasRemAdmin }}">
+                        {{ $labelRemAdmin }}
+                    </span>
+                </div>
+
+                @if(session('status_remedial'))
+                    <x-alert tipe="sukses" :pesan="session('status_remedial')" bisa-ditutup />
+                @endif
+
+                @if($errors->hasAny(['remedial', 'alasan_pencabutan']))
+                    <div class="p-3.5 rounded-xl bg-status-danger-bg border border-status-danger-border text-xs text-status-danger space-y-1" role="alert">
+                        @foreach(collect($errors->messages())->only(['remedial', 'alasan_pencabutan'])->flatten() as $errRem)
+                            <p>{{ $errRem }}</p>
+                        @endforeach
+                    </div>
+                @endif
+
+                @if($statusRemAdmin === 'disahkan')
+                    <div class="p-4 rounded-xl bg-status-success-bg/60 border border-status-success-border text-xs space-y-1">
+                        <p class="font-semibold text-status-success">
+                            Disahkan oleh {{ $pengesahanRemAdmin['ttd_kaprodi_nama'] ?? '-' }}
+                            @if(! empty($pengesahanRemAdmin['ttd_kaprodi_keterangan_an']))
+                                ({{ $pengesahanRemAdmin['ttd_kaprodi_keterangan_an'] }})
+                            @endif
+                        </p>
+                        @if(! empty($pengesahanRemAdmin['catatan_kaprodi']))
+                            <p class="text-carbon-body">Catatan: {{ $pengesahanRemAdmin['catatan_kaprodi'] }}</p>
+                        @endif
+                    </div>
+                @elseif($statusRemAdmin === 'dicabut')
+                    <div class="p-4 rounded-xl bg-status-danger-bg border border-status-danger-border text-xs text-status-danger space-y-1">
+                        <p class="font-bold">Pengesahan Kaprodi dicabut oleh {{ $pengesahanRemAdmin['dicabut_oleh_nama'] ?? 'Kaprodi' }}</p>
+                        <p class="text-carbon-body">Alasan: {{ $pengesahanRemAdmin['alasan_pencabutan'] ?? '-' }}</p>
+                    </div>
+                @endif
+
+                <div class="flex flex-wrap items-center gap-3">
+                    @if($dokRemAdmin && $dokRemAdmin->punyaBerkasFisik())
+                        <a
+                            href="{{ route('dokumen.lihat', $dokRemAdmin->id) }}"
+                            target="_blank"
+                            class="min-h-[44px] inline-flex items-center px-4 py-2 rounded-xl border border-status-info bg-surface text-status-info text-xs font-semibold hover:bg-status-info-bg transition-colors"
+                        >
+                            Lihat Formulir Remedial (PDF)
+                        </a>
+                        <a
+                            href="{{ route('dokumen.unduh', $dokRemAdmin->id) }}"
+                            class="min-h-[44px] inline-flex items-center px-4 py-2 rounded-xl border border-slate-warm bg-surface text-carbon text-xs font-semibold hover:bg-carrara transition-colors"
+                        >
+                            Unduh PDF
+                        </a>
+                    @endif
+                </div>
+
+                @if($statusRemAdmin !== 'disahkan' && $bisaSahkanRemAdmin)
+                    <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.remedial-sahkan', $pengajuan->id) }}" class="pt-3 border-t border-slate-subtle space-y-3">
+                        @csrf
+                        <div class="space-y-1">
+                            <label for="admin_catatan_remedial" class="block text-xs font-semibold text-carbon">Catatan Pengesahan (Opsional)</label>
+                            <input
+                                id="admin_catatan_remedial"
+                                type="text"
+                                name="catatan"
+                                value="{{ old('catatan') }}"
+                                placeholder="Contoh: Disahkan atas nama Ketua Program Studi setelah verifikasi berkas."
+                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm bg-surface text-xs text-carbon"
+                            >
+                        </div>
+                        <button
+                            type="submit"
+                            class="min-h-[44px] px-5 py-2.5 rounded-xl bg-status-success text-white text-xs font-semibold hover:bg-status-success/90 transition-colors"
+                        >
+                            Sahkan a.n. Ketua Program Studi
+                        </button>
+                    </form>
+                @endif
+
+                @if($statusRemAdmin === 'disahkan' && $bisaCabutRemAdmin)
+                    <div class="pt-3 border-t border-slate-subtle" x-data="{ bukaCabutAdmin: false }">
+                        <button
+                            type="button"
+                            @click="bukaCabutAdmin = true"
+                            class="min-h-[44px] px-4 py-2 rounded-xl border border-milano bg-surface text-milano text-xs font-semibold hover:bg-milano-subtle transition-colors"
+                        >
+                            Cabut Pengesahan Kaprodi
+                        </button>
+                        <div x-show="bukaCabutAdmin" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-2xs">
+                            <div @click.away="bukaCabutAdmin = false" class="bg-surface rounded-2xl border border-slate-warm p-6 max-w-md w-full shadow-xl space-y-4">
+                                <h3 class="text-sm font-bold text-milano">Cabut Pengesahan TTD Kaprodi</h3>
+                                <p class="text-xs text-carbon-body leading-relaxed">
+                                    Dokumen dan kode QR pengesahan Kaprodi akan dibatalkan secara permanen.
+                                </p>
+                                <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.remedial-cabut', $pengajuan->id) }}" class="space-y-3">
+                                    @csrf
+                                    <textarea
+                                        name="alasan_pencabutan"
+                                        rows="3"
+                                        required
+                                        minlength="5"
+                                        placeholder="Jelaskan alasan pencabutan pengesahan..."
+                                        class="w-full p-3 rounded-xl border border-slate-warm bg-surface text-xs text-carbon"
+                                    ></textarea>
+                                    <div class="flex justify-end gap-2">
+                                        <button type="button" @click="bukaCabutAdmin = false" class="min-h-[44px] px-4 py-2 rounded-xl border border-slate-warm text-xs font-semibold text-carbon-body hover:bg-carrara">Batal</button>
+                                        <button type="submit" class="min-h-[44px] px-4 py-2 rounded-xl bg-milano text-white text-xs font-semibold hover:bg-milano-hover">Ya, Cabut Pengesahan</button>
+                                    </div>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
                 @endif
             </div>
         @endif

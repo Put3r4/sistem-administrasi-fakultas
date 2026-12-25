@@ -364,6 +364,25 @@ class Pengajuan extends Model
     }
 
     /**
+     * Dokumen Formulir Pendaftaran Remedial terbaru yang masih berstatus Sah.
+     */
+    public function dokumenFormulirRemedial(): HasOne
+    {
+        return $this->hasOne(Dokumen::class, 'pengajuan_id')
+            ->where('jenis_dokumen', Dokumen::JENIS_FORMULIR_REMEDIAL)
+            ->where('status', 'Sah')
+            ->latestOfMany();
+    }
+
+    /**
+     * Cek apakah pengajuan ini merupakan layanan Pendaftaran Ujian Remedial (17_18).
+     */
+    public function adalahLayananRemedial(): bool
+    {
+        return $this->layanan?->kode === '17_18' || $this->layanan?->slug === 'remedial';
+    }
+
+    /**
      * Kumpulkan seluruh riwayat alasan revisi dan penolakan pada pengajuan ini
      * beserta rantai pengajuan sebelumnya agar tidak hilang saat pengisian ulang.
      *

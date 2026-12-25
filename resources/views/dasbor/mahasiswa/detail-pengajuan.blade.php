@@ -116,6 +116,83 @@
             <x-stepper-turnitin :pengajuan="$pengajuan" />
         @endif
 
+        @if($pengajuan->adalahLayananRemedial() && $pengajuan->status->value !== 'Draf')
+            @php
+                $pengesahanRemMhs = is_array($snapshot['pengesahan_remedial'] ?? null) ? $snapshot['pengesahan_remedial'] : [];
+                $statusRemMhs = (string) ($pengesahanRemMhs['status'] ?? 'menunggu_kaprodi');
+                $dokRemMhs = $pengajuan->dokumenFormulirRemedial;
+                $labelRemMhs = match ($statusRemMhs) {
+                    'disahkan' => ($pengesahanRemMhs['ttd_kaprodi_mode'] ?? '') === 'atas_nama'
+                        ? 'Disahkan a.n. Ketua Program Studi'
+                        : 'Disahkan Ketua Program Studi',
+                    'dicabut' => 'Pengesahan Kaprodi Dicabut',
+                    default => 'TTD Mahasiswa Terbit · Menunggu Pengesahan Kaprodi',
+                };
+                $kelasRemMhs = match ($statusRemMhs) {
+                    'disahkan' => 'bg-status-success-bg text-status-success border-status-success-border',
+                    'dicabut' => 'bg-status-danger-bg text-status-danger border-status-danger-border',
+                    default => 'bg-status-info-bg text-status-info border-status-info-border',
+                };
+            @endphp
+            <div class="bg-surface p-5 sm:p-6 rounded-2xl border border-slate-warm shadow-xs space-y-4">
+                <div class="flex flex-wrap items-start justify-between gap-3 border-b border-slate-subtle pb-3">
+                    <div>
+                        <h2 class="text-base font-bold text-carbon">Formulir Pendaftaran Remedial (Otomatis)</h2>
+                        <p class="text-xs text-carbon-muted mt-0.5">
+                            Formulir dibuat otomatis dari isian Anda lengkap dengan tanda tangan digital Mahasiswa dan pengesahan Ketua Program Studi.
+                        </p>
+                    </div>
+                    <span class="px-3 py-1 rounded-full text-xs font-semibold border {{ $kelasRemMhs }}">
+                        {{ $labelRemMhs }}
+                    </span>
+                </div>
+
+                @if($statusRemMhs === 'dicabut')
+                    <div class="p-3.5 rounded-xl bg-status-danger-bg border border-status-danger-border text-xs text-status-danger space-y-1">
+                        <p class="font-bold">Pengesahan TTD Kaprodi dicabut oleh {{ $pengesahanRemMhs['dicabut_oleh_nama'] ?? 'Kaprodi' }}</p>
+                        <p class="text-carbon-body">Alasan: {{ $pengesahanRemMhs['alasan_pencabutan'] ?? '-' }}</p>
+                    </div>
+                @elseif($statusRemMhs === 'disahkan')
+                    <div class="p-3.5 rounded-xl bg-status-success-bg/60 border border-status-success-border text-xs text-carbon-body">
+                        Disahkan oleh <strong class="text-carbon">{{ $pengesahanRemMhs['ttd_kaprodi_nama'] ?? '-' }}</strong>
+                        @if(! empty($pengesahanRemMhs['ttd_kaprodi_keterangan_an']))
+                            ({{ $pengesahanRemMhs['ttd_kaprodi_keterangan_an'] }})
+                        @endif
+                        @if(! empty($pengesahanRemMhs['catatan_kaprodi']))
+                            &mdash; Catatan: {{ $pengesahanRemMhs['catatan_kaprodi'] }}
+                        @endif
+                    </div>
+                @endif
+
+                @if($dokRemMhs && $dokRemMhs->punyaBerkasFisik())
+                    <div class="flex flex-wrap items-center gap-3">
+                        <a
+                            href="{{ route('dokumen.lihat', $dokRemMhs->id) }}"
+                            target="_blank"
+                            class="min-h-[44px] inline-flex items-center px-4 py-2 rounded-xl bg-status-info text-white text-xs font-semibold hover:bg-status-info/90 transition-colors"
+                        >
+                            Lihat Formulir Remedial (PDF)
+                        </a>
+                        <a
+                            href="{{ route('dokumen.unduh', $dokRemMhs->id) }}"
+                            class="min-h-[44px] inline-flex items-center px-4 py-2 rounded-xl border border-slate-warm bg-surface text-carbon text-xs font-semibold hover:bg-carrara transition-colors"
+                        >
+                            Unduh PDF
+                        </a>
+                        @if(! empty($pengesahanRemMhs['token_qr_kaprodi']) || ! empty($pengesahanRemMhs['token_qr_mahasiswa']))
+                            <a
+                                href="{{ url('/verifikasi/'.($pengesahanRemMhs['token_qr_kaprodi'] ?? $pengesahanRemMhs['token_qr_mahasiswa'])) }}"
+                                target="_blank"
+                                class="min-h-[44px] inline-flex items-center px-4 py-2 rounded-xl border border-status-success text-status-success text-xs font-semibold hover:bg-status-success-bg transition-colors"
+                            >
+                                Cek Verifikasi QR
+                            </a>
+                        @endif
+                    </div>
+                @endif
+            </div>
+        @endif
+
         <!-- ================= BILAH PENOLAKAN / PERLU PERBAIKAN ================= -->
         @if($isPerluPerbaikan)
             @php

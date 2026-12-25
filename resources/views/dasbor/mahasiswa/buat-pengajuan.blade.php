@@ -209,6 +209,11 @@
             }
         }
 
+        $ktmProfilOtomatis = $ktmProfilOtomatis ?? null;
+        $pengaturanRemedial = $pengaturanRemedial ?? null;
+        $tarifRemedialPerSks = (int) ($pengaturanRemedial['tarif_per_sks'] ?? app(\App\Services\PengaturanService::class)->biayaRemedialPerSks());
+        $rekeningRemedial = $pengaturanRemedial['rekening'] ?? app(\App\Services\PengaturanService::class)->rekeningRemedial();
+
         $berkasTerisi = [];
         foreach ($persyaratanPemohon as $syaratItem) {
             if ($adalahYudisiumAwal && in_array($syaratItem->kode_slot, ['bukti_upload_repositori', \App\Services\YudisiumService::KODE_SLOT_TRANSKRIP_PA], true)) {
@@ -216,7 +221,14 @@
             }
             $kunciBerkas = 'berkas_' . $syaratItem->kode_slot;
             $aturanKlien[$kunciBerkas] = $syaratItem->konfigurasiKlien();
-            $berkasTerisi[$kunciBerkas] = (bool) $pengajuan?->berkasAktif?->firstWhere('persyaratan_id', $syaratItem->id);
+            if ($isLayananRemedial && $syaratItem->kode_slot === \App\Services\RemedialService::SLOT_FORMULIR) {
+                $aturanKlien[$kunciBerkas]['wajib'] = false;
+                $berkasTerisi[$kunciBerkas] = true;
+            } elseif ($isLayananRemedial && $syaratItem->kode_slot === \App\Services\RemedialService::SLOT_KTM && $ktmProfilOtomatis !== null) {
+                $berkasTerisi[$kunciBerkas] = true;
+            } else {
+                $berkasTerisi[$kunciBerkas] = (bool) $pengajuan?->berkasAktif?->firstWhere('persyaratan_id', $syaratItem->id);
+            }
         }
 
         $anggotaAwal = old('anggota_kelompok', $draftData['anggota_kelompok'] ?? [
@@ -244,11 +256,18 @@
         } else {
             $rincianMkAwal = collect($rincianMkAwal)
                 ->filter(fn ($item) => is_array($item))
-                ->map(fn (array $item) => [
-                    'nama' => is_scalar($item['nama'] ?? $item['nama_mk'] ?? null) ? (string) ($item['nama'] ?? $item['nama_mk']) : '',
-                    'kode' => is_scalar($item['kode'] ?? $item['kode_mk'] ?? null) ? (string) ($item['kode'] ?? $item['kode_mk']) : '',
-                    'sks' => is_scalar($item['sks'] ?? null) ? (string) $item['sks'] : '',
-                ])
+                ->map(function (array $item): array {
+                    $hasil = [
+                        'nama' => is_scalar($item['nama'] ?? $item['nama_mk'] ?? null) ? (string) ($item['nama'] ?? $item['nama_mk']) : '',
+                        'kode' => is_scalar($item['kode'] ?? $item['kode_mk'] ?? null) ? (string) ($item['kode'] ?? $item['kode_mk']) : '',
+                        'sks' => is_scalar($item['sks'] ?? null) ? (string) $item['sks'] : '',
+                    ];
+                    if (isset($item['nilai_lama']) && is_scalar($item['nilai_lama']) && trim((string) $item['nilai_lama']) !== '') {
+                        $hasil['nilai_lama'] = strtoupper(trim((string) $item['nilai_lama']));
+                    }
+
+                    return $hasil;
+                })
                 ->values()
                 ->all();
 
@@ -292,6 +311,7 @@
             'batasAnggota' => $layanan->batasAnggota(),
             'isLayananCuti' => $isLayananCuti,
             'isLayananRemedial' => $isLayananRemedial,
+            'tarifRemedialPerSks' => $tarifRemedialPerSks,
             'tahunAkademikAwal' => $tahunAkademikAwal,
             'pengajuanId' => $pengajuan?->id,
         ];
@@ -815,8 +835,8 @@
                                                     {{ $kolom->label }}
                                                     @if($kolom->wajib) <span class="text-milano font-bold" aria-hidden="true">*</span> @endif
                                                 </label>
-                                                <p class="text-[11px] text-carbon-muted">
-                                                    Isi nama mata kuliah dan bobot SKS (bilangan bulat 1 sampai 3 per mata kuliah, maksimal 4 mata kuliah / 9 SKS).
+                                                <p class="text-xs text-carbon-muted">
+                                                    Isi kode MK (wajib), nama mata kuliah, nilai lama (B- s.d. E), dan bobot SKS (1 sampai 3 per mata kuliah, maksimal 4 mata kuliah / akumulasi 9 SKS).
                                                 </p>
                                             </div>
                                             <button
@@ -831,8 +851,25 @@
                                         <div class="space-y-3">
                                             <template x-for="(mk, idx) in rincianMkList" :key="idx">
                                                 <div class="p-3 rounded-xl border border-slate-warm bg-carrara/30 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-start">
-                                                    <div class="sm:col-span-6 space-y-1">
-                                                        <label :for="'rincian-mk-nama-' + idx" class="block text-[11px] font-semibold text-carbon-body">
+                                                    <div class="sm:col-span-3 space-y-1">
+                                                        <label :for="'rincian-mk-kode-' + idx" class="block text-xs font-semibold text-carbon-body">
+                                                            Kode MK <span class="text-milano" aria-hidden="true">*</span>
+                                                        </label>
+                                                        <input
+                                                            :id="'rincian-mk-kode-' + idx"
+                                                            type="text"
+                                                            :name="'rincian_mk[' + idx + '][kode]'"
+                                                            x-model="mk.kode"
+                                                            @input="sinkronRincianMk('{{ $namaKolom }}', false)"
+                                                            @blur="sentuhField('{{ $namaKolom }}')"
+                                                            placeholder="Contoh: IF201"
+                                                            :aria-invalid="(galat('{{ $namaKolom }}') && kosong(mk.kode)) ? 'true' : 'false'"
+                                                            :class="(galat('{{ $namaKolom }}') && kosong(mk.kode)) ? 'border-milano bg-milano-subtle/20' : 'border-slate-warm bg-surface'"
+                                                            class="w-full min-h-[38px] px-3 py-2 rounded-lg border text-xs font-mono uppercase text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
+                                                        >
+                                                    </div>
+                                                    <div class="sm:col-span-4 space-y-1">
+                                                        <label :for="'rincian-mk-nama-' + idx" class="block text-xs font-semibold text-carbon-body">
                                                             Nama Mata Kuliah <span class="text-milano" aria-hidden="true">*</span>
                                                         </label>
                                                         <input
@@ -848,22 +885,27 @@
                                                             class="w-full min-h-[38px] px-3 py-2 rounded-lg border text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
                                                         >
                                                     </div>
-                                                    <div class="sm:col-span-3 space-y-1">
-                                                        <label :for="'rincian-mk-kode-' + idx" class="block text-[11px] font-semibold text-carbon-body">
-                                                            Kode MK <span class="text-carbon-muted font-normal">(Opsional)</span>
+                                                    <div class="sm:col-span-2 space-y-1">
+                                                        <label :for="'rincian-mk-nilai-' + idx" class="block text-xs font-semibold text-carbon-body">
+                                                            Nilai Lama
                                                         </label>
-                                                        <input
-                                                            :id="'rincian-mk-kode-' + idx"
-                                                            type="text"
-                                                            :name="'rincian_mk[' + idx + '][kode]'"
-                                                            x-model="mk.kode"
-                                                            @input="sinkronRincianMk('{{ $namaKolom }}', false)"
-                                                            placeholder="Contoh: MTK101"
-                                                            class="w-full min-h-[38px] px-3 py-2 rounded-lg border border-slate-warm bg-surface text-xs font-mono text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
+                                                        <select
+                                                            :id="'rincian-mk-nilai-' + idx"
+                                                            :name="'rincian_mk[' + idx + '][nilai_lama]'"
+                                                            x-model="mk.nilai_lama"
+                                                            @change="sinkronRincianMk('{{ $namaKolom }}', false)"
+                                                            class="w-full min-h-[38px] px-2.5 py-2 rounded-lg border border-slate-warm bg-surface text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
                                                         >
+                                                            <option value="">Pilih</option>
+                                                            <option value="B-">B-</option>
+                                                            <option value="C+">C+</option>
+                                                            <option value="C">C</option>
+                                                            <option value="D">D</option>
+                                                            <option value="E">E</option>
+                                                        </select>
                                                     </div>
                                                     <div class="sm:col-span-2 space-y-1">
-                                                        <label :for="'rincian-mk-sks-' + idx" class="block text-[11px] font-semibold text-carbon-body">
+                                                        <label :for="'rincian-mk-sks-' + idx" class="block text-xs font-semibold text-carbon-body">
                                                             SKS (1&ndash;3) <span class="text-milano" aria-hidden="true">*</span>
                                                         </label>
                                                         <input
@@ -901,6 +943,10 @@
                                             </template>
                                         </div>
                                         <input type="hidden" name="mata_kuliah" :value="JSON.stringify(rincianMkList)">
+                                        <p class="text-xs text-carbon-muted tabular-nums">
+                                            Estimasi biaya: <strong class="text-carbon" x-text="formatRupiahRemedial()">Rp {{ number_format($totalSksRemedialAwal * $tarifRemedialPerSks, 0, ',', '.') }}</strong>
+                                            (Rp {{ number_format($tarifRemedialPerSks, 0, ',', '.') }}/SKS &middot; Maksimal 9 SKS)
+                                        </p>
                                         <x-galat-kolom :nama="$namaKolom" />
                                     </div>
                                 @else
@@ -1028,6 +1074,10 @@
                                             :class="galat('{{ $namaKolom }}') ? 'border-milano bg-milano-subtle/30 text-milano' : 'border-slate-warm bg-carrara/60 text-carbon'"
                                             class="w-full px-3.5 py-2.5 rounded-xl border text-xs font-semibold tabular-nums cursor-not-allowed focus:outline-none"
                                         >
+                                        <p class="text-xs text-carbon-muted tabular-nums">
+                                            Estimasi biaya: <strong class="text-carbon" x-text="formatRupiahRemedial()">Rp {{ number_format($totalSksRemedialAwal * $tarifRemedialPerSks, 0, ',', '.') }}</strong>
+                                            (Rp {{ number_format($tarifRemedialPerSks, 0, ',', '.') }}/SKS &middot; Maksimal 9 SKS)
+                                        </p>
                                         <x-galat-kolom :nama="$namaKolom" />
                                     </div>
                                 @else
@@ -1410,6 +1460,114 @@
                                                 :hapus-url="$berkasSyarat ? route('berkas.hapus', $berkasSyarat) : null"
                                             />
                                         </div>
+                                    @elseif($isLayananRemedial && $syarat->kode_slot === \App\Services\RemedialService::SLOT_FORMULIR)
+                                        @php
+                                            $urlPratinjauRemedialSlot = route($rutePrefix.'.ajukan.pratinjau', $layanan->slug);
+                                        @endphp
+                                        <div class="rounded-2xl border border-status-success-border bg-status-success-bg/60 p-4 space-y-2.5">
+                                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                                <span class="text-sm font-bold text-carbon">{{ $syarat->nama_persyaratan }}</span>
+                                                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-status-success-bg text-status-success border-status-success-border">
+                                                    Otomatis dari Sistem
+                                                </span>
+                                            </div>
+                                            <p class="text-xs text-carbon-body leading-relaxed">
+                                                Anda <strong>tidak perlu mengunggah manual</strong> Formulir Pendaftaran Remedial. Formulir PDF dengan tanda tangan digital Mahasiswa akan diterbitkan otomatis saat Anda mengirim permohonan, kemudian menunggu pengesahan digital Ketua Program Studi.
+                                            </p>
+                                            <div class="pt-1">
+                                                <button
+                                                    type="submit"
+                                                    formtarget="_blank"
+                                                    formaction="{{ $urlPratinjauRemedialSlot }}"
+                                                    name="jenis_pratinjau"
+                                                    value="utama"
+                                                    data-pratinjau="true"
+                                                    class="min-h-[40px] inline-flex items-center px-4 py-2 rounded-xl border border-status-success-border bg-surface text-status-success text-xs font-semibold hover:bg-status-success-bg transition-colors"
+                                                >
+                                                    Pratinjau Formulir Remedial (PDF)
+                                                </button>
+                                            </div>
+                                        </div>
+                                    @elseif($isLayananRemedial && $syarat->kode_slot === \App\Services\RemedialService::SLOT_BUKTI_BAYAR)
+                                        <div class="rounded-2xl border border-slate-warm bg-surface p-4 space-y-3">
+                                            <div class="space-y-0.5">
+                                                <label class="block text-sm font-semibold text-carbon">
+                                                    {{ $syarat->nama_persyaratan }}
+                                                    @if($syarat->wajib)
+                                                        <span class="text-milano font-semibold" aria-hidden="true">*</span>
+                                                    @endif
+                                                </label>
+                                                <p class="text-xs text-carbon-muted leading-relaxed">
+                                                    Transfer biaya ujian remedial sesuai total SKS yang diprogramkan, lalu unggah bukti transfernya.
+                                                </p>
+                                            </div>
+
+                                            <div class="p-4 rounded-xl bg-carrara/50 border border-slate-warm space-y-2.5 text-xs">
+                                                <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-subtle">
+                                                    <div>
+                                                        <span class="text-xs font-bold uppercase tracking-wider text-carbon-muted block">Total Nominal Transfer</span>
+                                                        <span class="text-xs text-carbon-muted tabular-nums" x-text="hitungTotalSksRemedial() + ' SKS × Rp {{ number_format($tarifRemedialPerSks, 0, ',', '.') }}'">
+                                                            {{ $totalSksRemedialAwal }} SKS &times; Rp {{ number_format($tarifRemedialPerSks, 0, ',', '.') }}
+                                                        </span>
+                                                    </div>
+                                                    <span class="text-sm sm:text-base font-extrabold text-carbon tabular-nums" x-text="formatRupiahRemedial()">
+                                                        Rp {{ number_format($totalSksRemedialAwal * $tarifRemedialPerSks, 0, ',', '.') }}
+                                                    </span>
+                                                </div>
+
+                                                <div class="space-y-1">
+                                                    <p class="text-xs font-bold uppercase tracking-wider text-carbon-muted">Transfer ke Rekening Resmi Fakultas</p>
+                                                    <p class="font-bold text-carbon text-sm">{{ $rekeningRemedial['nama_bank'] }}</p>
+                                                    <div class="flex flex-wrap items-center gap-2.5">
+                                                        <span class="font-mono font-extrabold text-sm sm:text-base text-carbon tabular-nums">{{ $rekeningRemedial['nomor_rekening'] }}</span>
+                                                        <x-tombol-salin
+                                                            :nilai="$rekeningRemedial['nomor_rekening']"
+                                                            :hanya-angka="true"
+                                                            aria-label="Salin nomor rekening pembayaran remedial"
+                                                        />
+                                                    </div>
+                                                    <p class="text-carbon-body">Atas Nama: <strong class="text-carbon">{{ $rekeningRemedial['atas_nama_rekening'] }}</strong></p>
+                                                </div>
+                                            </div>
+
+                                            <x-unggah-berkas
+                                                :persyaratan="$syarat"
+                                                :berkas="$berkasSyarat"
+                                                label=""
+                                                :tampilkan-deskripsi="false"
+                                                :dapat-diedit="true"
+                                                :template-dinamis="false"
+                                                :template-lihat-url="null"
+                                                :template-url="null"
+                                                :unggah-url="route('berkas.unggah', array_filter([
+                                                    'persyaratan' => $syarat->id,
+                                                    'pengajuan' => $pengajuan?->id,
+                                                ]))"
+                                                :hapus-url="$berkasSyarat ? route('berkas.hapus', $berkasSyarat) : null"
+                                            />
+                                        </div>
+                                    @elseif($isLayananRemedial && $syarat->kode_slot === \App\Services\RemedialService::SLOT_KTM && $ktmProfilOtomatis !== null)
+                                        <div class="rounded-2xl border border-status-success-border bg-status-success-bg/60 p-4 space-y-3">
+                                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                                <span class="text-sm font-bold text-carbon">{{ $syarat->nama_persyaratan }}</span>
+                                                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-status-success-bg text-status-success border-status-success-border">
+                                                    Diambil Otomatis dari Profil
+                                                </span>
+                                            </div>
+                                            <p class="text-xs text-carbon-body leading-relaxed">
+                                                Berkas KTM (<span class="font-medium text-carbon">{{ $ktmProfilOtomatis->nama_asli }}</span>) sudah tersimpan di profil akun Anda dan otomatis dilampirkan saat pengajuan dikirim.
+                                            </p>
+                                            <div class="flex flex-wrap items-center gap-2.5">
+                                                <a
+                                                    href="{{ route('berkas.lihat', $ktmProfilOtomatis->id) }}"
+                                                    target="_blank"
+                                                    rel="noopener"
+                                                    class="min-h-[40px] inline-flex items-center px-3.5 py-1.5 rounded-xl border border-status-success-border bg-surface text-status-success text-xs font-semibold hover:bg-status-success-bg transition-colors"
+                                                >
+                                                    Lihat KTM Profil
+                                                </a>
+                                            </div>
+                                        </div>
                                     @elseif(($isLayananAktifKembali && $syarat->kode_slot === 'aktif_surat_cuti' && is_array($buktiCutiOtomatis)) || ($isLayananCuti && $syarat->kode_slot === 'cuti_ket_fakultas' && is_array($buktiCutiOtomatis)))
                                         @php
                                             $periodeCutiOtomatis = trim(implode(' ', array_filter([
@@ -1525,17 +1683,19 @@
                         </p>
                     </div>
 
-                    @if($layanan->kerangka_pdf !== 'tanpa_dokumen')
+                    @if($layanan->kerangka_pdf !== 'tanpa_dokumen' || $isLayananRemedial)
                         @php
                             $urlPratinjau = route($rutePrefix.'.ajukan.pratinjau', $layanan->slug);
                             $pratinjauGedung = $layanan->kode === '05_peminjaman_gedung';
                         @endphp
-                        <div class="rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 p-4 space-y-3">
+                        <div class="rounded-xl border border-slate-warm bg-carrara/40 p-4 space-y-3">
                             <div>
-                                <h3 class="text-sm font-bold text-[#191919]">Pratinjau surat</h3>
-                                <p class="text-xs text-neutral-600 mt-1 leading-relaxed">
+                                <h3 class="text-sm font-bold text-carbon">{{ $isLayananRemedial ? 'Pratinjau Formulir Pendaftaran Remedial' : 'Pratinjau surat' }}</h3>
+                                <p class="text-xs text-carbon-body mt-1 leading-relaxed">
                                     @if($adalahYudisium)
                                         Pratinjau <strong>Surat Keterangan Lulus (draf)</strong> dari isian di layar ini. IPK dan tanggal yudisium diisi Admin Fakultas setelah verifikasi. Pratinjau bertanda draf, belum ditandatangani, dan tidak menyimpan permohonan.
+                                    @elseif($isLayananRemedial)
+                                        Buka pratinjau otomatis <strong>Formulir Pendaftaran Remedial</strong> dari isian di layar ini. Tanda tangan digital Mahasiswa akan terbit otomatis saat pengajuan dikirim.
                                     @else
                                         Buka draf surat dari isian di layar ini. Pratinjau bertanda draf, belum ditandatangani, dan tidak menyimpan permohonan.
                                     @endif
@@ -1552,7 +1712,7 @@
                                         data-pratinjau="true"
                                         x-show="nilai.mode_layanan_gedung === @js($modeGedungGabungan)"
                                         x-cloak
-                                        class="px-4 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-[#191919] text-xs font-semibold hover:bg-[#F0EDE8]"
+                                        class="px-4 py-2.5 rounded-xl border border-slate-warm bg-surface text-carbon text-xs font-semibold hover:bg-carrara"
                                     >
                                         Pratinjau Surat Permohonan
                                     </button>
@@ -1563,7 +1723,7 @@
                                         name="jenis_pratinjau"
                                         value="izin"
                                         data-pratinjau="true"
-                                        class="px-4 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-[#191919] text-xs font-semibold hover:bg-[#F0EDE8]"
+                                        class="px-4 py-2.5 rounded-xl border border-slate-warm bg-surface text-carbon text-xs font-semibold hover:bg-carrara"
                                     >
                                         Pratinjau Surat Izin Kegiatan
                                     </button>
@@ -1575,9 +1735,9 @@
                                         name="jenis_pratinjau"
                                         value="utama"
                                         data-pratinjau="true"
-                                        class="px-4 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-[#191919] text-xs font-semibold hover:bg-[#F0EDE8]"
+                                        class="px-4 py-2.5 rounded-xl border border-slate-warm bg-surface text-carbon text-xs font-semibold hover:bg-carrara"
                                     >
-                                        Pratinjau Surat
+                                        {{ $isLayananRemedial ? 'Pratinjau Formulir Remedial' : 'Pratinjau Surat' }}
                                     </button>
                                 @endif
                             </div>
@@ -1646,6 +1806,7 @@
                     batasAnggota: konfigurasi.batasAnggota,
                     isLayananCuti: Boolean(konfigurasi.isLayananCuti),
                     isLayananRemedial: Boolean(konfigurasi.isLayananRemedial),
+                    tarifRemedialPerSks: Number(konfigurasi.tarifRemedialPerSks ?? 75000),
                     tahunAkademikAwal: konfigurasi.tahunAkademikAwal ?? '',
                     pengajuanId: konfigurasi.pengajuanId ?? null,
                     sentuh: {},
@@ -2153,6 +2314,11 @@
                         return Boolean(this.galat(nama)) && this.parseSksRemedial(sksRaw) === null;
                     },
 
+                    formatRupiahRemedial() {
+                        const total = this.hitungTotalSksRemedial() * this.tarifRemedialPerSks;
+                        return 'Rp ' + Number(total || 0).toLocaleString('id-ID');
+                    },
+
                     galatRincianMk() {
                         const daftar = Array.isArray(this.rincianMkList) ? this.rincianMkList : [];
                         if (daftar.length === 0) {
@@ -2178,6 +2344,9 @@
                             }
 
                             jumlahTerisi++;
+                            if (kodeMk === '') {
+                                return `Kode mata kuliah pada baris ${baris} wajib diisi.`;
+                            }
                             if (sksRaw !== '' && this.parseSksRemedial(sksRaw) === null) {
                                 return `SKS pada baris ${baris} hanya bisa diambil di rentang 1-3.`;
                             }

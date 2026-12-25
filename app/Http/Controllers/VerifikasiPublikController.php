@@ -118,6 +118,29 @@ class VerifikasiPublikController extends Controller
             }
         }
 
+        $jenisTokenRemedial = null;
+        if (! $dokumen) {
+            $dokumenRemedialArsip = Dokumen::with([
+                'pengajuan.layanan',
+                'pengajuan.user.profilMahasiswa.prodi',
+                'diterbitkanOleh',
+                'dibatalkanOleh',
+            ])
+                ->where('jenis_dokumen', Dokumen::JENIS_FORMULIR_REMEDIAL)
+                ->where(function ($query) use ($tokenInput): void {
+                    $query->where('penandatangan_snapshot->token_qr_mahasiswa', $tokenInput)
+                        ->orWhere('penandatangan_snapshot->token_qr_kaprodi', $tokenInput);
+                })
+                ->latest('id')
+                ->first();
+
+            if ($dokumenRemedialArsip) {
+                $dokumen = $dokumenRemedialArsip;
+                $snapshotRem = $dokumenRemedialArsip->penandatangan_snapshot ?? [];
+                $jenisTokenRemedial = ($snapshotRem['token_qr_kaprodi'] ?? null) === $tokenInput ? 'kaprodi' : 'mahasiswa';
+            }
+        }
+
         // Fallback backward-compatible untuk token demo simulasi UI (misal FRS-2026-AKT-0459 pada pengujian awal)
         if (! $dokumen && in_array($tokenInput, ['FRS-2026-AKT-0459', 'contoh-sah'])) {
             $hasil = DataDummyUi::contohVerifikasi('sah', $tokenInput);
@@ -368,6 +391,58 @@ class VerifikasiPublikController extends Controller
                             'pa_nidn' => $penandatanganSnapshot['pa_nidn'] ?? ($py?->ttd_pa_nidn ?? '-'),
                             'kaprodi_nama' => $kaprodiNama,
                             'kaprodi_nidn' => $penandatanganSnapshot['kaprodi_nidn'] ?? ($py?->ttd_kaprodi_nidn ?? '-'),
+                        ],
+                        'penandatangan' => $penandatanganTampil,
+                        'jabatan' => $jabatanTampil,
+                        'keterangan_penerbit' => $keteranganPenerbit,
+                        'hash_potongan' => substr($dokumen->hash_sha256, 0, 16).'...',
+                        'hash_lengkap' => $dokumen->hash_sha256,
+                        'token' => $tokenInput,
+                    ];
+                }
+                // D2. Formulir Pendaftaran Remedial (QR Mahasiswa & QR Kaprodi / a.n. Kaprodi)
+                elseif ($dokumen->isFormulirRemedial()) {
+                    $pengajuanRem = $dokumen->pengajuan;
+                    $pengajuanRem?->loadMissing(['user.profilMahasiswa.prodi']);
+                    $pemohonRem = $pengajuanRem?->user;
+
+                    $namaAsli = $penandatanganSnapshot['mahasiswa_nama'] ?? ($pemohonRem?->name ?? 'Mahasiswa FRS');
+                    $nimAsli = $penandatanganSnapshot['mahasiswa_nim'] ?? ($pemohonRem?->profilMahasiswa?->nim ?? '-');
+                    $prodiAsli = $pemohonRem?->profilMahasiswa?->prodi?->nama ?? $namaFakultas;
+                    $kaprodiDisahkan = (bool) ($penandatanganSnapshot['kaprodi_disahkan'] ?? false);
+                    $kaprodiNama = $penandatanganSnapshot['kaprodi_nama'] ?? 'Ketua Program Studi';
+                    $keteranganAnRem = $penandatanganSnapshot['keterangan_an'] ?? null;
+
+                    if ($jenisTokenRemedial === 'kaprodi' || ($jenisTokenRemedial === null && $kaprodiDisahkan)) {
+                        $statusBadgeRem = 'PENGESAHAN KAPRODI REMEDIAL SAH';
+                        $penandatanganTampil = $kaprodiNama;
+                        $jabatanTampil = ! empty($keteranganAnRem)
+                            ? "{$keteranganAnRem} ({$penandatanganSnapshot['kaprodi_jabatan']})"
+                            : ($penandatanganSnapshot['kaprodi_jabatan'] ?? 'Ketua Program Studi');
+                        $keteranganPenerbit = ! empty($keteranganAnRem)
+                            ? "Formulir Pendaftaran Remedial sah & disahkan secara digital {$keteranganAnRem}."
+                            : 'Formulir Pendaftaran Remedial sah & disahkan secara digital oleh Ketua Program Studi.';
+                    } else {
+                        $statusBadgeRem = 'TTD MAHASISWA FORMULIR REMEDIAL SAH';
+                        $penandatanganTampil = $this->samarkanNama($namaAsli);
+                        $jabatanTampil = 'Mahasiswa Pemohon Remedial';
+                        $keteranganPenerbit = $kaprodiDisahkan
+                            ? 'Formulir Pendaftaran Remedial telah ditandatangani digital oleh mahasiswa dan disahkan oleh Ketua Program Studi.'
+                            : 'Formulir Pendaftaran Remedial telah ditandatangani digital oleh mahasiswa dan menunggu pengesahan Ketua Program Studi.';
+                    }
+
+                    $hasil = [
+                        'status' => 'sah',
+                        'status_badge' => $statusBadgeRem,
+                        'waktu_verifikasi' => now()->setTimezone('Asia/Makassar')->format('d/m/Y H:i:s').' WITA',
+                        'nomor_dokumen' => $dokumen->nomor_surat,
+                        'jenis_dokumen' => 'Formulir Pendaftaran Remedial',
+                        'perihal' => 'Pendaftaran Ujian Remedial ('.($penandatanganSnapshot['total_sks'] ?? 0).' SKS / '.($penandatanganSnapshot['jumlah_mk'] ?? 0).' Mata Kuliah)',
+                        'tanggal_terbit' => $dokumen->diterbitkan_pada ? $dokumen->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y') : '-',
+                        'pemohon' => [
+                            'nama' => $this->samarkanNama($namaAsli),
+                            'nim' => $this->samarkanNim($nimAsli),
+                            'prodi' => $prodiAsli,
                         ],
                         'penandatangan' => $penandatanganTampil,
                         'jabatan' => $jabatanTampil,

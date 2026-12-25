@@ -17,6 +17,8 @@ use App\Services\ContohDokumenRegistry;
 use App\Services\CutiMahasiswaService;
 use App\Services\PenerbitanService;
 use App\Services\PengajuanService;
+use App\Services\PengaturanService;
+use App\Services\RemedialService;
 use App\Services\TemplatePersyaratanService;
 use App\Services\TransisiStatusService;
 use App\Services\YudisiumService;
@@ -703,6 +705,25 @@ class PengajuanMahasiswaController extends Controller
             ? $this->pengajuanService->hitungPemeriksaanTurnitinKe($user, $layanan, $pengajuan)
             : null;
 
+        $isRemedial = $layanan->kode === '17_18' || $layanan->slug === 'remedial';
+        $ktmProfilOtomatis = $isRemedial
+            ? app(RemedialService::class)->cariBerkasKtmProfil($user)
+            : null;
+        $pengaturanRemedial = $isRemedial
+            ? [
+                'tarif_per_sks' => app(PengaturanService::class)->biayaRemedialPerSks(),
+                'rekening' => app(PengaturanService::class)->rekeningRemedial(),
+            ]
+            : null;
+
+        if ($isRemedial && $pengajuan && $ktmProfilOtomatis !== null) {
+            $syaratKtm = $layanan->persyaratan->firstWhere('kode_slot', RemedialService::SLOT_KTM);
+            if ($syaratKtm !== null) {
+                app(RemedialService::class)->tautkanKtmOtomatisKePengajuan($pengajuan, $syaratKtm, $user);
+                $pengajuan->load('berkasAktif');
+            }
+        }
+
         return view('dasbor.mahasiswa.buat-pengajuan', [
             'layanan' => $layanan,
             'pengajuan' => $pengajuan,
@@ -710,6 +731,8 @@ class PengajuanMahasiswaController extends Controller
             'riwayatPenolakanRevisi' => $riwayatPenolakanRevisi,
             'kuotaCuti' => $kuotaCuti,
             'buktiCutiOtomatis' => $buktiCutiOtomatis,
+            'ktmProfilOtomatis' => $ktmProfilOtomatis,
+            'pengaturanRemedial' => $pengaturanRemedial,
             'pemeriksaanTurnitinKe' => $pemeriksaanTurnitinKe,
             'isDosen' => $isDosen,
             'kunciAtasNamaProdi' => $kunciAtasNamaProdi,
@@ -744,7 +767,8 @@ class PengajuanMahasiswaController extends Controller
         $user = Auth::user();
         Gate::authorize('create', [Pengajuan::class, $layanan]);
 
-        if ($layanan->kerangka_pdf === 'tanpa_dokumen') {
+        $isRemedial = $layanan->kode === '17_18' || $layanan->slug === 'remedial';
+        if ($layanan->kerangka_pdf === 'tanpa_dokumen' && ! $isRemedial) {
             abort(400, 'Layanan ini berjenis input-only (tanpa dokumen dinas).');
         }
 
@@ -788,7 +812,9 @@ class PengajuanMahasiswaController extends Controller
         try {
             // output() merender di sini, bukan di dalam stream, supaya galat tidak
             // terkirim sebagai tubuh PDF yang rusak setelah header application/pdf.
-            $binary = $penerbitan->pdfPratinjauPemohon($user, $layanan, $dataForm, $kunci, $isDosen)->output();
+            $binary = $isRemedial
+                ? app(RemedialService::class)->renderPdfPratinjau($user, $dataForm)->output()
+                : $penerbitan->pdfPratinjauPemohon($user, $layanan, $dataForm, $kunci, $isDosen)->output();
         } catch (\Throwable $e) {
             report($e);
 
@@ -1070,6 +1096,7 @@ class PengajuanMahasiswaController extends Controller
             'linimasa.pelaku',
             'dokumenSah',
             'dokumenSahSemua.berkas',
+            'dokumenFormulirRemedial',
         ]);
 
         $user = Auth::user();

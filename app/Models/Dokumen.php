@@ -25,6 +25,8 @@ class Dokumen extends Model
 
     public const JENIS_SURAT_PERSETUJUAN_YUDISIUM = 'surat_persetujuan_yudisium';
 
+    public const JENIS_FORMULIR_REMEDIAL = 'formulir_pendaftaran_remedial';
+
     protected $fillable = [
         'uuid',
         'pengajuan_id',
@@ -202,7 +204,24 @@ class Dokumen extends Model
     }
 
     /**
-     * Kecualikan form prasyarat Surat Persetujuan Yudisium dari arsip dan status dokumen terbit resmi fakultas.
+     * Cek apakah dokumen ini merupakan Formulir Pendaftaran Remedial otomatis (Mahasiswa & Kaprodi).
+     */
+    public function isFormulirRemedial(): bool
+    {
+        $kodeRaw = $this->kode_surat instanceof KodeSurat
+            ? $this->kode_surat->value
+            : (string) ($this->getRawOriginal('kode_surat') ?? '');
+        $kode = strtoupper($kodeRaw);
+        $jenis = strtolower((string) ($this->jenis_dokumen ?? ''));
+        $nomor = (string) ($this->nomor_surat ?? '');
+
+        return $jenis === self::JENIS_FORMULIR_REMEDIAL
+            || $kode === KodeSurat::FRM->value
+            || str_contains($nomor, '/UTS/FRS/FRM/');
+    }
+
+    /**
+     * Kecualikan form prasyarat (Surat Persetujuan Yudisium & Formulir Remedial) dari arsip dan status surat dinas resmi fakultas.
      *
      * @param  Builder<self>  $query
      * @return Builder<self>
@@ -211,17 +230,24 @@ class Dokumen extends Model
     {
         return $query->where(function (Builder $q): void {
             $q->whereNull('jenis_dokumen')
-                ->orWhere('jenis_dokumen', '!=', self::JENIS_SURAT_PERSETUJUAN_YUDISIUM);
+                ->orWhereNotIn('jenis_dokumen', [
+                    self::JENIS_SURAT_PERSETUJUAN_YUDISIUM,
+                    self::JENIS_FORMULIR_REMEDIAL,
+                ]);
         })
             ->where(function (Builder $q): void {
                 $q->whereNull('kode_surat')
-                    ->orWhere('kode_surat', '!=', KodeSurat::SPY->value);
+                    ->orWhereNotIn('kode_surat', [
+                        KodeSurat::SPY->value,
+                        KodeSurat::FRM->value,
+                    ]);
             })
             ->where(function (Builder $q): void {
                 $q->whereNull('nomor_surat')
                     ->orWhere(function (Builder $nomor): void {
                         $nomor->where('nomor_surat', 'not like', 'FORM-PERSETUJUAN-YUDISIUM%')
-                            ->where('nomor_surat', 'not like', '%/UTS/FRS/SPY/%');
+                            ->where('nomor_surat', 'not like', '%/UTS/FRS/SPY/%')
+                            ->where('nomor_surat', 'not like', '%/UTS/FRS/FRM/%');
                     });
             });
     }
@@ -231,7 +257,7 @@ class Dokumen extends Model
      */
     public function kategoriNomorEfektif(): ?KategoriNomorSurat
     {
-        if (! filled($this->nomor_surat) || $this->isSuratPersetujuanYudisium()) {
+        if (! filled($this->nomor_surat) || $this->isSuratPersetujuanYudisium() || $this->isFormulirRemedial()) {
             return null;
         }
 
@@ -271,6 +297,10 @@ class Dokumen extends Model
     {
         if ($this->isSuratPersetujuanYudisium()) {
             return 'Surat Persetujuan Yudisium';
+        }
+
+        if ($this->isFormulirRemedial()) {
+            return 'Formulir Pendaftaran Remedial';
         }
 
         if ($this->peminjamanRuangan) {

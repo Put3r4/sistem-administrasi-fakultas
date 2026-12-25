@@ -58,34 +58,22 @@ class RemedialRincianMataKuliahTest extends TestCase
             'snapshot_data' => ['data_form' => []],
         ]);
 
-        $syaratFormulir = $this->layanan->persyaratan()->where('kode_slot', 'remedial_formulir')->firstOrFail();
-        $syaratBayar = $this->layanan->persyaratan()->where('kode_slot', 'remedial_bukti_bayar')->firstOrFail();
+        foreach (['remedial_krs', 'remedial_khs', 'remedial_bukti_bayar'] as $kodeSlot) {
+            $syarat = $this->layanan->persyaratan()->where('kode_slot', $kodeSlot)->firstOrFail();
 
-        Berkas::create([
-            'pengajuan_id' => $pengajuan->id,
-            'persyaratan_id' => $syaratFormulir->id,
-            'jenis' => JenisBerkas::Persyaratan->value,
-            'path_privat' => 'berkas/formulir.pdf',
-            'nama_asli' => 'formulir.pdf',
-            'mime' => 'application/pdf',
-            'ukuran' => 1024,
-            'hash_sha256' => hash('sha256', 'formulir'),
-            'diunggah_oleh' => $this->mahasiswa->id,
-            'aktif' => true,
-        ]);
-
-        Berkas::create([
-            'pengajuan_id' => $pengajuan->id,
-            'persyaratan_id' => $syaratBayar->id,
-            'jenis' => JenisBerkas::Persyaratan->value,
-            'path_privat' => 'berkas/struk.png',
-            'nama_asli' => 'struk.png',
-            'mime' => 'image/png',
-            'ukuran' => 2048,
-            'hash_sha256' => hash('sha256', 'struk'),
-            'diunggah_oleh' => $this->mahasiswa->id,
-            'aktif' => true,
-        ]);
+            Berkas::create([
+                'pengajuan_id' => $pengajuan->id,
+                'persyaratan_id' => $syarat->id,
+                'jenis' => JenisBerkas::Persyaratan->value,
+                'path_privat' => "berkas/{$kodeSlot}.pdf",
+                'nama_asli' => "{$kodeSlot}.pdf",
+                'mime' => 'application/pdf',
+                'ukuran' => 2048,
+                'hash_sha256' => hash('sha256', $kodeSlot),
+                'diunggah_oleh' => $this->mahasiswa->id,
+                'aktif' => true,
+            ]);
+        }
 
         return $pengajuan;
     }

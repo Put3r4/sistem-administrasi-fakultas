@@ -561,6 +561,8 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::get('/dasbor/dosen/tugas/sekprodi', [TugasJabatanDosenController::class, 'sekprodi'])->name('dasbor.dosen.tugas.sekprodi');
     Route::get('/dasbor/dosen/tugas/pa', [TugasJabatanDosenController::class, 'dosenPa'])->name('dasbor.dosen.tugas.pa');
     Route::post('/dasbor/dosen/tugas/pa/yudisium/{pengajuan}/form-06', [TugasJabatanDosenController::class, 'verifikasiForm06'])->name('dasbor.dosen.tugas.pa.form06');
+    Route::post('/dasbor/dosen/tugas/pengajuan/{pengajuan}/remedial/sahkan', [TugasJabatanDosenController::class, 'sahkanRemedial'])->name('dasbor.dosen.tugas.remedial.sahkan');
+    Route::post('/dasbor/dosen/tugas/pengajuan/{pengajuan}/remedial/cabut', [TugasJabatanDosenController::class, 'cabutRemedial'])->name('dasbor.dosen.tugas.remedial.cabut');
     Route::get('/dasbor/dosen/tugas/yudisium', [YudisiumVerifikasiController::class, 'daftar'])->name('dasbor.dosen.tugas.yudisium');
     Route::get('/dasbor/dosen/tugas/yudisium/{pengajuan}', [YudisiumVerifikasiController::class, 'tunjukkan'])->name('dasbor.dosen.tugas.yudisium.verifikasi');
     Route::post('/dasbor/dosen/tugas/yudisium/{pengajuan}/berkas/nilai', [YudisiumVerifikasiController::class, 'nilai'])->name('dasbor.dosen.tugas.yudisium.nilai');
@@ -632,6 +634,8 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/catat-hasil-turnitin', [AntreanVerifikasiController::class, 'catatHasilTurnitin'])->name('dasbor.admin-fakultas.antrean.catat-turnitin');
     Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/yudisium-kelulusan', [AntreanVerifikasiController::class, 'simpanKelulusanYudisium'])->name('dasbor.admin-fakultas.antrean.yudisium-kelulusan');
     Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/yudisium/kembalikan-kaprodi', [AntreanVerifikasiController::class, 'kembalikanYudisiumKeKaprodi'])->name('dasbor.admin-fakultas.antrean.yudisium-kembalikan-kaprodi');
+    Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/remedial/sahkan', [AntreanVerifikasiController::class, 'sahkanRemedial'])->name('dasbor.admin-fakultas.antrean.remedial-sahkan');
+    Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/remedial/cabut', [AntreanVerifikasiController::class, 'cabutRemedial'])->name('dasbor.admin-fakultas.antrean.remedial-cabut');
 
     Route::get('/dasbor/admin-fakultas/dokumen-terbit', [DokumenController::class, 'indexAdmin'])->name('dasbor.admin-fakultas.dokumen-terbit');
 

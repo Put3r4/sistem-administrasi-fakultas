@@ -34,6 +34,13 @@ class DokumenPolicy
             return true;
         }
 
+        // Kaprodi prodi pemohon berhak melihat/mengunduh Formulir Pendaftaran Remedial mahasiswa prodi-nya
+        if ($dokumen->isFormulirRemedial() && $user->punyaPeran(PeranKode::Dosen) && $dokumen->pengajuan?->user) {
+            if ($user->apakahKaprodiDari($dokumen->pengajuan->user)) {
+                return true;
+            }
+        }
+
         if ($dokumen->peminjamanRuangan && $dokumen->peminjamanRuangan->user_id === $user->id) {
             return true;
         }
@@ -68,7 +75,7 @@ class DokumenPolicy
      */
     public function batalkan(User $user, Dokumen $dokumen): bool
     {
-        if ($dokumen->isSuratPersetujuanYudisium()) {
+        if ($dokumen->isSuratPersetujuanYudisium() || $dokumen->isFormulirRemedial()) {
             return false;
         }
 

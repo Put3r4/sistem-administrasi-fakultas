@@ -163,7 +163,6 @@ class TahapM77KonsultasiPaYudisiumTest extends TestCase
             'cuti_ket_fakultas' => 'surat-keterangan-belum-pernah-cuti.pdf',
             'cuti_formulir_ttd' => 'formulir-cuti-akademik.pdf',
             'turnitin_persetujuan' => 'surat-persetujuan-pembimbing-ta.pdf',
-            'remedial_formulir' => 'form-pendaftaran-remedial.pdf',
         ];
 
         foreach ($slotUji as $kodeSlot => $akhiranPath) {

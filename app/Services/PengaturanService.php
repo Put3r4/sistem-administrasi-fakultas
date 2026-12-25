@@ -37,6 +37,10 @@ class PengaturanService
         'yudisium_biaya' => '500000',
         'yudisium_keterangan_pembayaran' => 'Bukti struk pembayaran yudisium yang diverifikasi melalui Pencatatan & Verifikasi Pembayaran Layanan.',
         'cuti_biaya' => '500000',
+        'remedial_biaya_per_sks' => '75000',
+        'remedial_rekening_bank' => 'Bank Mandiri',
+        'remedial_rekening_nomor' => '161-00-0766375-5',
+        'remedial_rekening_atas_nama' => 'Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa',
     ];
 
     /**
@@ -326,6 +330,63 @@ class PengaturanService
         $nilai = (int) preg_replace('/\D/', '', (string) $this->get('cuti_biaya', static::$defaultValues['cuti_biaya']));
 
         return $nilai > 0 ? $nilai : (int) static::$defaultValues['cuti_biaya'];
+    }
+
+    /**
+     * Ambil ambang batas kelolosan Turnitin aktif dalam persen (default mengikuti config/pengaturan: 25%).
+     */
+    public function ambangBatasTurnitin(): int
+    {
+        $nilaiPengaturan = $this->get('turnitin_ambang_batas_lolos');
+        if ($nilaiPengaturan !== null && $nilaiPengaturan !== '' && is_numeric($nilaiPengaturan)) {
+            $persen = (int) round((float) $nilaiPengaturan);
+            if ($persen >= 1 && $persen <= 100) {
+                return $persen;
+            }
+        }
+
+        $dariConfig = (int) round((float) config('frs.turnitin.ambang_batas_lolos', 25));
+
+        return max(1, min(100, $dariConfig));
+    }
+
+    /**
+     * Ambil tarif ujian remedial per SKS dalam Rupiah (default Rp 75.000).
+     */
+    public function biayaRemedialPerSks(): int
+    {
+        $nilai = (int) preg_replace('/\D/', '', (string) $this->get('remedial_biaya_per_sks', static::$defaultValues['remedial_biaya_per_sks']));
+
+        return $nilai > 0 ? $nilai : (int) static::$defaultValues['remedial_biaya_per_sks'];
+    }
+
+    /**
+     * Ambil konfigurasi rekening tujuan pembayaran Ujian Remedial (default Bank Mandiri 161-00-0766375-5).
+     *
+     * @return array{nama_bank: string, nomor_rekening: string, atas_nama_rekening: string}
+     */
+    public function rekeningRemedial(): array
+    {
+        $fallback = $this->rekeningFakultas();
+        $bank = trim((string) $this->get('remedial_rekening_bank', static::$defaultValues['remedial_rekening_bank']));
+        $nomor = trim((string) $this->get('remedial_rekening_nomor', static::$defaultValues['remedial_rekening_nomor']));
+        $atasNama = trim((string) $this->get('remedial_rekening_atas_nama', static::$defaultValues['remedial_rekening_atas_nama']));
+
+        return [
+            'nama_bank' => $bank !== '' ? $bank : $fallback['nama_bank'],
+            'nomor_rekening' => $nomor !== '' ? $nomor : $fallback['nomor_rekening'],
+            'atas_nama_rekening' => $atasNama !== '' ? $atasNama : $fallback['atas_nama_rekening'],
+        ];
+    }
+
+    /**
+     * Format rekening pembayaran remedial sebagai satu baris teks ringkas.
+     */
+    public function rekeningRemedialTeks(): string
+    {
+        $rekening = $this->rekeningRemedial();
+
+        return "{$rekening['nama_bank']} {$rekening['nomor_rekening']} a.n. {$rekening['atas_nama_rekening']}";
     }
 
     /**
