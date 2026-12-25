@@ -96,6 +96,28 @@ class VerifikasiPublikController extends Controller
             }
         }
 
+        if (! $dokumen) {
+            $dokumenSpyArsip = Dokumen::with([
+                'pengajuan.layanan',
+                'pengajuan.user.profilMahasiswa.prodi',
+                'diterbitkanOleh',
+                'dibatalkanOleh',
+            ])
+                ->where('jenis_dokumen', Dokumen::JENIS_SURAT_PERSETUJUAN_YUDISIUM)
+                ->where(function ($query) use ($tokenInput): void {
+                    $query->where('penandatangan_snapshot->token_qr_pa', $tokenInput)
+                        ->orWhere('penandatangan_snapshot->token_qr_kaprodi', $tokenInput);
+                })
+                ->latest('id')
+                ->first();
+
+            if ($dokumenSpyArsip) {
+                $dokumen = $dokumenSpyArsip;
+                $snapshotArsip = $dokumenSpyArsip->penandatangan_snapshot ?? [];
+                $jenisTokenYudisium = ($snapshotArsip['token_qr_kaprodi'] ?? null) === $tokenInput ? 'kaprodi' : 'pa';
+            }
+        }
+
         // Fallback backward-compatible untuk token demo simulasi UI (misal FRS-2026-AKT-0459 pada pengujian awal)
         if (! $dokumen && in_array($tokenInput, ['FRS-2026-AKT-0459', 'contoh-sah'])) {
             $hasil = DataDummyUi::contohVerifikasi('sah', $tokenInput);

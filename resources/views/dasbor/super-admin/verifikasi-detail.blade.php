@@ -231,6 +231,50 @@
                             Tidak ada berkas bukti identitas yang dilampirkan oleh pendaftar.
                         </div>
                     @endforelse
+
+                    @if(! $pendaftar->dianonimkan_pada)
+                        <form
+                            method="POST"
+                            action="{{ route('dasbor.super-admin.verifikasi-ganti-berkas', $pendaftar->id) }}"
+                            enctype="multipart/form-data"
+                            class="pt-4 border-t border-slate-subtle space-y-3"
+                        >
+                            @csrf
+                            <div class="space-y-1">
+                                <label for="berkas_verifikasi_admin" class="block text-xs font-semibold text-carbon">
+                                    Ganti / Lengkapi Berkas Identitas <span class="text-status-danger">*</span>
+                                </label>
+                                <input
+                                    id="berkas_verifikasi_admin"
+                                    type="file"
+                                    name="berkas"
+                                    required
+                                    accept=".jpg,.jpeg,.png,.pdf"
+                                    class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-warm bg-surface text-xs text-carbon file:mr-3 file:rounded-lg file:border-0 file:bg-carrara file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-carbon hover:file:bg-chalk"
+                                >
+                                <p class="text-xs text-carbon-muted">Format JPG, JPEG, PNG, atau PDF. Maksimal 2 MB.</p>
+                            </div>
+                            <div class="space-y-1">
+                                <label for="alasan_berkas_verifikasi_admin" class="block text-xs font-semibold text-carbon">
+                                    Catatan Penggantian (Opsional)
+                                </label>
+                                <input
+                                    id="alasan_berkas_verifikasi_admin"
+                                    type="text"
+                                    name="alasan"
+                                    maxlength="500"
+                                    placeholder="Contoh: Scan KTM diserahkan langsung ke admin"
+                                    class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-warm bg-surface text-xs text-carbon"
+                                >
+                            </div>
+                            <button
+                                type="submit"
+                                class="w-full min-h-[44px] px-4 py-2 rounded-xl bg-milano text-white text-xs font-semibold hover:bg-milano-hover transition-colors"
+                            >
+                                Simpan Berkas Identitas
+                            </button>
+                        </form>
+                    @endif
                 </div>
             </div>
         </div>

@@ -325,13 +325,47 @@
                                 @endif
                             </div>
 
-                            @if($isPerluPerbaikan && $statusBadge === 'Ditolak')
+                            @php
+                                $tahapYudisiumMhs = $pengajuan->yudisium?->tahap instanceof \BackedEnum
+                                    ? $pengajuan->yudisium->tahap->value
+                                    : (string) ($pengajuan->yudisium?->tahap ?? '');
+                                $slotTerkunciMhs = $syarat->kelas_berkas === \App\Enums\KelasBerkas::Admin
+                                    || $syarat->kode_slot === \App\Services\YudisiumService::KODE_SLOT_SURAT_PERSETUJUAN
+                                    || (
+                                        $syarat->kode_slot === \App\Services\YudisiumService::KODE_SLOT_TRANSKRIP_PA
+                                        && $pengajuan->yudisium
+                                        && (
+                                            $pengajuan->yudisium->status_pa === 'Disetujui'
+                                            || $pengajuan->yudisium->status_kaprodi === 'Disetujui'
+                                            || $tahapYudisiumMhs === 'SiapDiajukan'
+                                        )
+                                    );
+                                $bolehGantiSaatDiajukan = $pengajuan->status->value === 'Diajukan'
+                                    && ! $dokumenSah
+                                    && ! in_array($tahapYudisiumMhs, ['VerifikasiPa', 'MenungguKaprodi'], true)
+                                    && ! $slotTerkunciMhs;
+                                $acceptFormatMhs = collect(explode(',', (string) $syarat->format_diizinkan))
+                                    ->map(fn (string $ext): string => '.'.ltrim(strtolower(trim($ext)), '.'))
+                                    ->filter(fn (string $ext): bool => $ext !== '.')
+                                    ->implode(',');
+                            @endphp
+                            @if($isPerluPerbaikan && $statusBadge === 'Ditolak' && ! $slotTerkunciMhs)
                                 <div class="shrink-0">
                                     <form method="POST" action="{{ route('berkas.unggah', ['persyaratan' => $syarat->id, 'pengajuan' => $pengajuan->id]) }}" enctype="multipart/form-data">
                                         @csrf
-                                        <label class="inline-flex min-h-10 sm:min-h-9 items-center justify-center rounded-md bg-status-warning px-3 py-1.5 text-xs font-semibold text-surface cursor-pointer hover:bg-status-warning/90 transition-colors">
+                                        <label class="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-status-warning px-3.5 py-2 text-xs font-semibold text-surface cursor-pointer hover:bg-status-warning/90 transition-colors">
                                             Unggah Ulang
-                                            <input type="file" name="berkas" class="hidden" onchange="this.form.submit()">
+                                            <input type="file" name="berkas" @if($acceptFormatMhs !== '') accept="{{ $acceptFormatMhs }}" @endif class="hidden" onchange="this.form.submit()">
+                                        </label>
+                                    </form>
+                                </div>
+                            @elseif($bolehGantiSaatDiajukan)
+                                <div class="shrink-0">
+                                    <form method="POST" action="{{ route('berkas.unggah', ['persyaratan' => $syarat->id, 'pengajuan' => $pengajuan->id]) }}" enctype="multipart/form-data">
+                                        @csrf
+                                        <label class="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-status-info bg-surface px-3.5 py-2 text-xs font-semibold text-status-info cursor-pointer hover:bg-status-info-bg transition-colors">
+                                            Ganti Berkas
+                                            <input type="file" name="berkas" @if($acceptFormatMhs !== '') accept="{{ $acceptFormatMhs }}" @endif class="hidden" onchange="this.form.submit()">
                                         </label>
                                     </form>
                                 </div>

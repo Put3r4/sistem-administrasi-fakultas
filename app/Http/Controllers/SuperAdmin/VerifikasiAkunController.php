@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\SuperAdmin;
 
+use App\Enums\JenisBerkas;
 use App\Enums\JenisRelasi;
 use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
@@ -106,6 +107,63 @@ class VerifikasiAkunController extends Controller
             'berkasList' => $berkasList,
             'riwayatPenolakan' => $riwayatPenolakan,
         ]);
+    }
+
+    /**
+     * Ganti berkas bukti identitas pendaftar oleh Super Admin pada halaman verifikasi akun.
+     */
+    public function gantiBerkasProfil(Request $request, User $user, BerkasService $berkasService): RedirectResponse
+    {
+        Gate::authorize('verifikasi-akun');
+
+        if ($user->dianonimkan_pada !== null) {
+            return back()->withErrors([
+                'berkas' => 'Berkas profil akun yang telah dianonimkan tidak dapat diubah.',
+            ]);
+        }
+
+        $validated = $request->validate([
+            'berkas' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
+            'alasan' => ['nullable', 'string', 'max:500'],
+        ], [
+            'berkas.required' => 'Pilih berkas identitas pengganti terlebih dahulu.',
+            'berkas.file' => 'Berkas identitas tidak valid.',
+            'berkas.mimes' => 'Berkas identitas harus berformat JPG, JPEG, PNG, atau PDF.',
+            'berkas.max' => 'Ukuran berkas identitas maksimal 2 MB.',
+        ]);
+
+        $user->loadMissing('perans');
+        $jenisBerkas = match (true) {
+            $user->punyaPeranDiDb(PeranKode::Mahasiswa) => JenisBerkas::Ktm,
+            $user->punyaPeranDiDb(PeranKode::Dosen) => JenisBerkas::Identitas,
+            default => JenisBerkas::SkJabatan,
+        };
+
+        $berkasBaru = $berkasService->simpanBerkasProfil(
+            file: $request->file('berkas'),
+            user: $user,
+            jenisBerkas: $jenisBerkas,
+            pelaku: $request->user(),
+        );
+
+        AuditLog::catat(
+            'ganti_berkas_profil_admin',
+            'User',
+            (string) $user->id,
+            [
+                'jenis_berkas' => $jenisBerkas->value,
+                'berkas_id' => $berkasBaru->id,
+                'nama_asli' => $berkasBaru->nama_asli,
+                'versi' => $berkasBaru->versi,
+                'alasan' => trim((string) ($validated['alasan'] ?? '')) ?: null,
+            ],
+            $request->user()
+        );
+
+        return back()->with(
+            'status',
+            "Berkas {$jenisBerkas->label()} milik {$user->nama} berhasil diganti (versi {$berkasBaru->versi})."
+        );
     }
 
     /**

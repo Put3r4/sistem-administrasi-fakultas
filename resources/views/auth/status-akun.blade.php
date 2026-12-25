@@ -167,6 +167,56 @@
                             </div>
                         </div>
                     @endif
+
+                    @if(Auth::check())
+                        <div class="pt-3 border-t border-slate-warm/50 space-y-2" x-data="{ bukaGantiBerkas: @js($errors->has('berkas')) }">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <span class="text-xs font-semibold text-carbon">Keliru mengunggah berkas identitas?</span>
+                                <button
+                                    type="button"
+                                    @click="bukaGantiBerkas = !bukaGantiBerkas"
+                                    class="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-warm bg-surface text-xs font-semibold text-carbon hover:bg-chalk transition-colors"
+                                >
+                                    <span x-text="bukaGantiBerkas ? 'Tutup Form' : 'Ganti Berkas Identitas'">Ganti Berkas Identitas</span>
+                                </button>
+                            </div>
+                            <form
+                                x-show="bukaGantiBerkas"
+                                x-cloak
+                                method="POST"
+                                action="{{ route('status-akun.ganti-berkas') }}"
+                                enctype="multipart/form-data"
+                                class="p-3.5 rounded-xl bg-surface border border-slate-warm space-y-3"
+                            >
+                                @csrf
+                                <div class="space-y-1">
+                                    <label for="ganti_berkas_menunggu" class="block text-xs font-semibold text-carbon">
+                                        Pilih Berkas Identitas Baru <span class="text-status-danger">*</span>
+                                    </label>
+                                    <input
+                                        id="ganti_berkas_menunggu"
+                                        type="file"
+                                        name="berkas"
+                                        required
+                                        accept=".jpg,.jpeg,.png,.pdf"
+                                        class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-warm bg-surface text-xs text-carbon file:mr-3 file:rounded-lg file:border-0 file:bg-carrara file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-carbon hover:file:bg-chalk"
+                                    >
+                                    <p class="text-xs text-carbon-muted">Format JPG, JPEG, PNG, atau PDF. Maksimal 2 MB.</p>
+                                    @error('berkas')
+                                        <p class="text-xs font-medium text-status-danger">{{ $message }}</p>
+                                    @enderror
+                                </div>
+                                <div class="flex justify-end">
+                                    <button
+                                        type="submit"
+                                        class="min-h-[44px] px-4 py-2 rounded-xl bg-milano text-white text-xs font-semibold hover:bg-milano-hover transition-colors"
+                                    >
+                                        Unggah Berkas Pengganti
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    @endif
                 </div>
 
                 <div class="pt-2 flex flex-wrap gap-3">

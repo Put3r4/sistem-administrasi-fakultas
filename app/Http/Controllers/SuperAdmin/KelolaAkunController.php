@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\SuperAdmin;
 
+use App\Enums\JenisBerkas;
 use App\Enums\JenisJabatan;
 use App\Enums\KolomIdentitas;
 use App\Enums\PeranKode;
@@ -14,6 +15,7 @@ use App\Http\Requests\SuperAdmin\PerpanjangAkunRequest;
 use App\Http\Requests\SuperAdmin\ResetDuaLangkahRequest;
 use App\Http\Requests\SuperAdmin\UbahIdentitasLangsungRequest;
 use App\Models\AuditLog;
+use App\Models\BerkasProfil;
 use App\Models\JabatanDosen;
 use App\Models\Peran;
 use App\Models\Prodi;
@@ -25,6 +27,7 @@ use App\Models\User;
 use App\Notifications\JabatanDiakhiri;
 use App\Notifications\JabatanDitetapkan;
 use App\Services\AkunService;
+use App\Services\BerkasService;
 use App\Services\PerubahanDataService;
 use App\Support\IdentitasAkunUnik;
 use App\Support\UrutanTabel;
@@ -139,6 +142,21 @@ class KelolaAkunController extends Controller
             ->aktif()
             ->get();
         $daftarLaboratorium = Ruangan::laboratoriumTerdaftar()->get();
+        $berkasProfilList = BerkasProfil::where('user_id', $user->id)
+            ->with('berkas')
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy('jenis')
+            ->flatMap(static function ($grup) {
+                $ringkas = BerkasService::ringkasDuaVersiSlot($grup->pluck('berkas'));
+
+                return array_values(array_filter([
+                    $ringkas['aktif'],
+                    $ringkas['sebelumnya'],
+                ]));
+            })
+            ->unique('id')
+            ->values();
 
         return view('dasbor.super-admin.kelola-akun.detail', [
             'targetUser' => $user,
@@ -149,6 +167,7 @@ class KelolaAkunController extends Controller
             'dekanAktif' => $dekanAktif,
             'jabatanAktifFakultas' => $jabatanAktifFakultas,
             'daftarLaboratorium' => $daftarLaboratorium,
+            'berkasProfilList' => $berkasProfilList,
             'kolomIdentitas' => KolomIdentitas::untukUser($user),
             'daftarAngkatan' => ProfilMahasiswa::daftarAngkatanTersedia(),
             'riwayatUbahLangsung' => AuditLog::where('aksi', PerubahanDataService::AKSI_UBAH_LANGSUNG)
@@ -158,6 +177,61 @@ class KelolaAkunController extends Controller
                 ->take(10)
                 ->get(),
         ]);
+    }
+
+    /**
+     * Ganti berkas bukti identitas/profil pengguna oleh Super Admin (maksimal 2 versi tersimpan).
+     */
+    public function gantiBerkasProfil(Request $request, User $user, BerkasService $berkasService): RedirectResponse
+    {
+        if ($user->dianonimkan_pada !== null) {
+            return back()->withErrors([
+                'berkas' => 'Berkas profil akun yang telah dianonimkan tidak dapat diubah.',
+            ]);
+        }
+
+        $validated = $request->validate([
+            'berkas' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
+            'alasan' => ['nullable', 'string', 'max:500'],
+        ], [
+            'berkas.required' => 'Pilih berkas identitas pengganti terlebih dahulu.',
+            'berkas.file' => 'Berkas identitas tidak valid.',
+            'berkas.mimes' => 'Berkas identitas harus berformat JPG, JPEG, PNG, atau PDF.',
+            'berkas.max' => 'Ukuran berkas identitas maksimal 2 MB.',
+        ]);
+
+        $user->loadMissing('perans');
+        $jenisBerkas = match (true) {
+            $user->punyaPeranDiDb(PeranKode::Mahasiswa) => JenisBerkas::Ktm,
+            $user->punyaPeranDiDb(PeranKode::Dosen) => JenisBerkas::Identitas,
+            default => JenisBerkas::SkJabatan,
+        };
+
+        $berkasBaru = $berkasService->simpanBerkasProfil(
+            file: $request->file('berkas'),
+            user: $user,
+            jenisBerkas: $jenisBerkas,
+            pelaku: $request->user(),
+        );
+
+        AuditLog::catat(
+            'ganti_berkas_profil_admin',
+            'User',
+            (string) $user->id,
+            [
+                'jenis_berkas' => $jenisBerkas->value,
+                'berkas_id' => $berkasBaru->id,
+                'nama_asli' => $berkasBaru->nama_asli,
+                'versi' => $berkasBaru->versi,
+                'alasan' => trim((string) ($validated['alasan'] ?? '')) ?: null,
+            ],
+            $request->user()
+        );
+
+        return redirect()->to(route('dasbor.super-admin.kelola-akun.detail', $user).'#berkas-profil')->with(
+            'status',
+            "Berkas {$jenisBerkas->label()} milik {$user->nama} berhasil diganti (versi {$berkasBaru->versi})."
+        );
     }
 
     /**

@@ -578,6 +578,86 @@
                     @endif
                 </div>
 
+                <!-- Berkas Bukti Identitas / Profil -->
+                <div id="berkas-profil" class="p-6 rounded-2xl bg-surface border border-slate-warm shadow-xs space-y-4 scroll-mt-24">
+                    <div class="pb-3 border-b border-slate-subtle">
+                        <h3 class="text-sm font-bold text-carbon">Berkas Bukti Identitas</h3>
+                        <p class="text-xs text-carbon-muted">KTM, identitas dosen, atau SK jabatan yang tersimpan pada profil akun.</p>
+                    </div>
+
+                    @php
+                        $berkasProfilPerJenis = collect($berkasProfilList ?? [])
+                            ->filter()
+                            ->unique('id')
+                            ->groupBy(static fn ($item): string => $item->jenis instanceof \BackedEnum ? $item->jenis->value : (string) $item->jenis);
+                    @endphp
+                    @forelse($berkasProfilPerJenis as $grupBerkasProfil)
+                        @php
+                            $contohBerkasProfil = $grupBerkasProfil->first();
+                        @endphp
+                        <div class="p-3.5 rounded-xl border border-slate-warm bg-carrara/40 space-y-2">
+                            <span class="block text-xs font-bold uppercase tracking-wider text-milano">
+                                {{ $contohBerkasProfil->jenis->label() }}
+                            </span>
+                            <x-daftar-versi-berkas-penilaian
+                                :berkas-versi="$grupBerkasProfil"
+                                label-lihat-sebelumnya="Buka Versi Sebelumnya"
+                                label-lihat-aktif="Buka Berkas Aktif"
+                                label-badge-sebelumnya="Sebelumnya"
+                                label-badge-aktif-revisi="Diperbarui"
+                            />
+                        </div>
+                    @empty
+                        <div class="p-3.5 rounded-xl border border-slate-subtle bg-carrara/40 text-xs text-carbon-muted">
+                            Belum ada berkas bukti identitas tersimpan pada akun ini.
+                        </div>
+                    @endforelse
+
+                    @if(! $targetUser->dianonimkan_pada)
+                        <form
+                            method="POST"
+                            action="{{ route('dasbor.super-admin.kelola-akun.ganti-berkas-profil', $targetUser->id) }}"
+                            enctype="multipart/form-data"
+                            class="pt-3 border-t border-slate-subtle space-y-3"
+                        >
+                            @csrf
+                            <div class="space-y-1">
+                                <label for="berkas_profil_admin" class="block text-xs font-semibold text-carbon">
+                                    Ganti / Unggah Berkas Identitas <span class="text-status-danger">*</span>
+                                </label>
+                                <input
+                                    id="berkas_profil_admin"
+                                    type="file"
+                                    name="berkas"
+                                    required
+                                    accept=".jpg,.jpeg,.png,.pdf"
+                                    class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-warm bg-surface text-xs text-carbon file:mr-3 file:rounded-lg file:border-0 file:bg-carrara file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-carbon hover:file:bg-chalk"
+                                >
+                                <p class="text-xs text-carbon-muted">Format JPG, JPEG, PNG, atau PDF. Maksimal 2 MB.</p>
+                            </div>
+                            <div class="space-y-1">
+                                <label for="alasan_berkas_profil_admin" class="block text-xs font-semibold text-carbon">
+                                    Alasan Penggantian (Opsional)
+                                </label>
+                                <input
+                                    id="alasan_berkas_profil_admin"
+                                    type="text"
+                                    name="alasan"
+                                    maxlength="500"
+                                    placeholder="Contoh: Pembaruan KTM terbaru mahasiswa"
+                                    class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-warm bg-surface text-xs text-carbon"
+                                >
+                            </div>
+                            <button
+                                type="submit"
+                                class="w-full min-h-[44px] px-4 py-2 rounded-xl bg-milano text-white text-xs font-semibold hover:bg-milano-hover transition-colors"
+                            >
+                                Simpan Berkas Identitas
+                            </button>
+                        </form>
+                    @endif
+                </div>
+
                 <!-- Jejak Audit Trail Pengguna -->
                 <div class="p-6 rounded-3xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
                     <div class="pb-3 border-b border-[#C9C5BE]">

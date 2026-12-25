@@ -790,6 +790,13 @@
                     <x-alert tipe="sukses" :pesan="session('status_berkas')" bisa-ditutup />
                 @endif
 
+                @if($errors->has('berkas') || $errors->has('alasan_penggantian'))
+                    <div class="p-3.5 rounded-xl bg-status-danger-bg border border-status-danger-border text-xs text-status-danger space-y-1" role="alert">
+                        @error('berkas')<p>{{ $message }}</p>@enderror
+                        @error('alasan_penggantian')<p>{{ $message }}</p>@enderror
+                    </div>
+                @endif
+
                 <div class="space-y-4">
                     @foreach($persyaratanPemohon as $syarat)
                         @php
@@ -823,9 +830,85 @@
                                 @endif
                             </div>
 
-                            <!-- Tombol Penilaian: hanya Revisi Berkas (+ batalkan tanda) -->
-                            @if($bisaNilaiBerkas)
-                                <div class="flex items-center gap-2 shrink-0 pt-2 md:pt-0">
+                            <!-- Tombol Penilaian & Ganti Berkas Admin -->
+                            @php
+                                $slotBolehDiganti = ($slotBolehDigantiAdmin[$syarat->id] ?? false);
+                                $acceptFormatSlot = collect(explode(',', (string) $syarat->format_diizinkan))
+                                    ->map(fn (string $ext): string => '.'.ltrim(strtolower(trim($ext)), '.'))
+                                    ->filter(fn (string $ext): bool => $ext !== '.')
+                                    ->implode(',');
+                            @endphp
+                            @if($bisaNilaiBerkas || $slotBolehDiganti)
+                                <div class="flex flex-wrap items-center gap-2 shrink-0 pt-2 md:pt-0">
+                                    @if($slotBolehDiganti)
+                                        <div x-data="{ bukaModalGanti: false }" @keydown.escape.window="bukaModalGanti = false">
+                                            <button
+                                                type="button"
+                                                @click="bukaModalGanti = true"
+                                                class="min-h-[44px] px-3.5 py-2 rounded-xl border border-status-info bg-surface text-status-info text-xs font-semibold hover:bg-status-info-bg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
+                                            >
+                                                Ganti Berkas
+                                            </button>
+
+                                            <div
+                                                x-show="bukaModalGanti"
+                                                x-cloak
+                                                role="dialog"
+                                                aria-modal="true"
+                                                @click.self="bukaModalGanti = false"
+                                                class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
+                                            >
+                                                <div class="bg-surface rounded-2xl border border-slate-warm p-6 max-w-md w-full shadow-lg space-y-4">
+                                                    <div class="space-y-1">
+                                                        <h3 class="text-sm font-bold text-carbon">Ganti Berkas Persyaratan</h3>
+                                                        <p class="text-xs text-carbon-muted">
+                                                            Slot: <strong class="text-carbon">{{ $syarat->nama_persyaratan }}</strong>. Format {{ strtoupper((string) $syarat->format_diizinkan) }}, maksimal {{ $syarat->ukuran_maks_mb }} MB.
+                                                        </p>
+                                                    </div>
+
+                                                    <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.ganti-berkas', ['pengajuan' => $pengajuan->id, 'persyaratan' => $syarat->id]) }}" enctype="multipart/form-data" class="space-y-4">
+                                                        @csrf
+                                                        <div class="space-y-1.5">
+                                                            <label class="block text-xs font-semibold text-carbon">
+                                                                Berkas Pengganti <span class="text-status-danger">*</span>
+                                                            </label>
+                                                            <input
+                                                                type="file"
+                                                                name="berkas"
+                                                                required
+                                                                @if($acceptFormatSlot !== '') accept="{{ $acceptFormatSlot }}" @endif
+                                                                class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-warm bg-surface text-xs text-carbon file:mr-3 file:rounded-lg file:border-0 file:bg-carrara file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-carbon hover:file:bg-chalk"
+                                                            >
+                                                        </div>
+
+                                                        <div class="space-y-1.5">
+                                                            <label class="block text-xs font-semibold text-carbon">
+                                                                Alasan Penggantian (Opsional)
+                                                            </label>
+                                                            <textarea
+                                                                name="alasan_penggantian"
+                                                                rows="2"
+                                                                maxlength="500"
+                                                                placeholder="Contoh: Pemohon mengirimkan pindaian perbaikan melalui loket Tata Usaha..."
+                                                                class="w-full p-2.5 rounded-xl border border-slate-warm bg-surface text-xs text-carbon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
+                                                            ></textarea>
+                                                        </div>
+
+                                                        <div class="flex items-center justify-end gap-2">
+                                                            <button type="button" @click="bukaModalGanti = false" class="min-h-[44px] px-4 py-2 text-xs rounded-xl border border-slate-warm text-carbon-body font-semibold hover:bg-carrara transition-colors">
+                                                                Batal
+                                                            </button>
+                                                            <button type="submit" class="min-h-[44px] px-4 py-2 text-xs rounded-xl bg-milano text-white font-semibold hover:bg-milano-hover transition-colors">
+                                                                Simpan Berkas Baru
+                                                            </button>
+                                                        </div>
+                                                    </form>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    @endif
+
+                                    @if($bisaNilaiBerkas)
                                     <div x-data="{ bukaModal: false }">
                                         <button 
                                             type="button" 
@@ -878,6 +961,7 @@
                                             </button>
                                         </form>
                                     @endif
+                                    @endif
                                 </div>
                             @else
                                 <div class="shrink-0 pt-2 md:pt-0 text-[11px] font-semibold text-neutral-500">
@@ -907,7 +991,7 @@
                     'Revisi', 'Ditolak' => 'bg-status-danger-bg text-status-danger border-status-danger-border',
                     default => 'bg-status-warning-bg text-status-warning border-status-warning-border',
                 };
-                $daftarErrorYudisium = collect(['ipk', 'total_sks', 'tanggal_lulus', 'dosen_pa', 'yudisium'])
+                $daftarErrorYudisium = collect(['ipk', 'total_sks', 'tanggal_lulus', 'dosen_pa', 'kaprodi', 'yudisium', 'alasan_pengembalian', 'status', 'tahap'])
                     ->flatMap(fn (string $kunci) => $errors->get($kunci))
                     ->values();
                 $sksTaYudisium = \App\Models\PendaftaranYudisium::SKS_TUGAS_AKHIR;
@@ -1304,6 +1388,84 @@
                             </div>
                         @endif
                     </form>
+
+                    @if($siapTerbitSkl && ! $pengajuan->dokumenSah)
+                        <div
+                            x-data="{ bukaModalKembalikanKaprodi: @js($errors->has('alasan_pengembalian')) }"
+                            @keydown.escape.window="bukaModalKembalikanKaprodi = false"
+                            class="pt-3 border-t border-slate-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                            <p class="text-xs text-carbon-muted leading-relaxed">
+                                Menemukan kekeliruan IPK Riil, SKS Riil, atau Nilai TA? Kembalikan ke Ketua Program Studi untuk diperbaiki atau diteruskan ke Dosen PA (SPY lama otomatis dibatalkan).
+                            </p>
+                            <button
+                                type="button"
+                                @click="bukaModalKembalikanKaprodi = true"
+                                class="min-h-[44px] px-4 py-2 rounded-xl border border-status-warning bg-status-warning-bg text-status-warning text-xs font-semibold hover:bg-status-warning-border/40 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-warning"
+                            >
+                                Kembalikan ke Kaprodi
+                            </button>
+
+                            <div
+                                x-show="bukaModalKembalikanKaprodi"
+                                x-cloak
+                                role="dialog"
+                                aria-modal="true"
+                                aria-labelledby="judul-modal-kembalikan-kaprodi"
+                                @click.self="bukaModalKembalikanKaprodi = false"
+                                class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
+                            >
+                                <div class="bg-surface rounded-2xl border border-slate-warm p-6 max-w-md w-full shadow-lg space-y-4">
+                                    <div class="space-y-1">
+                                        <h3 id="judul-modal-kembalikan-kaprodi" class="text-sm font-bold text-carbon">
+                                            Kembalikan Yudisium ke Ketua Program Studi
+                                        </h3>
+                                        <p class="text-xs text-carbon-body leading-relaxed">
+                                            Surat Persetujuan Yudisium (SPY) yang telah terbit akan <strong>dibatalkan otomatis</strong> (QR lama menjadi tidak sah). Kaprodi dapat mengoreksi nilai langsung lalu menerbitkan ulang SPY, atau mengembalikan ke Dosen PA / Mahasiswa.
+                                        </p>
+                                    </div>
+
+                                    <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.yudisium-kembalikan-kaprodi', $pengajuan->id) }}" class="space-y-4">
+                                        @csrf
+                                        <div class="space-y-1.5">
+                                            <label for="alasan_pengembalian_kaprodi" class="block text-xs font-semibold text-carbon">
+                                                Alasan Pengembalian <span class="text-status-danger">*</span>
+                                            </label>
+                                            <textarea
+                                                id="alasan_pengembalian_kaprodi"
+                                                name="alasan_pengembalian"
+                                                rows="3"
+                                                required
+                                                minlength="5"
+                                                maxlength="1000"
+                                                placeholder="Contoh: IPK Riil pada transkrip seharusnya 3.68, sedangkan pada SPY tercatat 3.55."
+                                                class="w-full p-2.5 rounded-xl border border-slate-warm bg-surface text-xs text-carbon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-warning"
+                                            >{{ old('alasan_pengembalian') }}</textarea>
+                                            @error('alasan_pengembalian')
+                                                <p class="text-xs font-medium text-status-danger">{{ $message }}</p>
+                                            @enderror
+                                        </div>
+
+                                        <div class="flex items-center justify-end gap-2">
+                                            <button
+                                                type="button"
+                                                @click="bukaModalKembalikanKaprodi = false"
+                                                class="min-h-[44px] px-4 py-2 text-xs rounded-xl border border-slate-warm text-carbon-body font-semibold hover:bg-carrara transition-colors"
+                                            >
+                                                Batal
+                                            </button>
+                                            <button
+                                                type="submit"
+                                                class="min-h-[44px] px-4 py-2 text-xs rounded-xl bg-status-warning text-white font-semibold hover:bg-status-warning/90 transition-colors"
+                                            >
+                                                Ya, Kembalikan ke Kaprodi
+                                            </button>
+                                        </div>
+                                    </form>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
                 @elseif($kelulusanYudisiumLengkap)
                     <dl class="pt-2 border-t border-slate-subtle grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                         <div class="p-3.5 rounded-xl bg-status-success-bg/60 border border-status-success-border">

@@ -7,6 +7,7 @@ use App\Enums\PeranKode;
 use App\Enums\StatusPersyaratan;
 use App\Enums\TahapYudisium;
 use App\Models\KolomLayanan;
+use App\Models\PendaftaranYudisium;
 use App\Models\Pengajuan;
 use App\Models\PenilaianPersyaratanPa;
 use App\Models\Prodi;
@@ -246,36 +247,80 @@ class YudisiumVerifikasiController extends Controller
     public function putusKaprodi(Request $request, Pengajuan $pengajuan): RedirectResponse
     {
         $validated = $request->validate([
-            'keputusan' => ['required', 'in:setujui,tolak'],
+            'keputusan' => ['required', 'in:setujui,kembalikan_pa,tolak'],
             'konfirmasi_kaprodi' => [
                 'exclude_unless:keputusan,setujui',
                 'accepted',
             ],
             'catatan' => [
-                Rule::requiredIf(fn () => $request->input('keputusan') === 'tolak'),
+                Rule::requiredIf(fn () => in_array($request->input('keputusan'), ['tolak', 'kembalikan_pa'], true)),
                 'nullable',
                 'string',
                 'max:1000',
             ],
+            'ipk_riil' => [
+                'exclude_unless:keputusan,setujui',
+                'nullable',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if ($value === null || trim((string) $value) === '') {
+                        return;
+                    }
+                    $pesan = KolomLayanan::pesanGalatIpk($value, 'IPK Riil', 2.0, 4.0);
+                    if ($pesan !== null) {
+                        $fail($pesan);
+                    }
+                },
+            ],
+            'sks_riil' => ['exclude_unless:keputusan,setujui', 'nullable', 'integer', 'min:144', 'max:250'],
+            'nilai_ta' => [
+                'exclude_unless:keputusan,setujui',
+                'nullable',
+                'string',
+                'max:10',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if ($value === null || trim((string) $value) === '') {
+                        return;
+                    }
+                    if (PendaftaranYudisium::konversiNilaiTaAngka($value) === null) {
+                        $fail('Nilai Tugas Akhir tidak valid.');
+                    }
+                },
+            ],
         ], [
-            'keputusan.required' => 'Pilih keputusan Setujui atau Kembalikan ke Mahasiswa terlebih dahulu.',
+            'keputusan.required' => 'Pilih keputusan Setujui, Kembalikan ke Dosen PA, atau Kembalikan ke Mahasiswa terlebih dahulu.',
             'keputusan.in' => 'Keputusan tidak valid.',
             'konfirmasi_kaprodi.required' => 'Centang pernyataan verifikasi sebelum menerbitkan tanda tangan digital Kaprodi.',
             'konfirmasi_kaprodi.accepted' => 'Centang pernyataan verifikasi sebelum menerbitkan tanda tangan digital Kaprodi.',
-            'catatan.required' => 'Catatan wajib diisi saat mengembalikan data yudisium kepada mahasiswa.',
+            'catatan.required' => 'Catatan wajib diisi saat mengembalikan data yudisium ke Dosen PA atau mahasiswa.',
             'catatan.max' => 'Catatan maksimal 1000 karakter.',
+            'sks_riil.integer' => 'SKS Riil harus berupa angka bulat.',
+            'sks_riil.min' => 'SKS Riil minimal 144 SKS.',
+            'sks_riil.max' => 'SKS Riil maksimal 250 SKS.',
         ]);
+
+        $koreksiNilai = $validated['keputusan'] === 'setujui'
+            ? array_filter(
+                $request->only(['ipk_riil', 'sks_riil', 'nilai_ta']),
+                static fn (mixed $v): bool => $v !== null && trim((string) $v) !== ''
+            )
+            : [];
 
         $this->yudisiumService->putusKaprodi(
             $pengajuan,
             $request->user(),
-            $validated['keputusan'] === 'setujui',
-            $validated['catatan'] ?? null
+            $validated['keputusan'],
+            $validated['catatan'] ?? null,
+            null,
+            $koreksiNilai
         );
 
-        return back()->with('status', $validated['keputusan'] === 'setujui'
-            ? 'Pengesahan Kaprodi berhasil. Surat Persetujuan Yudisium ber-QR PA dan Kaprodi otomatis masuk ke berkas persyaratan mahasiswa.'
-            : 'Data yudisium dikembalikan kepada mahasiswa untuk revisi.');
+        $pesanStatus = match ($validated['keputusan']) {
+            'setujui' => 'Pengesahan Kaprodi berhasil. Surat Persetujuan Yudisium ber-QR PA dan Kaprodi otomatis masuk ke berkas persyaratan mahasiswa.',
+            'kembalikan_pa' => 'Data yudisium dikembalikan ke Dosen Pembimbing Akademik untuk pemeriksaan ulang.',
+            default => 'Data yudisium dikembalikan kepada mahasiswa untuk revisi.',
+        };
+
+        return back()->with('status', $pesanStatus);
     }
 
     private function pastikanBolehLihat(?User $user, Pengajuan $pengajuan): void

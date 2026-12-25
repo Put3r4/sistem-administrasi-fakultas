@@ -148,7 +148,46 @@ class PengajuanService
             }
 
             $currentSnapshot = $pengajuan->snapshot_data ?? [];
-            $currentSnapshot['data_form'] = array_merge($currentSnapshot['data_form'] ?? [], $dataForm);
+            $dataFormSebelumnya = is_array($currentSnapshot['data_form'] ?? null) ? $currentSnapshot['data_form'] : [];
+            $dataFormBaru = array_merge($dataFormSebelumnya, $dataForm);
+
+            if ($layanan->kode === '15_16' || $layanan->slug === 'yudisium') {
+                $pengajuan->loadMissing('yudisium');
+                $yudisium = $pengajuan->yudisium;
+                if ($yudisium) {
+                    $tahapYud = $yudisium->tahap instanceof TahapYudisium
+                        ? $yudisium->tahap->value
+                        : (string) ($yudisium->tahap ?? TahapYudisium::Persiapan->value);
+                    $terkunciAkademik = in_array($tahapYud, [
+                        TahapYudisium::VerifikasiPa->value,
+                        TahapYudisium::MenungguKaprodi->value,
+                        TahapYudisium::SiapDiajukan->value,
+                    ], true) || $yudisium->status_pa === 'Disetujui';
+
+                    if ($terkunciAkademik) {
+                        foreach ([
+                            'judul_skripsi' => $yudisium->judul_skripsi_id,
+                            'judul_skripsi_en' => $yudisium->judul_skripsi_en,
+                            'nilai_ta' => $yudisium->nilai_ta,
+                            'ukuran_toga' => $yudisium->ukuran_toga,
+                        ] as $kolom => $nilaiYudisium) {
+                            if (filled($nilaiYudisium)) {
+                                $dataFormBaru[$kolom] = $nilaiYudisium;
+                            } elseif (filled($dataFormSebelumnya[$kolom] ?? null)) {
+                                $dataFormBaru[$kolom] = $dataFormSebelumnya[$kolom];
+                            }
+                        }
+
+                        foreach (['dosen_pa_id', 'pembimbing_nama', 'penguji_1_nama', 'penguji_2_nama'] as $kolomTerkunci) {
+                            if (filled($dataFormSebelumnya[$kolomTerkunci] ?? null)) {
+                                $dataFormBaru[$kolomTerkunci] = $dataFormSebelumnya[$kolomTerkunci];
+                            }
+                        }
+                    }
+                }
+            }
+
+            $currentSnapshot['data_form'] = $dataFormBaru;
             if ($this->adalahLayananRemedial($layanan)) {
                 $currentSnapshot['data_form'] = $this->sinkronisasiTotalSksDrafRemedial($currentSnapshot['data_form']);
             }
@@ -233,8 +272,13 @@ class PengajuanService
                     ? $tahapMentah->value
                     : (string) $tahapMentah;
                 $kirimUlangFakultas = in_array($pengajuan->status, [StatusPengajuan::PerluRevisi, StatusPengajuan::Ditolak], true);
+                $sedangDikembalikanKeProdi = in_array($tahapYudisium, [
+                    TahapYudisium::VerifikasiPa->value,
+                    TahapYudisium::MenungguKaprodi->value,
+                    TahapYudisium::RevisiMahasiswa->value,
+                ], true);
 
-                if (! $kirimUlangFakultas && $tahapYudisium !== TahapYudisium::SiapDiajukan->value) {
+                if ((! $kirimUlangFakultas && $tahapYudisium !== TahapYudisium::SiapDiajukan->value) || ($kirimUlangFakultas && $sedangDikembalikanKeProdi)) {
                     $pesan = match ($tahapYudisium) {
                         TahapYudisium::Persiapan->value => 'Kirim data yudisium ke Dosen PA lewat menu Pendaftaran Yudisium. Setelah PA dan Kaprodi menyetujui, Surat Persetujuan Yudisium otomatis masuk ke berkas persyaratan.',
                         TahapYudisium::VerifikasiPa->value => 'Pengajuan yudisium sedang menunggu checklist Surat Persetujuan Yudisium Dosen PA. Ajukan ke Fakultas setelah PA dan Kaprodi menyetujui.',
@@ -362,10 +406,19 @@ class PengajuanService
                         $dataFormTersimpan = is_array($pengajuan->snapshot_data['data_form'] ?? null)
                             ? $pengajuan->snapshot_data['data_form']
                             : [];
-                        $dataForm['judul_skripsi'] = $pengajuan->yudisium->judul_skripsi_id ?? ($dataFormTersimpan['judul_skripsi'] ?? null);
-                        $dataForm['judul_skripsi_en'] = $pengajuan->yudisium->judul_skripsi_en ?? ($dataFormTersimpan['judul_skripsi_en'] ?? null);
-                        $dataForm['nilai_ta'] = $pengajuan->yudisium->nilai_ta ?? ($dataFormTersimpan['nilai_ta'] ?? null);
-                        $dataForm['ukuran_toga'] = $pengajuan->yudisium->ukuran_toga ?? ($dataFormTersimpan['ukuran_toga'] ?? null);
+
+                        foreach ([
+                            'judul_skripsi' => $pengajuan->yudisium->judul_skripsi_id,
+                            'judul_skripsi_en' => $pengajuan->yudisium->judul_skripsi_en,
+                            'nilai_ta' => $pengajuan->yudisium->nilai_ta,
+                            'ukuran_toga' => $pengajuan->yudisium->ukuran_toga,
+                        ] as $kolom => $nilaiYudisium) {
+                            if (filled($nilaiYudisium)) {
+                                $dataForm[$kolom] = $nilaiYudisium;
+                            } elseif (filled($dataFormTersimpan[$kolom] ?? null)) {
+                                $dataForm[$kolom] = $dataFormTersimpan[$kolom];
+                            }
+                        }
 
                         foreach (['pembimbing_nama', 'penguji_1_nama', 'penguji_2_nama'] as $kolomDosen) {
                             if (filled($dataFormTersimpan[$kolomDosen] ?? null)) {

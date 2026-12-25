@@ -8,6 +8,7 @@ use App\Enums\StatusPengajuan;
 use App\Enums\TahapYudisium;
 use App\Models\Berkas;
 use App\Models\Layanan;
+use App\Models\LinimasaPengajuan;
 use App\Models\Pengajuan;
 use App\Models\PersyaratanLayanan;
 use App\Models\User;
@@ -102,7 +103,7 @@ class BerkasController extends Controller
         $layanan = $persyaratan->layanan;
         abort_unless($layanan instanceof Layanan, 404);
         $drafBaru = $pengajuan === null;
-        $pengajuan = $this->pastikanPengajuanUnggahan($user, $layanan, $pengajuan);
+        $pengajuan = $this->pastikanPengajuanUnggahan($user, $layanan, $pengajuan, $persyaratan);
 
         $berkas = $this->berkasService->simpanBerkasPengajuan(
             file: $request->file('berkas'),
@@ -110,6 +111,19 @@ class BerkasController extends Controller
             pengajuan: $pengajuan,
             pengunggah: $user
         );
+
+        if ($pengajuan->status === StatusPengajuan::Diajukan) {
+            LinimasaPengajuan::create([
+                'pengajuan_id' => $pengajuan->id,
+                'status_dari' => StatusPengajuan::Diajukan->value,
+                'status_ke' => StatusPengajuan::Diajukan->value,
+                'pelaku_id' => $user->id,
+                'peran_pelaku' => $user->punyaPeran(PeranKode::Dosen) && ! $user->punyaPeran(PeranKode::Mahasiswa) ? 'dosen' : 'mahasiswa',
+                'aksi' => 'Ganti Berkas Persyaratan',
+                'catatan' => "Pemohon mengganti berkas pada slot {$persyaratan->nama_persyaratan} (versi {$berkas->versi}) sebelum proses verifikasi dimulai.",
+                'created_at' => now(),
+            ]);
+        }
 
         $rutePrefix = $this->rutePrefixPengajuan($user, $layanan);
         $tautan = [
@@ -148,8 +162,12 @@ class BerkasController extends Controller
     /**
      * Kaitkan unggahan ke draf milik pemohon. Tanpa pengajuan, buat draf baru agar berkas tidak tertinggal di luar permohonan.
      */
-    protected function pastikanPengajuanUnggahan(User $user, Layanan $layanan, ?Pengajuan $pengajuan): Pengajuan
-    {
+    protected function pastikanPengajuanUnggahan(
+        User $user,
+        Layanan $layanan,
+        ?Pengajuan $pengajuan,
+        PersyaratanLayanan $persyaratan
+    ): Pengajuan {
         if ($pengajuan) {
             abort_unless((int) $pengajuan->user_id === (int) $user->id, 403);
 
@@ -159,15 +177,43 @@ class BerkasController extends Controller
                 ]);
             }
 
-            if (! in_array($pengajuan->status, [StatusPengajuan::Draf, StatusPengajuan::PerluRevisi, StatusPengajuan::Ditolak], true)) {
+            if ($pengajuan->dokumenSah()->exists()) {
                 throw ValidationException::withMessages([
-                    'berkas' => 'Berkas hanya dapat diunggah saat pengajuan masih draf atau perlu perbaikan.',
+                    'berkas' => 'Berkas tidak dapat diubah karena dokumen resmi sudah diterbitkan.',
                 ]);
             }
 
-            if (in_array($pengajuan->yudisium?->tahap, [TahapYudisium::VerifikasiPa, TahapYudisium::MenungguKaprodi], true)) {
+            if (! in_array($pengajuan->status, [
+                StatusPengajuan::Draf,
+                StatusPengajuan::Diajukan,
+                StatusPengajuan::PerluRevisi,
+                StatusPengajuan::Ditolak,
+            ], true)) {
+                throw ValidationException::withMessages([
+                    'berkas' => 'Berkas hanya dapat diganti saat pengajuan berstatus Draf, Diajukan (sebelum diverifikasi), atau Perlu Revisi.',
+                ]);
+            }
+
+            $pengajuan->loadMissing('yudisium');
+            $yudisium = $pengajuan->yudisium;
+
+            if (in_array($yudisium?->tahap, [TahapYudisium::VerifikasiPa, TahapYudisium::MenungguKaprodi], true)) {
                 throw ValidationException::withMessages([
                     'berkas' => 'Berkas dikunci sementara pendaftaran yudisium sedang diverifikasi Dosen PA atau Ketua Program Studi.',
+                ]);
+            }
+
+            if (
+                $persyaratan->kode_slot === YudisiumService::KODE_SLOT_TRANSKRIP_PA
+                && $yudisium
+                && (
+                    $yudisium->status_pa === 'Disetujui'
+                    || $yudisium->status_kaprodi === 'Disetujui'
+                    || $yudisium->tahap === TahapYudisium::SiapDiajukan
+                )
+            ) {
+                throw ValidationException::withMessages([
+                    'berkas' => 'Transkrip Nilai yang sudah diverifikasi Dosen PA / Ketua Program Studi tidak dapat diganti secara mandiri.',
                 ]);
             }
 

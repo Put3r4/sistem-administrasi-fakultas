@@ -7,6 +7,7 @@ use App\Enums\KelasBerkas;
 use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
 use App\Enums\StatusPersyaratan;
+use App\Enums\TahapYudisium;
 use App\Enums\TipeKolom;
 use App\Models\AuditLog;
 use App\Models\Berkas;
@@ -183,6 +184,11 @@ class AntreanVerifikasiController extends Controller
         $kolomIsianEditable = $this->kolomIsianBolehDieditAdmin($pengajuan);
         $layananBerYth = $this->layananBerYth($pengajuan->layanan?->kode);
         $bolehKoreksiIsian = $this->bolehKoreksiIsianFormulir($pengajuan, Auth::user());
+        $slotBolehDigantiAdmin = ($pengajuan->layanan?->persyaratan ?? collect())
+            ->mapWithKeys(fn (PersyaratanLayanan $syarat): array => [
+                $syarat->id => $this->bolehGantiBerkasSlotAdmin($pengajuan, $syarat, Auth::user()),
+            ])
+            ->all();
         $ormawaTerkait = null;
         if ($pengajuan->layanan?->kode === 'sk-ormawa' || $pengajuan->layanan?->slug === 'sk-ormawa') {
             $ormawaTerkait = Ormawa::query()
@@ -224,9 +230,157 @@ class AntreanVerifikasiController extends Controller
             ]),
             'kolomIsianEditable' => $kolomIsianEditable,
             'layananBerYth' => $layananBerYth,
+            'slotBolehDigantiAdmin' => $slotBolehDigantiAdmin,
             'bisaEditIsianFormulir' => $bolehKoreksiIsian
                 && ($kolomIsianEditable->isNotEmpty() || $layananBerYth),
         ]);
+    }
+
+    /**
+     * Tentukan apakah Admin Fakultas / Super Admin boleh mengganti berkas pada slot tertentu.
+     */
+    protected function bolehGantiBerkasSlotAdmin(Pengajuan $pengajuan, PersyaratanLayanan $persyaratan, mixed $user): bool
+    {
+        if (! $user || ! method_exists($user, 'punyaPeran')) {
+            return false;
+        }
+
+        if (! $user->punyaPeran([PeranKode::AdminFakultas, PeranKode::SuperAdmin])) {
+            return false;
+        }
+
+        if (! in_array($pengajuan->status, [
+            StatusPengajuan::Diajukan,
+            StatusPengajuan::DalamVerifikasi,
+            StatusPengajuan::PerluRevisi,
+        ], true)) {
+            return false;
+        }
+
+        if ($pengajuan->dokumenSah()->exists()) {
+            return false;
+        }
+
+        if ((int) $persyaratan->layanan_id !== (int) $pengajuan->layanan_id) {
+            return false;
+        }
+
+        if ($persyaratan->kelas_berkas === KelasBerkas::Admin) {
+            return false;
+        }
+
+        if ($persyaratan->kode_slot === YudisiumService::KODE_SLOT_SURAT_PERSETUJUAN) {
+            return false;
+        }
+
+        if ($persyaratan->kode_slot === YudisiumService::KODE_SLOT_TRANSKRIP_PA) {
+            $pengajuan->loadMissing('yudisium');
+            $yudisium = $pengajuan->yudisium;
+            if (
+                $yudisium
+                && (
+                    $yudisium->status_pa === 'Disetujui'
+                    || $yudisium->status_kaprodi === 'Disetujui'
+                    || $yudisium->tahap === TahapYudisium::SiapDiajukan
+                )
+            ) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Ganti berkas persyaratan pengajuan secara manual oleh Admin Fakultas / Super Admin dengan kunci aman.
+     */
+    public function gantiBerkas(
+        Request $request,
+        Pengajuan $pengajuan,
+        PersyaratanLayanan $persyaratan,
+        BerkasService $berkasService
+    ): RedirectResponse {
+        $this->pastikanBisaDiverifikasi($pengajuan);
+        $user = Auth::user();
+
+        if (! $user || ! $user->punyaPeran([PeranKode::AdminFakultas, PeranKode::SuperAdmin])) {
+            abort(403, 'Hanya Admin Fakultas atau Super Admin yang dapat mengganti berkas persyaratan pengajuan.');
+        }
+
+        if (! $this->bolehGantiBerkasSlotAdmin($pengajuan, $persyaratan, $user)) {
+            abort(403, 'Slot berkas ini terkunci atau pengajuan sudah disetujui / diterbitkan sehingga berkas tidak dapat diganti.');
+        }
+
+        $validated = $request->validate([
+            'berkas' => ['required', 'file'],
+            'alasan_penggantian' => ['nullable', 'string', 'max:500'],
+        ], [
+            'berkas.required' => 'Pilih berkas pengganti terlebih dahulu.',
+            'berkas.file' => 'Berkas pengganti tidak valid.',
+            'alasan_penggantian.max' => 'Alasan penggantian maksimal 500 karakter.',
+        ]);
+
+        $alasan = trim((string) ($validated['alasan_penggantian'] ?? ''));
+
+        $berkasBaru = $berkasService->simpanBerkasPengajuan(
+            file: $request->file('berkas'),
+            persyaratan: $persyaratan,
+            pengajuan: $pengajuan,
+            pengunggah: $user,
+            metadataTambahan: [
+                'diganti_oleh_staf' => true,
+                'diganti_oleh_id' => (int) $user->id,
+                'alasan_penggantian' => $alasan !== '' ? $alasan : null,
+            ],
+        );
+
+        DB::transaction(function () use ($pengajuan, $persyaratan, $berkasBaru, $user, $alasan): void {
+            $statusSlot = StatusPersyaratanPengajuan::query()
+                ->where('pengajuan_id', $pengajuan->id)
+                ->where('persyaratan_id', $persyaratan->id)
+                ->first();
+
+            if ($statusSlot && $statusSlot->status === StatusPersyaratan::Ditolak) {
+                $statusSlot->update([
+                    'status' => StatusPersyaratan::Menunggu,
+                    'catatan_revisi' => null,
+                    'diperiksa_oleh' => $user->id,
+                    'diperiksa_pada' => now(),
+                ]);
+            }
+
+            LinimasaPengajuan::create([
+                'pengajuan_id' => $pengajuan->id,
+                'status_dari' => $pengajuan->status->value,
+                'status_ke' => $pengajuan->status->value,
+                'pelaku_id' => $user->id,
+                'peran_pelaku' => $this->kodePeranPelaku($user),
+                'aksi' => 'Ganti Berkas oleh Staf',
+                'catatan' => "Berkas pada slot {$persyaratan->nama_persyaratan} diganti menjadi {$berkasBaru->nama_asli} (versi {$berkasBaru->versi})."
+                    .($alasan !== '' ? " Alasan: {$alasan}" : ''),
+                'created_at' => now(),
+            ]);
+
+            AuditLog::catat(
+                'ganti_berkas_pengajuan_admin',
+                'pengajuan',
+                (string) $pengajuan->id,
+                [
+                    'nomor_tiket' => $pengajuan->nomor_tiket,
+                    'persyaratan_id' => $persyaratan->id,
+                    'kode_slot' => $persyaratan->kode_slot,
+                    'berkas_id' => $berkasBaru->id,
+                    'nama_asli' => $berkasBaru->nama_asli,
+                    'versi' => $berkasBaru->versi,
+                    'alasan' => $alasan !== '' ? $alasan : null,
+                ],
+                $user
+            );
+        });
+
+        return back()
+            ->with('status_berkas', "Berkas pada slot '{$persyaratan->nama_persyaratan}' berhasil diganti (versi {$berkasBaru->versi}).")
+            ->withFragment('seksi-penilaian-berkas');
     }
 
     /**
@@ -1455,7 +1609,7 @@ class AntreanVerifikasiController extends Controller
                         'status_dari' => StatusPengajuan::Disetujui->value,
                         'status_ke' => StatusPengajuan::Disetujui->value,
                         'pelaku_id' => $user->id,
-                        'peran_pelaku' => 'admin_fakultas',
+                        'peran_pelaku' => $this->kodePeranPelaku($user),
                         'aksi' => 'Koreksi Hasil Turnitin',
                         'catatan' => "Persentase Turnitin dikoreksi dari {$persentaseLama}% menjadi {$persen}%."
                             .($versiBaru !== null ? " Laporan lengkap diperbarui ke versi {$versiBaru}." : '')
@@ -1482,7 +1636,7 @@ class AntreanVerifikasiController extends Controller
                         'status_dari' => StatusPengajuan::Disetujui->value,
                         'status_ke' => StatusPengajuan::Disetujui->value,
                         'pelaku_id' => $user->id,
-                        'peran_pelaku' => 'admin_fakultas',
+                        'peran_pelaku' => $this->kodePeranPelaku($user),
                         'aksi' => 'Catat Hasil Turnitin',
                         'catatan' => "Hasil pemeriksaan Turnitin dicatat: {$persen}% ({$statusKelolosan} - {$kategori}).",
                         'created_at' => now(),
@@ -1578,6 +1732,41 @@ class AntreanVerifikasiController extends Controller
 
         return back()
             ->with('status_yudisium', 'Data kelulusan yudisium berhasil disimpan. Periksa pratinjau SKL lalu klik Setujui & Terbitkan SKL jika sudah sesuai.')
+            ->withFragment('seksi-yudisium');
+    }
+
+    /**
+     * Kembalikan pengajuan yudisium ke Ketua Program Studi untuk verifikasi/koreksi nilai
+     * sambil membatalkan Surat Persetujuan Yudisium (SPY) sebelumnya secara otomatis.
+     */
+    public function kembalikanYudisiumKeKaprodi(
+        Request $request,
+        Pengajuan $pengajuan,
+        YudisiumService $yudisiumService
+    ): RedirectResponse {
+        $this->pastikanBisaDiverifikasi($pengajuan);
+
+        $user = Auth::user();
+        if (! $user || ! $user->punyaPeran([PeranKode::AdminFakultas, PeranKode::Dekan, PeranKode::SuperAdmin])) {
+            abort(403, 'Anda tidak memiliki wewenang untuk mengembalikan yudisium ke Ketua Program Studi.');
+        }
+
+        if ($pengajuan->layanan?->kode !== YudisiumService::KODE_LAYANAN_YUDISIUM && $pengajuan->layanan?->slug !== 'yudisium') {
+            abort(404);
+        }
+
+        $validated = $request->validate([
+            'alasan_pengembalian' => ['required', 'string', 'min:5', 'max:1000'],
+        ], [
+            'alasan_pengembalian.required' => 'Alasan pengembalian ke Kaprodi wajib diisi.',
+            'alasan_pengembalian.min' => 'Alasan pengembalian minimal 5 karakter.',
+            'alasan_pengembalian.max' => 'Alasan pengembalian maksimal 1000 karakter.',
+        ]);
+
+        $yudisiumService->kembalikanKeKaprodi($pengajuan, $user, $validated['alasan_pengembalian']);
+
+        return redirect()->route('dasbor.admin-fakultas.antrean.show', $pengajuan->id)
+            ->with('status_yudisium', 'Pengajuan yudisium berhasil dikembalikan ke Ketua Program Studi. Surat Persetujuan Yudisium sebelumnya telah dibatalkan otomatis.')
             ->withFragment('seksi-yudisium');
     }
 }

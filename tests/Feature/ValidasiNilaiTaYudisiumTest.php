@@ -18,6 +18,7 @@ use App\Models\RelasiAkademik;
 use App\Models\User;
 use App\Services\PengajuanService;
 use Database\Seeders\LayananKatalogSeeder;
+use Database\Seeders\PeranSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -30,7 +31,10 @@ class ValidasiNilaiTaYudisiumTest extends TestCase
     {
         parent::setUp();
 
-        $this->seed(LayananKatalogSeeder::class);
+        $this->seed([
+            PeranSeeder::class,
+            LayananKatalogSeeder::class,
+        ]);
     }
 
     public function test_kolom_nilai_ta_angka_2_sampai_4_dua_desimal(): void

@@ -58,6 +58,7 @@ class BerkasService
         PersyaratanLayanan $persyaratan,
         ?Pengajuan $pengajuan = null,
         ?User $pengunggah = null,
+        array $metadataTambahan = [],
     ): Berkas {
         $user = $pengunggah ?? (auth()->check() ? auth()->user() : null);
         if (! $user) {
@@ -69,7 +70,7 @@ class BerkasService
         // 1. Validasi integritas biner, ukuran, dan format berkas dari database
         $this->validasiBerkas($file, $persyaratan);
 
-        return DB::transaction(function () use ($file, $persyaratan, $pengajuan, $user) {
+        return DB::transaction(function () use ($file, $persyaratan, $pengajuan, $user, $metadataTambahan) {
             $ext = strtolower($file->getClientOriginalExtension());
             $sanitizedName = $this->sanitasiNamaBerkas($file->getClientOriginalName(), $ext);
             $mime = $file->getMimeType();
@@ -139,9 +140,9 @@ class BerkasService
                 'ukuran' => $ukuran,
                 'hash_sha256' => $hashSha256,
                 'sensitif' => $isSensitif,
-                'metadata' => [
+                'metadata' => array_merge([
                     self::META_PERNAH_DIAJUKAN => false,
-                ],
+                ], $metadataTambahan),
                 'diunggah_oleh' => $user->id,
             ]);
 
@@ -774,8 +775,9 @@ class BerkasService
         UploadedFile $file,
         User $user,
         JenisBerkas $jenisBerkas,
+        ?User $pelaku = null,
     ): Berkas {
-        return DB::transaction(function () use ($file, $user, $jenisBerkas): Berkas {
+        return DB::transaction(function () use ($file, $user, $jenisBerkas, $pelaku): Berkas {
             User::query()->whereKey($user->id)->lockForUpdate()->first();
 
             $profilEksisting = BerkasProfil::query()
@@ -808,10 +810,21 @@ class BerkasService
                 $berkasSebelumnya->save();
             }
 
-            $ext = $file->getClientOriginalExtension() ?: 'bin';
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'bin');
+            $sanitizedName = $this->sanitasiNamaBerkas($file->getClientOriginalName(), $ext);
             $randomName = Str::random(40).'.'.$ext;
             $pathPrivat = $file->storeAs('berkas/identitas', $randomName, 'local');
             $hashSha256 = hash_file('sha256', $file->getRealPath());
+            $mime = $file->getMimeType() ?: ($file->getClientMimeType() ?: 'application/octet-stream');
+
+            $metadataBaru = [
+                'user_profil_id' => (int) $user->id,
+                'jenis_profil' => $jenisBerkas->value,
+                self::META_PERNAH_DIAJUKAN => true,
+            ];
+            if ($pelaku instanceof User && (int) $pelaku->id !== (int) $user->id) {
+                $metadataBaru['diganti_oleh_id'] = (int) $pelaku->id;
+            }
 
             $berkasBaru = Berkas::create([
                 'pengajuan_id' => null,
@@ -820,16 +833,12 @@ class BerkasService
                 'versi' => $versiBaru,
                 'aktif' => true,
                 'path_privat' => $pathPrivat,
-                'nama_asli' => $file->getClientOriginalName(),
-                'mime' => $file->getClientMimeType() ?: 'application/octet-stream',
+                'nama_asli' => $sanitizedName,
+                'mime' => $mime,
                 'ukuran' => $file->getSize(),
                 'hash_sha256' => $hashSha256,
                 'sensitif' => true,
-                'metadata' => [
-                    'user_profil_id' => (int) $user->id,
-                    'jenis_profil' => $jenisBerkas->value,
-                    self::META_PERNAH_DIAJUKAN => true,
-                ],
+                'metadata' => $metadataBaru,
                 'diunggah_oleh' => $user->id,
             ]);
 

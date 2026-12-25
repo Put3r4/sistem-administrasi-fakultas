@@ -144,4 +144,57 @@ class StatusAkunController extends Controller
             'Perbaikan data berhasil diajukan! Silakan tunggu konfirmasi akun Anda.'
         );
     }
+
+    /**
+     * Ganti berkas bukti identitas (KTM/Identitas/SK Jabatan) saat akun masih menunggu verifikasi.
+     */
+    public function gantiBerkas(Request $request): RedirectResponse
+    {
+        $user = Auth::user();
+
+        if (! $user || $user->status_akun !== StatusAkun::Menunggu->value) {
+            abort(403, 'Penggantian berkas registrasi hanya diperbolehkan untuk akun yang masih menunggu verifikasi.');
+        }
+
+        $request->validate([
+            'berkas' => ['required', 'file', 'mimes:jpg,jpeg,png,pdf', 'max:2048'],
+        ], [
+            'berkas.required' => 'Pilih berkas pengganti terlebih dahulu.',
+            'berkas.file' => 'Berkas tidak valid.',
+            'berkas.mimes' => 'Berkas harus berformat JPG, JPEG, PNG, atau PDF.',
+            'berkas.max' => 'Ukuran berkas maksimal 2 MB.',
+        ]);
+
+        $peranKode = $user->perans->first()?->kode ?? 'mahasiswa';
+        $jenisBerkas = match ($peranKode) {
+            'mahasiswa' => JenisBerkas::Ktm,
+            'dosen' => JenisBerkas::Identitas,
+            default => JenisBerkas::SkJabatan,
+        };
+
+        $berkasBaru = app(BerkasService::class)->simpanBerkasProfil(
+            file: $request->file('berkas'),
+            user: $user,
+            jenisBerkas: $jenisBerkas,
+            pelaku: $user,
+        );
+
+        AuditLog::catat(
+            'ganti_berkas_registrasi_menunggu',
+            'User',
+            (string) $user->id,
+            [
+                'jenis_berkas' => $jenisBerkas->value,
+                'berkas_id' => $berkasBaru->id,
+                'nama_asli' => $berkasBaru->nama_asli,
+                'versi' => $berkasBaru->versi,
+            ],
+            $user
+        );
+
+        return redirect()->route('status-akun')->with(
+            'status',
+            'Berkas bukti identitas berhasil diperbarui. Super Admin akan meninjau berkas terbaru Anda.'
+        );
+    }
 }

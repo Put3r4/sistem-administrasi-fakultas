@@ -5,11 +5,14 @@ namespace App\Services;
 use App\Enums\JenisJabatan;
 use App\Enums\JenisRelasi;
 use App\Enums\KelasBerkas;
+use App\Enums\KodeSurat;
 use App\Enums\PeranKode;
+use App\Enums\StatusDokumen;
 use App\Enums\StatusPengajuan;
 use App\Enums\StatusPersyaratan;
 use App\Enums\TahapYudisium;
 use App\Models\AuditLog;
+use App\Models\Berkas;
 use App\Models\Dokumen;
 use App\Models\KolomLayanan;
 use App\Models\Layanan;
@@ -21,6 +24,7 @@ use App\Models\PersetujuanDosenPaYudisium;
 use App\Models\PersyaratanLayanan;
 use App\Models\StatusPersyaratanPengajuan;
 use App\Models\User;
+use App\Notifications\PerluRevisi;
 use App\Notifications\YudisiumKeputusanKaprodi;
 use App\Notifications\YudisiumMenungguKaprodi;
 use App\Notifications\YudisiumMenungguPa;
@@ -615,15 +619,19 @@ class YudisiumService
 
     /**
      * Keputusan Kaprodi atas Surat Persetujuan Yudisium:
-     * setuju → terbit PDF ber-QR terpisah PA & Kaprodi lalu masuk otomatis ke slot berkas;
-     * tolak → kembali langsung ke Mahasiswa untuk revisi.
+     * - setujui (atau true): koreksi nilai opsional (IPK Riil, SKS Riil, Nilai TA) → terbit PDF ber-QR terpisah PA & Kaprodi lalu masuk otomatis ke slot berkas;
+     * - kembalikan_pa: kembalikan ke Dosen PA untuk pemeriksaan ulang checklist & angka riil;
+     * - tolak (atau false): kembalikan langsung ke Mahasiswa untuk revisi.
+     *
+     * @param  array{ipk_riil?: mixed, sks_riil?: mixed, nilai_ta?: mixed}  $koreksiNilai
      */
     public function putusKaprodi(
         Pengajuan $pengajuan,
         User $kaprodi,
-        bool $setujui,
+        bool|string $keputusan,
         ?string $catatan = null,
-        ?PenerbitanService $penerbitan = null
+        ?PenerbitanService $penerbitan = null,
+        array $koreksiNilai = []
     ): PendaftaranYudisium {
         $pendaftaran = $pengajuan->yudisium;
         if (! $pendaftaran) {
@@ -638,41 +646,160 @@ class YudisiumService
             throw new AuthorizationException('Hanya Ketua Program Studi aktif untuk program studi mahasiswa yang dapat memutus pengesahan ini.');
         }
 
-        if (! $setujui && trim((string) $catatan) === '') {
+        $aksi = is_bool($keputusan) ? ($keputusan ? 'setujui' : 'tolak') : strtolower(trim($keputusan));
+        if (! in_array($aksi, ['setujui', 'kembalikan_pa', 'tolak'], true)) {
             throw ValidationException::withMessages([
-                'catatan' => 'Catatan wajib diisi saat mengembalikan data yudisium kepada mahasiswa.',
+                'keputusan' => 'Keputusan Kaprodi tidak valid.',
             ]);
         }
 
-        $hasil = DB::transaction(function () use ($pengajuan, $pendaftaran, $kaprodi, $kaprodiProdi, $setujui, $catatan, $penerbitan) {
-            if ($setujui) {
+        $catatanBersih = trim((string) ($catatan ?? ''));
+        if ($aksi !== 'setujui' && $catatanBersih === '') {
+            throw ValidationException::withMessages([
+                'catatan' => $aksi === 'kembalikan_pa'
+                    ? 'Catatan wajib diisi saat mengembalikan data yudisium ke Dosen PA.'
+                    : 'Catatan wajib diisi saat mengembalikan data yudisium kepada mahasiswa.',
+            ]);
+        }
+
+        $perubahanNilai = [];
+        $nilaiUpdatePendaftaran = [];
+        $nilaiUpdatePersetujuanPa = [];
+
+        if ($aksi === 'setujui' && $koreksiNilai !== []) {
+            if (array_key_exists('ipk_riil', $koreksiNilai) && trim((string) ($koreksiNilai['ipk_riil'] ?? '')) !== '') {
+                $pesanIpk = KolomLayanan::pesanGalatIpk($koreksiNilai['ipk_riil'], 'IPK Riil', 2.0, 4.0);
+                if ($pesanIpk !== null) {
+                    throw ValidationException::withMessages(['ipk_riil' => $pesanIpk]);
+                }
+                $ipkBaru = round((float) str_replace(',', '.', trim((string) $koreksiNilai['ipk_riil'])), 2);
+                $ipkLama = $pendaftaran->ipk_riil !== null ? round((float) $pendaftaran->ipk_riil, 2) : null;
+                if ($ipkLama === null || abs($ipkBaru - $ipkLama) > 0.001) {
+                    $nilaiUpdatePendaftaran['ipk_riil'] = $ipkBaru;
+                    $nilaiUpdatePersetujuanPa['ipk_riil'] = $ipkBaru;
+                    $perubahanNilai['ipk_riil'] = [
+                        'lama' => $ipkLama !== null ? number_format($ipkLama, 2, '.', '') : null,
+                        'baru' => number_format($ipkBaru, 2, '.', ''),
+                    ];
+                }
+            }
+
+            if (array_key_exists('sks_riil', $koreksiNilai) && trim((string) ($koreksiNilai['sks_riil'] ?? '')) !== '') {
+                $sksBaru = (int) $koreksiNilai['sks_riil'];
+                if ($sksBaru < 144) {
+                    throw ValidationException::withMessages(['sks_riil' => 'SKS Riil minimal 144 SKS sesuai syarat kelulusan.']);
+                }
+                if ($sksBaru > 250) {
+                    throw ValidationException::withMessages(['sks_riil' => 'SKS Riil tidak boleh melebihi 250 SKS.']);
+                }
+                $sksLama = $pendaftaran->sks_riil !== null ? (int) $pendaftaran->sks_riil : null;
+                if ($sksLama !== $sksBaru) {
+                    $nilaiUpdatePendaftaran['sks_riil'] = $sksBaru;
+                    $nilaiUpdatePersetujuanPa['sks_riil'] = $sksBaru;
+                    $perubahanNilai['sks_riil'] = ['lama' => $sksLama, 'baru' => $sksBaru];
+                }
+            }
+
+            if (array_key_exists('nilai_ta', $koreksiNilai) && trim((string) ($koreksiNilai['nilai_ta'] ?? '')) !== '') {
+                $nilaiTaBaru = strtoupper(trim((string) $koreksiNilai['nilai_ta']));
+                if (PendaftaranYudisium::konversiNilaiTaAngka($nilaiTaBaru) === null) {
+                    throw ValidationException::withMessages(['nilai_ta' => 'Nilai Tugas Akhir tidak valid.']);
+                }
+                $nilaiTaLama = $pendaftaran->nilai_ta !== null ? strtoupper(trim((string) $pendaftaran->nilai_ta)) : null;
+                if ($nilaiTaLama !== $nilaiTaBaru) {
+                    $nilaiUpdatePendaftaran['nilai_ta'] = $nilaiTaBaru;
+                    $perubahanNilai['nilai_ta'] = ['lama' => $nilaiTaLama, 'baru' => $nilaiTaBaru];
+                }
+            }
+        }
+
+        $hasil = DB::transaction(function () use (
+            $pengajuan,
+            $pendaftaran,
+            $kaprodi,
+            $kaprodiProdi,
+            $aksi,
+            $catatanBersih,
+            $penerbitan,
+            $perubahanNilai,
+            $nilaiUpdatePendaftaran,
+            $nilaiUpdatePersetujuanPa
+        ) {
+            if ($aksi === 'setujui') {
                 $kaprodi->loadMissing('profilDosen');
-                $tokenQrPa = $pendaftaran->token_qr_pa ?: Str::random(32);
+                $pernahTerbitSpy = Dokumen::query()
+                    ->where('pengajuan_id', $pengajuan->id)
+                    ->where(function ($query): void {
+                        $query->where('kode_surat', KodeSurat::SPY->value)
+                            ->orWhere('jenis_dokumen', Dokumen::JENIS_SURAT_PERSETUJUAN_YUDISIUM)
+                            ->orWhere('nomor_surat', 'like', 'FORM-PERSETUJUAN-YUDISIUM%');
+                    })
+                    ->exists();
+
+                // Rotasi token baru saat penerbitan ulang agar QR dokumen lama yang dibatalkan tetap terpisah.
+                $tokenQrPa = ($pernahTerbitSpy || ! $pendaftaran->token_qr_pa)
+                    ? Str::random(32)
+                    : $pendaftaran->token_qr_pa;
                 $tokenQrKaprodi = Str::random(32);
 
-                $pendaftaran->update([
+                $pendaftaran->update(array_merge($nilaiUpdatePendaftaran, [
                     'tahap' => TahapYudisium::SiapDiajukan->value,
                     'kaprodi_id' => $kaprodiProdi->id,
                     'status_kaprodi' => 'Disetujui',
-                    'catatan_kaprodi' => $catatan,
+                    'catatan_kaprodi' => $catatanBersih !== '' ? $catatanBersih : null,
                     'ttd_kaprodi_nama' => $kaprodi->name,
                     'ttd_kaprodi_jabatan' => 'Ketua Program Studi',
                     'ttd_kaprodi_nidn' => $kaprodi->profilDosen?->nidn ?? $kaprodi->profilDosen?->nbm ?? null,
                     'ttd_kaprodi_waktu' => now(),
                     'token_qr_pa' => $tokenQrPa,
                     'token_qr_kaprodi' => $tokenQrKaprodi,
-                ]);
+                ]));
+
+                if ($nilaiUpdatePersetujuanPa !== []) {
+                    PersetujuanDosenPaYudisium::query()
+                        ->where('pengajuan_id', $pengajuan->id)
+                        ->update($nilaiUpdatePersetujuanPa);
+                }
+
+                if (isset($nilaiUpdatePendaftaran['nilai_ta'])) {
+                    $snapshot = is_array($pengajuan->snapshot_data) ? $pengajuan->snapshot_data : [];
+                    $snapshot['data_form']['nilai_ta'] = $nilaiUpdatePendaftaran['nilai_ta'];
+                    $pengajuan->snapshot_data = $snapshot;
+                    $pengajuan->save();
+                }
+
+                if ($perubahanNilai !== []) {
+                    $ringkasPerubahan = collect($perubahanNilai)
+                        ->map(fn (array $v, string $k): string => strtoupper(str_replace('_', ' ', $k)).': '.($v['lama'] ?? '-').' → '.($v['baru'] ?? '-'))
+                        ->implode('; ');
+
+                    AuditLog::catat('koreksi_nilai_yudisium_kaprodi', 'pengajuan', (string) $pengajuan->id, [
+                        'perubahan' => $perubahanNilai,
+                        'catatan' => $catatanBersih !== '' ? $catatanBersih : null,
+                        'kaprodi_id' => $kaprodi->id,
+                    ], $kaprodi);
+
+                    $this->catatLinimasa(
+                        $pengajuan,
+                        $kaprodi,
+                        'Koreksi Nilai Yudisium oleh Kaprodi',
+                        "Nilai dikoreksi Kaprodi sebelum pengesahan: {$ringkasPerubahan}."
+                    );
+                }
 
                 $this->catatLinimasa(
                     $pengajuan,
                     $kaprodi,
                     'Keputusan Kaprodi: Disetujui → Surat Persetujuan Yudisium terbit otomatis',
-                    $catatan ?? 'Ketua Program Studi menyetujui dan mengesahkan Surat Persetujuan Yudisium dengan QR Code digital. Berkas masuk otomatis ke daftar persyaratan.'
+                    $catatanBersih !== ''
+                        ? $catatanBersih
+                        : 'Ketua Program Studi menyetujui dan mengesahkan Surat Persetujuan Yudisium dengan QR Code digital. Berkas masuk otomatis ke daftar persyaratan.'
                 );
                 AuditLog::catat('keputusan_kaprodi_yudisium', 'pengajuan', (string) $pengajuan->id, [
                     'keputusan' => 'Disetujui',
                     'tahap_berikut' => TahapYudisium::SiapDiajukan->value,
                     'kaprodi_id' => $kaprodi->id,
+                    'koreksi_nilai' => $perubahanNilai,
                 ], $kaprodi);
 
                 $penerbitan ??= app(PenerbitanService::class);
@@ -681,11 +808,64 @@ class YudisiumService
                     $kaprodi,
                     true
                 );
+
+                // Jika pengajuan sudah memiliki tiket fakultas dan sebelumnya dikembalikan Admin ke Kaprodi
+                // tanpa ada berkas lain yang ditolak, kembalikan langsung ke antrean verifikasi fakultas (Diajukan).
+                $adaBerkasDitolak = $pengajuan->statusPersyaratan()
+                    ->where('status', StatusPersyaratan::Ditolak->value)
+                    ->exists();
+                if ($pengajuan->nomor_tiket !== null && $pengajuan->status === StatusPengajuan::PerluRevisi && ! $adaBerkasDitolak) {
+                    $statusLamaPengajuan = $pengajuan->status->value;
+                    $pengajuan->status = StatusPengajuan::Diajukan;
+                    $pengajuan->alasan_penolakan = null;
+                    $pengajuan->save();
+
+                    LinimasaPengajuan::create([
+                        'pengajuan_id' => $pengajuan->id,
+                        'status_dari' => $statusLamaPengajuan,
+                        'status_ke' => StatusPengajuan::Diajukan->value,
+                        'pelaku_id' => $kaprodi->id,
+                        'peran_pelaku' => 'dosen',
+                        'aksi' => 'Yudisium Kembali ke Antrean Verifikasi Fakultas',
+                        'catatan' => 'Surat Persetujuan Yudisium terbaru telah disahkan Kaprodi dan pengajuan masuk kembali ke antrean verifikasi Admin Fakultas.',
+                        'created_at' => now(),
+                    ]);
+                }
+            } elseif ($aksi === 'kembalikan_pa') {
+                $pendaftaran->update([
+                    'tahap' => TahapYudisium::VerifikasiPa->value,
+                    'status_pa' => 'Menunggu',
+                    'status_kaprodi' => 'Menunggu',
+                    'catatan_kaprodi' => $catatanBersih,
+                    'ttd_pa_waktu' => null,
+                    'token_qr_pa' => null,
+                    'ttd_kaprodi_waktu' => null,
+                    'token_qr_kaprodi' => null,
+                ]);
+
+                PersetujuanDosenPaYudisium::query()
+                    ->where('pengajuan_id', $pengajuan->id)
+                    ->update([
+                        'status' => 'Menunggu',
+                        'disetujui_pada' => null,
+                    ]);
+
+                $this->catatLinimasa(
+                    $pengajuan,
+                    $kaprodi,
+                    'Keputusan Kaprodi: Dikembalikan ke Dosen PA untuk pemeriksaan ulang',
+                    $catatanBersih
+                );
+                AuditLog::catat('keputusan_kaprodi_yudisium', 'pengajuan', (string) $pengajuan->id, [
+                    'keputusan' => 'DikembalikanKePa',
+                    'tahap_berikut' => TahapYudisium::VerifikasiPa->value,
+                    'catatan' => $catatanBersih,
+                ], $kaprodi);
             } else {
                 $pendaftaran->update([
                     'tahap' => TahapYudisium::RevisiMahasiswa->value,
                     'status_kaprodi' => 'Ditolak',
-                    'catatan_kaprodi' => $catatan,
+                    'catatan_kaprodi' => $catatanBersih,
                     'ttd_kaprodi_waktu' => null,
                     'token_qr_kaprodi' => null,
                 ]);
@@ -695,12 +875,12 @@ class YudisiumService
                     $pengajuan,
                     $kaprodi,
                     'Keputusan Kaprodi: Dikembalikan ke Mahasiswa (perlu revisi)',
-                    $catatan
+                    $catatanBersih
                 );
                 AuditLog::catat('keputusan_kaprodi_yudisium', 'pengajuan', (string) $pengajuan->id, [
                     'keputusan' => 'Ditolak',
                     'tahap_berikut' => TahapYudisium::RevisiMahasiswa->value,
-                    'catatan' => $catatan,
+                    'catatan' => $catatanBersih,
                 ], $kaprodi);
             }
 
@@ -712,16 +892,204 @@ class YudisiumService
         LencanaMenu::bersihkanDosen((int) $pendaftaran->dosen_pa_id);
         LencanaMenu::bersihkanMahasiswa((int) $pengajuan->user_id);
 
-        $mahasiswa = $pengajuan->user;
-        if ($mahasiswa) {
+        $pengajuanFresh = $pengajuan->fresh(['user.profilMahasiswa', 'yudisium']);
+        $mahasiswa = $pengajuanFresh?->user;
+
+        if ($aksi === 'kembalikan_pa') {
+            $dosenPa = $pendaftaran->dosenPa;
+            if ($dosenPa) {
+                $dosenPa->notify(new YudisiumMenungguPa($pengajuanFresh, $catatanBersih));
+            }
+            if ($mahasiswa) {
+                $mahasiswa->notify(new YudisiumKeputusanKaprodi(
+                    $pengajuanFresh,
+                    false,
+                    "Data yudisium dikembalikan ke Dosen PA oleh Ketua Program Studi: {$catatanBersih}"
+                ));
+            }
+        } elseif ($mahasiswa) {
             $mahasiswa->notify(new YudisiumKeputusanKaprodi(
-                $pengajuan->fresh(['user.profilMahasiswa', 'yudisium']),
-                $setujui,
-                $catatan
+                $pengajuanFresh,
+                $aksi === 'setujui',
+                $catatanBersih !== '' ? $catatanBersih : null
             ));
         }
 
         return $hasil;
+    }
+
+    /**
+     * Kembalikan pengajuan yudisium dari Admin Fakultas / Dekan / Super Admin ke Ketua Program Studi
+     * untuk verifikasi atau koreksi nilai (IPK Riil / SKS Riil / Nilai TA).
+     * Otomatis membatalkan Surat Persetujuan Yudisium (SPY) lama sehingga QR lama tidak lagi sah.
+     */
+    public function kembalikanKeKaprodi(Pengajuan $pengajuan, User $pejabat, string $alasan): PendaftaranYudisium
+    {
+        if (! $pejabat->punyaPeran([PeranKode::AdminFakultas, PeranKode::Dekan, PeranKode::SuperAdmin])) {
+            throw new AuthorizationException('Hanya Admin Fakultas, Dekan, atau Super Admin yang berwenang mengembalikan yudisium ke Kaprodi.');
+        }
+
+        $alasanBersih = trim($alasan);
+        if (mb_strlen($alasanBersih) < 5) {
+            throw ValidationException::withMessages([
+                'alasan_pengembalian' => 'Alasan pengembalian ke Kaprodi wajib diisi minimal 5 karakter.',
+            ]);
+        }
+
+        $pengajuan->loadMissing(['layanan', 'yudisium.dokumenPersetujuan', 'user.profilMahasiswa']);
+        if ($pengajuan->layanan?->kode !== self::KODE_LAYANAN_YUDISIUM && $pengajuan->layanan?->slug !== 'yudisium') {
+            throw ValidationException::withMessages([
+                'yudisium' => 'Aksi pengembalian ke Kaprodi hanya berlaku untuk layanan Pendaftaran Yudisium.',
+            ]);
+        }
+
+        $pendaftaran = $pengajuan->yudisium;
+        if (! $pendaftaran) {
+            throw ValidationException::withMessages([
+                'yudisium' => 'Data pendaftaran yudisium tidak ditemukan.',
+            ]);
+        }
+
+        if (in_array($pengajuan->status, [
+            StatusPengajuan::Diterbitkan,
+            StatusPengajuan::Selesai,
+            StatusPengajuan::Ditolak,
+            StatusPengajuan::Dibatalkan,
+        ], true) || $pengajuan->dokumenSah()->exists()) {
+            throw ValidationException::withMessages([
+                'status' => 'Pengajuan yudisium yang sudah diterbitkan SKL atau berstatus akhir tidak dapat dikembalikan ke Kaprodi.',
+            ]);
+        }
+
+        if ($pendaftaran->tahap !== TahapYudisium::SiapDiajukan && $pendaftaran->status_kaprodi !== 'Disetujui') {
+            throw ValidationException::withMessages([
+                'tahap' => 'Pengajuan yudisium belum disetujui Ketua Program Studi sehingga belum dapat dikembalikan dari tahap fakultas.',
+            ]);
+        }
+
+        $kaprodiProdi = $this->pastikanKaprodiTersedia($pengajuan);
+        $peranPelaku = $this->kodePeranStaf($pejabat);
+
+        $hasil = DB::transaction(function () use ($pengajuan, $pendaftaran, $pejabat, $kaprodiProdi, $alasanBersih, $peranPelaku): PendaftaranYudisium {
+            // 1. Batalkan seluruh dokumen Surat Persetujuan Yudisium (SPY) yang sebelumnya sah agar QR lama tidak berlaku
+            $dokumenSpyDibatalkanIds = Dokumen::query()
+                ->where('pengajuan_id', $pengajuan->id)
+                ->where('status', StatusDokumen::Sah->value)
+                ->where(function ($query): void {
+                    $query->where('kode_surat', KodeSurat::SPY->value)
+                        ->orWhere('jenis_dokumen', Dokumen::JENIS_SURAT_PERSETUJUAN_YUDISIUM)
+                        ->orWhere('nomor_surat', 'like', 'FORM-PERSETUJUAN-YUDISIUM%');
+                })
+                ->pluck('id')
+                ->all();
+
+            if ($dokumenSpyDibatalkanIds !== []) {
+                Dokumen::query()
+                    ->whereIn('id', $dokumenSpyDibatalkanIds)
+                    ->update([
+                        'status' => StatusDokumen::Dibatalkan->value,
+                        'dibatalkan_oleh' => $pejabat->id,
+                        'dibatalkan_pada' => now(),
+                        'alasan_pembatalan' => "Dikembalikan ke Kaprodi untuk pemeriksaan/koreksi nilai yudisium: {$alasanBersih}",
+                    ]);
+            }
+
+            // 2. Nonaktifkan berkas SPY lama pada slot persyaratan
+            $syaratSurat = $this->persyaratanSuratPersetujuan($pengajuan->layanan);
+            Berkas::query()
+                ->where('pengajuan_id', $pengajuan->id)
+                ->where('aktif', true)
+                ->when(
+                    $syaratSurat !== null,
+                    fn ($query) => $query->where('persyaratan_id', $syaratSurat->id),
+                    fn ($query) => $query->where('metadata->otomatis_surat_persetujuan_yudisium', true)
+                )
+                ->update(['aktif' => false]);
+
+            // 3. Kembalikan tahap yudisium ke MenungguKaprodi & bersihkan pengesahan Kaprodi serta draf kelulusan Admin
+            $pendaftaran->update([
+                'tahap' => TahapYudisium::MenungguKaprodi->value,
+                'status_kaprodi' => 'Menunggu',
+                'catatan_kaprodi' => "Dikembalikan oleh {$pejabat->name}: {$alasanBersih}",
+                'ttd_kaprodi_nama' => null,
+                'ttd_kaprodi_jabatan' => null,
+                'ttd_kaprodi_nidn' => null,
+                'ttd_kaprodi_waktu' => null,
+                'token_qr_kaprodi' => null,
+                'dokumen_persetujuan_id' => null,
+                'ipk_kumulatif' => null,
+                'total_sks_lulus' => null,
+                'tanggal_lulus' => null,
+            ]);
+
+            // 4. Kembalikan status pengajuan ke Perlu Revisi (bila sudah masuk fakultas) dan bersihkan draf angka kelulusan di snapshot
+            $statusDari = $pengajuan->status->value;
+            $snapshot = is_array($pengajuan->snapshot_data) ? $pengajuan->snapshot_data : [];
+            if (isset($snapshot['data_form']) && is_array($snapshot['data_form'])) {
+                unset($snapshot['data_form']['ipk'], $snapshot['data_form']['total_sks'], $snapshot['data_form']['tanggal_lulus']);
+                $pengajuan->snapshot_data = $snapshot;
+            }
+
+            if (in_array($pengajuan->status, [StatusPengajuan::Diajukan, StatusPengajuan::DalamVerifikasi, StatusPengajuan::Disetujui], true)) {
+                $pengajuan->status = StatusPengajuan::PerluRevisi;
+                $pengajuan->alasan_penolakan = "Pengajuan yudisium dikembalikan ke Ketua Program Studi untuk pemeriksaan/koreksi nilai: {$alasanBersih}";
+                $pengajuan->diproses_oleh = null;
+                $pengajuan->diproses_pada = null;
+                $pengajuan->disetujui_oleh = null;
+                $pengajuan->disetujui_pada = null;
+            }
+            $pengajuan->save();
+
+            LinimasaPengajuan::create([
+                'pengajuan_id' => $pengajuan->id,
+                'status_dari' => $statusDari,
+                'status_ke' => $pengajuan->status->value,
+                'pelaku_id' => $pejabat->id,
+                'peran_pelaku' => $peranPelaku,
+                'aksi' => 'Yudisium Dikembalikan ke Kaprodi',
+                'catatan' => "Surat Persetujuan Yudisium sebelumnya dibatalkan otomatis dan dikembalikan ke Kaprodi untuk pemeriksaan/koreksi nilai. Alasan: {$alasanBersih}",
+                'created_at' => now(),
+            ]);
+
+            AuditLog::catat('kembalikan_yudisium_ke_kaprodi', 'pengajuan', (string) $pengajuan->id, [
+                'nomor_tiket' => $pengajuan->nomor_tiket,
+                'alasan' => $alasanBersih,
+                'dokumen_spy_dibatalkan_ids' => $dokumenSpyDibatalkanIds,
+                'kaprodi_id' => $kaprodiProdi->id,
+            ], $pejabat);
+
+            return $pendaftaran->fresh();
+        });
+
+        LencanaMenu::bersihkanDosen((int) $kaprodiProdi->id);
+        LencanaMenu::bersihkanDosen((int) $pendaftaran->dosen_pa_id);
+        LencanaMenu::bersihkanMahasiswa((int) $pengajuan->user_id);
+        LencanaMenu::bersihkanAdmin((int) $pejabat->id);
+
+        $pengajuanFresh = $pengajuan->fresh(['user.profilMahasiswa', 'yudisium']);
+        $kaprodiProdi->notify(new YudisiumMenungguKaprodi($pengajuanFresh, $alasanBersih));
+
+        if ($pengajuanFresh?->user) {
+            $pengajuanFresh->user->notify(new PerluRevisi(
+                $pengajuanFresh,
+                "Pengajuan yudisium Anda dikembalikan oleh Fakultas ke Ketua Program Studi untuk pemeriksaan/koreksi nilai: {$alasanBersih}"
+            ));
+        }
+
+        return $hasil;
+    }
+
+    private function kodePeranStaf(User $user): string
+    {
+        if ($user->punyaPeran(PeranKode::Dekan)) {
+            return PeranKode::Dekan->value;
+        }
+
+        if ($user->punyaPeran(PeranKode::SuperAdmin)) {
+            return PeranKode::SuperAdmin->value;
+        }
+
+        return PeranKode::AdminFakultas->value;
     }
 
     /** @param  array<string, mixed>  $checklist */
@@ -1112,7 +1480,7 @@ class YudisiumService
                 'status_dari' => $statusDari,
                 'status_ke' => StatusPengajuan::Disetujui->value,
                 'pelaku_id' => $admin->id,
-                'peran_pelaku' => 'admin_fakultas',
+                'peran_pelaku' => $this->kodePeranStaf($admin),
                 'aksi' => 'Input Kelulusan & Persetujuan Yudisium',
                 'catatan' => "IPK: {$ipk}, SKS: {$totalSks}, Tanggal Lulus: {$tanggalLulus}.",
                 'created_at' => now(),

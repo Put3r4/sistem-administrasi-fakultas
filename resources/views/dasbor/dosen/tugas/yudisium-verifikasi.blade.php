@@ -229,38 +229,106 @@
                 <p>Kaprodi belum ditetapkan untuk program studi ini. Belum ada tindakan yang dapat dilakukan sampai jabatan Kaprodi ditetapkan.</p>
             </div>
         @elseif($bisaPutusKaprodi)
-            <form method="POST" action="{{ route('dasbor.dosen.tugas.yudisium.putus-kaprodi', $pengajuan) }}" class="bg-white p-5 sm:p-6 rounded-2xl border border-[#C9C5BE] space-y-4"
+            @if(filled($py?->catatan_kaprodi))
+                <div class="p-4 rounded-2xl bg-status-warning-bg border border-status-warning-border text-xs text-status-warning space-y-1" role="alert">
+                    <p class="font-bold">Catatan Pengembalian untuk Pemeriksaan Ulang</p>
+                    <p class="leading-relaxed">{{ $py->catatan_kaprodi }}</p>
+                </div>
+            @endif
+            <form method="POST" action="{{ route('dasbor.dosen.tugas.yudisium.putus-kaprodi', $pengajuan) }}" class="bg-surface p-5 sm:p-6 rounded-2xl border border-slate-warm space-y-4"
                 x-data="{keputusan:'setujui', konfirmasi:false}">
                 @csrf
                 <input type="hidden" name="keputusan" :value="keputusan">
                 <div>
-                    <h2 class="text-base font-bold text-[#191919]">Verifikasi &amp; Pengesahan Ketua Program Studi</h2>
-                    <p class="mt-1 text-xs text-[#66625C]">
-                        Setelah disetujui, tanda tangan digital (QR Code) Kaprodi dan Dosen PA diterbitkan terpisah pada Surat Persetujuan Yudisium lalu masuk otomatis ke berkas persyaratan mahasiswa.
+                    <h2 class="text-base font-bold text-carbon">Verifikasi &amp; Pengesahan Ketua Program Studi</h2>
+                    <p class="mt-1 text-xs text-carbon-muted">
+                        Periksa angka akademik di bawah. Anda dapat mengoreksi IPK Riil, SKS Riil, atau Nilai Tugas Akhir secara langsung sebelum mengesahkan ulang Surat Persetujuan Yudisium, atau mengembalikan ke Dosen PA / Mahasiswa.
                     </p>
                 </div>
-                <label class="flex items-start gap-2.5 p-3.5 rounded-xl bg-[#F0EDE8]/40 border {{ $errors->has('konfirmasi_kaprodi') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE]' }} text-sm cursor-pointer">
-                    <input type="checkbox" name="konfirmasi_kaprodi" value="1" @checked(old('konfirmasi_kaprodi')) class="mt-0.5 w-4 h-4 rounded border-[#C9C5BE] text-[#BB080B] focus:ring-[#BB080B]">
+
+                <div class="p-4 rounded-xl bg-carrara/50 border border-slate-warm space-y-3">
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-carbon">Koreksi Nilai Akademik (Opsional)</h3>
+                        <p class="text-xs text-carbon-muted mt-0.5">Biarkan sesuai nilai yang tertera jika tidak ada kekeliruan. Perubahan akan tercatat pada jejak audit dan otomatis tercetak di SPY terbaru.</p>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                        <div class="space-y-1">
+                            <label for="kaprodi_ipk_riil" class="block font-semibold text-carbon">IPK Riil (2.00 – 4.00)</label>
+                            <input
+                                id="kaprodi_ipk_riil"
+                                name="ipk_riil"
+                                type="text"
+                                inputmode="decimal"
+                                maxlength="4"
+                                autocomplete="off"
+                                placeholder="Contoh: 3.75"
+                                value="{{ old('ipk_riil', $py?->ipk_riil !== null ? number_format((float) $py->ipk_riil, 2, '.', '') : '') }}"
+                                class="w-full min-h-[44px] px-3 py-2 rounded-xl border {{ $errors->has('ipk_riil') ? 'border-status-danger bg-status-danger-bg/20' : 'border-slate-warm bg-surface' }} text-sm text-carbon tabular-nums"
+                            >
+                            @error('ipk_riil')
+                                <p class="text-xs font-medium text-status-danger">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <div class="space-y-1">
+                            <label for="kaprodi_sks_riil" class="block font-semibold text-carbon">SKS Riil (≥ 144)</label>
+                            <input
+                                id="kaprodi_sks_riil"
+                                name="sks_riil"
+                                type="number"
+                                min="144"
+                                max="250"
+                                placeholder="Contoh: 144"
+                                value="{{ old('sks_riil', $py?->sks_riil) }}"
+                                class="w-full min-h-[44px] px-3 py-2 rounded-xl border {{ $errors->has('sks_riil') ? 'border-status-danger bg-status-danger-bg/20' : 'border-slate-warm bg-surface' }} text-sm text-carbon tabular-nums"
+                            >
+                            @error('sks_riil')
+                                <p class="text-xs font-medium text-status-danger">{{ $message }}</p>
+                            @enderror
+                        </div>
+
+                        <div class="space-y-1">
+                            <label for="kaprodi_nilai_ta" class="block font-semibold text-carbon">Nilai Tugas Akhir</label>
+                            <input
+                                id="kaprodi_nilai_ta"
+                                name="nilai_ta"
+                                type="text"
+                                maxlength="10"
+                                autocomplete="off"
+                                placeholder="Contoh: 3.75 atau A"
+                                value="{{ old('nilai_ta', $py?->nilai_ta ?? '') }}"
+                                class="w-full min-h-[44px] px-3 py-2 rounded-xl border {{ $errors->has('nilai_ta') ? 'border-status-danger bg-status-danger-bg/20' : 'border-slate-warm bg-surface' }} text-sm text-carbon tabular-nums"
+                            >
+                            @error('nilai_ta')
+                                <p class="text-xs font-medium text-status-danger">{{ $message }}</p>
+                            @enderror
+                        </div>
+                    </div>
+                </div>
+
+                <label class="flex items-start gap-2.5 p-3.5 rounded-xl bg-carrara/40 border {{ $errors->has('konfirmasi_kaprodi') ? 'border-status-danger bg-status-danger-bg/20' : 'border-slate-warm' }} text-sm cursor-pointer">
+                    <input type="checkbox" name="konfirmasi_kaprodi" value="1" @checked(old('konfirmasi_kaprodi')) class="mt-0.5 w-4 h-4 rounded border-slate-warm text-milano focus:ring-milano">
                     <span>Saya telah memeriksa data mahasiswa, Transkrip Nilai, dan checklist Dosen PA untuk pengesahan Surat Persetujuan Yudisium.</span>
                 </label>
                 @error('konfirmasi_kaprodi')
-                    <p class="text-xs font-medium text-[#BB080B]">{{ $message }}</p>
+                    <p class="text-xs font-medium text-status-danger">{{ $message }}</p>
                 @enderror
                 <div class="space-y-1">
-                    <textarea name="catatan" rows="3" class="w-full border {{ $errors->has('catatan') ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE]' }} rounded-xl p-3 text-sm" placeholder="Catatan (wajib saat mengembalikan ke mahasiswa untuk revisi)">{{ old('catatan') }}</textarea>
+                    <textarea name="catatan" rows="3" class="w-full border {{ $errors->has('catatan') ? 'border-status-danger bg-status-danger-bg/20' : 'border-slate-warm bg-surface' }} rounded-xl p-3 text-sm text-carbon" placeholder="Catatan (wajib saat mengembalikan ke Dosen PA atau ke mahasiswa)">{{ old('catatan') }}</textarea>
                     @error('catatan')
-                        <p class="text-xs font-medium text-[#BB080B]">{{ $message }}</p>
+                        <p class="text-xs font-medium text-status-danger">{{ $message }}</p>
                     @enderror
                 </div>
                 <div class="flex flex-wrap gap-3">
-                    <button type="button" @click="keputusan='setujui'; konfirmasi=true" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1E6B37] text-white text-sm font-semibold hover:bg-[#17542b] transition-colors">Setujui &amp; Terbitkan TTD Digital</button>
-                    <button type="button" @click="keputusan='tolak'; konfirmasi=true" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#BB080B] text-white text-sm font-semibold hover:bg-[#990609] transition-colors">Kembalikan ke Mahasiswa</button>
+                    <button type="button" @click="keputusan='setujui'; konfirmasi=true" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-status-success text-white text-sm font-semibold hover:bg-status-success/90 transition-colors">Setujui &amp; Terbitkan TTD Digital</button>
+                    <button type="button" @click="keputusan='kembalikan_pa'; konfirmasi=true" class="min-h-[44px] px-4 py-2.5 rounded-xl border border-status-warning bg-status-warning-bg text-status-warning text-sm font-semibold hover:bg-status-warning-border/40 transition-colors">Kembalikan ke Dosen PA</button>
+                    <button type="button" @click="keputusan='tolak'; konfirmasi=true" class="min-h-[44px] px-5 py-2.5 rounded-xl bg-milano text-white text-sm font-semibold hover:bg-milano-hover transition-colors">Kembalikan ke Mahasiswa</button>
                 </div>
-                <div x-show="konfirmasi" x-cloak class="p-4 rounded-xl bg-[#FEF7E8] border border-[#F7DCB0] text-sm">
-                    <p>Keputusan: <strong x-text="keputusan === 'setujui' ? 'Ya — Terbitkan QR digital Kaprodi & masukkan surat otomatis ke berkas' : 'Tidak — Kembalikan langsung ke Mahasiswa untuk revisi'"></strong></p>
+                <div x-show="konfirmasi" x-cloak class="p-4 rounded-xl bg-status-warning-bg border border-status-warning-border text-sm text-carbon">
+                    <p>Keputusan: <strong x-text="keputusan === 'setujui' ? 'Setujui — Terbitkan QR digital Kaprodi & masukkan surat otomatis ke berkas' : (keputusan === 'kembalikan_pa' ? 'Kembalikan ke Dosen PA — Minta Dosen PA memeriksa ulang checklist & angka riil' : 'Kembalikan ke Mahasiswa — Minta mahasiswa memperbaiki data yudisium')"></strong></p>
                     <div class="flex gap-2 mt-3">
-                        <button type="submit" class="min-h-[40px] px-4 py-2 rounded-lg bg-[#BB080B] text-white text-xs font-semibold">Ya, Simpan Keputusan</button>
-                        <button type="button" @click="konfirmasi=false" class="min-h-[40px] px-4 py-2 rounded-lg border border-[#C9C5BE] bg-white text-xs font-semibold">Batal</button>
+                        <button type="submit" class="min-h-[44px] px-4 py-2 rounded-xl bg-milano text-white text-xs font-semibold hover:bg-milano-hover transition-colors">Ya, Simpan Keputusan</button>
+                        <button type="button" @click="konfirmasi=false" class="min-h-[44px] px-4 py-2 rounded-xl border border-slate-warm bg-surface text-carbon-body text-xs font-semibold hover:bg-carrara transition-colors">Batal</button>
                     </div>
                 </div>
             </form>

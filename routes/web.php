@@ -226,6 +226,7 @@ Route::post('/register', [RegisterController::class, 'register'])->name('registe
 // Halaman Status Akun (?contoh=menunggu|ditolak|nonaktif)
 Route::get('/status-akun', [StatusAkunController::class, 'show'])->name('status-akun');
 Route::post('/status-akun/perbaiki', [StatusAkunController::class, 'perbaiki'])->middleware('auth')->name('status-akun.perbaiki');
+Route::post('/status-akun/ganti-berkas', [StatusAkunController::class, 'gantiBerkas'])->middleware('auth')->name('status-akun.ganti-berkas');
 
 // Unduh / Pratinjau Berkas Aman (Privat) dengan BerkasPolicy
 Route::get('/berkas/{berkas}/lihat', [BerkasController::class, 'lihat'])->middleware('auth')->name('berkas.lihat');
@@ -617,6 +618,7 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::get('/dasbor/admin-fakultas/antrean-list', [AntreanVerifikasiController::class, 'index'])->name('dasbor.admin-fakultas.antrean.index');
     Route::get('/dasbor/admin-fakultas/antrean/{pengajuan}', [AntreanVerifikasiController::class, 'show'])->name('dasbor.admin-fakultas.antrean.show');
     Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/nilai/{persyaratan}', [AntreanVerifikasiController::class, 'nilaiPersyaratan'])->name('dasbor.admin-fakultas.antrean.nilai');
+    Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/berkas/{persyaratan}/ganti', [AntreanVerifikasiController::class, 'gantiBerkas'])->name('dasbor.admin-fakultas.antrean.ganti-berkas');
     Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/revisi', [AntreanVerifikasiController::class, 'mintaRevisi'])->name('dasbor.admin-fakultas.antrean.revisi');
     Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/setujui', [AntreanVerifikasiController::class, 'setujui'])->name('dasbor.admin-fakultas.antrean.setujui');
     Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/tolak', [AntreanVerifikasiController::class, 'tolak'])->name('dasbor.admin-fakultas.antrean.tolak');
@@ -629,6 +631,7 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/edit-isian', [AntreanVerifikasiController::class, 'editIsianFormulir'])->name('dasbor.admin-fakultas.antrean.edit-isian');
     Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/catat-hasil-turnitin', [AntreanVerifikasiController::class, 'catatHasilTurnitin'])->name('dasbor.admin-fakultas.antrean.catat-turnitin');
     Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/yudisium-kelulusan', [AntreanVerifikasiController::class, 'simpanKelulusanYudisium'])->name('dasbor.admin-fakultas.antrean.yudisium-kelulusan');
+    Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/yudisium/kembalikan-kaprodi', [AntreanVerifikasiController::class, 'kembalikanYudisiumKeKaprodi'])->name('dasbor.admin-fakultas.antrean.yudisium-kembalikan-kaprodi');
 
     Route::get('/dasbor/admin-fakultas/dokumen-terbit', [DokumenController::class, 'indexAdmin'])->name('dasbor.admin-fakultas.dokumen-terbit');
 
@@ -831,6 +834,7 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
         Route::get('/dasbor/super-admin/verifikasi-akun', [VerifikasiAkunController::class, 'index'])->name('dasbor.super-admin.verifikasi-akun');
         Route::post('/dasbor/super-admin/verifikasi-akun/setujui-massal', [VerifikasiAkunController::class, 'setujuiMassal'])->name('dasbor.super-admin.verifikasi-setujui-massal');
         Route::get('/dasbor/super-admin/verifikasi-akun/{user}', [VerifikasiAkunController::class, 'show'])->name('dasbor.super-admin.verifikasi-detail');
+        Route::post('/dasbor/super-admin/verifikasi-akun/{user}/berkas-profil', [VerifikasiAkunController::class, 'gantiBerkasProfil'])->name('dasbor.super-admin.verifikasi-ganti-berkas');
         Route::post('/dasbor/super-admin/verifikasi-akun/{user}/setujui', [VerifikasiAkunController::class, 'setujui'])->name('dasbor.super-admin.verifikasi-setujui');
         Route::post('/dasbor/super-admin/verifikasi-akun/{user}/tolak', [VerifikasiAkunController::class, 'tolak'])->name('dasbor.super-admin.verifikasi-tolak');
     });
@@ -1171,6 +1175,10 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
 
     Route::post('/dasbor/super-admin/kelola-akun/{user}/peran', [KelolaAkunController::class, 'perbaruiPeran'])
         ->name('dasbor.super-admin.kelola-akun.peran')
+        ->middleware(['auth', 'can:kelola-akun']);
+
+    Route::post('/dasbor/super-admin/kelola-akun/{user}/berkas-profil', [KelolaAkunController::class, 'gantiBerkasProfil'])
+        ->name('dasbor.super-admin.kelola-akun.ganti-berkas-profil')
         ->middleware(['auth', 'can:kelola-akun']);
 
     // Aksi Autentikasi Dua Langkah pada Profil
