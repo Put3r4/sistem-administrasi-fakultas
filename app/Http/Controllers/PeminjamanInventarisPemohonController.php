@@ -37,6 +37,8 @@ class PeminjamanInventarisPemohonController extends Controller
     {
         $user = $request->user();
 
+        $this->inventarisService->sinkronkanKeterlambatan();
+
         $query = Inventaris::with(['kategori', 'kelengkapan'])
             ->where('aktif', true);
 
@@ -209,6 +211,9 @@ class PeminjamanInventarisPemohonController extends Controller
         if (! Gate::forUser($user)->allows('view', $peminjaman)) {
             abort(403, 'Akses ditolak. Anda tidak berwenang melihat peminjaman ini.');
         }
+
+        $this->inventarisService->sinkronkanKeterlambatan();
+        $peminjaman->refresh();
 
         $peminjaman->load([
             'details.inventaris.ruangan',

@@ -1,6 +1,12 @@
 @php
     $bisaKelola = auth()->user()?->can('kelola-inventaris') ?? false;
     $bisaKelolaKelengkapan = auth()->user()?->can('kelola-kelengkapan-inventaris') ?? false;
+    $bolehAksesQr = auth()->user()?->punyaPeran([
+        \App\Enums\PeranKode::SuperAdmin,
+        \App\Enums\PeranKode::AdminFakultas,
+        \App\Enums\PeranKode::Dekan,
+        \App\Enums\PeranKode::WakilDekan,
+    ]) ?? false;
     $viaAdminFakultas = request()->routeIs('dasbor.admin-fakultas.inventaris*');
     $ruteIndex = $viaAdminFakultas ? 'dasbor.admin-fakultas.inventaris' : 'dasbor.super-admin.master-data.inventaris';
     $ruteStore = $viaAdminFakultas ? 'dasbor.admin-fakultas.inventaris.store' : 'dasbor.super-admin.master-data.inventaris.store';
@@ -241,14 +247,27 @@
                             </button>
                         </td>
                         <td class="px-4 py-3.5 whitespace-nowrap text-xs">
-                            <button
-                                type="button"
-                                @click="bukaModalQr({{ json_encode($inv) }})"
-                                class="px-2.5 py-1.5 rounded-lg border border-[#C9C5BE] bg-white hover:bg-[#E8E5DF] text-xs font-semibold text-[#191919] transition-colors"
-                                title="Lihat & unduh QR inventaris"
-                            >
-                                Lihat QR
-                            </button>
+                            @if($bolehAksesQr)
+                                <div class="inline-flex items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        @click="bukaModalQr({{ json_encode($inv) }})"
+                                        class="px-2.5 py-1.5 rounded-lg border border-slate-warm bg-surface hover:bg-chalk text-xs font-semibold text-carbon transition-colors"
+                                        title="Lihat pratinjau QR inventaris"
+                                    >
+                                        Lihat QR
+                                    </button>
+                                    <a
+                                        href="{{ $urlDasarInventaris.'/'.$inv->id.'/qr?unduh=1' }}"
+                                        class="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-milano hover:bg-milano-hover text-surface text-xs font-semibold transition-colors"
+                                        title="Unduh gambar PNG QR inventaris"
+                                    >
+                                        Unduh QR
+                                    </a>
+                                </div>
+                            @else
+                                <span class="text-carbon-muted">—</span>
+                            @endif
                         </td>
                         @if($bisaKelola)
                             <td class="px-4 py-3.5 text-right whitespace-nowrap space-x-1.5">
@@ -649,24 +668,24 @@
                 </div>
 
                 <div class="space-y-1.5">
-                    <label class="block font-semibold text-[#191919]">Tautan publik (hasil scan)</label>
+                    <label class="block font-semibold text-carbon">Tautan verifikasi QR (khusus pengelola)</label>
                     <div class="flex gap-2">
                         <input
                             type="text"
                             readonly
-                            class="w-full px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white font-mono text-[11px] text-[#191919]"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-warm bg-surface font-mono text-[11px] text-carbon"
                             :value="urlPublik(invTerpilih)"
                         >
                         <a
                             :href="urlPublik(invTerpilih)"
                             target="_blank"
                             rel="noopener"
-                            class="shrink-0 px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#E8E5DF] font-semibold text-[#191919] transition-colors"
+                            class="shrink-0 px-3 py-2 rounded-xl border border-slate-warm bg-surface hover:bg-chalk font-semibold text-carbon transition-colors"
                         >
                             Buka
                         </a>
                     </div>
-                    <p class="text-[11px] text-neutral-500">Cetak atau tempel QR pada barang. Scan dengan kamera HP membuka detail inventaris tanpa login.</p>
+                    <p class="text-[11px] text-carbon-muted">Cetak atau tempel QR pada barang. Pemindaian tautan QR hanya dapat dibuka oleh Admin Fakultas, Dekan, Wakil Dekan, dan Super Admin setelah masuk ke sistem.</p>
                 </div>
 
                 <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">

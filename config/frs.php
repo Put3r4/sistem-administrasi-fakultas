@@ -65,9 +65,11 @@ return [
     */
 
     'sarpras' => [
-        'jam_buka' => env('FRS_SARPRAS_JAM_BUKA', '08:00'),
-        'jam_tutup' => env('FRS_SARPRAS_JAM_TUTUP', '17:00'),
-        'durasi_maksimal_menit' => (int) env('FRS_SARPRAS_DURASI_MAX', 240),
+        'jam_buka' => env('FRS_SARPRAS_JAM_BUKA', '05:00'),
+        'jam_tutup' => env('FRS_SARPRAS_JAM_TUTUP', '18:00'),
+        'durasi_maksimal_menit' => env('FRS_SARPRAS_DURASI_MAX') !== null && env('FRS_SARPRAS_DURASI_MAX') !== ''
+            ? (int) env('FRS_SARPRAS_DURASI_MAX')
+            : null,
         'durasi_minimal_menit' => (int) env('FRS_SARPRAS_DURASI_MIN', 30),
         'batas_hari_reservasi' => env('FRS_SARPRAS_BATAS_HARI') ? (int) env('FRS_SARPRAS_BATAS_HARI') : null,
         'otomasi_tutup_kedaluwarsa' => (bool) env('FRS_SARPRAS_TUTUP_KEDALUWARSA', true),

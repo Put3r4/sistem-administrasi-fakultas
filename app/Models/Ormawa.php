@@ -53,6 +53,38 @@ class Ormawa extends Model
     }
 
     /**
+     * Daftar baku 6 Organisasi Mahasiswa resmi lingkup Fakultas Rekayasa Sistem.
+     * Entitas baku ini diseed awal tanpa nomor SK sehingga tidak tampil pada
+     * dropdown peminjaman sampai SK kepengurusan resminya terverifikasi.
+     *
+     * @return list<array{nama: string, jenis: string}>
+     */
+    public static function daftarOrmawaBaku(): array
+    {
+        return [
+            ['nama' => 'Badan Eksekutif Mahasiswa FRS', 'jenis' => 'BEM'],
+            ['nama' => 'Dewan Perwakilan Mahasiswa FRS', 'jenis' => 'DPM'],
+            ['nama' => 'Himpunan Mahasiswa Informatika (HMIT)', 'jenis' => 'Himpunan'],
+            ['nama' => 'Himpunan Mahasiswa Teknik Industri (HMTI)', 'jenis' => 'Himpunan'],
+            ['nama' => 'Himpunan Mahasiswa Teknik Elektro (Astro)', 'jenis' => 'Himpunan'],
+            ['nama' => 'Himpunan Mahasiswa Teknik Mesin (HMM)', 'jenis' => 'Himpunan'],
+        ];
+    }
+
+    /**
+     * Daftar nama baku Ormawa untuk pilihan dropdown pendaftaran SK Ormawa.
+     *
+     * @return list<string>
+     */
+    public static function namaOrmawaBaku(): array
+    {
+        return array_values(array_map(
+            static fn (array $item): string => $item['nama'],
+            self::daftarOrmawaBaku()
+        ));
+    }
+
+    /**
      * Ormawa aktif dengan SK terverifikasi yang boleh dipilih pada form atas nama Ormawa.
      *
      * @param  Builder<static>  $query

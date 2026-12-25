@@ -11,6 +11,7 @@ use App\Models\AuditLog;
 use App\Models\Berkas;
 use App\Models\DetailPeminjamanRuangan;
 use App\Models\Dokumen;
+use App\Models\Ormawa;
 use App\Models\PeminjamanRuangan;
 use App\Models\RiwayatPeminjaman;
 use App\Models\Ruangan;
@@ -20,6 +21,7 @@ use App\Notifications\PeminjamanDiputuskanAdmin;
 use App\Notifications\PeminjamanDisetujui;
 use App\Notifications\PeminjamanDitolak;
 use App\Notifications\PeminjamanPerluAksiVerifikator;
+use App\Support\LencanaMenu;
 use App\Support\NotifikasiPeminjaman;
 use App\Support\PenilaianBerkasPeminjaman;
 use Carbon\Carbon;
@@ -114,8 +116,8 @@ class PeminjamanRuanganService
         $ruangan = Ruangan::where('aktif', true)->findOrFail($ruanganId);
         $ids = $this->idsCakupanKalender($ruangan);
 
-        $jamBuka = config('frs.sarpras.jam_buka', '08:00');
-        $jamTutup = config('frs.sarpras.jam_tutup', '17:00');
+        $jamBuka = config('frs.sarpras.jam_buka', '05:00');
+        $jamTutup = config('frs.sarpras.jam_tutup', '18:00');
         $awalHari = Carbon::parse($tanggal.' '.$jamBuka, 'Asia/Makassar');
         $akhirHari = Carbon::parse($tanggal.' '.$jamTutup, 'Asia/Makassar');
 
@@ -285,8 +287,8 @@ class PeminjamanRuanganService
         $terisi = $this->jadwalTerisi($ruangan->id, $tanggal);
 
         $isStaf = $viewer && $this->userBerwenangLihatDetail($ruangan, $viewer);
-        $jamBuka = config('frs.sarpras.jam_buka', '08:00');
-        $jamTutup = config('frs.sarpras.jam_tutup', '17:00');
+        $jamBuka = config('frs.sarpras.jam_buka', '05:00');
+        $jamTutup = config('frs.sarpras.jam_tutup', '18:00');
         $awalHari = Carbon::parse($tanggal.' '.$jamBuka, 'Asia/Makassar');
         $akhirHari = Carbon::parse($tanggal.' '.$jamTutup, 'Asia/Makassar');
 
@@ -368,8 +370,8 @@ class PeminjamanRuanganService
             ->get();
 
         $hari = [];
-        $jamBuka = config('frs.sarpras.jam_buka', '08:00');
-        $jamTutup = config('frs.sarpras.jam_tutup', '17:00');
+        $jamBuka = config('frs.sarpras.jam_buka', '05:00');
+        $jamTutup = config('frs.sarpras.jam_tutup', '18:00');
         $menitOperasional = Carbon::parse($jamBuka)->diffInMinutes(Carbon::parse($jamTutup));
 
         $ruangTerhitungIds = $ruangan->apakahGedung()
@@ -475,10 +477,11 @@ class PeminjamanRuanganService
      */
     public function ajukan(User $pemohon, array $data): PeminjamanRuangan
     {
-        $jamBuka = config('frs.sarpras.jam_buka', '08:00');
-        $jamTutup = config('frs.sarpras.jam_tutup', '17:00');
+        $jamBuka = config('frs.sarpras.jam_buka', '05:00');
+        $jamTutup = config('frs.sarpras.jam_tutup', '18:00');
         $durasiMin = (int) config('frs.sarpras.durasi_minimal_menit', 30);
-        $durasiMax = (int) config('frs.sarpras.durasi_maksimal_menit', 240);
+        $durasiMaxConfig = config('frs.sarpras.durasi_maksimal_menit');
+        $durasiMax = ($durasiMaxConfig !== null && (int) $durasiMaxConfig > 0) ? (int) $durasiMaxConfig : null;
 
         $tanggalMulai = Carbon::parse($data['tanggal_pinjam'] ?? $data['tanggal_mulai'])->toDateString();
         $tanggalSelesai = Carbon::parse($data['tanggal_selesai'] ?? $tanggalMulai)->toDateString();
@@ -516,20 +519,45 @@ class PeminjamanRuanganService
             ]);
         }
 
-        if ($durasiMenit > $durasiMax) {
+        if ($durasiMax !== null && $durasiMenit > $durasiMax) {
             throw ValidationException::withMessages([
-                'durasi_menit' => "Durasi peminjaman ruangan maksimal adalah {$durasiMax} menit (4 jam per sesi).",
+                'durasi_menit' => 'Durasi peminjaman Anda lebih dari ketentuan yang berlaku',
             ]);
         }
 
         $jamBukaFormat = Carbon::parse($jamBuka)->format('H:i:s');
         $jamTutupFormat = Carbon::parse($jamTutup)->format('H:i:s');
 
-        if ($jamMulai < $jamBukaFormat || $jamMulai > $jamTutupFormat
-            || $jamSelesai < $jamBukaFormat || $jamSelesai > $jamTutupFormat) {
+        $melewatiBatasJam = $jamMulai < $jamBukaFormat
+            || $jamMulai > $jamTutupFormat
+            || $jamSelesai < $jamBukaFormat
+            || $jamSelesai > $jamTutupFormat;
+
+        $bolehOverrideBatas = (bool) ($data['lewati_batas_jam'] ?? false)
+            && $this->userBolehOverrideBatasJam($pemohon);
+
+        if ($melewatiBatasJam && ! $bolehOverrideBatas) {
             throw ValidationException::withMessages([
-                'jam_mulai' => "Jam mulai dan jam selesai harus berada dalam jam operasional ({$jamBuka} - {$jamTutup} WITA).",
+                'jam_mulai' => 'Durasi peminjaman Anda lebih dari ketentuan yang berlaku',
+                'jam_selesai' => 'Durasi peminjaman Anda lebih dari ketentuan yang berlaku',
             ]);
+        }
+
+        $catatanLewatiBatas = $melewatiBatasJam
+            ? trim((string) ($data['catatan_lewati_batas'] ?? 'Di luar batas waktu yang disarankan (melewati pukul 18.00 WITA).'))
+            : null;
+
+        if (! empty($data['ormawa_id'])) {
+            $ormawaSah = Ormawa::query()
+                ->terverifikasiUntukPilihan()
+                ->whereKey((int) $data['ormawa_id'])
+                ->first();
+            if (! $ormawaSah) {
+                throw ValidationException::withMessages([
+                    'ormawa_id' => 'Organisasi mahasiswa yang dipilih belum terverifikasi atau SK kepengurusannya belum sah.',
+                ]);
+            }
+            $data['nama_organisasi'] = $ormawaSah->nama;
         }
 
         if (! empty($data['nama_organisasi']) && empty($data['surat_pengantar_berkas_id'])) {
@@ -538,7 +566,7 @@ class PeminjamanRuanganService
             ]);
         }
 
-        return DB::transaction(function () use ($pemohon, $data, $tanggalMulai, $tanggalSelesai, $jamMulai, $jamSelesai, $durasiMenit) {
+        return DB::transaction(function () use ($pemohon, $data, $tanggalMulai, $tanggalSelesai, $jamMulai, $jamSelesai, $durasiMenit, $melewatiBatasJam, $catatanLewatiBatas) {
             [$ruangans, $modeLingkup] = $this->resolusiRuanganDipilih($data);
             $ruanganIds = array_map(fn (Ruangan $r) => (int) $r->id, $ruangans);
 
@@ -584,6 +612,8 @@ class PeminjamanRuanganService
                 'jam_mulai' => $jamMulai,
                 'jam_selesai' => $jamSelesai,
                 'durasi_menit' => $durasiMenit,
+                'lewati_batas_jam' => $melewatiBatasJam,
+                'catatan_lewati_batas' => $catatanLewatiBatas,
                 'keperluan' => $data['keperluan'],
                 'ormawa_id' => $data['ormawa_id'] ?? null,
                 'nama_organisasi' => $data['nama_organisasi'] ?? null,
@@ -618,7 +648,9 @@ class PeminjamanRuanganService
                 dari: null,
                 ke: StatusPeminjamanRuangan::Diajukan->value,
                 pelaku: $pemohon,
-                catatan: 'Permohonan peminjaman ruangan diajukan.'
+                catatan: $melewatiBatasJam
+                    ? 'Permohonan peminjaman ruangan diajukan dengan catatan: '.$catatanLewatiBatas
+                    : 'Permohonan peminjaman ruangan diajukan.'
             );
 
             AuditLog::catat(
@@ -631,9 +663,12 @@ class PeminjamanRuanganService
                     'mode_lingkup' => $modeLingkup,
                     'rentang' => $peminjaman->labelRentang(),
                     'durasi' => $peminjaman->labelDurasi(),
+                    'lewati_batas_jam' => $melewatiBatasJam,
                 ],
                 $pemohon
             );
+
+            DB::afterCommit(fn () => $this->bersihkanLencanaTerkait($peminjaman));
 
             return $peminjaman->load(['details.ruangan', 'ruangan']);
         });
@@ -641,12 +676,18 @@ class PeminjamanRuanganService
 
     /**
      * Setujui peminjaman ruangan oleh Admin Fakultas atau Kepala Lab dalam transaksi atomik.
+     * Validator dapat menyesuaikan jam selesai melewati pukul 18.00 WITA dengan konfirmasi peringatan khusus.
      *
      * @throws ValidationException
      */
-    public function setujui(PeminjamanRuangan $peminjaman, User $petugas, ?string $catatanAdmin = null): PeminjamanRuangan
-    {
-        return DB::transaction(function () use ($peminjaman, $petugas, $catatanAdmin) {
+    public function setujui(
+        PeminjamanRuangan $peminjaman,
+        User $petugas,
+        ?string $catatanAdmin = null,
+        ?string $jamSelesaiOverride = null,
+        bool $lewatiBatasJam = false
+    ): PeminjamanRuangan {
+        return DB::transaction(function () use ($peminjaman, $petugas, $catatanAdmin, $jamSelesaiOverride, $lewatiBatasJam) {
             /** @var PeminjamanRuangan $locked */
             $locked = PeminjamanRuangan::lockForUpdate()->findOrFail($peminjaman->id);
 
@@ -655,6 +696,44 @@ class PeminjamanRuanganService
                 throw ValidationException::withMessages([
                     'status' => 'Permohonan peminjaman ini sudah diproses sebelumnya.',
                 ]);
+            }
+
+            $jamSelesaiBaru = $locked->jam_selesai;
+            $durasiMenitBaru = (int) $locked->durasi_menit;
+            $statusLewatiBatas = (bool) $locked->lewati_batas_jam;
+            $catatanLewatiBatas = $locked->catatan_lewati_batas;
+
+            if ($jamSelesaiOverride !== null && trim($jamSelesaiOverride) !== '') {
+                $jamSelesaiFormat = Carbon::parse($jamSelesaiOverride)->format('H:i:s');
+                $waktuMulai = $locked->waktuMulai();
+                $waktuSelesaiBaru = Carbon::parse(
+                    $locked->tanggalSelesaiEfektif()->toDateString().' '.$jamSelesaiFormat,
+                    'Asia/Makassar'
+                );
+
+                if ($waktuSelesaiBaru->lessThanOrEqualTo($waktuMulai)) {
+                    throw ValidationException::withMessages([
+                        'jam_selesai_override' => 'Jam selesai penyesuaian harus lebih akhir dari waktu mulai.',
+                    ]);
+                }
+
+                $jamTutup = config('frs.sarpras.jam_tutup', '18:00');
+                $jamTutupFormat = Carbon::parse($jamTutup)->format('H:i:s');
+                $melewatiBatas = $jamSelesaiFormat > $jamTutupFormat;
+
+                if ($melewatiBatas && ! $lewatiBatasJam) {
+                    throw ValidationException::withMessages([
+                        'lewati_batas_jam' => 'Konfirmasi peringatan wajib dicentang untuk menyetujui jadwal di luar batas waktu yang disarankan (melewati pukul 18.00 WITA).',
+                    ]);
+                }
+
+                $jamSelesaiBaru = $jamSelesaiFormat;
+                $durasiMenitBaru = (int) $waktuMulai->diffInMinutes($waktuSelesaiBaru);
+
+                if ($melewatiBatas) {
+                    $statusLewatiBatas = true;
+                    $catatanLewatiBatas = 'Di luar batas waktu yang disarankan (melewati pukul 18.00 WITA) — disetujui validator.';
+                }
             }
 
             $penilaianSesuai = PenilaianBerkasPeminjaman::tandaiSemuaSesuai($locked, $petugas);
@@ -674,7 +753,7 @@ class PeminjamanRuanganService
                 $idsBentrok,
                 $locked->tanggal_pinjam->toDateString(),
                 $locked->jam_mulai,
-                $locked->jam_selesai,
+                $jamSelesaiBaru,
                 $locked->id,
                 $locked->tanggalSelesaiEfektif()->toDateString()
             )) {
@@ -685,11 +764,20 @@ class PeminjamanRuanganService
 
             $statusLama = $locked->status instanceof StatusPeminjamanRuangan ? $locked->status->value : (string) $locked->status;
 
+            $locked->jam_selesai = $jamSelesaiBaru;
+            $locked->durasi_menit = $durasiMenitBaru;
+            $locked->lewati_batas_jam = $statusLewatiBatas;
+            $locked->catatan_lewati_batas = $catatanLewatiBatas;
+
             // Terbitkan Lembar Disposisi PDF ber-QR secara atomik di dalam transaksi
             $dokumen = $this->penerbitanService->terbitkanDisposisiRuangan($locked, $petugas, $catatanAdmin);
 
             $locked->update([
                 'status' => StatusPeminjamanRuangan::Disetujui,
+                'jam_selesai' => $jamSelesaiBaru,
+                'durasi_menit' => $durasiMenitBaru,
+                'lewati_batas_jam' => $statusLewatiBatas,
+                'catatan_lewati_batas' => $catatanLewatiBatas,
                 'dokumen_id' => $dokumen->id,
                 'disetujui_oleh' => $petugas->id,
                 'disetujui_pada' => now(),
@@ -697,13 +785,18 @@ class PeminjamanRuanganService
                 'penilaian_berkas' => $penilaianSesuai,
             ]);
 
+            $catatanRiwayat = $catatanAdmin ?? 'Permohonan peminjaman ruangan disetujui.';
+            if ($statusLewatiBatas && $catatanLewatiBatas) {
+                $catatanRiwayat .= ' [Peringatan: '.$catatanLewatiBatas.']';
+            }
+
             RiwayatPeminjaman::catat(
                 jenis: 'ruangan',
                 peminjamanId: $locked->id,
                 dari: $statusLama,
                 ke: StatusPeminjamanRuangan::Disetujui->value,
                 pelaku: $petugas,
-                catatan: $catatanAdmin ?? 'Permohonan peminjaman ruangan disetujui.'
+                catatan: $catatanRiwayat
             );
 
             AuditLog::catat(
@@ -713,6 +806,8 @@ class PeminjamanRuanganService
                 [
                     'nomor_peminjaman' => $locked->nomor_peminjaman,
                     'disetujui_oleh' => $petugas->nama,
+                    'jam_selesai' => substr((string) $jamSelesaiBaru, 0, 5),
+                    'lewati_batas_jam' => $statusLewatiBatas,
                 ],
                 $petugas
             );
@@ -732,6 +827,8 @@ class PeminjamanRuanganService
                     }
                 }
             }
+
+            DB::afterCommit(fn () => $this->bersihkanLencanaTerkait($locked));
 
             return $locked;
         });
@@ -858,6 +955,8 @@ class PeminjamanRuanganService
                 $locked->user->notify(new PeminjamanDitolak($locked, $catatan));
             }
 
+            DB::afterCommit(fn () => $this->bersihkanLencanaTerkait($locked));
+
             return $locked;
         });
     }
@@ -932,6 +1031,7 @@ class PeminjamanRuanganService
                     $locked->fresh() ?? $locked,
                     PeminjamanPerluAksiVerifikator::AKSI_REVISI_DIKIRIM_ULANG
                 );
+                $this->bersihkanLencanaTerkait($locked);
             });
 
             return $locked;
@@ -989,6 +1089,8 @@ class PeminjamanRuanganService
                 ],
                 $pemohon
             );
+
+            DB::afterCommit(fn () => $this->bersihkanLencanaTerkait($locked));
 
             return $locked;
         });
@@ -1062,6 +1164,8 @@ class PeminjamanRuanganService
             );
 
             $locked->user?->notify(new PeminjamanDibatalkan($locked, $alasan, 'pemohon'));
+
+            DB::afterCommit(fn () => $this->bersihkanLencanaTerkait($locked));
 
             return $locked;
         });
@@ -1163,6 +1267,7 @@ class PeminjamanRuanganService
                     $locked->fresh() ?? $locked,
                     PeminjamanPerluAksiVerifikator::AKSI_VERIFIKASI_SELESAI_RUANGAN
                 );
+                $this->bersihkanLencanaTerkait($locked);
             });
 
             return $locked;
@@ -1231,6 +1336,8 @@ class PeminjamanRuanganService
                 ],
                 $pemohon
             );
+
+            DB::afterCommit(fn () => $this->bersihkanLencanaTerkait($locked));
 
             return $locked;
         });
@@ -1321,6 +1428,8 @@ class PeminjamanRuanganService
                 ));
             }
 
+            DB::afterCommit(fn () => $this->bersihkanLencanaTerkait($locked));
+
             return $locked;
         });
     }
@@ -1373,8 +1482,73 @@ class PeminjamanRuanganService
                 $petugas
             );
 
+            DB::afterCommit(function () use ($locked): void {
+                $this->tandaiNotifikasiVerifikatorDibaca($locked);
+                $this->bersihkanLencanaTerkait($locked);
+            });
+
             return $locked;
         });
+    }
+
+    /**
+     * Periksa apakah pengguna berwenang menyetujui / mengajukan jadwal di luar batas jam 18.00 WITA.
+     */
+    public function userBolehOverrideBatasJam(User $user): bool
+    {
+        if ($user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas, PeranKode::Dekan])) {
+            return true;
+        }
+
+        return $user->punyaPeran(PeranKode::Dosen) && $user->apakahKepalaLabAktif();
+    }
+
+    /**
+     * Bersihkan cache lencana sidebar untuk staf administrasi, pemohon, dan Kepala Lab terkait.
+     */
+    public function bersihkanLencanaTerkait(PeminjamanRuangan $peminjaman): void
+    {
+        LencanaMenu::bersihkanStafAdministrasi();
+
+        $pemohon = $peminjaman->relationLoaded('user')
+            ? $peminjaman->user
+            : ($peminjaman->user_id ? User::find($peminjaman->user_id) : null);
+
+        if ($pemohon instanceof User) {
+            LencanaMenu::bersihkanUntukUser($pemohon);
+        }
+
+        $peminjaman->loadMissing(['details.ruangan.prodis', 'ruangan.prodis']);
+        $prodiIds = $peminjaman->details
+            ->flatMap(fn ($d) => $d->ruangan?->prodis?->pluck('id') ?? collect())
+            ->merge($peminjaman->ruangan?->prodis?->pluck('id') ?? collect())
+            ->unique()
+            ->filter()
+            ->values()
+            ->all();
+
+        if ($prodiIds !== []) {
+            $kalabIds = User::query()
+                ->whereHas('jabatanAktif', fn ($q) => $q->where('jenis', JenisJabatan::KepalaLab->value)->whereIn('prodi_id', $prodiIds))
+                ->pluck('id');
+
+            foreach ($kalabIds as $kalabId) {
+                LencanaMenu::bersihkanDosen((int) $kalabId);
+            }
+        }
+    }
+
+    /**
+     * Tandai notifikasi aksi tertunda verifikator untuk peminjaman ruangan ini sebagai dibaca setelah selesai.
+     */
+    public function tandaiNotifikasiVerifikatorDibaca(PeminjamanRuangan $peminjaman): void
+    {
+        DB::table('notifications')
+            ->whereNull('read_at')
+            ->where('type', PeminjamanPerluAksiVerifikator::class)
+            ->where('data->jenis', 'ruangan')
+            ->where('data->peminjaman_id', (int) $peminjaman->id)
+            ->update(['read_at' => now()]);
     }
 
     /**

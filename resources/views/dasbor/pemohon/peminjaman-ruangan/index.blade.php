@@ -408,7 +408,7 @@
                                 <label class="block text-xs font-bold text-[#191919] uppercase tracking-wider mb-2">Ruangan Utama</label>
                                 <input type="hidden" name="gedung_id" :value="gedungId">
                                 <select x-model="utamaId" @change="gantiUtama()" class="w-full rounded-xl border {{ $galatRuangan ? 'border-[#BB080B] bg-[#FDE8E8]/20' : 'border-[#C9C5BE] bg-white' }} px-4 py-2.5 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
-                                    <option value="">— Pilih gedung / ruang utama —</option>
+                                    <option value="">Â· Pilih gedung / ruang utama Â·</option>
                                     @foreach($daftarUtama as $u)
                                         <option value="{{ $u->id }}" @selected((string) $u->id === $utamaIdAwal)>{{ $u->nama }} ({{ $u->jenis?->label() }})</option>
                                     @endforeach
@@ -514,7 +514,7 @@
                                 <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-[#C9C5BE] text-[11px] text-[#191919]">
                                     <span class="text-neutral-500" x-text="f.ruangan ? (f.ruangan + ': ') : ''"></span>
                                     <span class="font-semibold" x-text="f.nama"></span>
-                                    <span class="font-mono font-bold text-[#BB080B]" x-text="Number(f.jumlah) > 0 ? ('×' + f.jumlah) : 'Tidak Ada'"></span>
+                                    <span class="font-mono font-bold text-[#BB080B]" x-text="Number(f.jumlah) > 0 ? ('Â·' + f.jumlah) : 'Tidak Ada'"></span>
                                 </span>
                             </template>
                         </div>
@@ -553,7 +553,7 @@
                                     </svg>
                                 </div>
                             </div>
-                            <p class="text-[11px] text-neutral-500 mt-1">Format 24 jam (HH:MM). Jam buka operasional: 08:00 WITA.</p>
+                            <p class="text-[11px] text-neutral-500 mt-1">Format 24 jam (HH:MM). Jam mulai diperbolehkan sejak {{ config('frs.sarpras.jam_buka', '05:00') }} WITA.</p>
                             @error('jam_mulai')
                                 <p class="mt-1.5 text-xs font-medium text-[#BB080B]" role="alert">{{ $message }}</p>
                             @enderror
@@ -584,7 +584,7 @@
                                     </svg>
                                 </div>
                             </div>
-                            <p class="text-[11px] text-neutral-500 mt-1">Format 24 jam (HH:MM). Jam tutup operasional: 17:00 WITA.</p>
+                            <p class="text-[11px] text-neutral-500 mt-1">Format 24 jam (HH:MM). Batas maksimal peminjaman sampai {{ config('frs.sarpras.jam_tutup', '18:00') }} WITA (tanpa batas 4 jam).</p>
                             @error('jam_selesai')
                                 <p class="mt-1.5 text-xs font-medium text-[#BB080B]" role="alert">{{ $message }}</p>
                             @enderror
@@ -597,7 +597,7 @@
                             <span class="text-xs font-bold">Ringkasan durasi yang akan diajukan:</span>
                             <span class="text-sm font-extrabold text-right" x-text="labelDurasi()"></span>
                         </div>
-                        <p class="text-[11px] mt-1 opacity-80" x-show="durasiMenit >= 30" x-text="durasiMenit + ' menit total — dinilai petugas saat persetujuan.'"></p>
+                        <p class="text-[11px] mt-1 opacity-80" x-show="durasiMenit >= 30" x-text="durasiMenit + ' menit total Â· dinilai petugas saat persetujuan.'"></p>
                         <template x-if="durasiMenit < 30">
                             <p class="text-[11px] mt-1 font-semibold text-[#BB080B]">&times; Durasi minimal peminjaman adalah 30 menit (waktu selesai harus setelah waktu mulai).</p>
                         </template>

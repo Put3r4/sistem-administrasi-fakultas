@@ -12,8 +12,57 @@
         keranjang: [],
         kategoriPeminjam: 'pribadi',
         adaSelfie: false,
-        tanggalPinjam: '{{ now('Asia/Makassar')->addDay()->toDateString() }}',
-        rencanaKembali: '{{ now('Asia/Makassar')->addDays(3)->toDateString() }}',
+        tanggalPinjam: '{{ old('tanggal_pinjam', now('Asia/Makassar')->toDateString()) }}',
+        rencanaKembali: '{{ old('rencana_kembali', now('Asia/Makassar')->toDateString()) }}',
+        fpPinjam: null,
+        fpKembali: null,
+
+        tambahHariIso(iso, jumlahHari) {
+            const bagian = String(iso || '').split('-').map(Number);
+            if (bagian.length !== 3 || bagian.some(Number.isNaN)) return null;
+            const d = new Date(Date.UTC(bagian[0], bagian[1] - 1, bagian[2] + jumlahHari));
+            return d.toISOString().slice(0, 10);
+        },
+
+        initTanggalPinjam(el) {
+            if (!window.initTanggalIndonesia) return;
+            this.fpPinjam = window.initTanggalIndonesia(el, {
+                minDate: 'today',
+                defaultDate: this.tanggalPinjam,
+                onChange: (_selectedDates, dateStr) => {
+                    if (!dateStr) return;
+                    this.tanggalPinjam = dateStr;
+                    const maks = this.tambahHariIso(dateStr, 7);
+                    if (this.fpKembali) {
+                        this.fpKembali.set('minDate', dateStr);
+                        if (maks) {
+                            this.fpKembali.set('maxDate', maks);
+                        }
+                        if (!this.rencanaKembali || this.rencanaKembali < dateStr || (maks && this.rencanaKembali > maks)) {
+                            this.rencanaKembali = dateStr;
+                            this.fpKembali.setDate(dateStr, false);
+                        }
+                    } else if (!this.rencanaKembali || this.rencanaKembali < dateStr) {
+                        this.rencanaKembali = dateStr;
+                    }
+                },
+            });
+        },
+
+        initRencanaKembali(el) {
+            if (!window.initTanggalIndonesia) return;
+            const maksAwal = this.tambahHariIso(this.tanggalPinjam, 7);
+            this.fpKembali = window.initTanggalIndonesia(el, {
+                minDate: this.tanggalPinjam || 'today',
+                maxDate: maksAwal || null,
+                defaultDate: this.rencanaKembali || this.tanggalPinjam,
+                onChange: (_selectedDates, dateStr) => {
+                    if (dateStr) {
+                        this.rencanaKembali = dateStr;
+                    }
+                },
+            });
+        },
 
         tambahKeKeranjang(item) {
             const index = this.keranjang.findIndex(k => k.id === item.id);
@@ -185,7 +234,7 @@
                 @endforeach
             </div>
 
-            <!-- Kolom Kanan: Keranjang Pinjam & Formulir (5 Kolom) — sticky agar sejajar katalog -->
+            <!-- Kolom Kanan: Keranjang Pinjam & Formulir (5 Kolom) ï¿½ sticky agar sejajar katalog -->
             <div class="lg:col-span-5 space-y-6 lg:sticky lg:top-24 lg:self-start">
                 <div class="bg-white rounded-3xl border border-[#C9C5BE] p-6 shadow-xs space-y-6 max-h-[calc(100vh-7rem)] overflow-y-auto">
                     <div class="border-b border-[#C9C5BE] pb-4 flex items-center justify-between">
@@ -241,12 +290,13 @@
 
                         <div class="grid grid-cols-2 gap-3">
                             <div>
-                                <label class="block text-[11px] font-bold text-[#191919] uppercase mb-1">Tgl Pinjam <span class="text-[#BB080B]">*</span></label>
-                                <input type="text" name="tanggal_pinjam" x-model="tanggalPinjam" x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el, { minDate: 'today' })" required class="w-full rounded-xl border border-[#C9C5BE] px-3 py-2 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
+                                <label class="block text-[11px] font-bold text-carbon uppercase mb-1">Tgl Pinjam <span class="text-milano">*</span></label>
+                                <input type="text" name="tanggal_pinjam" :value="tanggalPinjam" x-init="initTanggalPinjam($el)" required class="w-full rounded-xl border border-slate-warm bg-surface px-3 py-2 text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-milano">
                             </div>
                             <div>
-                                <label class="block text-[11px] font-bold text-[#191919] uppercase mb-1">Rencana Kembali <span class="text-[#BB080B]">*</span></label>
-                                <input type="text" name="rencana_kembali" x-model="rencanaKembali" x-init="window.initTanggalIndonesia && window.initTanggalIndonesia($el, { minDate: tanggalPinjam || null })" required class="w-full rounded-xl border border-[#C9C5BE] px-3 py-2 text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
+                                <label class="block text-[11px] font-bold text-carbon uppercase mb-1">Rencana Kembali <span class="text-milano">*</span></label>
+                                <input type="text" name="rencana_kembali" :value="rencanaKembali" x-init="initRencanaKembali($el)" required class="w-full rounded-xl border border-slate-warm bg-surface px-3 py-2 text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-milano">
+                                <p class="mt-1 text-[11px] text-carbon-muted">Bisa dikembalikan di hari yang sama hingga maks. 7 hari.</p>
                             </div>
                         </div>
 

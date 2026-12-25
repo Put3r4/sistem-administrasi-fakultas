@@ -214,9 +214,9 @@ class AppServiceProvider extends ServiceProvider
             return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas, PeranKode::Dekan]);
         });
 
-        // 11c. Master data Organisasi Mahasiswa (Ormawa) & arsip dokumennya: Super Admin, Admin Fakultas & Dekan
+        // 11c. Master data Organisasi Mahasiswa (Ormawa) & koreksi arsip dokumennya: hanya Super Admin & Dekan
         Gate::define('kelola-ormawa', function (User $user) {
-            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas, PeranKode::Dekan]);
+            return $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::Dekan]);
         });
 
         // 12. Audit log: Super Admin (lihat semua) & Dekan (lihat saja)

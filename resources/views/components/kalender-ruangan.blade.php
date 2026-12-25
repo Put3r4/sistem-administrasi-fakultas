@@ -147,20 +147,20 @@
             return `${parts[2]}/${parts[1]}/${parts[0]}`;
         },
 
-        // Menghitung status slot jam 08:00 - 17:00
+        // Menghitung status slot jam operasional dinamis (bawaan 05:00 - 18:00 WITA)
         get daftarSlotJam() {
             const slots = [];
-            const jamList = [
-                { mulai: '08:00', selesai: '09:00' },
-                { mulai: '09:00', selesai: '10:00' },
-                { mulai: '10:00', selesai: '11:00' },
-                { mulai: '11:00', selesai: '12:00' },
-                { mulai: '12:00', selesai: '13:00' },
-                { mulai: '13:00', selesai: '14:00' },
-                { mulai: '14:00', selesai: '15:00' },
-                { mulai: '15:00', selesai: '16:00' },
-                { mulai: '16:00', selesai: '17:00' },
-            ];
+            const jamBukaStr = '{{ config('frs.sarpras.jam_buka', '05:00') }}';
+            const jamTutupStr = '{{ config('frs.sarpras.jam_tutup', '18:00') }}';
+            const jamMulaiInt = parseInt(jamBukaStr.split(':')[0], 10) || 5;
+            const jamTutupInt = parseInt(jamTutupStr.split(':')[0], 10) || 18;
+            const jamList = [];
+            for (let h = jamMulaiInt; h < jamTutupInt; h++) {
+                jamList.push({
+                    mulai: String(h).padStart(2, '0') + ':00',
+                    selesai: String(h + 1).padStart(2, '0') + ':00',
+                });
+            }
 
             jamList.forEach(slot => {
                 // Periksa apakah slot beririsan dengan salah satu agenda terisi

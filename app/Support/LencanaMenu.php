@@ -369,7 +369,10 @@ class LencanaMenu
 
         $ruangan = PeminjamanRuangan::query()
             ->whereIn('ruangan_id', $ruanganLabIds)
-            ->where('status', StatusPeminjamanRuangan::Diajukan)
+            ->whereIn('status', [
+                StatusPeminjamanRuangan::Diajukan,
+                StatusPeminjamanRuangan::MenungguVerifikasiSelesai,
+            ])
             ->count();
 
         $inventaris = PeminjamanInventaris::query()

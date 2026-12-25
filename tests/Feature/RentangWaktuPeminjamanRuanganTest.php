@@ -239,13 +239,13 @@ class RentangWaktuPeminjamanRuanganTest extends TestCase
         $hariPertama = $service->ketersediaanTanggal($this->ruangSeminar->id, $this->tanggalMulai, $this->mahasiswaA);
         $this->assertNotEmpty($hariPertama['blok_terisi']);
         $this->assertSame('16:00', $hariPertama['blok_terisi'][0]['jam_mulai_hari']);
-        $this->assertSame('17:00', $hariPertama['blok_terisi'][0]['jam_selesai_hari']);
+        $this->assertSame('18:00', $hariPertama['blok_terisi'][0]['jam_selesai_hari']);
 
         $hariKedua = $service->ketersediaanTanggal($this->ruangSeminar->id, $this->tanggalSelesai, $this->mahasiswaA);
 
         $this->assertNotEmpty($hariKedua['blok_terisi']);
         $this->assertSame('Untuk kalender lintas', $hariKedua['blok_terisi'][0]['keperluan']);
-        $this->assertSame('08:00', $hariKedua['blok_terisi'][0]['jam_mulai_hari']);
+        $this->assertSame('05:00', $hariKedua['blok_terisi'][0]['jam_mulai_hari']);
         $this->assertSame('09:00', $hariKedua['blok_terisi'][0]['jam_selesai_hari']);
     }
 

@@ -44,8 +44,10 @@
             catatanUmum: '',
             konfirmasi: false,
             valid() {
-                return this.items.every(i => (Number(i.layak) + Number(i.rusak) + Number(i.hilang)) === Number(i.jumlah_pinjam)
+                const barangValid = this.items.every(i => (Number(i.layak) + Number(i.rusak) + Number(i.hilang)) === Number(i.jumlah_pinjam)
                     && ((Number(i.rusak) + Number(i.hilang)) === 0 || String(i.catatan || '').trim().length > 0));
+                const adaKelengkapanBermasalah = this.items.some(i => (i.kelengkapan || []).some(k => k.kondisi !== 'kembali'));
+                return barangValid && (!adaKelengkapanBermasalah || String(this.catatanUmum || '').trim().length > 0);
             }
         }"
     >

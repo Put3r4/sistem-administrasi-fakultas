@@ -33,6 +33,8 @@ class LaboratoriumKalabController extends Controller
             abort(403, 'Akses ditolak. Anda tidak memiliki jabatan Kepala Laboratorium aktif.');
         }
 
+        $this->peminjamanInventarisService->sinkronkanKeterlambatan();
+
         $kalabProdiIds = $user->cakupanProdiKepalaLabIds();
         $ruanganLabIds = Ruangan::whereHas('prodis', fn ($q) => $q->whereIn('prodi.id', $kalabProdiIds))->pluck('id')->toArray();
 
@@ -73,13 +75,28 @@ class LaboratoriumKalabController extends Controller
     {
         Gate::authorize('setujui', $peminjaman);
 
-        $this->peminjamanRuanganService->setujui(
+        $validated = $request->validate([
+            'catatan_admin' => ['nullable', 'string', 'max:500'],
+            'jam_selesai_override' => ['nullable', 'date_format:H:i'],
+            'lewati_batas_jam' => ['nullable', 'boolean'],
+        ], [
+            'jam_selesai_override.date_format' => 'Format jam selesai penyesuaian harus HH:MM (24 jam).',
+        ]);
+
+        $peminjamanDisetujui = $this->peminjamanRuanganService->setujui(
             $peminjaman,
             $request->user(),
-            $request->input('catatan_admin')
+            $validated['catatan_admin'] ?? null,
+            $validated['jam_selesai_override'] ?? null,
+            $request->boolean('lewati_batas_jam')
         );
 
-        return back()->with('status', "Peminjaman ruangan laboratorium nomor {$peminjaman->nomor_peminjaman} berhasil disetujui.");
+        $pesan = "Peminjaman ruangan laboratorium nomor {$peminjamanDisetujui->nomor_peminjaman} berhasil disetujui.";
+        if ($peminjamanDisetujui->lewati_batas_jam) {
+            $pesan .= ' Peringatan: jadwal disetujui di luar batas waktu yang disarankan (melewati pukul 18.00 WITA).';
+        }
+
+        return back()->with('status', $pesan);
     }
 
     /**
@@ -134,9 +151,34 @@ class LaboratoriumKalabController extends Controller
     {
         Gate::authorize('setujui', $peminjaman);
 
+        $validated = $request->validate([
+            'catatan_serah_terima' => ['nullable', 'string', 'max:500'],
+            'kondisi_awal' => ['nullable', 'array'],
+            'kondisi_awal.*' => ['nullable', 'string', 'max:255'],
+            'kelengkapan_keluar' => ['nullable', 'array'],
+            'kelengkapan_keluar.*' => ['nullable', 'string', 'in:baik,kurang_lengkap,rusak_ringan'],
+            'catatan_kelengkapan_keluar' => ['nullable', 'array'],
+            'catatan_kelengkapan_keluar.*' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $kondisiAwal = collect($validated['kondisi_awal'] ?? [])
+            ->mapWithKeys(fn ($val, $id) => [(int) $id => (string) $val])
+            ->all();
+        $kelengkapanKeluar = collect($validated['kelengkapan_keluar'] ?? [])
+            ->filter()
+            ->mapWithKeys(fn ($val, $id) => [(int) $id => (string) $val])
+            ->all();
+        $catatanKelengkapan = collect($validated['catatan_kelengkapan_keluar'] ?? [])
+            ->mapWithKeys(fn ($val, $id) => [(int) $id => (string) $val])
+            ->all();
+
         $this->peminjamanInventarisService->setujui(
             $peminjaman,
-            $request->user()
+            $request->user(),
+            $validated['catatan_serah_terima'] ?? null,
+            $kondisiAwal,
+            $kelengkapanKeluar,
+            $catatanKelengkapan
         );
 
         return back()->with('status', "Peminjaman inventaris laboratorium nomor {$peminjaman->nomor_peminjaman} disetujui dan berstatus Dipinjam.");

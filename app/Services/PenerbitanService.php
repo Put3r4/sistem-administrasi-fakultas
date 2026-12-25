@@ -24,6 +24,7 @@ use App\Models\Inventaris;
 use App\Models\JabatanDosen;
 use App\Models\Layanan;
 use App\Models\LinimasaPengajuan;
+use App\Models\Ormawa;
 use App\Models\PeminjamanGedung;
 use App\Models\PeminjamanInventaris;
 use App\Models\PeminjamanRuangan;
@@ -2407,8 +2408,9 @@ class PenerbitanService
             ];
 
             $jenisPemohon = $dataForm['jenis_pemohon'] ?? 'Perorangan';
-            $namaOrmawa = $dataForm['nama_ormawa'] ?? null;
-            $namaPenyelenggara = (strtolower((string) $jenisPemohon) === 'ormawa' && ! empty($namaOrmawa)) ? $namaOrmawa : ($pemohon['nama'] ?? $locked->user?->name);
+            $penyelenggaraGedung = $this->resolusiNamaPenyelenggaraGedung($dataForm, $pemohon, $locked->user);
+            $namaOrmawa = $penyelenggaraGedung['nama_ormawa'];
+            $namaPenyelenggara = $penyelenggaraGedung['nama_penyelenggara'];
             $namaPj = $pemohon['nama'] ?? $locked->user?->name;
             $identitasPj = $this->resolusiIdentitasPenanggungJawab($locked->user, $pemohon, $dataForm);
             $nomorIdentitasPj = $identitasPj['nomor'];
@@ -2767,10 +2769,9 @@ class PenerbitanService
             ?? ($pemohon['no_hp'] ?? ($dataForm['no_hp'] ?? ($pengajuan->user?->profilMahasiswa?->no_wa ?? ($pengajuan->user?->profilDosen?->no_hp ?? $pengajuan->user?->profilDosen?->no_wa ?? '-'))));
 
         $jenisPemohon = $dataForm['jenis_pemohon'] ?? 'Perorangan';
-        $namaOrmawa = $dataForm['nama_ormawa'] ?? null;
-        $namaPenyelenggara = (strtolower((string) $jenisPemohon) === 'ormawa' && ! empty($namaOrmawa))
-            ? $namaOrmawa
-            : ($pemohon['nama'] ?? $pengajuan->user?->name ?? '-');
+        $penyelenggaraGedung = $this->resolusiNamaPenyelenggaraGedung($dataForm, $pemohon, $pengajuan->user);
+        $namaOrmawa = $penyelenggaraGedung['nama_ormawa'];
+        $namaPenyelenggara = $penyelenggaraGedung['nama_penyelenggara'];
         $waktuGedung = $pengajuan->layanan?->kode === '05_surat_tugas_dosen'
             ? $this->formatWaktuSuratTugas($dataForm, $periodeKegiatan)
             : ($dataForm['waktu']
@@ -3015,6 +3016,35 @@ class PenerbitanService
         }
 
         return $periodeKegiatan !== '-' ? $periodeKegiatan : '-';
+    }
+
+    /**
+     * Resolusi nama penyelenggara dan nama Ormawa untuk surat Peminjaman Gedung & Izin Kegiatan
+     * (dipakai bersama oleh pratinjau formulir maupun penerbitan dokumen resmi).
+     *
+     * @param  array<string, mixed>  $dataForm
+     * @param  array<string, mixed>  $pemohon
+     * @return array{nama_penyelenggara: string, nama_ormawa: string|null}
+     */
+    protected function resolusiNamaPenyelenggaraGedung(array $dataForm, array $pemohon, ?User $user): array
+    {
+        $jenisPemohon = strtolower(trim((string) ($dataForm['jenis_pemohon'] ?? 'Perorangan')));
+        $ormawaId = ! empty($dataForm['ormawa_id']) ? (int) $dataForm['ormawa_id'] : null;
+        $namaOrmawa = trim((string) ($dataForm['nama_ormawa'] ?? ''));
+
+        if (($jenisPemohon === 'ormawa' || $ormawaId !== null) && $namaOrmawa === '' && $ormawaId !== null) {
+            $namaOrmawa = trim((string) (Ormawa::query()->whereKey($ormawaId)->value('nama') ?? ''));
+        }
+
+        $namaPemohon = trim((string) ($pemohon['nama'] ?? $user?->name ?? '-'));
+        $namaPenyelenggara = (($jenisPemohon === 'ormawa' || $ormawaId !== null) && $namaOrmawa !== '')
+            ? $namaOrmawa
+            : ($namaPemohon !== '' ? $namaPemohon : '-');
+
+        return [
+            'nama_penyelenggara' => $namaPenyelenggara,
+            'nama_ormawa' => $namaOrmawa !== '' ? $namaOrmawa : null,
+        ];
     }
 
     /**

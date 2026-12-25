@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\JenisJabatan;
 use App\Enums\PeranKode;
+use App\Enums\StatusAkun;
 use App\Enums\StatusDokumen;
 use App\Enums\StatusPeminjamanInventaris;
 use App\Models\AuditLog;
@@ -13,6 +14,7 @@ use App\Models\Dokumen;
 use App\Models\Inventaris;
 use App\Models\KelengkapanInventaris;
 use App\Models\KelengkapanPeminjamanInventaris;
+use App\Models\Ormawa;
 use App\Models\PeminjamanInventaris;
 use App\Models\RiwayatPeminjaman;
 use App\Models\User;
@@ -23,6 +25,10 @@ use App\Notifications\PeminjamanDiserahkan;
 use App\Notifications\PeminjamanDisetujui;
 use App\Notifications\PeminjamanDitolak;
 use App\Notifications\PeminjamanPerluAksiVerifikator;
+use App\Notifications\PeminjamanTerlambatPemohon;
+use App\Notifications\PeminjamanTerlambatStaf;
+use App\Support\LencanaMenu;
+use App\Support\NotifikasiAdministrasi;
 use App\Support\NotifikasiPeminjaman;
 use App\Support\PenilaianBerkasPeminjaman;
 use Carbon\Carbon;
@@ -73,6 +79,19 @@ class PeminjamanInventarisService
             throw ValidationException::withMessages([
                 'rencana_kembali' => 'Rentang waktu peminjaman inventaris maksimal adalah 7 hari kalender (1 minggu).',
             ]);
+        }
+
+        if (! empty($data['ormawa_id'])) {
+            $ormawaSah = Ormawa::query()
+                ->terverifikasiUntukPilihan()
+                ->whereKey((int) $data['ormawa_id'])
+                ->first();
+            if (! $ormawaSah) {
+                throw ValidationException::withMessages([
+                    'ormawa_id' => 'Organisasi mahasiswa yang dipilih belum terverifikasi atau SK kepengurusannya belum sah.',
+                ]);
+            }
+            $data['nama_organisasi'] = $ormawaSah->nama;
         }
 
         // Validasi surat pengantar jika mengatasnamakan Ormawa
@@ -173,6 +192,8 @@ class PeminjamanInventarisService
                 $pemohon
             );
 
+            DB::afterCommit(fn () => $this->bersihkanLencanaTerkait($peminjaman));
+
             return $peminjaman;
         });
     }
@@ -200,13 +221,24 @@ class PeminjamanInventarisService
     }
 
     /**
-     * Setujui peminjaman dan alokasikan pengurangan stok tersedia secara atomik.
+     * Setujui peminjaman, catat pemeriksaan fisik keluar (barang & kelengkapan),
+     * dan alokasikan pengurangan stok tersedia secara atomik.
+     *
+     * @param  array<int, string>  $kondisiAwalPerItem  Peta detail_id => kondisi awal keluar
+     * @param  array<int, string>  $kondisiKelengkapanKeluar  Peta kelengkapan_id => baik|kurang_lengkap|rusak_ringan
+     * @param  array<int, string>  $catatanKelengkapanKeluar  Peta kelengkapan_id => catatan opsional
      *
      * @throws ValidationException
      */
-    public function setujui(PeminjamanInventaris $peminjaman, User $petugas): PeminjamanInventaris
-    {
-        return DB::transaction(function () use ($peminjaman, $petugas) {
+    public function setujui(
+        PeminjamanInventaris $peminjaman,
+        User $petugas,
+        ?string $catatanKeluar = null,
+        array $kondisiAwalPerItem = [],
+        array $kondisiKelengkapanKeluar = [],
+        array $catatanKelengkapanKeluar = []
+    ): PeminjamanInventaris {
+        return DB::transaction(function () use ($peminjaman, $petugas, $catatanKeluar, $kondisiAwalPerItem, $kondisiKelengkapanKeluar, $catatanKelengkapanKeluar) {
             $locked = PeminjamanInventaris::lockForUpdate()->findOrFail($peminjaman->id);
 
             // Mencegah keputusan ganda (race condition)
@@ -225,7 +257,7 @@ class PeminjamanInventarisService
             $penilaianSesuai = PenilaianBerkasPeminjaman::tandaiSemuaSesuai($locked, $petugas);
             $locked->penilaian_berkas = $penilaianSesuai;
 
-            $locked->load('details.inventaris.ruangan.prodis');
+            $locked->load('details.inventaris.ruangan.prodis', 'details.kelengkapan');
 
             // Kunci semua inventaris yang terlibat dengan urutan id untuk menghindari deadlock
             $inventarisIds = $locked->details->pluck('inventaris_id')->unique()->sort()->values();
@@ -248,6 +280,38 @@ class PeminjamanInventarisService
                 }
             }
 
+            // Simpan hasil inspeksi fisik barang & kelengkapan sebelum barang keluar (berlaku untuk Mahasiswa & Dosen)
+            $ringkasanInspeksiKeluar = [];
+            foreach ($locked->details as $detail) {
+                if (isset($kondisiAwalPerItem[$detail->id]) && trim((string) $kondisiAwalPerItem[$detail->id]) !== '') {
+                    $detail->update([
+                        'kondisi_awal' => trim((string) $kondisiAwalPerItem[$detail->id]),
+                    ]);
+                }
+
+                foreach ($detail->kelengkapan as $baris) {
+                    $kondisi = (string) ($kondisiKelengkapanKeluar[$baris->id] ?? KelengkapanPeminjamanInventaris::KONDISI_KELUAR_BAIK);
+                    if (! in_array($kondisi, KelengkapanPeminjamanInventaris::daftarKondisiKeluar(), true)) {
+                        throw ValidationException::withMessages([
+                            'kelengkapan_keluar' => "Kondisi keluar kelengkapan '{$baris->nama}' tidak valid.",
+                        ]);
+                    }
+
+                    $catatanItem = isset($catatanKelengkapanKeluar[$baris->id])
+                        ? trim((string) $catatanKelengkapanKeluar[$baris->id])
+                        : null;
+
+                    $baris->update([
+                        'kondisi_keluar' => $kondisi,
+                        'catatan_keluar' => $catatanItem !== '' ? $catatanItem : null,
+                    ]);
+
+                    if ($kondisi !== KelengkapanPeminjamanInventaris::KONDISI_KELUAR_BAIK) {
+                        $ringkasanInspeksiKeluar[] = "{$detail->inventaris?->nama} - {$baris->nama}: ".KelengkapanPeminjamanInventaris::labelKondisiKeluar($kondisi);
+                    }
+                }
+            }
+
             // Kurangi stok tersedia secara atomik
             foreach ($locked->details as $detail) {
                 $inv = $lockedInventaris->get($detail->inventaris_id);
@@ -259,7 +323,14 @@ class PeminjamanInventarisService
             // Terbitkan Lembar Disposisi PDF ber-QR secara atomik di dalam transaksi
             $dokumen = $this->penerbitanService->terbitkanDisposisiInventaris($locked, $petugas);
 
-            // Verifikasi 1: Setujui + serah terima digabung → langsung Dipinjam
+            $catatanSerahTerima = trim((string) ($catatanKeluar ?? ''));
+            if ($catatanSerahTerima === '') {
+                $catatanSerahTerima = $ringkasanInspeksiKeluar !== []
+                    ? 'Disetujui dan diserahkan dengan catatan keluar: '.implode('; ', $ringkasanInspeksiKeluar)
+                    : 'Disetujui dan diserahkan setelah verifikasi berkas, form, pemeriksaan kondisi keluar, dan swafoto.';
+            }
+
+            // Verifikasi 1: Setujui + serah terima digabung -> langsung Dipinjam
             $locked->update([
                 'status' => StatusPeminjamanInventaris::Dipinjam,
                 'dokumen_id' => $dokumen->id,
@@ -267,7 +338,7 @@ class PeminjamanInventarisService
                 'disetujui_pada' => now(),
                 'petugas_serah_terima_id' => $petugas->id,
                 'diserahkan_pada' => now(),
-                'catatan_serah_terima' => 'Disetujui dan diserahkan setelah verifikasi berkas, form, dan swafoto.',
+                'catatan_serah_terima' => $catatanSerahTerima,
                 'penilaian_berkas' => $penilaianSesuai,
             ]);
 
@@ -277,7 +348,7 @@ class PeminjamanInventarisService
                 dari: $statusAwal,
                 ke: StatusPeminjamanInventaris::Dipinjam->value,
                 pelaku: $petugas,
-                catatan: 'Verifikasi peminjaman disetujui: stok dialokasikan dan barang dianggap diserahkan.'
+                catatan: $catatanSerahTerima
             );
 
             AuditLog::catat(
@@ -288,6 +359,7 @@ class PeminjamanInventarisService
                     'nomor_peminjaman' => $locked->nomor_peminjaman,
                     'disetujui_oleh' => $petugas->nama,
                     'status_ke' => StatusPeminjamanInventaris::Dipinjam->value,
+                    'catatan_serah_terima' => $catatanSerahTerima,
                 ],
                 $petugas
             );
@@ -311,6 +383,8 @@ class PeminjamanInventarisService
                     }
                 }
             }
+
+            DB::afterCommit(fn () => $this->bersihkanLencanaTerkait($locked));
 
             return $locked;
         });
@@ -432,6 +506,8 @@ class PeminjamanInventarisService
                 $locked->user->notify(new PeminjamanDitolak($locked, $catatan));
             }
 
+            DB::afterCommit(fn () => $this->bersihkanLencanaTerkait($locked));
+
             return $locked;
         });
     }
@@ -501,6 +577,7 @@ class PeminjamanInventarisService
                     $locked->fresh() ?? $locked,
                     PeminjamanPerluAksiVerifikator::AKSI_REVISI_DIKIRIM_ULANG
                 );
+                $this->bersihkanLencanaTerkait($locked);
             });
 
             return $locked;
@@ -560,6 +637,8 @@ class PeminjamanInventarisService
                 ],
                 $pemohon
             );
+
+            DB::afterCommit(fn () => $this->bersihkanLencanaTerkait($locked));
 
             return $locked;
         });
@@ -653,6 +732,8 @@ class PeminjamanInventarisService
 
             $locked->user?->notify(new PeminjamanDibatalkan($locked, $alasan, 'pemohon'));
 
+            DB::afterCommit(fn () => $this->bersihkanLencanaTerkait($locked));
+
             return $locked;
         });
     }
@@ -728,6 +809,8 @@ class PeminjamanInventarisService
             if ($locked->user) {
                 $locked->user->notify(new PeminjamanDiserahkan($locked));
             }
+
+            DB::afterCommit(fn () => $this->bersihkanLencanaTerkait($locked));
 
             return $locked;
         });
@@ -890,7 +973,6 @@ class PeminjamanInventarisService
                 $petugas
             );
 
-            // Notifikasi ke pemohon
             if ($locked->user) {
                 $locked->user->notify(new PeminjamanDikembalikan(
                     peminjaman: $locked,
@@ -899,38 +981,154 @@ class PeminjamanInventarisService
                 ));
             }
 
+            DB::afterCommit(fn () => $this->bersihkanLencanaTerkait($locked));
+
             return $locked;
         });
     }
 
     /**
-     * Tandai peminjaman yang melewati tenggat tanggal rencana kembali sebagai 'Terlambat'.
+     * Periksa dan tandai seluruh peminjaman inventaris berstatus Dipinjam yang melewati
+     * batas rencana pengembalian (WITA) menjadi Terlambat secara atomik dan idempoten.
+     */
+    public function sinkronkanKeterlambatan(?Carbon $acuan = null): int
+    {
+        $hariIniWita = ($acuan ?? Carbon::now('Asia/Makassar'))
+            ->copy()
+            ->setTimezone('Asia/Makassar')
+            ->toDateString();
+
+        $peminjamanTerlambat = PeminjamanInventaris::with([
+            'user',
+            'details.inventaris.ruangan.prodis',
+        ])
+            ->where('status', StatusPeminjamanInventaris::Dipinjam)
+            ->whereDate('rencana_kembali', '<', $hariIniWita)
+            ->get();
+
+        if ($peminjamanTerlambat->isEmpty()) {
+            return 0;
+        }
+
+        $jumlahDiproses = 0;
+
+        foreach ($peminjamanTerlambat as $item) {
+            DB::transaction(function () use ($item, &$jumlahDiproses): void {
+                /** @var PeminjamanInventaris|null $locked */
+                $locked = PeminjamanInventaris::with([
+                    'user',
+                    'details.inventaris.ruangan.prodis',
+                ])->lockForUpdate()->find($item->id);
+
+                if (! $locked || $locked->status !== StatusPeminjamanInventaris::Dipinjam) {
+                    return;
+                }
+
+                $statusAwal = $locked->status->value;
+
+                $locked->update([
+                    'status' => StatusPeminjamanInventaris::Terlambat,
+                ]);
+
+                RiwayatPeminjaman::catat(
+                    jenis: 'inventaris',
+                    peminjamanId: $locked->id,
+                    dari: $statusAwal,
+                    ke: StatusPeminjamanInventaris::Terlambat->value,
+                    pelaku: null,
+                    catatan: 'Otomasi sistem: masa peminjaman telah melewati batas waktu rencana pengembalian.'
+                );
+
+                AuditLog::catat(
+                    'otomasi_keterlambatan_inventaris',
+                    'peminjaman_inventaris',
+                    (string) $locked->id,
+                    [
+                        'nomor_peminjaman' => $locked->nomor_peminjaman,
+                        'rencana_kembali' => $locked->rencana_kembali ? $locked->rencana_kembali->format('Y-m-d') : null,
+                    ],
+                    null
+                );
+
+                if ($locked->user) {
+                    $locked->user->notify(new PeminjamanTerlambatPemohon($locked));
+                }
+
+                $stafList = collect();
+                $admins = NotifikasiAdministrasi::penerimaAktif();
+                $stafList = $stafList->merge($admins);
+
+                $prodiIds = $locked->details->flatMap(function ($d) {
+                    return $d->inventaris?->ruangan?->prodis->pluck('id') ?? collect();
+                })->unique()->filter()->values()->toArray();
+
+                $kalabs = collect();
+                if (! empty($prodiIds)) {
+                    $kalabs = User::whereHas('jabatanAktif', fn ($q) => $q->where('jenis', JenisJabatan::KepalaLab->value)->whereIn('prodi_id', $prodiIds))
+                        ->where('status_akun', StatusAkun::Aktif)
+                        ->get();
+                    $stafList = $stafList->merge($kalabs);
+                }
+
+                foreach ($stafList->unique('id') as $staf) {
+                    $staf->notify(new PeminjamanTerlambatStaf($locked));
+                }
+
+                LencanaMenu::bersihkanStafAdministrasi($admins);
+                if ($locked->user) {
+                    LencanaMenu::bersihkanUntukUser($locked->user);
+                }
+                foreach ($kalabs as $kalab) {
+                    LencanaMenu::bersihkanDosen((int) $kalab->id);
+                }
+
+                $jumlahDiproses++;
+            });
+        }
+
+        return $jumlahDiproses;
+    }
+
+    /**
+     * Alias kompatibilitas untuk pemeriksaan keterlambatan inventaris.
      */
     public function periksaKeterlambatan(): int
     {
-        $terlambatList = PeminjamanInventaris::where('status', StatusPeminjamanInventaris::Dipinjam->value)
-            ->whereDate('rencana_kembali', '<', now()->toDateString())
-            ->get();
+        return $this->sinkronkanKeterlambatan();
+    }
 
-        $count = 0;
-        foreach ($terlambatList as $item) {
-            $item->update([
-                'status' => StatusPeminjamanInventaris::Terlambat,
-            ]);
+    /**
+     * Bersihkan cache lencana sidebar untuk staf administrasi, pemohon, dan Kepala Lab terkait.
+     */
+    public function bersihkanLencanaTerkait(PeminjamanInventaris $peminjaman): void
+    {
+        LencanaMenu::bersihkanStafAdministrasi();
 
-            RiwayatPeminjaman::catat(
-                jenis: 'inventaris',
-                peminjamanId: $item->id,
-                dari: StatusPeminjamanInventaris::Dipinjam->value,
-                ke: StatusPeminjamanInventaris::Terlambat->value,
-                pelaku: null,
-                catatan: 'Otomatis ditandai terlambat oleh sistem scheduler.'
-            );
+        $pemohon = $peminjaman->relationLoaded('user')
+            ? $peminjaman->user
+            : ($peminjaman->user_id ? User::find($peminjaman->user_id) : null);
 
-            $count++;
+        if ($pemohon instanceof User) {
+            LencanaMenu::bersihkanUntukUser($pemohon);
         }
 
-        return $count;
+        $peminjaman->loadMissing('details.inventaris.ruangan.prodis');
+        $prodiIds = $peminjaman->details
+            ->flatMap(fn ($d) => $d->inventaris?->ruangan?->prodis?->pluck('id') ?? collect())
+            ->unique()
+            ->filter()
+            ->values()
+            ->all();
+
+        if ($prodiIds !== []) {
+            $kalabIds = User::query()
+                ->whereHas('jabatanAktif', fn ($q) => $q->where('jenis', JenisJabatan::KepalaLab->value)->whereIn('prodi_id', $prodiIds))
+                ->pluck('id');
+
+            foreach ($kalabIds as $kalabId) {
+                LencanaMenu::bersihkanDosen((int) $kalabId);
+            }
+        }
     }
 
     /**
@@ -1058,6 +1256,7 @@ class PeminjamanInventarisService
                     $locked->fresh() ?? $locked,
                     PeminjamanPerluAksiVerifikator::AKSI_KONFIRMASI_KEMBALI
                 );
+                $this->bersihkanLencanaTerkait($locked);
             });
 
             return $locked;

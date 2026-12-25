@@ -73,13 +73,13 @@ class TahapM63SkOrmawaTest extends TestCase
         $this->assertSame('tanpa_dokumen', $this->layananOrmawa->kerangka_pdf);
         $this->assertNull($this->layananOrmawa->kode_surat_bawaan);
 
-        $slots = $this->layananOrmawa->persyaratan;
-        $this->assertCount(4, $slots);
+        $slotsAktif = $this->layananOrmawa->persyaratan()->where('is_active', true)->get();
+        $this->assertCount(4, $slotsAktif);
 
-        $expectedSlots = ['ad_art', 'struktur_organisasi', 'lpj_kegiatan', 'notula_mubes'];
-        $this->assertEqualsCanonicalizing($expectedSlots, $slots->pluck('kode_slot')->toArray());
+        $expectedSlots = ['ad_art', 'struktur_organisasi', 'sk_pengurus', 'notula_mubes'];
+        $this->assertEqualsCanonicalizing($expectedSlots, $slotsAktif->pluck('kode_slot')->toArray());
 
-        foreach ($slots as $slot) {
+        foreach ($slotsAktif as $slot) {
             $this->assertTrue((bool) $slot->wajib);
             $this->assertSame(10, (int) $slot->ukuran_maks_mb);
         }
@@ -105,7 +105,7 @@ class TahapM63SkOrmawaTest extends TestCase
             'catatan' => 'Permohonan pengesahan kepengurusan resmi periode baru.',
         ];
 
-        // 1. Submit tanpa berkas -> harus gagal validasi 4 slot berkas
+        // 1. Submit tanpa berkas -> harus gagal validasi 4 slot berkas wajib aktif
         try {
             $pengajuanService->ajukan($pengajuan, $dataForm);
             $this->fail('Pengajuan seharusnya gagal karena 4 berkas wajib belum diunggah.');
@@ -113,12 +113,12 @@ class TahapM63SkOrmawaTest extends TestCase
             $errors = $e->errors();
             $this->assertArrayHasKey('berkas_ad_art', $errors);
             $this->assertArrayHasKey('berkas_struktur_organisasi', $errors);
-            $this->assertArrayHasKey('berkas_lpj_kegiatan', $errors);
+            $this->assertArrayHasKey('berkas_sk_pengurus', $errors);
             $this->assertArrayHasKey('berkas_notula_mubes', $errors);
         }
 
-        // 2. Unggah berkas lengkap
-        foreach ($this->layananOrmawa->persyaratan as $syarat) {
+        // 2. Unggah berkas lengkap (slot aktif wajib)
+        foreach ($this->layananOrmawa->persyaratan()->where('is_active', true)->get() as $syarat) {
             Berkas::create([
                 'user_id' => $this->mahasiswa->id,
                 'pengajuan_id' => $pengajuan->id,

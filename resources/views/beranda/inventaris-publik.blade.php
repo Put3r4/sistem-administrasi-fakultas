@@ -7,8 +7,8 @@
             <h1 class="text-2xl sm:text-3xl font-extrabold text-[#191919] tracking-tight mt-1">
                 {{ $inventaris->nama }}
             </h1>
-            <p class="text-xs sm:text-sm text-[#403E3B] mt-1">
-                Detail barang inventaris fakultas dari kode QR. Tidak menampilkan data pemohon atau riwayat peminjaman.
+            <p class="text-xs sm:text-sm text-carbon-body mt-1">
+                Detail barang inventaris fakultas dari kode QR internal. Hanya dapat diakses oleh Admin Fakultas, Dekan, Wakil Dekan, dan Super Admin.
             </p>
         </div>
 

@@ -224,6 +224,47 @@ class ProduksiPeriksaCommand extends Command
             $semuaLulus = false;
         }
 
+        // 12. Protokol HTTPS untuk Kamera, GPS & Web Push (APP_URL)
+        $appUrl = (string) config('app.url');
+        $isHttps = str_starts_with(strtolower($appUrl), 'https://');
+        $rows[] = [
+            'Protokol HTTPS Aplikasi (APP_URL)',
+            $isHttps ? '<info>LULUS</info>' : '<error>GAGAL</error>',
+            $isHttps
+                ? "HTTPS aktif ({$appUrl}) untuk kamera swafoto, GPS, dan Web Push"
+                : "Nilai saat ini: [{$appUrl}] (Wajib diawali 'https://' agar kamera, GPS, dan Web Push berjalan di peramban)",
+        ];
+        if (! $isHttps) {
+            $semuaLulus = false;
+        }
+
+        // 13. Cookie Sesi Aman (SESSION_SECURE_COOKIE)
+        $sessionSecure = config('session.secure') === true;
+        $rows[] = [
+            'Cookie Sesi Aman (SESSION_SECURE_COOKIE)',
+            $sessionSecure ? '<info>LULUS</info>' : '<error>GAGAL</error>',
+            $sessionSecure
+                ? 'Cookie sesi terkunci hanya melalui HTTPS (true)'
+                : 'Setel SESSION_SECURE_COOKIE=true di .env produksi',
+        ];
+        if (! $sessionSecure) {
+            $semuaLulus = false;
+        }
+
+        // 14. Tautan Penyimpanan Publik (public/storage)
+        $storageLinkPath = public_path('storage');
+        $hasStorageLink = is_link($storageLinkPath) || is_dir($storageLinkPath);
+        $rows[] = [
+            'Tautan Penyimpanan Publik (public/storage)',
+            $hasStorageLink ? '<info>LULUS</info>' : '<error>GAGAL</error>',
+            $hasStorageLink
+                ? 'Direktori/symlink public/storage tersedia'
+                : 'Tautan public/storage tidak ditemukan! Jalankan php artisan storage:link',
+        ];
+        if (! $hasStorageLink) {
+            $semuaLulus = false;
+        }
+
         // Tampilkan Tabel
         $this->table(['Indikator Pemeriksaan', 'Status', 'Catatan / Tindak Lanjut'], $rows);
 

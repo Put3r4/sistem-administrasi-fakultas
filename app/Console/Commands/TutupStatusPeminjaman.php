@@ -9,6 +9,8 @@ use App\Models\PeminjamanInventaris;
 use App\Models\PeminjamanRuangan;
 use App\Models\RiwayatPeminjaman;
 use App\Notifications\PeminjamanDibatalkan;
+use App\Services\PeminjamanInventarisService;
+use App\Services\PeminjamanRuanganService;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -75,6 +77,12 @@ class TutupStatusPeminjaman extends Command
                         null
                     );
 
+                    DB::afterCommit(function () use ($locked): void {
+                        $ruanganService = app(PeminjamanRuanganService::class);
+                        $ruanganService->tandaiNotifikasiVerifikatorDibaca($locked);
+                        $ruanganService->bersihkanLencanaTerkait($locked);
+                    });
+
                     $jumlahRuanganSelesai++;
                 });
             }
@@ -130,6 +138,8 @@ class TutupStatusPeminjaman extends Command
                             $locked->user->notify(new PeminjamanDibatalkan($locked, $alasan));
                         }
 
+                        DB::afterCommit(fn () => app(PeminjamanRuanganService::class)->bersihkanLencanaTerkait($locked));
+
                         $jumlahRuanganKedaluwarsa++;
                     });
                 }
@@ -178,6 +188,8 @@ class TutupStatusPeminjaman extends Command
                     if ($locked->user) {
                         $locked->user->notify(new PeminjamanDibatalkan($locked, $alasan));
                     }
+
+                    DB::afterCommit(fn () => app(PeminjamanInventarisService::class)->bersihkanLencanaTerkait($locked));
 
                     $jumlahInventarisKedaluwarsa++;
                 });

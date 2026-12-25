@@ -6,6 +6,7 @@ use App\Enums\PeranKode;
 use App\Models\PeminjamanInventaris;
 use App\Models\PeminjamanRuangan;
 use App\Models\Ruangan;
+use App\Services\PeminjamanInventarisService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -34,6 +35,8 @@ class PemantauanPeminjamanController extends Controller
         if (! $isStafFakultas && ! $isKalab) {
             abort(403, 'Akses ditolak. Anda tidak berwenang memantau sirkulasi peminjaman.');
         }
+
+        app(PeminjamanInventarisService::class)->sinkronkanKeterlambatan();
 
         $kalabProdiIds = $isKalab ? $user->cakupanProdiKepalaLabIds() : [];
         $kalabRuanganIds = $isKalab
@@ -196,6 +199,9 @@ class PemantauanPeminjamanController extends Controller
     {
         $this->pastikanAksesPemantauan($request->user());
         Gate::authorize('view', $peminjaman);
+
+        app(PeminjamanInventarisService::class)->sinkronkanKeterlambatan();
+        $peminjaman->refresh();
 
         $peminjaman->load(['user', 'details.inventaris.ruangan', 'details.kelengkapan', 'suratPengantar', 'disetujuiOleh', 'petugasSerahTerima', 'petugasPengembalian', 'dokumen', 'selfieMulai', 'selfieSelesai']);
         $riwayat = $peminjaman->riwayat()->with('pelaku')->get();

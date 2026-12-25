@@ -243,25 +243,103 @@
                 </p>
 
                 <div class="flex flex-wrap items-center gap-2">
-                    <div x-data="{ buka: false }">
+                    <div x-data="{
+                        buka: false,
+                        jamSelesaiOverride: '{{ $jenis === 'ruangan' ? substr((string) ($peminjaman->jam_selesai ?? ''), 0, 5) : '' }}',
+                        lewatiBatasJam: false,
+                        get melewati1800() {
+                            return this.jamSelesaiOverride && this.jamSelesaiOverride > '18:00';
+                        }
+                    }">
                         <button
                             type="button"
                             @click="buka = true"
                             @if(! $bisaSetujui) disabled @endif
-                            class="min-h-[40px] px-4 py-2 rounded-xl bg-[#1E6B37] hover:bg-[#16522a] text-white text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                            class="min-h-[40px] px-4 py-2 rounded-xl bg-status-success hover:bg-status-success/90 text-surface text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             Setujui
                         </button>
                         <div x-show="buka" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-                            <div class="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
-                                <h3 class="text-sm font-bold text-[#191919]">Konfirmasi Persetujuan</h3>
-                                <p class="text-xs text-neutral-600">
-                                    Setujui permohonan {{ $peminjaman->nomor_peminjaman }}? Semua berkas akan otomatis ditandai Sesuai.
+                            <div class="bg-surface rounded-2xl p-6 max-w-lg w-full max-h-[90vh] overflow-y-auto shadow-xl space-y-4 border border-slate-warm">
+                                <h3 class="text-sm font-bold text-carbon">
+                                    {{ $jenis === 'inventaris' ? 'Inspeksi Keluar & Konfirmasi Persetujuan' : 'Konfirmasi Persetujuan Ruangan' }}
+                                </h3>
+                                <p class="text-xs text-carbon-body">
+                                    Setujui permohonan <span class="font-mono font-bold text-carbon">{{ $peminjaman->nomor_peminjaman }}</span>? Semua berkas akan otomatis ditandai Sesuai.
                                 </p>
-                                <form method="POST" action="{{ $ruteSetujui }}" class="flex justify-end gap-2">
+                                <form method="POST" action="{{ $ruteSetujui }}" class="space-y-4">
                                     @csrf
-                                    <button type="button" @click="buka = false" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-[#C9C5BE] text-xs font-semibold">Tidak</button>
-                                    <button type="submit" class="min-h-[40px] px-5 py-1.5 rounded-xl bg-[#1E6B37] text-white text-xs font-bold">Ya</button>
+                                    @if($jenis === 'inventaris')
+                                        @php $peminjaman->loadMissing(['details.inventaris', 'details.kelengkapan']); @endphp
+                                        <div class="space-y-3">
+                                            <p class="text-xs font-semibold text-carbon">Pemeriksaan Fisik Barang &amp; Kelengkapan Sebelum Keluar</p>
+                                            @foreach($peminjaman->details as $d)
+                                                <div class="p-3 rounded-xl bg-carrara/50 border border-slate-subtle space-y-2 text-xs">
+                                                    <div class="flex items-center justify-between gap-2">
+                                                        <span class="font-bold text-carbon">{{ $d->inventaris?->nama ?? ('Barang #'.$d->inventaris_id) }}</span>
+                                                        <span class="font-mono text-carbon-muted tabular-nums">{{ $d->jumlah_pinjam }} unit</span>
+                                                    </div>
+                                                    <div>
+                                                        <label class="block text-[11px] font-semibold text-carbon-body mb-1">Kondisi Fisik Keluar</label>
+                                                        <input
+                                                            type="text"
+                                                            name="kondisi_awal[{{ $d->id }}]"
+                                                            value="{{ $d->kondisi_awal ?: 'Baik, lengkap, siap pakai' }}"
+                                                            maxlength="255"
+                                                            class="w-full min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-warm bg-surface text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
+                                                        >
+                                                    </div>
+                                                    @if($d->kelengkapan->isNotEmpty())
+                                                        <div class="pt-2 border-t border-slate-subtle space-y-1.5">
+                                                            <span class="block text-[11px] font-semibold text-carbon-body">Checklist Kelengkapan Keluar</span>
+                                                            @foreach($d->kelengkapan as $k)
+                                                                <div class="flex items-center justify-between gap-2">
+                                                                    <span class="text-[11px] text-carbon">{{ $k->nama }} &times;{{ $k->jumlah }}</span>
+                                                                    <select name="kelengkapan_keluar[{{ $k->id }}]" class="min-h-[34px] px-2 text-[11px] rounded-lg border border-slate-warm bg-surface text-carbon focus:outline-none focus:ring-2 focus:ring-milano">
+                                                                        <option value="baik" @selected(($k->kondisi_keluar ?? 'baik') === 'baik')>Baik &amp; Lengkap</option>
+                                                                        <option value="kurang_lengkap" @selected(($k->kondisi_keluar ?? '') === 'kurang_lengkap')>Kurang Lengkap</option>
+                                                                        <option value="rusak_ringan" @selected(($k->kondisi_keluar ?? '') === 'rusak_ringan')>Rusak Ringan</option>
+                                                                    </select>
+                                                                </div>
+                                                            @endforeach
+                                                        </div>
+                                                    @endif
+                                                </div>
+                                            @endforeach
+                                            <div>
+                                                <label class="block text-xs font-semibold text-carbon-body mb-1">Catatan Serah Terima Keluar (Opsional)</label>
+                                                <textarea name="catatan_serah_terima" rows="2" maxlength="500" placeholder="Catat kondisi khusus barang/kelengkapan sebelum diserahkan..." class="w-full p-2.5 rounded-xl border border-slate-warm bg-surface text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-milano"></textarea>
+                                            </div>
+                                        </div>
+                                    @else
+                                        <div class="space-y-3 text-xs">
+                                            <div>
+                                                <label class="block font-semibold text-carbon-body mb-1">Penyesuaian Jam Selesai (Opsional, Khusus Validator)</label>
+                                                <input
+                                                    type="time"
+                                                    name="jam_selesai_override"
+                                                    x-model="jamSelesaiOverride"
+                                                    class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-warm bg-surface text-xs font-mono text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
+                                                >
+                                                <p class="text-[11px] text-carbon-muted mt-1">Batas normal ruangan sampai 18:00 WITA. Validator dapat memperpanjang melewati 18:00 dengan konfirmasi peringatan.</p>
+                                            </div>
+                                            <div x-show="melewati1800" x-cloak class="p-3 rounded-xl bg-status-warning-bg border border-status-warning-border text-status-warning space-y-2">
+                                                <p class="font-bold">Peringatan: Di luar batas waktu yang disarankan (melewati pukul 18.00 WITA).</p>
+                                                <label class="flex items-start gap-2 cursor-pointer">
+                                                    <input type="checkbox" name="lewati_batas_jam" value="1" x-model="lewatiBatasJam" :required="melewati1800" class="mt-0.5 rounded border-slate-warm text-milano focus:ring-milano">
+                                                    <span>Saya memahami jadwal ini melewati batas 18.00 WITA dan menyetujuinya dengan pertimbangan khusus.</span>
+                                                </label>
+                                            </div>
+                                            <div>
+                                                <label class="block font-semibold text-carbon-body mb-1">Catatan Persetujuan (Opsional)</label>
+                                                <textarea name="catatan_admin" rows="2" maxlength="500" placeholder="Catatan tambahan untuk pemohon..." class="w-full p-2.5 rounded-xl border border-slate-warm bg-surface text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-milano"></textarea>
+                                            </div>
+                                        </div>
+                                    @endif
+                                    <div class="flex justify-end gap-2 pt-2 border-t border-slate-subtle">
+                                        <button type="button" @click="buka = false" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-slate-warm text-xs font-semibold text-carbon hover:bg-carrara">Tidak</button>
+                                        <button type="submit" :disabled="melewati1800 && !lewatiBatasJam" class="min-h-[40px] px-5 py-1.5 rounded-xl bg-status-success text-surface text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">Ya, Setujui</button>
+                                    </div>
                                 </form>
                             </div>
                         </div>

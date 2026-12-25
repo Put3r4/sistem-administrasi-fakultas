@@ -92,23 +92,34 @@ class TahapM62SarprasDanSelfieTest extends TestCase
     }
 
     /**
-     * Penolakan reservasi jika durasi ruangan > 4 jam (240 menit).
+     * Peminjaman ruangan > 4 jam (dalam rentang 05:00-18:00 WITA) diperbolehkan (batas 4 jam dihapus),
+     * sedangkan peminjaman melewati pukul 18:00 WITA ditolak dengan pesan resmi.
      */
     public function test_penolakan_durasi_ruangan_melebihi_4_jam(): void
     {
         $ruanganService = app(PeminjamanRuanganService::class);
         $besok = now('Asia/Makassar')->addDay()->toDateString();
 
-        // Ajukan 5 jam: 08:00 s.d. 13:00 (300 menit) -> harus gagal
-        $this->expectException(ValidationException::class);
-
-        $ruanganService->ajukan($this->mahasiswa, [
+        // 5 jam: 08:00 s.d. 13:00 (300 menit) -> kini diperbolehkan
+        $peminjaman = $ruanganService->ajukan($this->mahasiswa, [
             'ruangan_id' => $this->ruangan->id,
             'tanggal_pinjam' => $besok,
             'jam_mulai' => '08:00',
             'jam_selesai' => '13:00',
             'durasi_menit' => 300,
             'keperluan' => 'Workshop Pemrograman Web Lanjut',
+        ]);
+        $this->assertSame(300, $peminjaman->durasi_menit);
+
+        // Melewati pukul 18:00 WITA -> wajib ditolak
+        $this->expectException(ValidationException::class);
+
+        $ruanganService->ajukan($this->mahasiswa, [
+            'ruangan_id' => $this->ruangan->id,
+            'tanggal_pinjam' => now('Asia/Makassar')->addDays(2)->toDateString(),
+            'jam_mulai' => '15:00',
+            'jam_selesai' => '19:00',
+            'keperluan' => 'Kegiatan melewati pukul 18.00',
         ]);
     }
 

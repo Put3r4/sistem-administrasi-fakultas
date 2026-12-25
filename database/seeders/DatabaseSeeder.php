@@ -33,6 +33,7 @@ class DatabaseSeeder extends Seeder
             KategoriInventarisSeeder::class,
             InventarisAwalSeeder::class,
             LayananKatalogSeeder::class,
+            OrmawaBakuSeeder::class,
             AkunSuperAdminSeeder::class,
         ]);
     }

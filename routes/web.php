@@ -172,11 +172,11 @@ Route::post('/verifikasi/cek-berkas', [VerifikasiPublikController::class, 'cekBe
     ->name('verifikasi.cek-berkas')
     ->middleware('throttle:30,1');
 
-// Detail inventaris publik dari scan QR (identifikasi barang, tanpa data pemohon)
+// Detail inventaris dari scan QR (terbatas hanya Admin Fakultas, Super Admin, Dekan, Wakil Dekan)
 Route::get('/inventaris/{token}', [InventarisPublikController::class, 'tunjukkan'])
     ->name('inventaris.publik')
     ->where('token', '[A-Za-z0-9]{32}')
-    ->middleware('throttle:60,1');
+    ->middleware(['auth', 'akun.aktif', 'throttle:60,1']);
 
 /*
 |--------------------------------------------------------------------------

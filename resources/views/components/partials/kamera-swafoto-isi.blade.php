@@ -84,7 +84,7 @@
         x-ref="berkas"
         type="file"
         name="{{ $nama }}"
-        accept="image/*"
+        accept="image/jpeg,image/png"
         @if($wajib) required @endif
         @change="dariBerkas($event)"
         class="w-full p-2.5 rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 text-xs text-[#191919]"

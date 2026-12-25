@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\MasterData;
 
+use App\Enums\PeranKode;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Inventaris;
@@ -124,10 +125,21 @@ class InventarisController extends Controller
     }
 
     /**
-     * Unduh / tampilkan PNG QR inventaris untuk staf master data.
+     * Unduh / tampilkan PNG QR inventaris (terbatas hanya Super Admin, Admin Fakultas, Dekan, dan Wakil Dekan).
      */
     public function qr(Request $request, Inventaris $inventaris): Response
     {
+        $user = $request->user();
+
+        if (! $user || ! $user->punyaPeran([
+            PeranKode::SuperAdmin,
+            PeranKode::AdminFakultas,
+            PeranKode::Dekan,
+            PeranKode::WakilDekan,
+        ])) {
+            abort(403, 'Akses ditolak. Unduhan QR inventaris hanya tersedia untuk Admin Fakultas, Dekan, Wakil Dekan, dan Super Admin.');
+        }
+
         if (empty($inventaris->token_qr)) {
             $inventaris->forceFill(['token_qr' => Str::random(32)])->save();
         }

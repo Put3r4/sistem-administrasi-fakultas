@@ -33,15 +33,38 @@
             tipeTarget: 'ruangan',
             urlSetujui: '',
             pesanSetujui: '',
+            jenisSetujui: 'ruangan',
+            inspeksiKeluarItems: [],
+            catatanSetujuiKeluar: '',
+            jamSelesaiOverride: '',
+            lewatiBatasJamOverride: false,
             alasanTolak: '',
             alasanBatalkan: '',
             catatanSerahTerima: '',
             catatanKembali: '',
             laporanKembaliItems: [],
 
-            bukaSetujui(url, pesan) {
+            bukaSetujui(url, pesan, jenis = 'ruangan', item = null) {
                 this.urlSetujui = url;
                 this.pesanSetujui = pesan;
+                this.jenisSetujui = jenis;
+                this.catatanSetujuiKeluar = '';
+                this.jamSelesaiOverride = (jenis === 'ruangan' && item && item.jam_selesai) ? String(item.jam_selesai).slice(0, 5) : '';
+                this.lewatiBatasJamOverride = false;
+                this.inspeksiKeluarItems = (jenis === 'inventaris' && item && item.details)
+                    ? item.details.map(d => ({
+                        detail_id: d.id,
+                        nama: d.inventaris ? d.inventaris.nama : 'Barang #' + d.inventaris_id,
+                        jumlah_pinjam: d.jumlah_pinjam,
+                        kondisi_awal: d.kondisi_awal || 'Baik, lengkap, siap pakai',
+                        kelengkapan: (d.kelengkapan || []).map(k => ({
+                            id: k.id,
+                            nama: k.nama,
+                            jumlah: k.jumlah,
+                            kondisi_keluar: k.kondisi_keluar || 'baik'
+                        }))
+                    }))
+                    : [];
                 this.modalSetujui = true;
             },
             bukaTolak(item, tipe) {
@@ -250,7 +273,7 @@
                             @if($p->status->value === 'diajukan')
                                 <button 
                                     type="button" 
-                                    @click="bukaSetujui('{{ route('dasbor.admin-fakultas.sarpras.ruangan.setujui', $p) }}', 'Apakah Anda yakin ingin menyetujui permohonan peminjaman ruangan ini?')" 
+                                    @click="bukaSetujui('{{ route('dasbor.admin-fakultas.sarpras.ruangan.setujui', $p) }}', 'Apakah Anda yakin ingin menyetujui permohonan peminjaman ruangan ini?', 'ruangan', {{ json_encode(['jam_selesai' => $p->jam_selesai]) }})" 
                                     class="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#1E6B37] hover:bg-[#16522a] text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]"
                                 >
                                     Setujui
@@ -348,7 +371,7 @@
                             @if($inv->status->value === 'diajukan')
                                 <button 
                                     type="button" 
-                                    @click="bukaSetujui('{{ route('dasbor.admin-fakultas.sarpras.inventaris.setujui', $inv) }}', 'Setujui verifikasi peminjaman (berkas, form, selfie)? Status akan menjadi Dipinjam dan stok berkurang.')" 
+                                    @click="bukaSetujui('{{ route('dasbor.admin-fakultas.sarpras.inventaris.setujui', $inv) }}', 'Periksa kondisi barang & kelengkapan sebelum menyetujui. Status akan menjadi Dipinjam dan stok berkurang.', 'inventaris', {{ json_encode($inv) }})" 
                                     class="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#1E6B37] hover:bg-[#16522a] text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]"
                                 >
                                     Setujui
@@ -687,19 +710,70 @@
             </div>
         </div>
 
-        <!-- Modal Konfirmasi Persetujuan Sarpras (Ya / Tidak) -->
+        <!-- Modal Konfirmasi Persetujuan Sarpras (Ya / Tidak + Inspeksi Keluar / Override Jam) -->
         <div x-show="modalSetujui" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
-            <div @click.away="modalSetujui = false" class="bg-white rounded-3xl max-w-md w-full p-6 border border-[#C9C5BE] shadow-xl space-y-4">
-                <h3 class="text-base font-bold text-[#191919]">Konfirmasi Persetujuan Sarpras</h3>
-                <p class="text-xs text-neutral-600 leading-relaxed" x-text="pesanSetujui"></p>
-                <form :action="urlSetujui" method="POST" class="flex justify-end gap-2 pt-2">
+            <div @click.away="modalSetujui = false" class="bg-surface rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 border border-slate-warm shadow-xl space-y-4">
+                <h3 class="text-base font-bold text-carbon" x-text="jenisSetujui === 'inventaris' ? 'Inspeksi Keluar & Persetujuan Inventaris' : 'Konfirmasi Persetujuan Ruangan'"></h3>
+                <p class="text-xs text-carbon-body leading-relaxed" x-text="pesanSetujui"></p>
+                <form :action="urlSetujui" method="POST" class="space-y-4">
                     @csrf
-                    <button type="button" @click="modalSetujui = false" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-[#C9C5BE] text-xs font-semibold text-neutral-700 hover:bg-[#F0EDE8] transition-colors">
-                        Tidak
-                    </button>
-                    <button type="submit" class="min-h-[40px] px-5 py-1.5 rounded-xl bg-[#1E6B37] hover:bg-[#16522a] text-white text-xs font-bold transition-colors">
-                        Ya
-                    </button>
+                    <template x-if="jenisSetujui === 'inventaris'">
+                        <div class="space-y-3">
+                            <template x-for="item in inspeksiKeluarItems" :key="item.detail_id">
+                                <div class="p-3 rounded-xl bg-carrara/50 border border-slate-subtle space-y-2 text-xs">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="font-bold text-carbon" x-text="item.nama"></span>
+                                        <span class="font-mono text-carbon-muted tabular-nums" x-text="item.jumlah_pinjam + ' unit'"></span>
+                                    </div>
+                                    <div>
+                                        <label class="block text-[11px] font-semibold text-carbon-body mb-1">Kondisi Fisik Keluar</label>
+                                        <input type="text" :name="'kondisi_awal[' + item.detail_id + ']'" x-model="item.kondisi_awal" maxlength="255" class="w-full min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-warm bg-surface text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-milano">
+                                    </div>
+                                    <div x-show="item.kelengkapan.length > 0" class="pt-2 border-t border-slate-subtle space-y-1.5">
+                                        <span class="block text-[11px] font-semibold text-carbon-body">Checklist Kelengkapan Keluar</span>
+                                        <template x-for="k in item.kelengkapan" :key="k.id">
+                                            <div class="flex items-center justify-between gap-2">
+                                                <span class="text-[11px] text-carbon" x-text="k.nama + ' ×' + k.jumlah"></span>
+                                                <select :name="'kelengkapan_keluar[' + k.id + ']'" x-model="k.kondisi_keluar" class="min-h-[34px] px-2 text-[11px] rounded-lg border border-slate-warm bg-surface text-carbon focus:outline-none focus:ring-2 focus:ring-milano">
+                                                    <option value="baik">Baik &amp; Lengkap</option>
+                                                    <option value="kurang_lengkap">Kurang Lengkap</option>
+                                                    <option value="rusak_ringan">Rusak Ringan</option>
+                                                </select>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+                            <div>
+                                <label class="block text-xs font-semibold text-carbon-body mb-1">Catatan Serah Terima Keluar (Opsional)</label>
+                                <textarea name="catatan_serah_terima" x-model="catatanSetujuiKeluar" rows="2" maxlength="500" placeholder="Catat kondisi khusus barang/kelengkapan sebelum diserahkan..." class="w-full p-2.5 rounded-xl border border-slate-warm bg-surface text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-milano"></textarea>
+                            </div>
+                        </div>
+                    </template>
+                    <template x-if="jenisSetujui === 'ruangan'">
+                        <div class="space-y-3 text-xs">
+                            <div>
+                                <label class="block font-semibold text-carbon-body mb-1">Penyesuaian Jam Selesai (Opsional, Khusus Validator)</label>
+                                <input type="time" name="jam_selesai_override" x-model="jamSelesaiOverride" class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-warm bg-surface text-xs font-mono text-carbon focus:outline-none focus:ring-2 focus:ring-milano">
+                                <p class="text-[11px] text-carbon-muted mt-1">Batas normal ruangan sampai 18:00 WITA. Validator dapat melewati batas ini dengan konfirmasi peringatan.</p>
+                            </div>
+                            <div x-show="jamSelesaiOverride && jamSelesaiOverride > '18:00'" x-cloak class="p-3 rounded-xl bg-status-warning-bg border border-status-warning-border text-status-warning space-y-2">
+                                <p class="font-bold">Peringatan: Di luar batas waktu yang disarankan (melewati pukul 18.00 WITA).</p>
+                                <label class="flex items-start gap-2 cursor-pointer">
+                                    <input type="checkbox" name="lewati_batas_jam" value="1" x-model="lewatiBatasJamOverride" :required="jamSelesaiOverride && jamSelesaiOverride > '18:00'" class="mt-0.5 rounded border-slate-warm text-milano focus:ring-milano">
+                                    <span>Saya menyetujui jadwal di luar batas 18.00 WITA dengan pertimbangan khusus.</span>
+                                </label>
+                            </div>
+                        </div>
+                    </template>
+                    <div class="flex justify-end gap-2 pt-2 border-t border-slate-subtle">
+                        <button type="button" @click="modalSetujui = false" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-slate-warm text-xs font-semibold text-carbon-body hover:bg-carrara transition-colors">
+                            Tidak
+                        </button>
+                        <button type="submit" :disabled="jenisSetujui === 'ruangan' && jamSelesaiOverride && jamSelesaiOverride > '18:00' && !lewatiBatasJamOverride" class="min-h-[40px] px-5 py-1.5 rounded-xl bg-status-success hover:bg-status-success/90 text-surface text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                            Ya, Setujui
+                        </button>
+                    </div>
                 </form>
             </div>
         </div>

@@ -16,6 +16,7 @@ use App\Services\OrmawaService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -204,6 +205,8 @@ class OrmawaController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        Gate::authorize('kelola-ormawa');
+
         $daftarJenisDok = array_keys(OrmawaDokumen::daftarJenisDokumen());
         $daftarStatus = array_map(fn (StatusOrmawa $s) => $s->value, StatusOrmawa::cases());
 
@@ -248,6 +251,8 @@ class OrmawaController extends Controller
      */
     public function update(Request $request, Ormawa $ormawa): RedirectResponse
     {
+        Gate::authorize('kelola-ormawa');
+
         $daftarStatus = array_map(fn (StatusOrmawa $s) => $s->value, StatusOrmawa::cases());
 
         $validated = $request->validate([
@@ -284,6 +289,8 @@ class OrmawaController extends Controller
      */
     public function simpanDokumen(Request $request, Ormawa $ormawa): RedirectResponse
     {
+        Gate::authorize('kelola-ormawa');
+
         $daftarJenisDok = array_keys(OrmawaDokumen::daftarJenisDokumen());
 
         $validated = $request->validate([
@@ -315,6 +322,8 @@ class OrmawaController extends Controller
      */
     public function hapusDokumen(Request $request, Ormawa $ormawa, OrmawaDokumen $dokumen): RedirectResponse
     {
+        Gate::authorize('kelola-ormawa');
+
         if ((int) $dokumen->ormawa_id !== (int) $ormawa->id) {
             abort(404);
         }
@@ -339,6 +348,8 @@ class OrmawaController extends Controller
      */
     public function destroy(Request $request, Ormawa $ormawa): RedirectResponse
     {
+        Gate::authorize('kelola-ormawa');
+
         $jumlahDokumen = $ormawa->dokumen()->count();
 
         if ($jumlahDokumen > 0 || $ormawa->pengajuan_terakhir_id !== null) {

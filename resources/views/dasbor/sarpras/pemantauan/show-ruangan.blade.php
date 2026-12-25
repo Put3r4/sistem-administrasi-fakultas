@@ -106,6 +106,11 @@
                             <span class="text-neutral-500 block">Rentang Waktu &amp; Durasi</span>
                             <span class="font-bold text-[#191919] text-sm">{{ $peminjaman->labelRentang() }}</span>
                             <span class="font-semibold text-neutral-700 text-sm block">{{ $peminjaman->labelDurasi() }}</span>
+                            @if($peminjaman->lewati_batas_jam)
+                                <div class="mt-2 p-2.5 rounded-xl bg-status-warning-bg border border-status-warning-border text-status-warning text-xs font-medium">
+                                    <strong>Peringatan Jadwal Khusus:</strong> {{ $peminjaman->catatan_lewati_batas ?: 'Di luar batas waktu yang disarankan (melewati pukul 18.00 WITA).' }}
+                                </div>
+                            @endif
                         </div>
 
                         <div>

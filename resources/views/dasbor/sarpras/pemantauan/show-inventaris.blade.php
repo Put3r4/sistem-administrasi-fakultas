@@ -159,8 +159,11 @@
                                             @foreach($d->kelengkapan as $k)
                                                 <li>
                                                     + {{ $k->nama }} x{{ $k->jumlah }}
+                                                    @if($k->kondisi_keluar)
+                                                        <span class="text-carbon-muted">(Keluar: {{ \App\Models\KelengkapanPeminjamanInventaris::labelKondisiKeluar($k->kondisi_keluar) }})</span>
+                                                    @endif
                                                     @if($k->kondisi_kembali)
-                                                        <span class="font-semibold {{ $k->kondisi_kembali === 'kembali' ? 'text-green-700' : ($k->kondisi_kembali === 'rusak' ? 'text-amber-700' : 'text-red-700') }}">({{ ucfirst($k->kondisi_kembali) }})</span>
+                                                        <span class="font-semibold {{ $k->kondisi_kembali === 'kembali' ? 'text-status-success' : ($k->kondisi_kembali === 'rusak' ? 'text-status-warning' : 'text-milano') }}">(Kembali: {{ ucfirst($k->kondisi_kembali) }})</span>
                                                     @endif
                                                 </li>
                                             @endforeach

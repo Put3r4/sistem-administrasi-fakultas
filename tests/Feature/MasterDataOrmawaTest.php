@@ -93,7 +93,7 @@ class MasterDataOrmawaTest extends TestCase
     protected function lampirkanEmpatBerkasOrmawa(Pengajuan $pengajuan, User $pemohon, string $suffix = 'v1'): array
     {
         $berkasList = [];
-        foreach ($this->layananOrmawa->persyaratan as $syarat) {
+        foreach ($this->layananOrmawa->persyaratan()->where('is_active', true)->get() as $syarat) {
             $path = "berkas_privat/pengajuan/{$pengajuan->id}/{$syarat->kode_slot}/{$suffix}.pdf";
             Storage::disk('local')->put($path, "%PDF-1.4\nDummy {$syarat->kode_slot} {$suffix}");
 
@@ -251,7 +251,7 @@ class MasterDataOrmawaTest extends TestCase
         $transisi->setujui($pengajuan2, $this->adminFakultas);
 
         $ormawa = Ormawa::where('nama', 'Himpunan Mahasiswa Informatika (HIMATIF)')->firstOrFail();
-        $this->assertSame(1, Ormawa::count());
+        $this->assertSame(1, Ormawa::where('nama', 'Himpunan Mahasiswa Informatika (HIMATIF)')->count());
         $this->assertSame('2026/2027', $ormawa->periode_kepengurusan);
         $this->assertSame('Ketua Baru', $ormawa->nama_penanggung_jawab);
         $this->assertSame(8, OrmawaDokumen::where('ormawa_id', $ormawa->id)->count());
@@ -302,13 +302,13 @@ class MasterDataOrmawaTest extends TestCase
             $this->actingAs($nonAkses)->get(route('berkas.unduh', $dokumen->berkas_id))->assertForbidden();
         }
 
-        // Dekan & Wakil Dekan ditolak (403) untuk operasi tulis
+        // Wakil Dekan, Admin Fakultas, Dosen & Mahasiswa ditolak (403) untuk operasi tulis Master Data Ormawa (hanya Super Admin & Dekan)
         $payload = [
             'nama' => 'UKM Robotika FRS',
             'jenis' => 'UKM',
             'status' => StatusOrmawa::Aktif->value,
         ];
-        foreach ([$this->dekan, $this->wadek, $this->dosen, $this->mahasiswa] as $nonPengelola) {
+        foreach ([$this->adminFakultas, $this->wadek, $this->dosen, $this->mahasiswa] as $nonPengelola) {
             $this->actingAs($nonPengelola)->post(route('dasbor.super-admin.master-data.ormawa.store'), $payload)->assertForbidden();
             $this->actingAs($nonPengelola)->put(route('dasbor.super-admin.master-data.ormawa.update', $ormawa), $payload)->assertForbidden();
             $this->actingAs($nonPengelola)->delete(route('dasbor.super-admin.master-data.ormawa.destroy', $ormawa))->assertForbidden();
@@ -319,8 +319,8 @@ class MasterDataOrmawaTest extends TestCase
     {
         $fileAwal = UploadedFile::fake()->create('sk_ukm.pdf', 100, 'application/pdf');
 
-        // 1. Tambah oleh Admin Fakultas beserta dokumen awal
-        $this->actingAs($this->adminFakultas)
+        // 1. Tambah oleh Dekan beserta dokumen awal (hanya Super Admin & Dekan yang berwenang kelola Master Data Ormawa)
+        $this->actingAs($this->dekan)
             ->post(route('dasbor.super-admin.master-data.ormawa.store'), [
                 'nama' => 'UKM Riset & Inovasi FRS',
                 'jenis' => 'UKM',
@@ -379,8 +379,8 @@ class MasterDataOrmawaTest extends TestCase
             ->assertSessionHasErrors('ormawa');
         $this->assertDatabaseHas('ormawa', ['id' => $ormawa->id]);
 
-        // 4. Hapus dokumen terlebih dahulu -> catat riwayat hapus dokumen -> lalu hapus ormawa berhasil
-        $this->actingAs($this->adminFakultas)
+        // 4. Hapus dokumen terlebih dahulu (oleh Dekan) -> catat riwayat hapus dokumen -> lalu hapus ormawa berhasil
+        $this->actingAs($this->dekan)
             ->delete(route('dasbor.super-admin.master-data.ormawa.dokumen.destroy', [$ormawa, $dokumenAwal]))
             ->assertRedirect();
         $this->assertDatabaseMissing('ormawa_dokumen', ['id' => $dokumenAwal->id]);

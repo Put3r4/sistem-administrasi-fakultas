@@ -50,12 +50,12 @@
                             >
                             <span class="font-bold text-[#191919] text-base">Pinjam Ruangan</span>
                         </div>
-                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
-                            Maks 4 Jam
+                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-status-info-bg text-status-info border border-status-info-border">
+                            05.00–18.00 WITA
                         </span>
                     </div>
-                    <p class="text-xs text-neutral-600 leading-relaxed">
-                        Peminjaman Ruang Seminar Dekanat, Laboratorium Komputer Dasar, dan Laboratorium Lanjut FRS. Durasi maksimal 4 jam (240 menit) pada hari yang sama disertai alur foto selfie kamera web real-time.
+                    <p class="text-xs text-carbon-body leading-relaxed">
+                        Peminjaman Ruang Seminar Dekanat, Laboratorium Komputer Dasar, dan Laboratorium Lanjut FRS. Peminjaman diperbolehkan sejak pagi pukul 05.00 hingga maksimal pukul 18.00 WITA tanpa batas 4 jam, disertai alur foto selfie kamera web real-time.
                     </p>
                 </label>
 

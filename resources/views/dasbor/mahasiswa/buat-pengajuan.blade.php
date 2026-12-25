@@ -800,6 +800,56 @@
                                         </div>
                                         <input type="hidden" name="{{ $namaKolom }}" :value="nilai['{{ $namaKolom }}']">
                                         <p class="text-[11px] text-neutral-500">Masukkan 4 digit angka tahun mulai (contoh: 2026 untuk 2026/2027).</p>
+                                    @elseif(($layanan->slug === 'sk-ormawa' || $layanan->kode === 'sk-ormawa') && $namaKolom === 'nama_ormawa')
+                                        @php
+                                            $daftarOrmawaBaku = \App\Models\Ormawa::namaOrmawaBaku();
+                                            $nilaiOrmawaSaatIni = (string) ($nilaiAwal[$namaKolom] ?? '');
+                                            $pilihanOrmawaAwal = in_array($nilaiOrmawaSaatIni, $daftarOrmawaBaku, true)
+                                                ? $nilaiOrmawaSaatIni
+                                                : ($nilaiOrmawaSaatIni !== '' ? '__lainnya__' : '');
+                                        @endphp
+                                        <div
+                                            class="space-y-2"
+                                            x-data="{
+                                                pilihanBaku: @js($pilihanOrmawaAwal),
+                                                namaLainnya: @js($pilihanOrmawaAwal === '__lainnya__' ? $nilaiOrmawaSaatIni : ''),
+                                                pilihOrmawa() {
+                                                    if (this.pilihanBaku === '__lainnya__') {
+                                                        nilai['{{ $namaKolom }}'] = this.namaLainnya;
+                                                    } else {
+                                                        nilai['{{ $namaKolom }}'] = this.pilihanBaku;
+                                                    }
+                                                    ubahField('{{ $namaKolom }}');
+                                                }
+                                            }"
+                                        >
+                                            <select
+                                                x-model="pilihanBaku"
+                                                @change="pilihOrmawa()"
+                                                @blur="sentuhField('{{ $namaKolom }}')"
+                                                :aria-invalid="galat('{{ $namaKolom }}') ? 'true' : 'false'"
+                                                :class="galat('{{ $namaKolom }}') ? 'border-milano bg-milano-subtle/20' : 'border-slate-warm bg-surface'"
+                                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-milano focus:border-milano transition-all"
+                                            >
+                                                <option value="">-- Pilih Nama Organisasi Mahasiswa --</option>
+                                                @foreach($daftarOrmawaBaku as $namaBaku)
+                                                    <option value="{{ $namaBaku }}">{{ $namaBaku }}</option>
+                                                @endforeach
+                                                <option value="__lainnya__">Lainnya (Isi Nama Ormawa)</option>
+                                            </select>
+                                            <input
+                                                type="text"
+                                                x-show="pilihanBaku === '__lainnya__'"
+                                                x-cloak
+                                                x-model="namaLainnya"
+                                                @input="pilihOrmawa()"
+                                                @blur="sentuhField('{{ $namaKolom }}')"
+                                                placeholder="Ketik nama organisasi mahasiswa lainnya..."
+                                                class="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-slate-warm bg-surface text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-milano focus:border-milano transition-all"
+                                            >
+                                            <input type="hidden" name="{{ $namaKolom }}" :value="nilai['{{ $namaKolom }}']">
+                                            <p class="text-[11px] text-carbon-muted">Pilih nama baku organisasi mahasiswa agar identitas tersinkronisasi setelah SK kepengurusan diverifikasi.</p>
+                                        </div>
                                     @else
                                         <input 
                                             type="text" 
