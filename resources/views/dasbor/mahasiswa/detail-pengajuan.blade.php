@@ -453,6 +453,55 @@
             </div>
         @endif
 
+        @php
+            $dokKwitansiLayananMhs = $pengajuan->relationLoaded('dokumenKwitansi')
+                ? $pengajuan->dokumenKwitansi
+                : $pengajuan->dokumenKwitansi()->first();
+        @endphp
+        @if($dokKwitansiLayananMhs && $dokKwitansiLayananMhs->isSah())
+            <div class="bg-surface p-5 sm:p-6 rounded-2xl border border-status-success-border shadow-xs space-y-3">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-subtle pb-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <h2 class="text-base font-bold text-carbon">Kwitansi Pembayaran Resmi</h2>
+                        <x-badge status="sukses" label="Lunas & Ber-QR" ukuran="sm" />
+                    </div>
+                    <span class="text-xs font-mono font-bold text-status-success">{{ $dokKwitansiLayananMhs->nomor_surat }}</span>
+                </div>
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 text-xs">
+                    <div class="space-y-1 text-carbon-body">
+                        <p class="font-semibold text-carbon">{{ $dokKwitansiLayananMhs->labelJenisDokumen() }}</p>
+                        @if(($pengajuan->nominal_pembayaran ?? 0) > 0)
+                            <p>Nominal Terverifikasi: <strong class="text-carbon tabular-nums">Rp {{ number_format((int) $pengajuan->nominal_pembayaran, 0, ',', '.') }}</strong></p>
+                        @endif
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        <a
+                            href="{{ route('verifikasi', $dokKwitansiLayananMhs->token_qr) }}"
+                            target="_blank"
+                            class="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-warm text-xs font-semibold text-carbon hover:bg-carrara inline-flex items-center"
+                        >
+                            Cek QR Kwitansi
+                        </a>
+                        @if($dokKwitansiLayananMhs->punyaBerkasFisik())
+                            <a
+                                href="{{ route('dokumen.lihat', $dokKwitansiLayananMhs->id) }}"
+                                target="_blank"
+                                class="min-h-[40px] px-3.5 py-2 rounded-xl border border-status-info text-status-info text-xs font-semibold hover:bg-status-info-bg inline-flex items-center"
+                            >
+                                Lihat Kwitansi
+                            </a>
+                            <a
+                                href="{{ route('dokumen.unduh', $dokKwitansiLayananMhs->id) }}"
+                                class="min-h-[40px] px-4 py-2 rounded-xl bg-status-success text-surface text-xs font-bold hover:opacity-90 inline-flex items-center"
+                            >
+                                Unduh Kwitansi (PDF)
+                            </a>
+                        @endif
+                    </div>
+                </div>
+            </div>
+        @endif
+
         <!-- ================= SEKSI 3: DOKUMEN RESMI TERBIT (JIKA ADA) ================= -->
         @if($daftarDokumenSah->isNotEmpty())
             <div class="bg-white p-6 rounded-2xl border-2 border-[#1E6B37] shadow-sm space-y-4">

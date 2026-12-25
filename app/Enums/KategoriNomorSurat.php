@@ -65,6 +65,10 @@ enum KategoriNomorSurat: string
             self::Keuangan => [
                 KodeSurat::PA,
                 KodeSurat::SR,
+                KodeSurat::CT,
+                KodeSurat::REM,
+                KodeSurat::YUD,
+                KodeSurat::KWT,
             ],
         };
     }
@@ -91,7 +95,7 @@ enum KategoriNomorSurat: string
             self::Permohonan => 'Surat keterangan, pengantar, observasi, magang, cuti, izin penelitian/pengabdian, surat tugas, permohonan gedung luar (PP), izin kegiatan (PIK), dan Turnitin.',
             self::Peminjaman => 'Lembar disposisi peminjaman ruangan dan inventaris yang dikelola Fakultas (DISP).',
             self::Skl => 'Deret penomoran tersendiri untuk Surat Keterangan Lulus (SKL) mahasiswa yudisium.',
-            self::Keuangan => 'Kwitansi resmi pembayaran praktikum (PA), pembayaran skripsi (SR), dan pembayaran layanan fakultas.',
+            self::Keuangan => 'Kwitansi resmi pembayaran praktikum (PA), skripsi (SR), cuti akademik (CT), ujian remedial (REM), yudisium (YUD), dan layanan fakultas (KWT).',
         };
     }
 }

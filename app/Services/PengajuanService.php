@@ -672,7 +672,7 @@ class PengajuanService
 
                 $pengaturanSistem = app(PengaturanService::class);
                 $dataForm['nominal_bayar'] = $pengaturanSistem->biayaYudisium();
-                $dataForm['rekening_tujuan'] = $pengaturanSistem->rekeningFakultasTeks();
+                $dataForm['rekening_tujuan'] = $pengaturanSistem->rekeningYudisiumTeks();
             }
 
             // Validasi saling eksklusif Pembimbing / Penguji / Kaprodi / Sekprodi (PA dikecualikan)
@@ -962,8 +962,52 @@ class PengajuanService
                 $pengajuan->nomor_tiket = app(PenomoranService::class)->alokasiNomorTiket();
             }
 
+            // 6b. Bekukan nominal & rekening pembayaran pada pengajuan berbayar agar perubahan tarif tidak mengubah riwayat lama
+            $nominalPembayaranBeku = $pengajuan->nominal_pembayaran;
+            $pengaturanBayar = app(PengaturanService::class);
+            if ($layanan->kode === '15_16' || $layanan->slug === 'yudisium') {
+                $nominalYud = (int) ($dataFormNormalized['nominal_bayar'] ?? $pengaturanBayar->biayaYudisium());
+                $nominalPembayaranBeku = $nominalYud > 0 ? $nominalYud : $pengaturanBayar->biayaYudisium();
+                $snapshotData['pembayaran'] = array_merge(
+                    is_array($snapshotData['pembayaran'] ?? null) ? $snapshotData['pembayaran'] : [],
+                    [
+                        'nominal_bayar' => $nominalPembayaranBeku,
+                        'rekening_tujuan' => (string) ($dataFormNormalized['rekening_tujuan'] ?? $pengaturanBayar->rekeningYudisiumTeks()),
+                        'sumber_dana' => 'Yudisium',
+                        'tarif_beku' => true,
+                    ]
+                );
+            } elseif ($this->adalahLayananRemedial($layanan)) {
+                $nominalRem = (int) ($dataFormNormalized['nominal_bayar'] ?? 0);
+                if ($nominalRem > 0) {
+                    $nominalPembayaranBeku = $nominalRem;
+                }
+                $snapshotData['pembayaran'] = array_merge(
+                    is_array($snapshotData['pembayaran'] ?? null) ? $snapshotData['pembayaran'] : [],
+                    [
+                        'nominal_bayar' => $nominalRem,
+                        'tarif_per_sks' => (int) ($dataFormNormalized['biaya_per_sks'] ?? $pengaturanBayar->biayaRemedialPerSks()),
+                        'total_sks' => (int) ($dataFormNormalized['total_sks'] ?? 0),
+                        'rekening_tujuan' => (string) ($dataFormNormalized['rekening_tujuan'] ?? $pengaturanBayar->rekeningRemedialTeks()),
+                        'sumber_dana' => 'Ujian Remedial',
+                        'tarif_beku' => true,
+                    ]
+                );
+            } elseif ($layanan->kode === '10' || $layanan->slug === 'cuti-akademik') {
+                $snapshotData['pembayaran'] = array_merge(
+                    is_array($snapshotData['pembayaran'] ?? null) ? $snapshotData['pembayaran'] : [],
+                    [
+                        'rekening_tujuan' => $pengaturanBayar->rekeningCutiTeks(),
+                        'sumber_dana' => 'Cuti Akademik (25% SPP)',
+                    ]
+                );
+            }
+
             // 7. Update Model Pengajuan
             $pengajuan->snapshot_data = $snapshotData;
+            if ($nominalPembayaranBeku !== null && $nominalPembayaranBeku > 0) {
+                $pengajuan->nominal_pembayaran = $nominalPembayaranBeku;
+            }
             $pengajuan->status = StatusPengajuan::Diajukan;
             $pengajuan->langkah_saat_ini = 'verifikasi_admin';
             $pengajuan->diproses_oleh = null;

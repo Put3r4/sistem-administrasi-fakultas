@@ -640,6 +640,9 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::get('/dasbor/admin-fakultas/dokumen-terbit', [DokumenController::class, 'indexAdmin'])->name('dasbor.admin-fakultas.dokumen-terbit');
 
     Route::get('/dasbor/admin-fakultas/pembayaran', [PembayaranAdminController::class, 'index'])->name('dasbor.admin-fakultas.pembayaran');
+    Route::put('/dasbor/admin-fakultas/pembayaran/pengaturan', [PembayaranAdminController::class, 'simpanPengaturan'])->name('dasbor.admin-fakultas.pembayaran.pengaturan.simpan');
+    Route::post('/dasbor/admin-fakultas/pembayaran/pengaturan/praktikum-item', [PembayaranAdminController::class, 'simpanItemPraktikum'])->name('dasbor.admin-fakultas.pembayaran.pengaturan.praktikum-item.simpan');
+    Route::delete('/dasbor/admin-fakultas/pembayaran/pengaturan/praktikum-item/{item}', [PembayaranAdminController::class, 'hapusItemPraktikum'])->name('dasbor.admin-fakultas.pembayaran.pengaturan.praktikum-item.hapus');
     Route::get('/dasbor/admin-fakultas/pembayaran/ekspor', [PembayaranAdminController::class, 'ekspor'])->name('dasbor.admin-fakultas.pembayaran.ekspor');
     Route::post('/dasbor/admin-fakultas/pembayaran/{pengajuan}/verifikasi', [PembayaranAdminController::class, 'verifikasi'])->name('dasbor.admin-fakultas.pembayaran.verifikasi');
     Route::post('/dasbor/admin-fakultas/pembayaran/{pengajuan}/nominal', [PembayaranAdminController::class, 'perbaruiNominal'])->name('dasbor.admin-fakultas.pembayaran.nominal');
@@ -651,6 +654,9 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
         ->middleware('can:lihat-rekap-tagihan');
     Route::get('/dasbor/tagihan/ekspor', [TagihanAdminController::class, 'ekspor'])
         ->name('dasbor.tagihan.ekspor')
+        ->middleware('can:lihat-rekap-tagihan');
+    Route::get('/dasbor/tagihan/ekspor-pembayaran', [TagihanAdminController::class, 'eksporPembayaranTerpadu'])
+        ->name('dasbor.tagihan.ekspor-pembayaran')
         ->middleware('can:lihat-rekap-tagihan');
     Route::get('/dasbor/tagihan/buat', [TagihanAdminController::class, 'create'])
         ->name('dasbor.tagihan.create')

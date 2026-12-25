@@ -2,16 +2,21 @@
 
 namespace App\Services;
 
+use App\Enums\KodeSurat;
+use App\Enums\StatusDokumen;
 use App\Enums\StatusPersyaratan;
 use App\Models\AuditLog;
 use App\Models\Berkas;
 use App\Models\LinimasaPengajuan;
 use App\Models\Pengajuan;
+use App\Models\PeriodeAkademik;
 use App\Models\PersyaratanLayanan;
 use App\Models\StatusPersyaratanPengajuan;
 use App\Models\User;
 use App\Support\LencanaMenu;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -46,6 +51,8 @@ class PembayaranLayananService
             ->with([
                 'user.profilMahasiswa.prodi',
                 'layanan',
+                'periode',
+                'dokumenKwitansi',
                 'berkas.persyaratan',
                 'statusPersyaratan.persyaratan',
                 'statusPersyaratan.verifikator',
@@ -106,9 +113,82 @@ class PembayaranLayananService
                 $sp->whereHas('persyaratan', fn (Builder $p) => $p->where('kode_slot', 'like', '%bayar%'))
                     ->where('status', StatusPersyaratan::Ditolak->value);
             });
+        } elseif ($statusFilter === 'piutang') {
+            $query->whereDoesntHave('statusPersyaratan', function (Builder $sp): void {
+                $sp->whereHas('persyaratan', fn (Builder $p) => $p->where('kode_slot', 'like', '%bayar%'))
+                    ->where('status', StatusPersyaratan::Sesuai->value);
+            });
+        }
+
+        $periodeId = $filter['periode_id'] ?? null;
+        if (filled($periodeId) && (string) $periodeId !== 'semua' && ctype_digit((string) $periodeId)) {
+            $periode = PeriodeAkademik::find((int) $periodeId);
+            if ($periode) {
+                $query->where(function (Builder $q) use ($periode): void {
+                    $q->where('periode_id', $periode->id)
+                        ->orWhere(function (Builder $fallback) use ($periode): void {
+                            $fallback->whereNull('periode_id');
+                            if ($periode->tanggal_mulai && $periode->tanggal_selesai) {
+                                $fallback->whereBetween('created_at', [
+                                    $periode->tanggal_mulai->copy()->startOfDay(),
+                                    $periode->tanggal_selesai->copy()->endOfDay(),
+                                ]);
+                            } elseif ($periode->tahun_mulai && $periode->tahun_selesai) {
+                                $polaTahun = "{$periode->tahun_mulai}/{$periode->tahun_selesai}";
+                                $fallback->where('snapshot_data', 'like', "%{$polaTahun}%");
+                            }
+                        });
+                });
+            }
+        }
+
+        $tahunAkademik = trim((string) ($filter['tahun_akademik'] ?? ''));
+        if ($tahunAkademik !== '' && $tahunAkademik !== 'semua') {
+            $bagian = explode('/', $tahunAkademik);
+            $tahunMulai = isset($bagian[0]) && ctype_digit($bagian[0]) ? (int) $bagian[0] : null;
+            $tahunSelesai = isset($bagian[1]) && ctype_digit($bagian[1]) ? (int) $bagian[1] : null;
+
+            $query->where(function (Builder $q) use ($tahunAkademik, $tahunMulai, $tahunSelesai): void {
+                if ($tahunMulai !== null && $tahunSelesai !== null) {
+                    $q->whereHas('periode', function (Builder $p) use ($tahunMulai, $tahunSelesai): void {
+                        $p->where('tahun_mulai', $tahunMulai)->where('tahun_selesai', $tahunSelesai);
+                    })->orWhere('snapshot_data', 'like', "%{$tahunAkademik}%");
+                } else {
+                    $q->where('snapshot_data', 'like', "%{$tahunAkademik}%");
+                }
+            });
+        }
+
+        $tanggalMulai = $this->parseTanggalFilter($filter['tanggal_mulai'] ?? null);
+        $tanggalSelesai = $this->parseTanggalFilter($filter['tanggal_selesai'] ?? null);
+        if ($tanggalMulai !== null && $tanggalSelesai !== null && $tanggalMulai > $tanggalSelesai) {
+            [$tanggalMulai, $tanggalSelesai] = [$tanggalSelesai, $tanggalMulai];
+        }
+        if ($tanggalMulai !== null) {
+            $query->where('created_at', '>=', Carbon::parse($tanggalMulai, 'Asia/Makassar')->startOfDay()->utc());
+        }
+        if ($tanggalSelesai !== null) {
+            $query->where('created_at', '<=', Carbon::parse($tanggalSelesai, 'Asia/Makassar')->endOfDay()->utc());
         }
 
         return $query;
+    }
+
+    /**
+     * Validasi format tanggal filter YYYY-MM-DD.
+     */
+    protected function parseTanggalFilter(mixed $nilai): ?string
+    {
+        $teks = trim((string) ($nilai ?? ''));
+        if ($teks === '' || preg_match('/^\d{4}-\d{2}-\d{2}$/', $teks) !== 1) {
+            return null;
+        }
+
+        try {
+            return Carbon::createFromFormat('Y-m-d', $teks)->format('Y-m-d');
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -319,6 +399,95 @@ class PembayaranLayananService
     }
 
     /**
+     * Tentukan kode klasifikasi surat kwitansi (kategori Keuangan) berdasarkan jenis layanan.
+     */
+    public function kodeSuratKwitansi(Pengajuan $pengajuan): KodeSurat
+    {
+        $kode = $pengajuan->layanan?->kode;
+        $slug = $pengajuan->layanan?->slug;
+
+        if ($kode === '10' || $slug === 'cuti-akademik') {
+            return KodeSurat::CT;
+        }
+
+        if ($kode === '17_18' || $slug === 'remedial') {
+            return KodeSurat::REM;
+        }
+
+        if ($kode === '15_16' || $slug === 'yudisium') {
+            return KodeSurat::YUD;
+        }
+
+        return KodeSurat::KWT;
+    }
+
+    /**
+     * Ambil tarif remedial per SKS yang terbekukan pada snapshot pengajuan (agar perubahan tarif tidak mengubah riwayat lama).
+     */
+    public function tarifPerSksRemedial(Pengajuan $pengajuan): int
+    {
+        $snapshot = is_array($pengajuan->snapshot_data) ? $pengajuan->snapshot_data : [];
+        $tarifSnap = (int) ($snapshot['pembayaran']['tarif_per_sks'] ?? $snapshot['data_form']['biaya_per_sks'] ?? 0);
+        if ($tarifSnap > 0) {
+            return $tarifSnap;
+        }
+
+        $totalSks = $this->totalSksRemedial($pengajuan);
+        $nominal = $this->nominalPembayaran($pengajuan);
+        if ($totalSks > 0 && $nominal > 0) {
+            return (int) round($nominal / $totalSks);
+        }
+
+        return app(PengaturanService::class)->biayaRemedialPerSks();
+    }
+
+    /**
+     * Hitung ringkasan piutang / dana belum dibayar (Menunggu Validasi + Ditolak/Perlu Revisi) untuk pembayaran layanan.
+     *
+     * @param  Collection<int, Pengajuan>|null  $semuaPengajuan
+     * @return array{nominal: int, jumlah: int, menunggu_count: int, ditolak_count: int, tanpa_nominal_count: int}
+     */
+    public function hitungPiutangLayanan(?Collection $semuaPengajuan = null): array
+    {
+        $koleksi = $semuaPengajuan ?? $this->queryDasar()->get();
+
+        $nominalPiutang = 0;
+        $jumlahPiutang = 0;
+        $menungguCount = 0;
+        $ditolakCount = 0;
+        $tanpaNominalCount = 0;
+
+        foreach ($koleksi as $pengajuan) {
+            $status = $this->statusBayar($pengajuan);
+            if ($status === 'lunas') {
+                continue;
+            }
+
+            $jumlahPiutang++;
+            if ($status === 'ditolak') {
+                $ditolakCount++;
+            } else {
+                $menungguCount++;
+            }
+
+            $nominal = $this->nominalPembayaran($pengajuan);
+            if ($nominal > 0) {
+                $nominalPiutang += $nominal;
+            } else {
+                $tanpaNominalCount++;
+            }
+        }
+
+        return [
+            'nominal' => $nominalPiutang,
+            'jumlah' => $jumlahPiutang,
+            'menunggu_count' => $menungguCount,
+            'ditolak_count' => $ditolakCount,
+            'tanpa_nominal_count' => $tanpaNominalCount,
+        ];
+    }
+
+    /**
      * Ambil total SKS untuk layanan remedial jika tersedia.
      */
     public function totalSksRemedial(Pengajuan $pengajuan): int
@@ -342,8 +511,11 @@ class PembayaranLayananService
 
         $kode = $pengajuan->layanan?->kode;
         $slug = $pengajuan->layanan?->slug;
+        if ($kode === '10' || $slug === 'cuti-akademik') {
+            return app(PengaturanService::class)->rekeningCutiTeks();
+        }
         if ($kode === '15_16' || $slug === 'yudisium') {
-            return app(PengaturanService::class)->rekeningFakultasTeks();
+            return app(PengaturanService::class)->rekeningYudisiumTeks();
         }
         if ($kode === '17_18' || $slug === 'remedial') {
             return app(PengaturanService::class)->rekeningRemedialTeks();
@@ -487,6 +659,10 @@ class PembayaranLayananService
             );
         });
 
+        if ($nominalFinal > 0) {
+            app(PenerbitanService::class)->terbitkanKwitansiLayanan($pengajuan->fresh(), $pelaku);
+        }
+
         LencanaMenu::bersihkanStafAdministrasi();
 
         return $nominalFinal;
@@ -570,5 +746,26 @@ class PembayaranLayananService
                 $pelaku
             );
         });
+
+        if ($nominalBaru > 0) {
+            $pengajuanSegar = $pengajuan->fresh(['dokumenKwitansi']);
+            if ($pengajuanSegar) {
+                $kwitansiLama = $pengajuanSegar->dokumenKwitansi;
+                $penerbitan = app(PenerbitanService::class);
+                if (! $kwitansiLama || ! $kwitansiLama->isSah()) {
+                    $penerbitan->terbitkanKwitansiLayanan($pengajuanSegar, $pelaku);
+                } elseif ($nominalBaru !== $nominalLama) {
+                    $kwitansiLama->update([
+                        'status' => StatusDokumen::Dibatalkan,
+                        'dibatalkan_oleh' => $pelaku->id,
+                        'dibatalkan_pada' => now(),
+                        'alasan_pembatalan' => 'Diganti otomatis karena koreksi nominal pembayaran dari Rp '
+                            .number_format($nominalLama, 0, ',', '.').' menjadi Rp '
+                            .number_format($nominalBaru, 0, ',', '.').'.',
+                    ]);
+                    $penerbitan->terbitkanKwitansiLayanan($pengajuanSegar, $pelaku, $kwitansiLama);
+                }
+            }
+        }
     }
 }

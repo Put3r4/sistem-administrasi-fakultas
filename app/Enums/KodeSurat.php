@@ -20,6 +20,9 @@ enum KodeSurat: string
     case PA = 'PA';
     case SR = 'SR';
     case CT = 'CT';
+    case REM = 'REM';
+    case YUD = 'YUD';
+    case KWT = 'KWT';
     case SPY = 'SPY';
     case FRM = 'FRM';
 
@@ -45,6 +48,9 @@ enum KodeSurat: string
             self::PA => 'Kwitansi Pembayaran Praktikum (PA)',
             self::SR => 'Kwitansi Pembayaran Skripsi (SR)',
             self::CT => 'Kwitansi Pembayaran Cuti Akademik (CT)',
+            self::REM => 'Kwitansi Pembayaran Ujian Remedial (REM)',
+            self::YUD => 'Kwitansi Pembayaran Yudisium (YUD)',
+            self::KWT => 'Kwitansi Pembayaran Layanan (KWT)',
             self::SPY => 'Surat Persetujuan Yudisium (SPY)',
             self::FRM => 'Formulir Pendaftaran Remedial (FRM)',
         };
@@ -58,7 +64,7 @@ enum KodeSurat: string
         return match ($this) {
             self::DISP => KategoriNomorSurat::Peminjaman,
             self::SKL => KategoriNomorSurat::Skl,
-            self::PA, self::SR, self::CT => KategoriNomorSurat::Keuangan,
+            self::PA, self::SR, self::CT, self::REM, self::YUD, self::KWT => KategoriNomorSurat::Keuangan,
             default => KategoriNomorSurat::Permohonan,
         };
     }

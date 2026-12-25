@@ -301,6 +301,44 @@ class VerifikasiPublikController extends Controller
                         'token' => $dokumen->token_qr,
                     ];
                 }
+                // C2. Dokumen Kwitansi Pembayaran Layanan Administrasi (Cuti, Remedial, Yudisium, dst.)
+                elseif ($dokumen->isKwitansiLayanan()) {
+                    $pengajuanKw = $dokumen->pengajuan;
+                    $pengajuanKw?->loadMissing(['layanan', 'user.profilMahasiswa.prodi']);
+                    $snapshotPemohonKw = is_array($pengajuanKw?->snapshot_data['pemohon'] ?? null)
+                        ? $pengajuanKw->snapshot_data['pemohon']
+                        : [];
+                    $namaAsli = (string) ($snapshotPemohonKw['nama'] ?? $pengajuanKw?->user?->nama ?? $pengajuanKw?->user?->name ?? 'Mahasiswa FRS');
+                    $identitasAsli = (string) ($snapshotPemohonKw['nim'] ?? $pengajuanKw?->user?->profilMahasiswa?->nim ?? '-');
+                    $prodiAsli = (string) ($snapshotPemohonKw['prodi'] ?? $pengajuanKw?->user?->profilMahasiswa?->prodi?->nama ?? $namaFakultas);
+                    $sumberDana = (string) ($penandatanganSnapshot['sumber_dana'] ?? $pengajuanKw?->layanan?->nama ?? 'Layanan Administrasi');
+                    $nominalKw = (int) ($penandatanganSnapshot['nominal_total'] ?? $pengajuanKw?->nominal_pembayaran ?? 0);
+                    $nominalFormatted = 'Rp '.number_format($nominalKw, 0, ',', '.');
+                    $perihalKw = (string) ($penandatanganSnapshot['untuk_pembayaran'] ?? "Pembayaran {$sumberDana}");
+
+                    $hasil = [
+                        'status' => 'sah',
+                        'status_badge' => 'KWITANSI RESMI & SAH',
+                        'waktu_verifikasi' => now()->setTimezone('Asia/Makassar')->format('d/m/Y H:i:s').' WITA',
+                        'nomor_dokumen' => $dokumen->nomor_surat,
+                        'jenis_dokumen' => "Kwitansi Pembayaran {$sumberDana}",
+                        'perihal' => $perihalKw,
+                        'tanggal_terbit' => $dokumen->diterbitkan_pada ? $dokumen->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y') : '-',
+                        'pemohon' => [
+                            'nama' => $this->samarkanNama($namaAsli),
+                            'nim' => $this->samarkanNim($identitasAsli),
+                            'prodi' => $prodiAsli,
+                        ],
+                        'nominal_pembayaran' => $nominalFormatted,
+                        'rincian_tagihan' => $perihalKw,
+                        'penandatangan' => $penandatanganSnapshot['penerima_tetap'] ?? $namaFakultas,
+                        'jabatan' => 'Penerbit: '.($penandatanganSnapshot['nama'] ?? 'Admin Fakultas'),
+                        'keterangan_penerbit' => 'Kwitansi pembayaran layanan sah secara elektronik melalui Sistem Informasi Administrasi Terpadu FRS UTS.',
+                        'hash_potongan' => substr($dokumen->hash_sha256, 0, 16).'...',
+                        'hash_lengkap' => $dokumen->hash_sha256,
+                        'token' => $dokumen->token_qr,
+                    ];
+                }
                 // D. Surat Persetujuan Yudisium (QR terpisah PA & Kaprodi, atau format lama QR PA + TTD basah Kaprodi)
                 elseif (in_array($penandatanganSnapshot['mode'] ?? '', ['qr_pa_dan_qr_kaprodi', 'qr_pa_dan_ttd_basah_kaprodi', 'ttd_basah_cetak'], true)) {
                     $pengajuanYudisium = $dokumen->pengajuan;

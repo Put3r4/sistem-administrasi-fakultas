@@ -12,6 +12,8 @@ use App\Models\Prodi;
 use App\Models\ProfilMahasiswa;
 use App\Models\Tagihan;
 use App\Models\TagihanMahasiswa;
+use App\Services\PembayaranEksporService;
+use App\Services\PembayaranLayananService;
 use App\Services\PengaturanService;
 use App\Services\TagihanEksporService;
 use App\Services\TagihanService;
@@ -27,6 +29,7 @@ class TagihanAdminController extends Controller
     public function __construct(
         protected TagihanService $tagihanService,
         protected PengaturanService $pengaturanService,
+        protected PembayaranLayananService $pembayaranLayananService,
     ) {}
 
     /**
@@ -47,11 +50,77 @@ class TagihanAdminController extends Controller
         ];
 
         $tab = $request->input('tab', 'ringkasan');
-        if (! in_array($tab, ['ringkasan', 'daftar'], true)) {
+        if (! in_array($tab, ['ringkasan', 'daftar', 'pembayaran'], true)) {
             $tab = 'ringkasan';
         }
 
         $statistik = $this->tagihanService->hitungStatistik($filter);
+
+        // Rekapan Pembayaran Layanan (Cuti, Remedial & Yudisium) agar seluruh pembayaran & kwitansi mahasiswa terangkum di menu Tagihan
+        $layananFilter = (string) $request->input('layanan', 'semua');
+        if (! in_array($layananFilter, ['semua', 'cuti', 'remedial', 'yudisium', 'aktif_kembali'], true)) {
+            $layananFilter = 'semua';
+        }
+        $statusBayarLayananFilter = (string) $request->input('status_bayar', 'semua');
+        if (! in_array($statusBayarLayananFilter, ['semua', 'lunas', 'menunggu', 'ditolak', 'piutang'], true)) {
+            $statusBayarLayananFilter = 'semua';
+        }
+        $tanggalMulai = trim((string) $request->input('tanggal_mulai', ''));
+        $tanggalSelesai = trim((string) $request->input('tanggal_selesai', ''));
+
+        $queryLayananBayar = $this->pembayaranLayananService->queryDasar();
+        $this->pembayaranLayananService->terapkanFilter($queryLayananBayar, [
+            'q' => (string) $request->input('q', ''),
+            'layanan' => $layananFilter,
+            'status' => $statusBayarLayananFilter,
+            'periode_id' => $filter['periode_id'],
+            'tanggal_mulai' => $tanggalMulai,
+            'tanggal_selesai' => $tanggalSelesai,
+        ]);
+
+        if ($filter['prodi_id'] !== 'semua' && filled($filter['prodi_id'])) {
+            $prodiIdFilter = (int) $filter['prodi_id'];
+            $queryLayananBayar->whereHas('user.profilMahasiswa', fn ($q) => $q->where('prodi_id', $prodiIdFilter));
+        }
+        if ($filter['angkatan'] !== 'semua' && filled($filter['angkatan'])) {
+            $angkatanFilter = (string) $filter['angkatan'];
+            $queryLayananBayar->whereHas('user.profilMahasiswa', fn ($q) => $q->where('angkatan', $angkatanFilter));
+        }
+
+        $semuaLayananTersaring = (clone $queryLayananBayar)->get();
+        $piutangLayanan = $this->pembayaranLayananService->hitungPiutangLayanan($semuaLayananTersaring);
+        $lunasLayanan = $semuaLayananTersaring->filter(
+            fn ($p): bool => $this->pembayaranLayananService->statusBayar($p) === 'lunas'
+        );
+        $rekapPembayaranLayanan = [
+            'total_count' => $semuaLayananTersaring->count(),
+            'lunas_count' => $lunasLayanan->count(),
+            'menunggu_count' => $piutangLayanan['menunggu_count'],
+            'ditolak_count' => $piutangLayanan['ditolak_count'],
+            'dana_masuk' => (int) $lunasLayanan->sum(fn ($p): int => $this->pembayaranLayananService->nominalPembayaran($p)),
+            'piutang_nominal' => $piutangLayanan['nominal'],
+        ];
+
+        $daftarPembayaranLayanan = $queryLayananBayar->latest()->paginate(15, ['*'], 'hal_layanan')->withQueryString();
+
+        $daftarKwitansiTagihan = TagihanMahasiswa::query()
+            ->with(['tagihan.periode', 'tagihanProdi.prodi', 'user.profilMahasiswa.prodi', 'dokumen'])
+            ->where('status', '!=', StatusTagihanMahasiswa::Dibatalkan->value)
+            ->when($filter['kategori'] !== 'semua' && filled($filter['kategori']), fn ($q) => $q->whereHas('tagihan', fn ($tq) => $tq->where('kategori', $filter['kategori'])))
+            ->when($filter['periode_id'] !== 'semua' && filled($filter['periode_id']), fn ($q) => $q->whereHas('tagihan', fn ($tq) => $tq->where('periode_akademik_id', (int) $filter['periode_id'])))
+            ->when($filter['prodi_id'] !== 'semua' && filled($filter['prodi_id']), fn ($q) => $q->whereHas('tagihanProdi', fn ($tp) => $tp->where('prodi_id', (int) $filter['prodi_id'])))
+            ->when($filter['angkatan'] !== 'semua' && filled($filter['angkatan']), fn ($q) => $q->whereHas('user.profilMahasiswa', fn ($m) => $m->where('angkatan', (string) $filter['angkatan'])))
+            ->when($request->filled('q'), function ($q) use ($request): void {
+                $cari = trim((string) $request->input('q'));
+                $q->whereHas('user', function ($u) use ($cari): void {
+                    $u->where('nama', 'like', "%{$cari}%")
+                        ->orWhereHas('profilMahasiswa', fn ($m) => $m->where('nim', 'like', "%{$cari}%"));
+                });
+            })
+            ->orderByDesc('diverifikasi_pada')
+            ->orderByDesc('id')
+            ->paginate(15, ['*'], 'hal_tagihan_rekap')
+            ->withQueryString();
 
         $queryDaftar = Tagihan::query()
             ->with(['periode', 'tagihanProdi.prodi', 'dibuatOleh'])
@@ -82,6 +151,11 @@ class TagihanAdminController extends Controller
         $daftarTagihan = $queryDaftar->latest('id')->paginate(12)->withQueryString();
 
         $daftarPeriode = PeriodeAkademik::query()->orderByDesc('tahun_mulai')->orderByDesc('id')->get();
+        $daftarTahunAkademik = $daftarPeriode
+            ->map(fn (PeriodeAkademik $p): string => "{$p->tahun_mulai}/{$p->tahun_selesai}")
+            ->filter(fn (string $v): bool => $v !== '/')
+            ->unique()
+            ->values();
         $daftarProdi = Prodi::query()->orderBy('nama')->get();
         $daftarAngkatan = ProfilMahasiswa::query()->select('angkatan')->distinct()->orderByDesc('angkatan')->pluck('angkatan');
         $pilihanTagihan = Tagihan::query()->select('id', 'judul', 'kategori')->latest('id')->get();
@@ -90,12 +164,53 @@ class TagihanAdminController extends Controller
             'tab' => $tab,
             'filter' => $filter,
             'statistik' => $statistik,
+            'rekapPembayaranLayanan' => $rekapPembayaranLayanan,
+            'daftarPembayaranLayanan' => $daftarPembayaranLayanan,
+            'daftarKwitansiTagihan' => $daftarKwitansiTagihan,
+            'pembayaranLayananService' => $this->pembayaranLayananService,
+            'layananFilter' => $layananFilter,
+            'statusBayarLayananFilter' => $statusBayarLayananFilter,
+            'tanggalMulai' => $tanggalMulai,
+            'tanggalSelesai' => $tanggalSelesai,
             'daftarTagihan' => $daftarTagihan,
             'daftarPeriode' => $daftarPeriode,
+            'daftarTahunAkademik' => $daftarTahunAkademik,
             'daftarProdi' => $daftarProdi,
             'daftarAngkatan' => $daftarAngkatan,
             'pilihanTagihan' => $pilihanTagihan,
             'bisaKelola' => Gate::allows('kelola-tagihan'),
+        ]);
+    }
+
+    /**
+     * Unduh rekapitulasi pembayaran terpadu (Tagihan + Layanan Administrasi) dalam format Excel (.xlsx)
+     * dengan filter kategori, tahun ajaran/periode, rentang tanggal, dan status.
+     */
+    public function eksporPembayaranTerpadu(Request $request, PembayaranEksporService $eksporService): Response
+    {
+        Gate::authorize('lihat-rekap-tagihan');
+
+        $scope = (string) ($request->input('scope') ?? $request->input('kategori') ?? PembayaranEksporService::SCOPE_SEMUA);
+        $binary = $eksporService->eksporXlsx(
+            user: $request->user(),
+            scope: $scope,
+            filter: [
+                'q' => $request->input('q'),
+                'status' => $request->input('status', 'semua'),
+                'layanan' => $request->input('layanan', 'semua'),
+                'periode_id' => $request->input('periode_id', 'semua'),
+                'tahun_akademik' => $request->input('tahun_akademik', 'semua'),
+                'tanggal_mulai' => $request->input('tanggal_mulai'),
+                'tanggal_selesai' => $request->input('tanggal_selesai'),
+            ],
+        );
+
+        $namaFile = 'rekap-pembayaran-terpadu-'.$scope.'-'.now('Asia/Makassar')->format('Ymd-His').'.xlsx';
+
+        return response($binary, 200, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => 'attachment; filename="'.$namaFile.'"',
+            'Cache-Control' => 'no-store, no-cache, must-revalidate',
         ]);
     }
 
@@ -160,6 +275,7 @@ class TagihanAdminController extends Controller
             ->values();
 
         $rekeningFakultas = $this->pengaturanService->rekeningFakultas();
+        $biayaSkripsiDefault = $this->pengaturanService->biayaSkripsiDefault();
 
         return view('dasbor.tagihan.buat', [
             'daftarProdi' => $daftarProdi,
@@ -167,6 +283,7 @@ class TagihanAdminController extends Controller
             'daftarAngkatan' => $daftarAngkatan,
             'angkatanPerProdi' => $angkatanPerProdi,
             'rekeningFakultas' => $rekeningFakultas,
+            'biayaSkripsiDefault' => $biayaSkripsiDefault,
             'daftarKategori' => KategoriTagihan::cases(),
         ]);
     }

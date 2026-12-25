@@ -53,14 +53,24 @@
             judul="Master Data Tagihan (Praktikum & Skripsi)"
         >
             <x-slot:aksi>
-                @if(Route::has('dasbor.tagihan.index') && auth()->user()?->can('lihat-rekap-tagihan'))
-                    <a
-                        href="{{ route('dasbor.tagihan.index') }}"
-                        class="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8] text-xs font-semibold text-[#191919] transition-colors"
-                    >
-                        <span>Buka Menu Tagihan</span>
-                    </a>
-                @endif
+                <div class="flex flex-wrap items-center gap-2">
+                    @if(auth()->user()?->punyaPeran([\App\Enums\PeranKode::SuperAdmin, \App\Enums\PeranKode::AdminFakultas]))
+                        <a
+                            href="{{ route('dasbor.admin-fakultas.pembayaran', ['sumber' => 'pengaturan']) }}"
+                            class="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-milano hover:bg-milano-hover text-surface text-xs font-semibold transition-colors"
+                        >
+                            <span>Atur Semua Biaya &amp; Rekening</span>
+                        </a>
+                    @endif
+                    @if(Route::has('dasbor.tagihan.index') && auth()->user()?->can('lihat-rekap-tagihan'))
+                        <a
+                            href="{{ route('dasbor.tagihan.index') }}"
+                            class="min-h-[44px] inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-warm bg-surface hover:bg-carrara text-xs font-semibold text-carbon transition-colors"
+                        >
+                            <span>Buka Menu Tagihan</span>
+                        </a>
+                    @endif
+                </div>
             </x-slot:aksi>
         </x-judul-halaman>
 

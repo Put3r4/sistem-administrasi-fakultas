@@ -35,8 +35,15 @@ class PengaturanService
         'rekening_fakultas_nomor' => '161-00-0766375-5',
         'rekening_fakultas_atas_nama' => 'Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa',
         'yudisium_biaya' => '500000',
+        'yudisium_rekening_bank' => '',
+        'yudisium_rekening_nomor' => '',
+        'yudisium_rekening_atas_nama' => '',
         'yudisium_keterangan_pembayaran' => 'Bukti struk pembayaran yudisium yang diverifikasi melalui Pencatatan & Verifikasi Pembayaran Layanan.',
         'cuti_biaya' => '500000',
+        'cuti_rekening_bank' => '',
+        'cuti_rekening_nomor' => '',
+        'cuti_rekening_atas_nama' => '',
+        'skripsi_biaya_default' => '500000',
         'remedial_biaya_per_sks' => '75000',
         'remedial_rekening_bank' => 'Bank Mandiri',
         'remedial_rekening_nomor' => '161-00-0766375-5',
@@ -330,6 +337,123 @@ class PengaturanService
         $nilai = (int) preg_replace('/\D/', '', (string) $this->get('cuti_biaya', static::$defaultValues['cuti_biaya']));
 
         return $nilai > 0 ? $nilai : (int) static::$defaultValues['cuti_biaya'];
+    }
+
+    /**
+     * Ambil nominal default tagihan skripsi dalam Rupiah (default Rp 500.000).
+     */
+    public function biayaSkripsiDefault(): int
+    {
+        $nilai = (int) preg_replace('/\D/', '', (string) $this->get('skripsi_biaya_default', static::$defaultValues['skripsi_biaya_default']));
+
+        return $nilai > 0 ? $nilai : (int) static::$defaultValues['skripsi_biaya_default'];
+    }
+
+    /**
+     * Ambil konfigurasi rekening tujuan pembayaran Cuti Akademik (fallback ke rekening default fakultas).
+     *
+     * @return array{nama_bank: string, nomor_rekening: string, atas_nama_rekening: string}
+     */
+    public function rekeningCuti(): array
+    {
+        $fallback = $this->rekeningFakultas();
+        $bank = trim((string) $this->get('cuti_rekening_bank', ''));
+        $nomor = trim((string) $this->get('cuti_rekening_nomor', ''));
+        $atasNama = trim((string) $this->get('cuti_rekening_atas_nama', ''));
+
+        return [
+            'nama_bank' => $bank !== '' ? $bank : $fallback['nama_bank'],
+            'nomor_rekening' => $nomor !== '' ? $nomor : $fallback['nomor_rekening'],
+            'atas_nama_rekening' => $atasNama !== '' ? $atasNama : $fallback['atas_nama_rekening'],
+        ];
+    }
+
+    /**
+     * Format rekening pembayaran Cuti Akademik sebagai satu baris teks ringkas.
+     */
+    public function rekeningCutiTeks(): string
+    {
+        $rekening = $this->rekeningCuti();
+
+        return "{$rekening['nama_bank']} {$rekening['nomor_rekening']} a.n. {$rekening['atas_nama_rekening']}";
+    }
+
+    /**
+     * Ambil konfigurasi rekening tujuan pembayaran Yudisium (fallback ke rekening default fakultas).
+     *
+     * @return array{nama_bank: string, nomor_rekening: string, atas_nama_rekening: string}
+     */
+    public function rekeningYudisium(): array
+    {
+        $fallback = $this->rekeningFakultas();
+        $bank = trim((string) $this->get('yudisium_rekening_bank', ''));
+        $nomor = trim((string) $this->get('yudisium_rekening_nomor', ''));
+        $atasNama = trim((string) $this->get('yudisium_rekening_atas_nama', ''));
+
+        return [
+            'nama_bank' => $bank !== '' ? $bank : $fallback['nama_bank'],
+            'nomor_rekening' => $nomor !== '' ? $nomor : $fallback['nomor_rekening'],
+            'atas_nama_rekening' => $atasNama !== '' ? $atasNama : $fallback['atas_nama_rekening'],
+        ];
+    }
+
+    /**
+     * Format rekening pembayaran Yudisium sebagai satu baris teks ringkas.
+     */
+    public function rekeningYudisiumTeks(): string
+    {
+        $rekening = $this->rekeningYudisium();
+
+        return "{$rekening['nama_bank']} {$rekening['nomor_rekening']} a.n. {$rekening['atas_nama_rekening']}";
+    }
+
+    /**
+     * Ringkasan konfigurasi seluruh pembayaran layanan & tagihan untuk panel terpadu di menu Pembayaran
+     * (tidak mencakup Aktif Kuliah Kembali karena tidak ada biaya masuk ke fakultas).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function ringkasanPengaturanPembayaran(): array
+    {
+        $rekCuti = $this->rekeningCuti();
+        $rekYudisium = $this->rekeningYudisium();
+        $rekRemedial = $this->rekeningRemedial();
+        $rekSkripsi = $this->rekeningFakultas();
+
+        return [
+            'cuti' => [
+                'label' => 'Cuti Akademik',
+                'satuan' => 'per semester',
+                'nominal' => $this->biayaCuti(),
+                'nama_bank' => $rekCuti['nama_bank'],
+                'nomor_rekening' => $rekCuti['nomor_rekening'],
+                'atas_nama_rekening' => $rekCuti['atas_nama_rekening'],
+            ],
+            'yudisium' => [
+                'label' => 'Yudisium',
+                'satuan' => 'per pengajuan',
+                'nominal' => $this->biayaYudisium(),
+                'nama_bank' => $rekYudisium['nama_bank'],
+                'nomor_rekening' => $rekYudisium['nomor_rekening'],
+                'atas_nama_rekening' => $rekYudisium['atas_nama_rekening'],
+            ],
+            'remedial' => [
+                'label' => 'Ujian Remedial (per SKS)',
+                'satuan' => 'per SKS',
+                'nominal' => $this->biayaRemedialPerSks(),
+                'nama_bank' => $rekRemedial['nama_bank'],
+                'nomor_rekening' => $rekRemedial['nomor_rekening'],
+                'atas_nama_rekening' => $rekRemedial['atas_nama_rekening'],
+            ],
+            'skripsi' => [
+                'label' => 'Tagihan Skripsi',
+                'satuan' => 'nominal default',
+                'nominal' => $this->biayaSkripsiDefault(),
+                'nama_bank' => $rekSkripsi['nama_bank'],
+                'nomor_rekening' => $rekSkripsi['nomor_rekening'],
+                'atas_nama_rekening' => $rekSkripsi['atas_nama_rekening'],
+            ],
+        ];
     }
 
     /**

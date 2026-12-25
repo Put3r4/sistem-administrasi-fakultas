@@ -677,12 +677,23 @@ class PenomoranService
                         match ($kategori) {
                             KategoriNomorSurat::Peminjaman => $fallback->where('kode_surat', KodeSurat::DISP->value),
                             KategoriNomorSurat::Skl => $fallback->where('kode_surat', KodeSurat::SKL->value),
-                            KategoriNomorSurat::Keuangan => $fallback->whereIn('kode_surat', [KodeSurat::PA->value, KodeSurat::SR->value]),
+                            KategoriNomorSurat::Keuangan => $fallback->whereIn('kode_surat', [
+                                KodeSurat::PA->value,
+                                KodeSurat::SR->value,
+                                KodeSurat::CT->value,
+                                KodeSurat::REM->value,
+                                KodeSurat::YUD->value,
+                                KodeSurat::KWT->value,
+                            ]),
                             KategoriNomorSurat::Permohonan => $fallback->whereNotIn('kode_surat', [
                                 KodeSurat::DISP->value,
                                 KodeSurat::SKL->value,
                                 KodeSurat::PA->value,
                                 KodeSurat::SR->value,
+                                KodeSurat::CT->value,
+                                KodeSurat::REM->value,
+                                KodeSurat::YUD->value,
+                                KodeSurat::KWT->value,
                             ]),
                         };
                     });

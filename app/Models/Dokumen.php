@@ -27,6 +27,8 @@ class Dokumen extends Model
 
     public const JENIS_FORMULIR_REMEDIAL = 'formulir_pendaftaran_remedial';
 
+    public const JENIS_KWITANSI_LAYANAN = 'kwitansi_layanan';
+
     protected $fillable = [
         'uuid',
         'pengajuan_id',
@@ -221,6 +223,50 @@ class Dokumen extends Model
     }
 
     /**
+     * Cek apakah dokumen ini merupakan Kwitansi Pembayaran Layanan Administrasi (Cuti, Remedial, Yudisium, dst.).
+     */
+    public function isKwitansiLayanan(): bool
+    {
+        $jenis = strtolower((string) ($this->jenis_dokumen ?? ''));
+        if ($jenis === self::JENIS_KWITANSI_LAYANAN) {
+            return true;
+        }
+
+        $kodeRaw = $this->kode_surat instanceof KodeSurat
+            ? $this->kode_surat->value
+            : (string) ($this->getRawOriginal('kode_surat') ?? '');
+        $kode = strtoupper($kodeRaw);
+
+        if (in_array($kode, [KodeSurat::REM->value, KodeSurat::YUD->value, KodeSurat::KWT->value], true)) {
+            return true;
+        }
+
+        return $kode === KodeSurat::CT->value && $this->pengajuan_id !== null;
+    }
+
+    /**
+     * Kecualikan kwitansi pembayaran layanan dari relasi surat dinas utama milik pengajuan
+     * (agar penerbitan kwitansi tidak dianggap telah menerbitkan surat resmi seperti SKL/FCA).
+     *
+     * @param  Builder<self>  $query
+     * @return Builder<self>
+     */
+    public function scopeBukanKwitansiLayanan(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q): void {
+            $q->whereNull('jenis_dokumen')
+                ->orWhere('jenis_dokumen', '!=', self::JENIS_KWITANSI_LAYANAN);
+        })->where(function (Builder $q): void {
+            $q->whereNull('kode_surat')
+                ->orWhereNotIn('kode_surat', [
+                    KodeSurat::REM->value,
+                    KodeSurat::YUD->value,
+                    KodeSurat::KWT->value,
+                ]);
+        });
+    }
+
+    /**
      * Kecualikan form prasyarat (Surat Persetujuan Yudisium & Formulir Remedial) dari arsip dan status surat dinas resmi fakultas.
      *
      * @param  Builder<self>  $query
@@ -273,7 +319,7 @@ class Dokumen extends Model
         if (in_array($jenis, ['disposisi_ruangan', 'disposisi_inventaris'], true)) {
             return KategoriNomorSurat::Peminjaman;
         }
-        if ($jenis === 'kwitansi_tagihan') {
+        if (in_array($jenis, ['kwitansi_tagihan', self::JENIS_KWITANSI_LAYANAN], true)) {
             return KategoriNomorSurat::Keuangan;
         }
 
@@ -310,6 +356,20 @@ class Dokumen extends Model
         if ($this->peminjamanInventaris) {
             // Nomor peminjaman sudah menjadi segmen pertama namaFileUnduhan(); jangan diulang di kategori.
             return 'Lembar Disposisi Peminjaman Inventaris';
+        }
+
+        if ($this->isKwitansiLayanan()) {
+            $snapshot = is_array($this->penandatangan_snapshot) ? $this->penandatangan_snapshot : [];
+            $sumberDana = trim((string) ($snapshot['sumber_dana'] ?? ''));
+            if ($sumberDana !== '') {
+                return "Kwitansi Pembayaran {$sumberDana}";
+            }
+
+            $namaLayanan = trim((string) ($this->pengajuan?->layanan?->nama ?? ''));
+
+            return $namaLayanan !== ''
+                ? "Kwitansi Pembayaran {$namaLayanan}"
+                : 'Kwitansi Pembayaran Layanan';
         }
 
         if ($this->tagihanMahasiswa || strtolower((string) ($this->jenis_dokumen ?? '')) === 'kwitansi_tagihan') {

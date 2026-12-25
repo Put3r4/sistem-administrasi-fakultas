@@ -1407,7 +1407,7 @@
                                         @php
                                             $pengaturanBayarYudisium = app(\App\Services\PengaturanService::class);
                                             $biayaYudisiumAktif = $pengaturanBayarYudisium->biayaYudisium();
-                                            $rekeningFakultasYudisium = $pengaturanBayarYudisium->rekeningFakultas();
+                                            $rekeningFakultasYudisium = $pengaturanBayarYudisium->rekeningYudisium();
                                             $keteranganBayarYudisium = $pengaturanBayarYudisium->keteranganBayarYudisium();
                                         @endphp
                                         <div class="rounded-2xl border border-[#C9C5BE] bg-white p-4 space-y-3">
@@ -1441,6 +1441,61 @@
                                                         />
                                                     </div>
                                                     <p class="text-[#403E3B]">Atas Nama: <strong class="text-[#191919]">{{ $rekeningFakultasYudisium['atas_nama_rekening'] }}</strong></p>
+                                                </div>
+                                            </div>
+
+                                            <x-unggah-berkas
+                                                :persyaratan="$syarat"
+                                                :berkas="$berkasSyarat"
+                                                label=""
+                                                :tampilkan-deskripsi="false"
+                                                :dapat-diedit="true"
+                                                :template-dinamis="false"
+                                                :template-lihat-url="null"
+                                                :template-url="null"
+                                                :unggah-url="route('berkas.unggah', array_filter([
+                                                    'persyaratan' => $syarat->id,
+                                                    'pengajuan' => $pengajuan?->id,
+                                                ]))"
+                                                :hapus-url="$berkasSyarat ? route('berkas.hapus', $berkasSyarat) : null"
+                                            />
+                                        </div>
+                                    @elseif(($layanan->kode === '10' || $layanan->slug === 'cuti-akademik') && $syarat->kode_slot === 'cuti_bukti_bayar_25')
+                                        @php
+                                            $pengaturanBayarCuti = app(\App\Services\PengaturanService::class);
+                                            $biayaCutiAktif = $pengaturanBayarCuti->biayaCuti();
+                                            $rekeningCutiAktif = $pengaturanBayarCuti->rekeningCuti();
+                                        @endphp
+                                        <div class="rounded-2xl border border-slate-warm bg-surface p-4 space-y-3">
+                                            <div class="space-y-0.5">
+                                                <label class="block text-sm font-medium text-carbon">
+                                                    {{ $syarat->nama_persyaratan }}
+                                                    @if($syarat->wajib)
+                                                        <span class="text-milano font-semibold" aria-hidden="true">*</span>
+                                                    @endif
+                                                </label>
+                                            </div>
+
+                                            <div class="p-4 rounded-xl bg-carrara/50 border border-slate-warm space-y-2.5 text-xs">
+                                                <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-subtle">
+                                                    <span class="text-xs font-bold uppercase tracking-wider text-carbon-muted">Acuan Biaya Cuti / Semester</span>
+                                                    <span class="text-sm sm:text-base font-extrabold text-carbon tabular-nums">
+                                                        Rp {{ number_format($biayaCutiAktif, 0, ',', '.') }}
+                                                    </span>
+                                                </div>
+
+                                                <div class="space-y-1">
+                                                    <p class="text-xs font-bold uppercase tracking-wider text-carbon-muted">Rekening Tujuan Transfer</p>
+                                                    <p class="font-bold text-carbon text-sm">{{ $rekeningCutiAktif['nama_bank'] }}</p>
+                                                    <div class="flex flex-wrap items-center gap-2.5">
+                                                        <span class="font-mono font-extrabold text-sm sm:text-base text-carbon tabular-nums">{{ $rekeningCutiAktif['nomor_rekening'] }}</span>
+                                                        <x-tombol-salin
+                                                            :nilai="$rekeningCutiAktif['nomor_rekening']"
+                                                            :hanya-angka="true"
+                                                            aria-label="Salin nomor rekening cuti akademik"
+                                                        />
+                                                    </div>
+                                                    <p class="text-carbon-body">Atas Nama: <strong class="text-carbon">{{ $rekeningCutiAktif['atas_nama_rekening'] }}</strong></p>
                                                 </div>
                                             </div>
 

@@ -57,7 +57,8 @@ class DokumenController extends Controller
             ->orderByDesc('id');
 
         if ($jenisAktif === 'persuratan') {
-            $query->whereNotNull('pengajuan_id');
+            $query->whereNotNull('pengajuan_id')
+                ->bukanKwitansiLayanan();
         } elseif ($jenisAktif === 'disposisi') {
             $query->whereNull('pengajuan_id')
                 ->where(function ($q) {
@@ -65,7 +66,10 @@ class DokumenController extends Controller
                         ->orWhereHas('peminjamanInventaris');
                 });
         } elseif ($jenisAktif === 'kwitansi') {
-            $query->whereHas('tagihanMahasiswa');
+            $query->where(function ($q) {
+                $q->whereHas('tagihanMahasiswa')
+                    ->orWhere('jenis_dokumen', Dokumen::JENIS_KWITANSI_LAYANAN);
+            });
         }
 
         if ($search = trim((string) $request->query('cari'))) {
@@ -532,8 +536,8 @@ class DokumenController extends Controller
             Auth::user()
         );
 
-        $pesan = $dokumen->tagihanMahasiswa
-            ? "Kwitansi nomor {$dokumen->nomor_surat} telah dibatalkan. Tagihan mahasiswa dikembalikan ke antrean Menunggu Verifikasi untuk diterbitkan ulang."
+        $pesan = ($dokumen->tagihanMahasiswa || $dokumen->isKwitansiLayanan())
+            ? "Kwitansi nomor {$dokumen->nomor_surat} telah dibatalkan. Status pembayaran dikembalikan ke antrean Menunggu Verifikasi."
             : "Dokumen nomor {$dokumen->nomor_surat} telah dibatalkan dan permohonan dikembalikan sebagai Perlu Revisi. Pemohon wajib memperbaiki dan mengirim ulang revisi sebelum dokumen baru diterbitkan.";
 
         return back()->with('status', $pesan);

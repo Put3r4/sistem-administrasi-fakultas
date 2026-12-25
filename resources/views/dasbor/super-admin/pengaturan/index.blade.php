@@ -159,92 +159,18 @@
                     </div>
                 </div>
 
-                <div class="pt-4 border-t border-[#C9C5BE]/60 space-y-4">
-                    <div>
-                        <h3 class="text-xs font-bold uppercase tracking-wider text-[#191919]">Rekening Default Fakultas (Tagihan Skripsi &amp; Yudisium)</h3>
-                        <p class="text-[11px] text-[#66625C]">Otomatis digunakan pada pembuatan tagihan kategori Skripsi dan formulir pembayaran Yudisium.</p>
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div>
-                            <label for="rekening_fakultas_bank" class="block text-xs font-bold text-[#191919] mb-1.5">
-                                Nama Bank Fakultas
-                            </label>
-                            <input
-                                type="text"
-                                id="rekening_fakultas_bank"
-                                name="rekening_fakultas_bank"
-                                value="{{ old('rekening_fakultas_bank', $pengaturan['rekening_fakultas_bank'] ?? 'Bank Mandiri') }}"
-                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                            >
+                <div class="pt-4 border-t border-slate-subtle">
+                    <div class="p-4 rounded-xl bg-carrara/60 border border-slate-warm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="space-y-0.5">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-carbon">Biaya &amp; Rekening Pembayaran Terpadu</h3>
+                            <p class="text-xs text-carbon-muted">Pengaturan rekening dan nominal Cuti, Yudisium, Remedial, Skripsi, dan Praktikum dipusatkan di menu Pembayaran.</p>
                         </div>
-                        <div>
-                            <label for="rekening_fakultas_nomor" class="block text-xs font-bold text-[#191919] mb-1.5">
-                                Nomor Rekening Fakultas
-                            </label>
-                            <input
-                                type="text"
-                                id="rekening_fakultas_nomor"
-                                name="rekening_fakultas_nomor"
-                                value="{{ old('rekening_fakultas_nomor', $pengaturan['rekening_fakultas_nomor'] ?? '161-00-0766375-5') }}"
-                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs font-mono text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                            >
-                        </div>
-                        <div>
-                            <label for="rekening_fakultas_atas_nama" class="block text-xs font-bold text-[#191919] mb-1.5">
-                                Atas Nama Rekening
-                            </label>
-                            <input
-                                type="text"
-                                id="rekening_fakultas_atas_nama"
-                                name="rekening_fakultas_atas_nama"
-                                value="{{ old('rekening_fakultas_atas_nama', $pengaturan['rekening_fakultas_atas_nama'] ?? 'Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa') }}"
-                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                            >
-                        </div>
-                    </div>
-                </div>
-
-                <div class="pt-4 border-t border-[#C9C5BE]/60 space-y-4">
-                    <div>
-                        <h3 class="text-xs font-bold uppercase tracking-wider text-[#191919]">Biaya &amp; Keterangan Pembayaran Yudisium</h3>
-                        <p class="text-[11px] text-[#66625C]">Perubahan otomatis memperbarui label, keterangan, dan nominal bawaan pada formulir Yudisium mahasiswa.</p>
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div>
-                            <label for="yudisium_biaya" class="block text-xs font-bold text-[#191919] mb-1.5">
-                                Biaya Yudisium (Rp)
-                            </label>
-                            <input
-                                type="text"
-                                inputmode="numeric"
-                                id="yudisium_biaya"
-                                name="yudisium_biaya"
-                                value="{{ old('yudisium_biaya', $pengaturan['yudisium_biaya'] ?? $service->biayaYudisium()) }}"
-                                placeholder="500000"
-                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs font-mono tabular-nums text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                            >
-                            <p class="text-[11px] text-[#66625C] mt-1">
-                                Saat ini: <strong class="text-[#191919] tabular-nums">Rp {{ number_format($service->biayaYudisium(), 0, ',', '.') }}</strong>
-                            </p>
-                            @error('yudisium_biaya')
-                                <p class="text-[11px] text-[#BB080B] mt-1">{{ $message }}</p>
-                            @enderror
-                        </div>
-                        <div class="sm:col-span-2">
-                            <label for="yudisium_keterangan_pembayaran" class="block text-xs font-bold text-[#191919] mb-1.5">
-                                Keterangan / Penjelasan Pembayaran
-                            </label>
-                            <textarea
-                                id="yudisium_keterangan_pembayaran"
-                                name="yudisium_keterangan_pembayaran"
-                                rows="2"
-                                maxlength="500"
-                                class="w-full px-3.5 py-2 rounded-xl border border-[#C9C5BE] text-xs text-[#191919] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                            >{{ old('yudisium_keterangan_pembayaran', $pengaturan['yudisium_keterangan_pembayaran'] ?? $service->keteranganBayarYudisium()) }}</textarea>
-                            @error('yudisium_keterangan_pembayaran')
-                                <p class="text-[11px] text-[#BB080B] mt-1">{{ $message }}</p>
-                            @enderror
-                        </div>
+                        <a
+                            href="{{ route('dasbor.admin-fakultas.pembayaran', ['sumber' => 'pengaturan']) }}"
+                            class="min-h-[44px] inline-flex items-center justify-center px-4 py-2 rounded-xl bg-milano hover:bg-milano-hover text-surface text-xs font-semibold transition-colors shrink-0"
+                        >
+                            Buka Pengaturan Pembayaran
+                        </a>
                     </div>
                 </div>
             </div>

@@ -68,6 +68,7 @@
             'keterangan' => old('keterangan', ''),
             'prodiMaster' => $prodiMasterJson,
             'rekeningFakultas' => $rekeningFakultas,
+            'biayaSkripsiDefault' => $biayaSkripsiDefault ?? 500000,
             'angkatanPerProdi' => $angkatanPerProdi ?? [],
             'prodiIds' => array_map('intval', (array) old('prodi_ids', [])),
             'angkatan' => array_map('strval', (array) old('angkatan', [])),
@@ -743,6 +744,7 @@
                     keterangan: konfig.keterangan,
                     prodiMaster: konfig.prodiMaster || {},
                     rekeningFakultas: konfig.rekeningFakultas || {},
+                    biayaSkripsiDefault: Number(konfig.biayaSkripsiDefault || 0),
                     angkatanPerProdi: konfig.angkatanPerProdi || {},
                     prodiIds: konfig.prodiIds || [],
                     angkatan: konfig.angkatan || [],
@@ -1044,7 +1046,7 @@
                                 } else {
                                     items = [
                                         this.kategori === 'skripsi'
-                                            ? { nama_item: 'Pembayaran Skripsi', nominal: '' }
+                                            ? { nama_item: 'Pembayaran Skripsi', nominal: this.biayaSkripsiDefault > 0 ? this.biayaSkripsiDefault : '' }
                                             : { nama_item: '', nominal: '' }
                                     ];
                                 }
@@ -1074,7 +1076,7 @@
                             } else {
                                 this.konfigProdi[pid].items = [
                                     kat === 'skripsi'
-                                        ? { nama_item: 'Pembayaran Skripsi', nominal: '' }
+                                        ? { nama_item: 'Pembayaran Skripsi', nominal: this.biayaSkripsiDefault > 0 ? this.biayaSkripsiDefault : '' }
                                         : { nama_item: '', nominal: '' }
                                 ];
                             }

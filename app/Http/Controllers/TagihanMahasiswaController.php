@@ -6,7 +6,9 @@ use App\Enums\KategoriTagihan;
 use App\Enums\PeranKode;
 use App\Enums\StatusTagihanMahasiswa;
 use App\Http\Requests\Tagihan\KirimPembayaranTagihanRequest;
+use App\Models\Pengajuan;
 use App\Models\TagihanMahasiswa;
+use App\Services\PembayaranLayananService;
 use App\Services\TagihanService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,6 +19,7 @@ class TagihanMahasiswaController extends Controller
 {
     public function __construct(
         protected TagihanService $tagihanService,
+        protected PembayaranLayananService $pembayaranLayananService,
     ) {}
 
     /**
@@ -35,12 +38,16 @@ class TagihanMahasiswaController extends Controller
             ->where('user_id', $user->id)
             ->with(['tagihan.periode', 'tagihanProdi.prodi', 'dokumen']);
 
-        $kategori = $request->input('kategori', 'semua');
+        $kategori = (string) $request->input('kategori', 'semua');
+        $kategoriHanyaLayanan = in_array($kategori, ['remedial', 'yudisium'], true);
+
         if (in_array($kategori, [KategoriTagihan::Praktikum->value, KategoriTagihan::Skripsi->value, KategoriTagihan::Cuti->value], true)) {
             $query->whereHas('tagihan', fn ($q) => $q->where('kategori', $kategori));
+        } elseif ($kategoriHanyaLayanan) {
+            $query->whereRaw('1 = 0');
         }
 
-        $status = $request->input('status', 'semua');
+        $status = (string) $request->input('status', 'semua');
         if ($status !== 'semua' && filled($status)) {
             $query->where('status', $status);
         }
@@ -50,15 +57,54 @@ class TagihanMahasiswaController extends Controller
             ->orderByDesc('id')
             ->get();
 
+        // Rekapan seluruh pembayaran layanan milik mahasiswa (Cuti, Remedial, Yudisium, beserta kwitansi PDF)
+        $queryLayanan = $this->pembayaranLayananService->queryDasar()
+            ->where('user_id', $user->id);
+
+        if (in_array($kategori, ['praktikum', 'skripsi'], true)) {
+            $queryLayanan->whereRaw('1 = 0');
+        } elseif (in_array($kategori, ['cuti', 'remedial', 'yudisium'], true)) {
+            $this->pembayaranLayananService->terapkanFilter($queryLayanan, ['layanan' => $kategori]);
+        }
+
+        $daftarPembayaranLayanan = $queryLayanan->latest()->get();
+
+        if ($status !== 'semua' && filled($status)) {
+            $daftarPembayaranLayanan = $daftarPembayaranLayanan->filter(function (Pengajuan $p) use ($status): bool {
+                $statusBayar = $this->pembayaranLayananService->statusBayar($p);
+
+                return match ($status) {
+                    StatusTagihanMahasiswa::Lunas->value => $statusBayar === 'lunas',
+                    StatusTagihanMahasiswa::MenungguVerifikasi->value => $statusBayar === 'menunggu',
+                    StatusTagihanMahasiswa::PerluRevisi->value => $statusBayar === 'ditolak',
+                    StatusTagihanMahasiswa::BelumLunas->value => $statusBayar !== 'lunas',
+                    default => false,
+                };
+            })->values();
+        }
+
+        $ringkasanLayanan = [
+            'total' => $daftarPembayaranLayanan->count(),
+            'lunas' => $daftarPembayaranLayanan->filter(fn (Pengajuan $p): bool => $this->pembayaranLayananService->statusBayar($p) === 'lunas')->count(),
+            'menunggu' => $daftarPembayaranLayanan->filter(fn (Pengajuan $p): bool => $this->pembayaranLayananService->statusBayar($p) === 'menunggu')->count(),
+            'revisi' => $daftarPembayaranLayanan->filter(fn (Pengajuan $p): bool => $this->pembayaranLayananService->statusBayar($p) === 'ditolak')->count(),
+            'total_nominal_lunas' => (int) $daftarPembayaranLayanan
+                ->filter(fn (Pengajuan $p): bool => $this->pembayaranLayananService->statusBayar($p) === 'lunas')
+                ->sum(fn (Pengajuan $p): int => $this->pembayaranLayananService->nominalPembayaran($p)),
+        ];
+
         $ringkasan = [
             'perlu_bayar' => $daftarTagihan->filter(fn (TagihanMahasiswa $tm): bool => $tm->status->apakahBisaDibayar())->count(),
-            'menunggu' => $daftarTagihan->where('status', StatusTagihanMahasiswa::MenungguVerifikasi)->count(),
-            'lunas' => $daftarTagihan->where('status', StatusTagihanMahasiswa::Lunas)->count(),
+            'menunggu' => $daftarTagihan->where('status', StatusTagihanMahasiswa::MenungguVerifikasi)->count() + $ringkasanLayanan['menunggu'],
+            'lunas' => $daftarTagihan->where('status', StatusTagihanMahasiswa::Lunas)->count() + $ringkasanLayanan['lunas'],
             'tidak_bayar' => $daftarTagihan->where('status', StatusTagihanMahasiswa::TidakBayar)->count(),
         ];
 
         return view('dasbor.mahasiswa.tagihan.index', [
             'daftarTagihan' => $daftarTagihan,
+            'daftarPembayaranLayanan' => $daftarPembayaranLayanan,
+            'pembayaranLayananService' => $this->pembayaranLayananService,
+            'ringkasanLayanan' => $ringkasanLayanan,
             'ringkasan' => $ringkasan,
             'kategoriFilter' => $kategori,
             'statusFilter' => $status,

@@ -40,6 +40,7 @@ class Pengajuan extends Model
         'langkah_saat_ini',
         'snapshot_data',
         'nominal_pembayaran',
+        'dokumen_kwitansi_id',
         'diproses_oleh',
         'diproses_pada',
         'disetujui_oleh',
@@ -349,7 +350,8 @@ class Pengajuan extends Model
     {
         return $this->hasOne(Dokumen::class, 'pengajuan_id')
             ->where('status', 'Sah')
-            ->bukanSuratPersetujuanYudisium();
+            ->bukanSuratPersetujuanYudisium()
+            ->bukanKwitansiLayanan();
     }
 
     /**
@@ -360,7 +362,16 @@ class Pengajuan extends Model
         return $this->hasMany(Dokumen::class, 'pengajuan_id')
             ->where('status', 'Sah')
             ->bukanSuratPersetujuanYudisium()
+            ->bukanKwitansiLayanan()
             ->orderBy('id');
+    }
+
+    /**
+     * Dokumen Kwitansi Pembayaran Layanan resmi ber-QR untuk pengajuan berbayar ini.
+     */
+    public function dokumenKwitansi(): BelongsTo
+    {
+        return $this->belongsTo(Dokumen::class, 'dokumen_kwitansi_id');
     }
 
     /**

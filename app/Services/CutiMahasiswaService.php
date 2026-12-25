@@ -508,7 +508,7 @@ class CutiMahasiswaService
         }
 
         $pengaturan = app(PengaturanService::class);
-        $rekeningFakultas = $pengaturan->rekeningFakultas();
+        $rekeningFakultas = $pengaturan->rekeningCuti();
         $durasi = max(1, (int) ($catatan->durasi_semester ?? 1));
         $nominalTotal = ($nominalOverride !== null && $nominalOverride > 0)
             ? $nominalOverride

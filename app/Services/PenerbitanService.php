@@ -14,6 +14,7 @@ use App\Enums\StatusDokumen;
 use App\Enums\StatusPeminjamanInventaris;
 use App\Enums\StatusPeminjamanRuangan;
 use App\Enums\StatusPengajuan;
+use App\Enums\StatusPersyaratan;
 use App\Enums\StatusRelasi;
 use App\Enums\StatusTagihanMahasiswa;
 use App\Models\AuditLog;
@@ -35,6 +36,7 @@ use App\Models\TagihanMahasiswa;
 use App\Models\User;
 use App\Notifications\DokumenDibatalkan;
 use App\Notifications\DokumenDiterbitkan;
+use App\Notifications\KwitansiLayananDiterbitkan;
 use App\Notifications\KwitansiTagihanDiterbitkan;
 use App\Notifications\NotifikasiTurnitinMahasiswa;
 use App\Notifications\PerluRevisi;
@@ -314,6 +316,26 @@ class PenerbitanService
                 nomorKwitansi: $dokumen->nomor_surat,
                 token: $dokumen->token_qr,
                 qrBase64: $qrBase64,
+                diterbitkanPada: $dokumen->diterbitkan_pada,
+            );
+        } elseif ($dokumen->isKwitansiLayanan()) {
+            $pengajuanKwitansi = $dokumen->pengajuan;
+            if (! $pengajuanKwitansi) {
+                throw ValidationException::withMessages([
+                    'dokumen' => 'Data pengajuan layanan untuk kwitansi ini tidak ditemukan.',
+                ]);
+            }
+
+            $view = 'pdf.kwitansi-tagihan';
+            $dataView = $this->bangunDataViewKwitansiLayanan(
+                pengajuan: $pengajuanKwitansi,
+                admin: $petugasArsip,
+                nomorKwitansi: $dokumen->nomor_surat,
+                token: $dokumen->token_qr,
+                qrBase64: $qrBase64,
+                nominalOverride: isset($dokumen->penandatangan_snapshot['nominal_total'])
+                    ? (int) $dokumen->penandatangan_snapshot['nominal_total']
+                    : null,
                 diterbitkanPada: $dokumen->diterbitkan_pada,
             );
         } else {
@@ -1548,6 +1570,216 @@ class PenerbitanService
     }
 
     /**
+     * Terbitkan kwitansi pembayaran resmi A5 lanskap ber-QR secara otomatis untuk pengajuan layanan berbayar
+     * (Cuti Akademik, Ujian Remedial, Yudisium, dan layanan berbayar lainnya) pada deret penomoran Keuangan.
+     */
+    public function terbitkanKwitansiLayanan(
+        Pengajuan $pengajuan,
+        User $admin,
+        ?Dokumen $dokumenDiganti = null,
+    ): Dokumen {
+        if (! $admin->punyaPeran([PeranKode::AdminFakultas, PeranKode::SuperAdmin])) {
+            abort(403, 'Hanya Admin Fakultas atau Super Admin yang berwenang menerbitkan kwitansi pembayaran layanan.');
+        }
+
+        return DB::transaction(function () use ($pengajuan, $admin, $dokumenDiganti): Dokumen {
+            /** @var Pengajuan $locked */
+            $locked = Pengajuan::with([
+                'layanan',
+                'user.profilMahasiswa.prodi',
+                'dokumenKwitansi',
+            ])->where('id', $pengajuan->id)->lockForUpdate()->firstOrFail();
+
+            if ($dokumenDiganti === null && $locked->dokumenKwitansi && $locked->dokumenKwitansi->isSah()) {
+                return $locked->dokumenKwitansi;
+            }
+
+            $pembayaranService = app(PembayaranLayananService::class);
+            $nominal = $pembayaranService->nominalPembayaran($locked);
+            if ($nominal <= 0) {
+                throw ValidationException::withMessages([
+                    'nominal_bayar' => 'Kwitansi layanan hanya dapat diterbitkan jika nominal pembayaran lebih dari Rp 0.',
+                ]);
+            }
+
+            $waktuTerbit = now('Asia/Makassar');
+            $kodeSurat = $pembayaranService->kodeSuratKwitansi($locked);
+
+            $nomorKwitansi = $this->penomoranService->alokasiNomor(
+                $kodeSurat,
+                $waktuTerbit,
+                kategori: KategoriNomorSurat::Keuangan,
+            );
+
+            $token = Str::random(32);
+            $qrBase64 = $this->renderQrCode(url('/verifikasi/'.$token));
+
+            $dataView = $this->bangunDataViewKwitansiLayanan(
+                pengajuan: $locked,
+                admin: $admin,
+                nomorKwitansi: $nomorKwitansi,
+                token: $token,
+                qrBase64: $qrBase64,
+                nominalOverride: $nominal,
+                diterbitkanPada: $waktuTerbit,
+            );
+
+            $pdfBinary = $this->muatPdfA5Lanskap('pdf.kwitansi-tagihan', $dataView)->output();
+
+            $tahun = $waktuTerbit->year;
+            $bulan = sprintf('%02d', $waktuTerbit->month);
+            $namaFileAcak = 'KWL_'.$kodeSurat->value.'_'.strtoupper(Str::random(12)).'.pdf';
+            $relPath = "dokumen/{$tahun}/{$bulan}/{$namaFileAcak}";
+
+            Storage::disk('local')->put($relPath, $pdfBinary);
+            $hashSha256 = hash('sha256', $pdfBinary);
+
+            $nomorParts = explode('/', $nomorKwitansi);
+            $nomorUrut = (int) ($nomorParts[0] ?? 1);
+
+            $dokumen = Dokumen::create([
+                'uuid' => (string) Str::uuid(),
+                'pengajuan_id' => $locked->id,
+                'jenis_dokumen' => Dokumen::JENIS_KWITANSI_LAYANAN,
+                'nomor_surat' => $nomorKwitansi,
+                'kode_surat' => $kodeSurat,
+                'kategori_nomor' => KategoriNomorSurat::Keuangan,
+                'nomor_urut' => $nomorUrut,
+                'tahun' => $tahun,
+                'tahun_akademik' => $this->penomoranService->tahunAkademikAktif(),
+                'token_qr' => $token,
+                'hash_sha256' => $hashSha256,
+                'path_berkas' => $relPath,
+                'ukuran_bita' => strlen($pdfBinary),
+                'mime_type' => 'application/pdf',
+                'penandatangan_snapshot' => $dataView['penandatangan'],
+                'tembusan' => [],
+                'status' => StatusDokumen::Sah,
+                'diterbitkan_oleh' => $admin->id,
+                'diterbitkan_pada' => $waktuTerbit,
+                'menggantikan_dokumen_id' => $dokumenDiganti?->id,
+            ]);
+
+            if ($dokumenDiganti) {
+                $dokumenDiganti->update(['dokumen_pengganti_id' => $dokumen->id]);
+            }
+
+            $locked->forceFill([
+                'dokumen_kwitansi_id' => $dokumen->id,
+            ])->save();
+
+            $sumberDana = $pembayaranService->labelSumberDana($locked);
+
+            AuditLog::catat(
+                aksi: 'terbitkan_kwitansi_layanan',
+                objekTipe: 'pengajuan',
+                objekId: (string) $locked->id,
+                data: [
+                    'dokumen_id' => $dokumen->id,
+                    'nomor_surat' => $nomorKwitansi,
+                    'kode_surat' => $kodeSurat->value,
+                    'sumber_dana' => $sumberDana,
+                    'nominal_total' => $nominal,
+                    'hash_sha256' => $hashSha256,
+                ],
+                pelaku: $admin
+            );
+
+            $freshPengajuan = $locked->fresh(['layanan', 'user']);
+
+            DB::afterCommit(function () use ($freshPengajuan, $nomorKwitansi, $sumberDana, $nominal): void {
+                if ($freshPengajuan?->user) {
+                    $freshPengajuan->user->notify(new KwitansiLayananDiterbitkan(
+                        pengajuan: $freshPengajuan,
+                        nomorSurat: $nomorKwitansi,
+                        sumberDana: $sumberDana,
+                        nominal: $nominal,
+                    ));
+                }
+            });
+
+            return $dokumen;
+        });
+    }
+
+    /**
+     * Susun data tampilan PDF A5 lanskap untuk kwitansi pembayaran layanan administrasi.
+     *
+     * @return array<string, mixed>
+     */
+    protected function bangunDataViewKwitansiLayanan(
+        Pengajuan $pengajuan,
+        ?User $admin,
+        string $nomorKwitansi,
+        string $token,
+        string $qrBase64,
+        ?int $nominalOverride = null,
+        ?CarbonInterface $diterbitkanPada = null,
+    ): array {
+        $pengajuan->loadMissing(['layanan', 'user.profilMahasiswa.prodi']);
+
+        $pengaturan = app(PengaturanService::class);
+        $pembayaranService = app(PembayaranLayananService::class);
+        $waktuTerbit = ($diterbitkanPada ?? now('Asia/Makassar'))->copy()->timezone('Asia/Makassar');
+        $namaFakultas = $this->namaFakultas();
+        $snapshotPemohon = is_array($pengajuan->snapshot_data['pemohon'] ?? null)
+            ? $pengajuan->snapshot_data['pemohon']
+            : [];
+
+        $namaMahasiswa = trim((string) ($snapshotPemohon['nama'] ?? $pengajuan->user?->nama ?? $pengajuan->user?->name ?? 'Mahasiswa'));
+        $nim = trim((string) ($snapshotPemohon['nim'] ?? $pengajuan->user?->profilMahasiswa?->nim ?? '-')) ?: '-';
+        $prodiNama = trim((string) ($snapshotPemohon['prodi'] ?? $pengajuan->user?->profilMahasiswa?->prodi?->nama ?? $namaFakultas)) ?: $namaFakultas;
+
+        $sumberDana = $pembayaranService->labelSumberDana($pengajuan);
+        $nominal = $nominalOverride !== null && $nominalOverride > 0
+            ? $nominalOverride
+            : $pembayaranService->nominalPembayaran($pengajuan);
+
+        $totalSks = $pembayaranService->totalSksRemedial($pengajuan);
+        $detailTambahan = ($pengajuan->adalahLayananRemedial() && $totalSks > 0)
+            ? " ({$totalSks} SKS)"
+            : '';
+        $tiket = $pengajuan->nomor_tiket ? " — Tiket {$pengajuan->nomor_tiket}" : '';
+        $untukPembayaran = trim("Pembayaran {$sumberDana}{$detailTambahan}{$tiket}");
+
+        $alamatKampus = trim((string) $pengaturan->get('kontak_alamat', 'Jalan Raya Olat Maras Batu Alang, Sumbawa Besar - NTB 84371'));
+        $emailTu = trim((string) $pengaturan->get('kontak_email_tu', 'frs@uts.ac.id'));
+        $teleponTu = $this->normalisasiService->formatWhatsAppCetak((string) $pengaturan->get('kontak_whatsapp_tu', '081353840363'));
+
+        return [
+            'nama_fakultas' => $namaFakultas,
+            'judul_dokumen' => "Kwitansi {$nomorKwitansi}",
+            'nomor_surat' => $nomorKwitansi,
+            'token_verifikasi' => $token,
+            'qr_base64' => $qrBase64,
+            'logo_data_uri' => $this->dataUriLogoFakultas(),
+            'alamat_kampus' => $alamatKampus,
+            'email_tu' => $emailTu,
+            'telepon_tu' => $teleponTu,
+            'nim' => $nim,
+            'nama_mahasiswa' => $namaMahasiswa,
+            'prodi_nama' => $prodiNama,
+            'kategori_label' => $sumberDana,
+            'untuk_pembayaran' => $untukPembayaran,
+            'nominal_total' => $nominal,
+            'nominal_formatted' => 'Rp '.number_format($nominal, 0, ',', '.'),
+            'terbilang' => $this->normalisasiService->formatTerbilang($nominal),
+            'tanggal_terbit' => $this->normalisasiService->formatTanggalPanjang($waktuTerbit),
+            'diterbitkan_pada' => $waktuTerbit,
+            'penandatangan' => [
+                'nama' => $admin?->nama ?? $admin?->name ?? 'Admin Fakultas',
+                'jabatan' => 'Admin Fakultas',
+                'penerima_tetap' => $namaFakultas,
+                'user_id' => $admin?->id,
+                'sumber_dana' => $sumberDana,
+                'untuk_pembayaran' => $untukPembayaran,
+                'nominal_total' => $nominal,
+                'nomor_tiket' => $pengajuan->nomor_tiket,
+            ],
+        ];
+    }
+
+    /**
      * Susun data tampilan PDF A5 lanskap untuk kwitansi pembayaran tagihan.
      *
      * @return array<string, mixed>
@@ -1869,8 +2101,43 @@ class PenerbitanService
             $lockedDokumen->alasan_pembatalan = $alasan;
             $lockedDokumen->save();
 
+            // 0. Dokumen Kwitansi Pembayaran Layanan -> lepas tautan kwitansi tanpa mencabut surat dinas utama (SKL/FCA)
+            if ($lockedDokumen->isKwitansiLayanan()) {
+                $pengajuan = $lockedDokumen->pengajuan;
+                if ($pengajuan) {
+                    if ((int) $pengajuan->dokumen_kwitansi_id === (int) $lockedDokumen->id) {
+                        $pengajuan->forceFill(['dokumen_kwitansi_id' => null])->save();
+                    }
+
+                    $peranPelaku = $pejabat->punyaPeran(PeranKode::AdminFakultas)
+                        ? 'admin_fakultas'
+                        : ($pejabat->punyaPeran(PeranKode::SuperAdmin) ? 'super_admin' : 'dekan');
+
+                    LinimasaPengajuan::create([
+                        'pengajuan_id' => $pengajuan->id,
+                        'status_dari' => $pengajuan->status->value,
+                        'status_ke' => $pengajuan->status->value,
+                        'pelaku_id' => $pejabat->id,
+                        'peran_pelaku' => $peranPelaku,
+                        'aksi' => 'Kwitansi Pembayaran Dibatalkan',
+                        'catatan' => "Kwitansi {$lockedDokumen->nomor_surat} dibatalkan oleh {$pejabat->name}. Alasan: {$alasan}.",
+                        'created_at' => now(),
+                    ]);
+
+                    $statusBayar = app(PembayaranLayananService::class)->temukanStatusSyaratBayar($pengajuan);
+                    if ($statusBayar && ! $pengajuan->dokumenSah()->exists()) {
+                        $statusBayar->update([
+                            'status' => StatusPersyaratan::Menunggu,
+                            'diverifikasi_oleh' => null,
+                            'diverifikasi_pada' => null,
+                        ]);
+                    }
+
+                    $pengajuan->user?->notify(new DokumenDibatalkan($lockedDokumen, $alasan));
+                }
+            }
             // 1. Dokumen Pengajuan Layanan M3/M5/M6/M7 -> kembalikan sebagai Perlu Revisi
-            if ($lockedDokumen->pengajuan_id) {
+            elseif ($lockedDokumen->pengajuan_id) {
                 // Kunci berkas fisik lama agar tidak dapat diunduh pemohon
                 Berkas::where('pengajuan_id', $lockedDokumen->pengajuan_id)
                     ->where('jenis', JenisBerkas::DokumenTerbit->value)
