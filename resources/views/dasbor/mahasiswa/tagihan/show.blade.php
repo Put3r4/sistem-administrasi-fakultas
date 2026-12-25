@@ -128,10 +128,17 @@
             <div class="p-6 rounded-2xl bg-white border border-[#C9C5BE] shadow-xs space-y-4">
                 @if($tagihanMahasiswa->bisaDikirimPembayaran())
                     <div>
-                        <h2 class="text-sm font-bold text-[#191919]">
+                        <h2 class="text-sm font-bold text-carbon">
                             {{ $tagihanMahasiswa->status === \App\Enums\StatusTagihanMahasiswa::PerluRevisi ? 'Unggah Ulang Berkas Pembayaran' : 'Kirim Bukti Pembayaran' }}
                         </h2>
-                        <p class="text-xs text-[#66625C] mt-0.5">Pembayaran harus lunas sekaligus (tanpa cicilan). Unggah {{ $tagihan?->kategori === \App\Enums\KategoriTagihan::Skripsi ? '3' : '2' }} berkas berformat PDF, JPG, atau PNG (maksimal 2 MB per berkas).</p>
+                        @php
+                            $jumlahBerkasTagihan = match ($tagihan?->kategori) {
+                                \App\Enums\KategoriTagihan::Skripsi => 3,
+                                \App\Enums\KategoriTagihan::Cuti => 1,
+                                default => 2,
+                            };
+                        @endphp
+                        <p class="text-xs text-carbon-muted mt-0.5">Pembayaran harus lunas sekaligus (tanpa cicilan). Unggah {{ $jumlahBerkasTagihan }} berkas berformat PDF, JPG, atau PNG (maksimal 2 MB per berkas).</p>
                     </div>
 
                     <form method="POST" action="{{ route('dasbor.mahasiswa.tagihan.bayar', $tagihanMahasiswa) }}" enctype="multipart/form-data" class="space-y-4">
@@ -162,22 +169,24 @@
                             @enderror
                         </div>
 
-                        <div>
-                            <label for="berkas_krs" class="block text-xs font-bold text-[#191919] mb-1">
-                                Berkas KRS Mahasiswa <span class="text-[#BB080B]">*</span>
-                            </label>
-                            <p class="text-[11px] text-[#66625C] mb-1.5">
-                                @if($tagihan?->kategori === \App\Enums\KategoriTagihan::Skripsi)
-                                    Unggah KRS yang memuat pengambilan Mata Kuliah Skripsi.
-                                @else
-                                    Unggah KRS mahasiswa semester berjalan.
-                                @endif
-                            </p>
-                            <input id="berkas_krs" type="file" name="berkas_krs" accept=".pdf,.jpg,.jpeg,.png" required class="w-full text-xs file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border file:border-[#C9C5BE] file:bg-[#FAF8F5] file:font-semibold">
-                            @error('berkas_krs')
-                                <p class="mt-1.5 text-xs font-medium text-[#BB080B]" role="alert">{{ $message }}</p>
-                            @enderror
-                        </div>
+                        @if($tagihan?->kategori !== \App\Enums\KategoriTagihan::Cuti)
+                            <div>
+                                <label for="berkas_krs" class="block text-xs font-bold text-carbon mb-1">
+                                    Berkas KRS Mahasiswa <span class="text-milano">*</span>
+                                </label>
+                                <p class="text-xs text-carbon-muted mb-1.5">
+                                    @if($tagihan?->kategori === \App\Enums\KategoriTagihan::Skripsi)
+                                        Unggah KRS yang memuat pengambilan Mata Kuliah Skripsi.
+                                    @else
+                                        Unggah KRS mahasiswa semester berjalan.
+                                    @endif
+                                </p>
+                                <input id="berkas_krs" type="file" name="berkas_krs" accept=".pdf,.jpg,.jpeg,.png" required class="w-full text-xs file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border file:border-slate-warm file:bg-carrara file:font-semibold">
+                                @error('berkas_krs')
+                                    <p class="mt-1.5 text-xs font-medium text-status-danger" role="alert">{{ $message }}</p>
+                                @enderror
+                            </div>
+                        @endif
 
                         <div>
                             <label for="berkas_bukti_transfer" class="block text-xs font-bold text-[#191919] mb-1">

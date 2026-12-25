@@ -6,6 +6,7 @@ enum KategoriTagihan: string
 {
     case Praktikum = 'praktikum';
     case Skripsi = 'skripsi';
+    case Cuti = 'cuti';
 
     /**
      * Label bahasa Indonesia untuk kategori tagihan.
@@ -15,6 +16,7 @@ enum KategoriTagihan: string
         return match ($this) {
             self::Praktikum => 'Praktikum',
             self::Skripsi => 'Skripsi',
+            self::Cuti => 'Cuti Akademik',
         };
     }
 
@@ -26,6 +28,7 @@ enum KategoriTagihan: string
         return match ($this) {
             self::Praktikum => KodeSurat::PA,
             self::Skripsi => KodeSurat::SR,
+            self::Cuti => KodeSurat::CT,
         };
     }
 
@@ -35,8 +38,9 @@ enum KategoriTagihan: string
     public function badgeClass(): string
     {
         return match ($this) {
-            self::Praktikum => 'bg-[#EDF2FA] text-[#1D4E89] border-[#C5D6F2]',
-            self::Skripsi => 'bg-[#F5EEF8] text-[#6B21A8] border-[#DFC7EC]',
+            self::Praktikum => 'bg-status-info-bg text-status-info border-status-info-border',
+            self::Skripsi => 'bg-carrara text-carbon border-slate-warm',
+            self::Cuti => 'bg-status-warning-bg text-status-warning border-status-warning-border',
         };
     }
 }

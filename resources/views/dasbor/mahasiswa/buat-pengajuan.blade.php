@@ -155,8 +155,19 @@
             default => null,
         };
         $kuotaCutiHabis = (bool) ($kuotaCuti['habis'] ?? false);
+        $buktiCutiOtomatis = $buktiCutiOtomatis ?? null;
         if ($isLayananCuti) {
             $nilaiAwal['durasi_semester'] = '1 Semester';
+        }
+        if ($isLayananAktifKembali && is_array($buktiCutiOtomatis)) {
+            if (($nilaiAwal['kategori_pemohon'] ?? '') === '') {
+                $nilaiAwal['kategori_pemohon'] = ($buktiCutiOtomatis['jenis'] ?? '') === \App\Models\CutiMahasiswa::JENIS_DICUTIKAN_KAMPUS
+                    ? 'Dicutikan Kampus / Non-Aktif'
+                    : 'Cuti Resmi';
+            }
+            if (($nilaiAwal['nomor_surat_cuti'] ?? '') === '' && filled($buktiCutiOtomatis['nomor_surat'] ?? null)) {
+                $nilaiAwal['nomor_surat_cuti'] = (string) $buktiCutiOtomatis['nomor_surat'];
+            }
         }
         $tahunAkademikAwal = '';
         if ($kolomTahunAkademik !== null && ($nilaiAwal[$kolomTahunAkademik] ?? '') !== '') {
@@ -1391,6 +1402,47 @@
                                                 ]))"
                                                 :hapus-url="$berkasSyarat ? route('berkas.hapus', $berkasSyarat) : null"
                                             />
+                                        </div>
+                                    @elseif(($isLayananAktifKembali && $syarat->kode_slot === 'aktif_surat_cuti' && is_array($buktiCutiOtomatis)) || ($isLayananCuti && $syarat->kode_slot === 'cuti_ket_fakultas' && is_array($buktiCutiOtomatis)))
+                                        @php
+                                            $periodeCutiOtomatis = trim(implode(' ', array_filter([
+                                                $buktiCutiOtomatis['semester_mulai'] ?? null,
+                                                $buktiCutiOtomatis['tahun_akademik_mulai'] ?? null,
+                                            ])));
+                                            $urlLihatBuktiOtomatis = null;
+                                            if ($berkasSyarat) {
+                                                $urlLihatBuktiOtomatis = route('berkas.lihat', $berkasSyarat->id);
+                                            } elseif (!empty($buktiCutiOtomatis['berkas_sumber_id'])) {
+                                                $urlLihatBuktiOtomatis = route('berkas.lihat', $buktiCutiOtomatis['berkas_sumber_id']);
+                                            } elseif (!empty($buktiCutiOtomatis['dokumen_sumber_id'])) {
+                                                $urlLihatBuktiOtomatis = route('dokumen.lihat', $buktiCutiOtomatis['dokumen_sumber_id']);
+                                            }
+                                        @endphp
+                                        <div class="rounded-2xl border border-status-success-border bg-status-success-bg/60 p-4 space-y-2.5">
+                                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                                <span class="text-sm font-bold text-carbon">{{ $syarat->nama_persyaratan }}</span>
+                                                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-status-success-bg text-status-success border-status-success-border">
+                                                    Terisi Otomatis dari Sistem
+                                                </span>
+                                            </div>
+                                            <p class="text-xs text-carbon-body leading-relaxed">
+                                                Bukti riwayat <strong>{{ $buktiCutiOtomatis['label_jenis'] ?? 'Cuti Akademik' }}</strong>
+                                                @if($periodeCutiOtomatis !== '') ({{ $periodeCutiOtomatis }}) @endif
+                                                @if(!empty($buktiCutiOtomatis['nomor_surat'])) — No. <span class="font-mono font-semibold text-carbon">{{ $buktiCutiOtomatis['nomor_surat'] }}</span> @endif
+                                                sudah tercatat resmi di sistem dan otomatis dilampirkan saat pengajuan dikirim. Anda tidak perlu mengunggah ulang berkas ini.
+                                            </p>
+                                            @if($urlLihatBuktiOtomatis)
+                                                <div class="pt-1">
+                                                    <a
+                                                        href="{{ $urlLihatBuktiOtomatis }}"
+                                                        target="_blank"
+                                                        rel="noopener"
+                                                        class="min-h-[40px] inline-flex items-center px-3.5 py-1.5 rounded-xl border border-status-success-border bg-surface text-status-success text-xs font-semibold hover:bg-status-success-bg transition-colors"
+                                                    >
+                                                        Lihat Dokumen Cuti Resmi
+                                                    </a>
+                                                </div>
+                                            @endif
                                         </div>
                                     @else
                                         <x-unggah-berkas 

@@ -19,6 +19,7 @@ enum KodeSurat: string
     case AK = 'AK';
     case PA = 'PA';
     case SR = 'SR';
+    case CT = 'CT';
     case SPY = 'SPY';
 
     /**
@@ -42,6 +43,7 @@ enum KodeSurat: string
             self::AK => 'Permohonan Izin Penelitian Dosen (AK)',
             self::PA => 'Kwitansi Pembayaran Praktikum (PA)',
             self::SR => 'Kwitansi Pembayaran Skripsi (SR)',
+            self::CT => 'Kwitansi Pembayaran Cuti Akademik (CT)',
             self::SPY => 'Surat Persetujuan Yudisium (SPY)',
         };
     }
@@ -54,7 +56,7 @@ enum KodeSurat: string
         return match ($this) {
             self::DISP => KategoriNomorSurat::Peminjaman,
             self::SKL => KategoriNomorSurat::Skl,
-            self::PA, self::SR => KategoriNomorSurat::Keuangan,
+            self::PA, self::SR, self::CT => KategoriNomorSurat::Keuangan,
             default => KategoriNomorSurat::Permohonan,
         };
     }

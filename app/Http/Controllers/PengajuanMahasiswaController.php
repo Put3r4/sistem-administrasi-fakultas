@@ -14,6 +14,7 @@ use App\Models\PeriodeAkademik;
 use App\Models\PersyaratanLayanan;
 use App\Models\User;
 use App\Services\ContohDokumenRegistry;
+use App\Services\CutiMahasiswaService;
 use App\Services\PenerbitanService;
 use App\Services\PengajuanService;
 use App\Services\TemplatePersyaratanService;
@@ -682,6 +683,22 @@ class PengajuanMahasiswaController extends Controller
         $kuotaCuti = ($layanan->kode === '10' || $layanan->slug === 'cuti-akademik')
             ? $this->pengajuanService->ringkasanKuotaCuti($user, $layanan, $pengajuan?->id)
             : null;
+        $buktiCutiOtomatis = in_array($layanan->kode, ['10', '11'], true)
+            || in_array($layanan->slug, ['cuti-akademik', 'aktif-kuliah-kembali'], true)
+            ? app(CutiMahasiswaService::class)->cariDokumenCutiResmiTerakhir($user, $pengajuan?->id)
+            : null;
+
+        if ($pengajuan && $buktiCutiOtomatis !== null) {
+            $kodeSlotAuto = ($layanan->kode === '11' || $layanan->slug === 'aktif-kuliah-kembali')
+                ? 'aktif_surat_cuti'
+                : 'cuti_ket_fakultas';
+            $syaratAuto = $layanan->persyaratan->firstWhere('kode_slot', $kodeSlotAuto);
+            if ($syaratAuto !== null) {
+                app(CutiMahasiswaService::class)->tautkanBerkasCutiOtomatisKePengajuan($pengajuan, $syaratAuto, $user);
+                $pengajuan->load('berkasAktif');
+            }
+        }
+
         $pemeriksaanTurnitinKe = ($layanan->kode === '13' || $layanan->slug === 'cek-turnitin')
             ? $this->pengajuanService->hitungPemeriksaanTurnitinKe($user, $layanan, $pengajuan)
             : null;
@@ -692,6 +709,7 @@ class PengajuanMahasiswaController extends Controller
             'user' => $user,
             'riwayatPenolakanRevisi' => $riwayatPenolakanRevisi,
             'kuotaCuti' => $kuotaCuti,
+            'buktiCutiOtomatis' => $buktiCutiOtomatis,
             'pemeriksaanTurnitinKe' => $pemeriksaanTurnitinKe,
             'isDosen' => $isDosen,
             'kunciAtasNamaProdi' => $kunciAtasNamaProdi,

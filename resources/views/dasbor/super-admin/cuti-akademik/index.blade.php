@@ -128,6 +128,7 @@
                 <form
                     method="POST"
                     action="{{ route('dasbor.cuti-akademik.store') }}"
+                    enctype="multipart/form-data"
                     @submit="sedangSimpan = true"
                     class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs"
                 >
@@ -283,6 +284,12 @@
                                     Mahasiswa ini sudah berstatus sedang cuti berlangsung dan tidak dapat dicutikan ganda. Ubah jenis pencatatan ke <span class="font-bold">Aktif Akademik Kembali</span> terlebih dahulu bila mahasiswa akan diaktifkan.
                                 </div>
                             </template>
+
+                            <template x-if="mahasiswaDiblokirAktifKembali()">
+                                <div role="alert" class="rounded-xl border border-status-danger-border bg-status-danger-bg px-3.5 py-2.5 text-xs text-milano font-medium">
+                                    Mahasiswa ini tidak sedang tercatat cuti akademik sehingga tidak dapat dicatat <span class="font-bold">Aktif Akademik Kembali</span>.
+                                </div>
+                            </template>
                         </div>
                     </div>
 
@@ -433,6 +440,49 @@
                         @error('tahun_akademik_aktif')<p class="mt-1 text-[11px] text-milano">{{ $message }}</p>@enderror
                     </div>
 
+                    {{-- Nominal Biaya Cuti Otomatis (khusus Dicutikan Kampus) --}}
+                    <div x-show="jenis === 'dicutikan_kampus'" x-cloak class="md:col-span-2 rounded-xl border border-status-warning-border bg-status-warning-bg/60 p-4 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <label for="cuti-nominal-biaya" class="font-bold text-carbon">
+                                Tagihan Biaya Registrasi Cuti Otomatis (Rp)
+                            </label>
+                            <span class="rounded-full border border-status-warning-border bg-surface px-2.5 py-0.5 text-xs font-semibold text-status-warning">
+                                Terbit Otomatis ke Tagihan Mahasiswa
+                            </span>
+                        </div>
+                        <input
+                            id="cuti-nominal-biaya"
+                            type="text"
+                            inputmode="numeric"
+                            name="nominal_biaya_cuti"
+                            value="{{ old('nominal_biaya_cuti', $biayaCutiDefault ?? 500000) }}"
+                            placeholder="Contoh: 500000"
+                            class="w-full max-w-xs min-h-[44px] rounded-xl border border-slate-warm bg-surface px-3.5 py-2 text-xs font-mono text-carbon tabular-nums focus:outline-none focus:ring-2 focus:ring-milano focus:border-milano"
+                        >
+                        <p class="text-xs text-carbon-body">
+                            Saat pencatatan <strong>Dicutikan Kampus</strong> disimpan, tagihan biaya registrasi cuti otomatis diterbitkan ke menu Tagihan mahasiswa. Kosongkan untuk memakai tarif bawaan sistem (Rp {{ number_format((int) ($biayaCutiDefault ?? 500000), 0, ',', '.') }} per semester).
+                        </p>
+                        @error('nominal_biaya_cuti')<p class="text-xs text-status-danger">{{ $message }}</p>@enderror
+                    </div>
+
+                    {{-- Unggah SK Cuti / Surat Dicutikan (Opsional) --}}
+                    <div x-show="jenis !== 'aktif_kembali'" class="md:col-span-2">
+                        <label for="cuti-berkas-sk" class="font-semibold text-carbon block mb-1">
+                            Berkas SK Cuti / Surat Dicutikan Resmi (Opsional)
+                        </label>
+                        <input
+                            id="cuti-berkas-sk"
+                            type="file"
+                            name="berkas_sk"
+                            accept=".pdf,.jpg,.jpeg,.png"
+                            class="w-full min-h-[44px] rounded-xl border border-slate-warm bg-surface px-3 py-2 text-xs text-carbon file:mr-3 file:rounded-lg file:border-0 file:bg-carrara file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-carbon hover:file:bg-chalk"
+                        >
+                        <p class="mt-1 text-xs text-carbon-muted">
+                            Format PDF, JPG, atau PNG (maks. 2 MB). Bila diunggah, dokumen ini otomatis masuk sebagai bukti cuti resmi saat mahasiswa mengajukan Aktif Kuliah Kembali atau Cuti berikutnya.
+                        </p>
+                        @error('berkas_sk')<p class="mt-1 text-xs text-status-danger">{{ $message }}</p>@enderror
+                    </div>
+
                     {{-- Alasan --}}
                     <div class="md:col-span-2">
                         <label for="cuti-alasan" class="font-semibold text-carbon block mb-1">Alasan (Opsional)</label>
@@ -464,11 +514,12 @@
                     <div class="md:col-span-2 pt-1">
                         <button
                             type="submit"
-                            :disabled="sedangSimpan || mahasiswaDiblokirCuti()"
+                            :disabled="sedangSimpan || mahasiswaDiblokirCuti() || mahasiswaDiblokirAktifKembali()"
                             class="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-milano hover:bg-milano-hover text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-milano focus-visible:ring-offset-2 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
                         >
-                            <span x-show="!sedangSimpan && !mahasiswaDiblokirCuti()">Simpan Pencatatan</span>
+                            <span x-show="!sedangSimpan && !mahasiswaDiblokirCuti() && !mahasiswaDiblokirAktifKembali()">Simpan Pencatatan</span>
                             <span x-show="mahasiswaDiblokirCuti()" x-cloak>Mahasiswa Sudah Sedang Cuti</span>
+                            <span x-show="mahasiswaDiblokirAktifKembali()" x-cloak>Mahasiswa Tidak Sedang Cuti</span>
                             <span x-show="sedangSimpan" x-cloak>Menyimpan...</span>
                         </button>
                     </div>
@@ -616,6 +667,19 @@
                                     @else
                                         <span class="text-carbon-body">Pencatatan Manual</span>
                                     @endif
+                                    @if ($item->berkasSk)
+                                        <div class="mt-1">
+                                            <a href="{{ route('berkas.lihat', $item->berkasSk->id) }}" target="_blank" rel="noopener" class="text-xs font-semibold text-status-info hover:underline">
+                                                Lihat SK Cuti
+                                            </a>
+                                        </div>
+                                    @endif
+                                    @if ($item->tagihanMahasiswa)
+                                        <div class="mt-1 text-xs text-carbon-muted tabular-nums">
+                                            Tagihan: <span class="font-semibold text-carbon">Rp {{ number_format((int) $item->tagihanMahasiswa->nominal_total, 0, ',', '.') }}</span>
+                                            ({{ $item->tagihanMahasiswa->status->label() }})
+                                        </div>
+                                    @endif
                                 </td>
                                 <td class="px-4 py-3 align-top">
                                     <div class="text-carbon tabular-nums whitespace-nowrap">
@@ -740,6 +804,12 @@
                             const mhs = this.mahasiswaTerpilih();
 
                             return this.jenis !== 'aktif_kembali' && Boolean(mhs && mhs.sedang_cuti);
+                        },
+
+                        mahasiswaDiblokirAktifKembali() {
+                            const mhs = this.mahasiswaTerpilih();
+
+                            return this.jenis === 'aktif_kembali' && Boolean(mhs && !mhs.sedang_cuti);
                         },
 
                         pilihMahasiswaDariSelect() {

@@ -8,6 +8,7 @@ use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
 use App\Enums\TahapYudisium;
 use App\Models\Berkas;
+use App\Models\CutiMahasiswa;
 use App\Models\OrmawaDokumen;
 use App\Models\PeminjamanInventaris;
 use App\Models\PeminjamanRuangan;
@@ -188,6 +189,25 @@ class BerkasPolicy
 
             if ($tagihanMahasiswa) {
                 if ((int) $tagihanMahasiswa->user_id === (int) $user->id) {
+                    return true;
+                }
+
+                if ($user->punyaPeran([
+                    PeranKode::AdminFakultas,
+                    PeranKode::Dekan,
+                    PeranKode::WakilDekan,
+                    PeranKode::SuperAdmin,
+                ])) {
+                    return true;
+                }
+            }
+        }
+
+        // 7. Hak akses untuk berkas SK Cuti resmi pada catatan cuti_mahasiswa
+        if (Schema::hasTable('cuti_mahasiswa') && Schema::hasColumn('cuti_mahasiswa', 'berkas_sk_id')) {
+            $cutiCatatan = CutiMahasiswa::where('berkas_sk_id', $berkas->id)->first();
+            if ($cutiCatatan) {
+                if ((int) $cutiCatatan->user_id === (int) $user->id) {
                     return true;
                 }
 

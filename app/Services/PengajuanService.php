@@ -698,10 +698,23 @@ class PengajuanService
                 $errors['sekprodi_id'] = 'Kaprodi dan Sekprodi tidak boleh diisi oleh orang yang sama dalam satu formulir.';
             }
 
-            // Validasi K1: Akumulasi Cuti Akademik Maksimal 2 Semester (Layanan 10)
+            // Validasi K1 & D2: Akumulasi Cuti Akademik Maksimal 2 Semester & Blokir Cuti Ganda (Layanan 10)
             if (($layanan->kode === '10' || $layanan->slug === 'cuti-akademik') && ! isset($errors['durasi_semester'])) {
-                if (app(CutiMahasiswaService::class)->sedangCuti($pemohon)) {
+                $cutiService = app(CutiMahasiswaService::class);
+                if ($cutiService->sedangCuti($pemohon, $pengajuan->id)) {
                     $errors['durasi_semester'] = 'Anda masih tercatat sedang cuti akademik. Ajukan Aktif Kuliah Kembali terlebih dahulu sebelum mengajukan cuti baru.';
+                }
+
+                if (! isset($errors['durasi_semester'])) {
+                    $pesanDuplikatPeriode = $cutiService->adaCutiPadaPeriode(
+                        $pemohon->id,
+                        isset($dataForm['semester_mulai']) ? (string) $dataForm['semester_mulai'] : null,
+                        isset($dataForm['tahun_akademik_mulai']) ? (string) $dataForm['tahun_akademik_mulai'] : null,
+                        $pengajuan->id
+                    );
+                    if ($pesanDuplikatPeriode !== null) {
+                        $errors['tahun_akademik_mulai'] = $pesanDuplikatPeriode;
+                    }
                 }
 
                 $kuotaCuti = $this->ringkasanKuotaCuti($pemohon, $layanan, $pengajuan->id);
@@ -749,16 +762,22 @@ class PengajuanService
                     continue;
                 }
 
+                // Otomatisasi D4: Tautkan bukti cuti resmi sebelumnya dari sistem untuk Layanan 10 & 11 bila tersedia
+                if (
+                    ($layanan->kode === '10' && $syarat->kode_slot === 'cuti_ket_fakultas')
+                    || ($layanan->kode === '11' && $syarat->kode_slot === 'aktif_surat_cuti')
+                ) {
+                    app(CutiMahasiswaService::class)->tautkanBerkasCutiOtomatisKePengajuan($pengajuan, $syarat, $pemohon);
+                }
+
                 if (! $syarat->apakahWajib($dataForm)) {
                     continue;
                 }
 
-                // Pengecualian K3: Jika aktif_surat_cuti dan cuti sebelumnya tertaut otomatis oleh sistem
+                // Pengecualian K3 & D4: Jika aktif_surat_cuti dan riwayat/dokumen cuti sebelumnya tercatat resmi di sistem
                 if ($syarat->kode_slot === 'aktif_surat_cuti') {
-                    $cutiSebelumnyaAda = ! empty($pengajuan->pengajuan_sebelumnya_id) || Pengajuan::where('user_id', $pemohon->id)
-                        ->whereHas('layanan', fn ($q) => $q->where('kode', '10'))
-                        ->whereIn('status', [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan])
-                        ->exists();
+                    $cutiSebelumnyaAda = ! empty($pengajuan->pengajuan_sebelumnya_id)
+                        || app(CutiMahasiswaService::class)->cariDokumenCutiResmiTerakhir($pemohon, $pengajuan->id) !== null;
 
                     if ($cutiSebelumnyaAda) {
                         continue;

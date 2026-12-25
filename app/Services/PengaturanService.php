@@ -36,6 +36,7 @@ class PengaturanService
         'rekening_fakultas_atas_nama' => 'Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa',
         'yudisium_biaya' => '500000',
         'yudisium_keterangan_pembayaran' => 'Bukti struk pembayaran yudisium yang diverifikasi melalui Pencatatan & Verifikasi Pembayaran Layanan.',
+        'cuti_biaya' => '500000',
     ];
 
     /**
@@ -315,6 +316,16 @@ class PengaturanService
         $nilai = (int) preg_replace('/\D/', '', (string) $this->get('yudisium_biaya', static::$defaultValues['yudisium_biaya']));
 
         return $nilai > 0 ? $nilai : (int) static::$defaultValues['yudisium_biaya'];
+    }
+
+    /**
+     * Ambil nominal default biaya registrasi cuti akademik dalam Rupiah (default Rp 500.000).
+     */
+    public function biayaCuti(): int
+    {
+        $nilai = (int) preg_replace('/\D/', '', (string) $this->get('cuti_biaya', static::$defaultValues['cuti_biaya']));
+
+        return $nilai > 0 ? $nilai : (int) static::$defaultValues['cuti_biaya'];
     }
 
     /**

@@ -55,7 +55,7 @@
                         class="block px-3.5 py-2.5 hover:bg-[#F0EDE8] text-[#191919] border-t border-[#E2DFD9]"
                     >
                         <span class="font-semibold block">Pembayaran Layanan (Sesuai Filter)</span>
-                        <span class="text-[11px] text-[#66625C]">Cuti, Aktif Kembali, Remedial &amp; Yudisium</span>
+                        <span class="text-[11px] text-[#66625C]">Cuti Akademik, Remedial &amp; Yudisium</span>
                     </a>
                     <a
                         href="{{ route('dasbor.admin-fakultas.pembayaran.ekspor', array_filter(['scope' => 'cuti', 'status' => $statusFilter, 'q' => $cari])) }}"
@@ -64,16 +64,10 @@
                         Cuti Akademik (25% SPP)
                     </a>
                     <a
-                        href="{{ route('dasbor.admin-fakultas.pembayaran.ekspor', array_filter(['scope' => 'aktif_kembali', 'status' => $statusFilter, 'q' => $cari])) }}"
-                        class="block px-3.5 py-2 hover:bg-[#F0EDE8] text-[#191919]"
-                    >
-                        Aktif Kuliah Kembali (SPP Daftar Ulang)
-                    </a>
-                    <a
                         href="{{ route('dasbor.admin-fakultas.pembayaran.ekspor', array_filter(['scope' => 'tagihan', 'q' => $cari])) }}"
                         class="block px-3.5 py-2 hover:bg-[#F0EDE8] text-[#191919] border-t border-[#E2DFD9]"
                     >
-                        Tagihan Praktikum &amp; Skripsi
+                        Tagihan Praktikum, Skripsi &amp; Cuti
                     </a>
                 </div>
             </div>
@@ -302,7 +296,6 @@
                     >
                         <option value="semua" @selected(($layananFilter ?? 'semua') === 'semua')>Semua Sumber Dana</option>
                         <option value="cuti" @selected(($layananFilter ?? 'semua') === 'cuti')>Cuti Akademik (25% SPP)</option>
-                        <option value="aktif_kembali" @selected(($layananFilter ?? 'semua') === 'aktif_kembali')>Aktif Kuliah Kembali (SPP)</option>
                         <option value="remedial" @selected(($layananFilter ?? 'semua') === 'remedial')>Ujian Remedial</option>
                         <option value="yudisium" @selected(($layananFilter ?? 'semua') === 'yudisium')>Yudisium</option>
                     </select>

@@ -344,8 +344,8 @@ class AntreanVerifikasiController extends Controller
                 $statusSlot->update([
                     'status' => StatusPersyaratan::Menunggu,
                     'catatan_revisi' => null,
-                    'diperiksa_oleh' => $user->id,
-                    'diperiksa_pada' => now(),
+                    'diverifikasi_oleh' => $user->id,
+                    'diverifikasi_pada' => now(),
                 ]);
             }
 

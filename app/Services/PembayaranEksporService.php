@@ -278,7 +278,7 @@ class PembayaranEksporService
         }
 
         if ($sertakanTagihan) {
-            foreach ([KategoriTagihan::Praktikum, KategoriTagihan::Skripsi] as $kategori) {
+            foreach ([KategoriTagihan::Praktikum, KategoriTagihan::Skripsi, KategoriTagihan::Cuti] as $kategori) {
                 $items = $dataTagihan->filter(fn (TagihanMahasiswa $tm): bool => $tm->tagihan?->kategori === $kategori);
                 $lunas = $items->where('status', StatusTagihanMahasiswa::Lunas);
                 $menungguAtauRevisi = $items->whereIn('status', [

@@ -28,6 +28,8 @@ class CutiMahasiswa extends Model
         'status',
         'pengajuan_id',
         'pengajuan_aktif_kembali_id',
+        'berkas_sk_id',
+        'tagihan_mahasiswa_id',
         'semester_mulai',
         'tahun_akademik_mulai',
         'durasi_semester',
@@ -73,6 +75,22 @@ class CutiMahasiswa extends Model
     public function pengajuanAktifKembali(): BelongsTo
     {
         return $this->belongsTo(Pengajuan::class, 'pengajuan_aktif_kembali_id');
+    }
+
+    /**
+     * Berkas SK Cuti / surat dicutikan kampus yang diunggah saat pencatatan manual.
+     */
+    public function berkasSk(): BelongsTo
+    {
+        return $this->belongsTo(Berkas::class, 'berkas_sk_id');
+    }
+
+    /**
+     * Tagihan biaya cuti akademik yang diterbitkan otomatis saat dicutikan kampus.
+     */
+    public function tagihanMahasiswa(): BelongsTo
+    {
+        return $this->belongsTo(TagihanMahasiswa::class, 'tagihan_mahasiswa_id');
     }
 
     /**

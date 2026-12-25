@@ -1126,6 +1126,12 @@ class BerkasService
             return true;
         }
 
+        if (Schema::hasTable('cuti_mahasiswa') && Schema::hasColumn('cuti_mahasiswa', 'berkas_sk_id') && DB::table('cuti_mahasiswa')
+            ->where('berkas_sk_id', $id)
+            ->exists()) {
+            return true;
+        }
+
         return false;
     }
 

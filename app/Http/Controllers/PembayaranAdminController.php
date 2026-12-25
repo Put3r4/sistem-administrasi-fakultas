@@ -290,6 +290,10 @@ class PembayaranAdminController extends Controller
             abort(403, 'Pengajuan berstatus Draf atau Dibatalkan tidak dapat ditolak pembayarannya.');
         }
 
+        if (in_array($pengajuan->status, [StatusPengajuan::Diterbitkan, StatusPengajuan::Selesai], true) || $pengajuan->dokumenSah()->exists()) {
+            abort(403, 'Pengajuan yang dokumen resminya sudah diterbitkan tidak dapat ditolak pembayarannya.');
+        }
+
         if (! $this->pembayaranService->apakahLayananBerbayar($pengajuan)) {
             abort(403, 'Layanan pada pengajuan ini bukan layanan berbayar.');
         }
@@ -332,7 +336,7 @@ class PembayaranAdminController extends Controller
         }
 
         $statusDari = $pengajuan->status->value;
-        if (in_array($pengajuan->status, [StatusPengajuan::Diajukan, StatusPengajuan::DalamVerifikasi], true)) {
+        if (in_array($pengajuan->status, [StatusPengajuan::Diajukan, StatusPengajuan::DalamVerifikasi, StatusPengajuan::Disetujui], true)) {
             $pengajuan->status = StatusPengajuan::PerluRevisi;
             $pengajuan->langkah_saat_ini = 'verifikasi_admin';
             $pengajuan->alasan_penolakan = $alasan;

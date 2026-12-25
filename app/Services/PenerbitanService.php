@@ -1572,9 +1572,11 @@ class PenerbitanService
         $daftarItem = $tagihanMahasiswa->ringkasanItemTeks();
         $judulTagihan = $tagihanMahasiswa->tagihan?->judul ?? 'Tagihan Fakultas';
 
-        $untukPembayaran = $kategori === KategoriTagihan::Praktikum
-            ? trim("Praktikum {$prodiNama}".($daftarItem !== '' ? " - {$daftarItem}" : '')." ({$judulTagihan})")
-            : trim("Pembayaran Skripsi - {$prodiNama} ({$judulTagihan})");
+        $untukPembayaran = match ($kategori) {
+            KategoriTagihan::Praktikum => trim("Praktikum {$prodiNama}".($daftarItem !== '' ? " - {$daftarItem}" : '')." ({$judulTagihan})"),
+            KategoriTagihan::Cuti => trim("Biaya Registrasi Cuti Akademik - {$prodiNama}".($daftarItem !== '' ? " ({$daftarItem})" : '')." — {$judulTagihan}"),
+            default => trim("Pembayaran Skripsi - {$prodiNama} ({$judulTagihan})"),
+        };
 
         $nominal = (int) $tagihanMahasiswa->nominal_total;
         $namaMahasiswa = $tagihanMahasiswa->user?->nama ?? $tagihanMahasiswa->user?->name ?? 'Mahasiswa';

@@ -36,7 +36,7 @@ class TagihanMahasiswaController extends Controller
             ->with(['tagihan.periode', 'tagihanProdi.prodi', 'dokumen']);
 
         $kategori = $request->input('kategori', 'semua');
-        if (in_array($kategori, [KategoriTagihan::Praktikum->value, KategoriTagihan::Skripsi->value], true)) {
+        if (in_array($kategori, [KategoriTagihan::Praktikum->value, KategoriTagihan::Skripsi->value, KategoriTagihan::Cuti->value], true)) {
             $query->whereHas('tagihan', fn ($q) => $q->where('kategori', $kategori));
         }
 
@@ -108,9 +108,11 @@ class TagihanMahasiswaController extends Controller
         );
 
         $tagihanMahasiswa->loadMissing('tagihan');
-        $pesanBerkas = $tagihanMahasiswa->tagihan?->kategori === KategoriTagihan::Skripsi
-            ? 'Bukti pembayaran, KRS, dan screenshot SIAKAD berhasil dikirim. Menunggu verifikasi Admin Fakultas.'
-            : 'Bukti pembayaran dan KRS berhasil dikirim. Menunggu verifikasi Admin Fakultas.';
+        $pesanBerkas = match ($tagihanMahasiswa->tagihan?->kategori) {
+            KategoriTagihan::Skripsi => 'Bukti pembayaran, KRS, dan screenshot SIAKAD berhasil dikirim. Menunggu verifikasi Admin Fakultas.',
+            KategoriTagihan::Cuti => 'Bukti pembayaran biaya cuti berhasil dikirim. Menunggu verifikasi Admin Fakultas.',
+            default => 'Bukti pembayaran dan KRS berhasil dikirim. Menunggu verifikasi Admin Fakultas.',
+        };
 
         return redirect()
             ->route('dasbor.mahasiswa.tagihan.show', $tagihanMahasiswa)

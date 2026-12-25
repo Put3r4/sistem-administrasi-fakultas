@@ -21,18 +21,19 @@ use Illuminate\Support\Facades\DB;
 class PembayaranLayananService
 {
     /**
-     * Kode layanan yang masuk dalam pencatatan pembayaran layanan.
+     * Kode layanan yang masuk dalam pencatatan pembayaran layanan fakultas
+     * (Aktif Kuliah Kembali tidak dipungut biaya fakultas).
      *
      * @var list<string>
      */
-    public const KODE_LAYANAN_FOKUS = ['10', '11', '15_16', '17_18'];
+    public const KODE_LAYANAN_FOKUS = ['10', '15_16', '17_18'];
 
     /**
-     * Slug layanan yang masuk dalam pencatatan pembayaran layanan.
+     * Slug layanan yang masuk dalam pencatatan pembayaran layanan fakultas.
      *
      * @var list<string>
      */
-    public const SLUG_LAYANAN_FOKUS = ['cuti-akademik', 'aktif-kuliah-kembali', 'yudisium', 'remedial'];
+    public const SLUG_LAYANAN_FOKUS = ['cuti-akademik', 'yudisium', 'remedial'];
 
     /**
      * Query dasar seluruh pengajuan layanan berbayar (tidak termasuk Draf/Dibatalkan).
@@ -54,9 +55,12 @@ class PembayaranLayananService
                 $q->whereHas('layanan', function (Builder $l): void {
                     $l->whereIn('kode', self::KODE_LAYANAN_FOKUS)
                         ->orWhereIn('slug', self::SLUG_LAYANAN_FOKUS);
-                })->orWhereHas('statusPersyaratan.persyaratan', function (Builder $p): void {
-                    $p->whereIn('kode_slot', ['remedial_bukti_bayar', 'bukti_bayar_yudisium', 'cuti_bukti_bayar_25', 'aktif_bukti_bayar_spp'])
-                        ->orWhere('kode_slot', 'like', '%bayar%');
+                })->orWhere(function (Builder $legacy): void {
+                    // Pertahankan riwayat transaksi lama yang pernah mencatat pembayaran/bukti bayar aktif
+                    $legacy->where(function (Builder $sub): void {
+                        $sub->where('nominal_pembayaran', '>', 0)
+                            ->orWhereHas('berkas.persyaratan', fn (Builder $p) => $p->where('kode_slot', 'like', '%bayar%'));
+                    });
                 });
             });
     }
@@ -230,12 +234,19 @@ class PembayaranLayananService
             return true;
         }
 
+        // Layanan 11 (Aktif Kuliah Kembali) tidak dipungut biaya fakultas;
+        // hanya riwayat lama yang sudah memiliki bukti bayar / nominal tercatat yang tetap bisa diakses.
+        if ($kode === '11' || $slug === 'aktif-kuliah-kembali') {
+            return ($pengajuan->nominal_pembayaran !== null && $pengajuan->nominal_pembayaran > 0)
+                || $this->berkasBayar($pengajuan) !== null;
+        }
+
         if ($this->temukanStatusSyaratBayar($pengajuan) !== null) {
             return true;
         }
 
         return (bool) $pengajuan->layanan?->persyaratan?->contains(
-            fn (PersyaratanLayanan $p): bool => str_contains((string) ($p->kode_slot ?? ''), 'bayar')
+            fn (PersyaratanLayanan $p): bool => $p->is_active !== false && str_contains((string) ($p->kode_slot ?? ''), 'bayar')
         );
     }
 
@@ -288,8 +299,7 @@ class PembayaranLayananService
         $kode = $pengajuan->layanan?->kode;
         $slug = $pengajuan->layanan?->slug;
 
-        return in_array($kode, ['10', '11'], true)
-            || in_array($slug, ['cuti-akademik', 'aktif-kuliah-kembali'], true);
+        return $kode === '10' || $slug === 'cuti-akademik';
     }
 
     /**

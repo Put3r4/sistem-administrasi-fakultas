@@ -23,11 +23,13 @@ class KirimPembayaranTagihanRequest extends FormRequest
     {
         $tagihanMahasiswa = $this->route('tagihanMahasiswa');
         $tagihanMahasiswa?->loadMissing('tagihan');
-        $adalahSkripsi = $tagihanMahasiswa?->tagihan?->kategori === KategoriTagihan::Skripsi;
+        $kategori = $tagihanMahasiswa?->tagihan?->kategori;
+        $adalahSkripsi = $kategori === KategoriTagihan::Skripsi;
+        $butuhKrs = $kategori !== KategoriTagihan::Cuti;
 
         return [
             'tanggal_transfer' => ['required', 'date', 'before_or_equal:today'],
-            'berkas_krs' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:2048'],
+            'berkas_krs' => [Rule::requiredIf($butuhKrs), 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:2048'],
             'berkas_bukti_transfer' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:2048'],
             'berkas_bukti_siakad' => [Rule::requiredIf($adalahSkripsi), 'nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:2048'],
         ];

@@ -1009,7 +1009,7 @@ class TagihanService
      */
     public function kirimPembayaran(
         TagihanMahasiswa $tm,
-        UploadedFile $fileKrs,
+        ?UploadedFile $fileKrs,
         UploadedFile $fileBukti,
         string $tanggalTransfer,
         User $mahasiswa,
@@ -1032,6 +1032,13 @@ class TagihanService
         if (! $tm->status->apakahBisaDibayar()) {
             throw ValidationException::withMessages([
                 'tagihan' => 'Bukti pembayaran tidak dapat dikirim pada status tagihan saat ini.',
+            ]);
+        }
+
+        $adalahCuti = $tm->tagihan?->kategori === KategoriTagihan::Cuti;
+        if (! $adalahCuti && $fileKrs === null) {
+            throw ValidationException::withMessages([
+                'berkas_krs' => 'Berkas KRS wajib diunggah.',
             ]);
         }
 
@@ -1083,18 +1090,21 @@ class TagihanService
                 ? (int) ($kandidatSiakad->firstWhere('id', $siakadSebelumnyaId)?->versi ?? 1)
                 : 0) + 1;
 
-            $berkasKrs = $this->berkasService->simpanBerkasTagihan(
-                file: $fileKrs,
-                jenis: JenisBerkas::Krs,
-                slot: 'krs',
-                pengunggah: $mahasiswa,
-                metadata: [
-                    'tagihan_mahasiswa_id' => (int) $locked->id,
-                    'slot' => 'krs',
-                    BerkasService::META_PERNAH_DIAJUKAN => true,
-                ],
-                versi: $versiKrs,
-            );
+            $berkasKrs = null;
+            if ($fileKrs !== null) {
+                $berkasKrs = $this->berkasService->simpanBerkasTagihan(
+                    file: $fileKrs,
+                    jenis: JenisBerkas::Krs,
+                    slot: 'krs',
+                    pengunggah: $mahasiswa,
+                    metadata: [
+                        'tagihan_mahasiswa_id' => (int) $locked->id,
+                        'slot' => 'krs',
+                        BerkasService::META_PERNAH_DIAJUKAN => true,
+                    ],
+                    versi: $versiKrs,
+                );
+            }
 
             $berkasBukti = $this->berkasService->simpanBerkasTagihan(
                 file: $fileBukti,
@@ -1126,7 +1136,7 @@ class TagihanService
             }
 
             $locked->update([
-                'berkas_krs_id' => $berkasKrs->id,
+                'berkas_krs_id' => $berkasKrs?->id,
                 'berkas_bukti_transfer_id' => $berkasBukti->id,
                 'berkas_bukti_siakad_id' => $berkasSiakad?->id,
                 'tanggal_transfer' => $tanggalTransfer,
@@ -1135,18 +1145,20 @@ class TagihanService
                 'catatan_verifikasi' => null,
             ]);
 
-            if ($krsSebelumnyaId !== null) {
-                $this->berkasService->perbaruiMetadataBerkas($krsSebelumnyaId, [
-                    'tagihan_mahasiswa_id' => (int) $locked->id,
-                    'slot' => 'krs',
-                    BerkasService::META_PERNAH_DIAJUKAN => true,
-                ], aktif: false);
+            if ($berkasKrs !== null) {
+                if ($krsSebelumnyaId !== null) {
+                    $this->berkasService->perbaruiMetadataBerkas($krsSebelumnyaId, [
+                        'tagihan_mahasiswa_id' => (int) $locked->id,
+                        'slot' => 'krs',
+                        BerkasService::META_PERNAH_DIAJUKAN => true,
+                    ], aktif: false);
+                }
+                $this->berkasService->pangkasKeMaksimalDuaBerkas(
+                    kandidat: $kandidatKrs,
+                    berkasAktifId: (int) $berkasKrs->id,
+                    berkasSebelumnyaId: $krsSebelumnyaId,
+                );
             }
-            $this->berkasService->pangkasKeMaksimalDuaBerkas(
-                kandidat: $kandidatKrs,
-                berkasAktifId: (int) $berkasKrs->id,
-                berkasSebelumnyaId: $krsSebelumnyaId,
-            );
 
             if ($buktiSebelumnyaId !== null) {
                 $this->berkasService->perbaruiMetadataBerkas($buktiSebelumnyaId, [
@@ -1177,17 +1189,22 @@ class TagihanService
             }
 
             $adalahSkripsi = $locked->tagihan?->kategori === KategoriTagihan::Skripsi;
+            $adalahCutiKategori = $locked->tagihan?->kategori === KategoriTagihan::Cuti;
             RiwayatTagihanMahasiswa::create([
                 'tagihan_mahasiswa_id' => $locked->id,
                 'status_dari' => $statusLama,
                 'status_ke' => StatusTagihanMahasiswa::MenungguVerifikasi->value,
                 'catatan' => $adalahRevisi
-                    ? ($adalahSkripsi
-                        ? 'Mahasiswa mengunggah ulang KRS, bukti transfer, dan bukti pendaftaran SIAKAD setelah revisi.'
-                        : 'Mahasiswa mengunggah ulang KRS dan bukti transfer setelah revisi.')
-                    : ($adalahSkripsi
-                        ? 'Mahasiswa mengirim KRS, bukti transfer, dan bukti pendaftaran SIAKAD.'
-                        : 'Mahasiswa mengirim KRS dan bukti transfer pembayaran.'),
+                    ? ($adalahCutiKategori
+                        ? 'Mahasiswa mengunggah ulang bukti transfer biaya cuti setelah revisi.'
+                        : ($adalahSkripsi
+                            ? 'Mahasiswa mengunggah ulang KRS, bukti transfer, dan bukti pendaftaran SIAKAD setelah revisi.'
+                            : 'Mahasiswa mengunggah ulang KRS dan bukti transfer setelah revisi.'))
+                    : ($adalahCutiKategori
+                        ? 'Mahasiswa mengirim bukti transfer pembayaran biaya cuti.'
+                        : ($adalahSkripsi
+                            ? 'Mahasiswa mengirim KRS, bukti transfer, dan bukti pendaftaran SIAKAD.'
+                            : 'Mahasiswa mengirim KRS dan bukti transfer pembayaran.')),
                 'dilakukan_oleh' => $mahasiswa->id,
                 'created_at' => now(),
             ]);
@@ -1198,7 +1215,7 @@ class TagihanService
                 objekId: (string) $locked->id,
                 data: [
                     'tanggal_transfer' => $tanggalTransfer,
-                    'berkas_krs_id' => $berkasKrs->id,
+                    'berkas_krs_id' => $berkasKrs?->id,
                     'berkas_bukti_transfer_id' => $berkasBukti->id,
                     'berkas_bukti_siakad_id' => $berkasSiakad?->id,
                 ],

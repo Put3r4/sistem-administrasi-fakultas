@@ -12,7 +12,9 @@ use App\Models\Prodi;
 use App\Models\ProfilMahasiswa;
 use App\Models\User;
 use App\Services\CutiMahasiswaService;
+use App\Services\PembayaranLayananService;
 use App\Services\PengajuanService;
+use App\Services\PengaturanService;
 use App\Support\MenuHelper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -42,7 +44,7 @@ class CutiAkademikController extends Controller
         $peranAktif = MenuHelper::peranAktif();
 
         $query = CutiMahasiswa::query()
-            ->with(['user.profilMahasiswa.prodi', 'pengajuan', 'dicatatOleh']);
+            ->with(['user.profilMahasiswa.prodi', 'pengajuan', 'dicatatOleh', 'berkasSk', 'tagihanMahasiswa.tagihan']);
 
         if ($request->filled('q')) {
             $cari = trim((string) $request->input('q'));
@@ -147,6 +149,7 @@ class CutiAkademikController extends Controller
             'semesterDefault' => $semesterDefault,
             'tahunMulaiDefault' => $tahunMulaiDefault,
             'tahunAktifDefault' => (string) ($perkiraanAktifDefault['tahun_awal'] ?? $tahunMulaiDefault),
+            'biayaCutiDefault' => app(PengaturanService::class)->biayaCuti(),
             'totalBerlangsung' => CutiMahasiswa::query()
                 ->whereIn('jenis', [CutiMahasiswa::JENIS_CUTI_MANDIRI, CutiMahasiswa::JENIS_DICUTIKAN_KAMPUS])
                 ->where('status', CutiMahasiswa::STATUS_BERLANGSUNG)
@@ -239,6 +242,12 @@ class CutiAkademikController extends Controller
         $jenis = (string) $request->input('jenis', '');
         $adalahAktifKembali = $jenis === CutiMahasiswa::JENIS_AKTIF_KEMBALI;
 
+        if ($request->filled('nominal_biaya_cuti')) {
+            $request->merge([
+                'nominal_biaya_cuti' => app(PembayaranLayananService::class)->normalisasiInputNominal($request->input('nominal_biaya_cuti')),
+            ]);
+        }
+
         $validated = $request->validate([
             'user_id' => ['required', 'integer', 'exists:users,id'],
             'jenis' => ['required', Rule::in([
@@ -250,6 +259,8 @@ class CutiAkademikController extends Controller
             'tahun_akademik_mulai' => [$adalahAktifKembali ? 'nullable' : 'required', 'string', 'max:20'],
             'durasi_semester' => [$adalahAktifKembali ? 'nullable' : 'required', 'integer', 'in:1,2'],
             'tahun_akademik_aktif' => [$adalahAktifKembali ? 'required' : 'nullable', 'string', 'max:20'],
+            'nominal_biaya_cuti' => ['nullable', 'integer', 'min:1', 'max:1000000000'],
+            'berkas_sk' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:2048'],
             'alasan' => ['nullable', 'string', 'max:1000'],
             'catatan' => ['nullable', 'string', 'max:1000'],
         ], [
@@ -263,6 +274,10 @@ class CutiAkademikController extends Controller
             'durasi_semester.required' => 'Durasi cuti wajib dipilih.',
             'durasi_semester.in' => 'Durasi cuti dibatasi 1 atau 2 semester.',
             'tahun_akademik_aktif.required' => 'Tahun akademik aktif kembali wajib diisi.',
+            'nominal_biaya_cuti.integer' => 'Nominal biaya cuti harus berupa angka bulat dalam Rupiah.',
+            'nominal_biaya_cuti.min' => 'Nominal biaya cuti minimal Rp 1.',
+            'berkas_sk.mimes' => 'Berkas SK cuti harus berformat PDF, JPG, atau PNG.',
+            'berkas_sk.max' => 'Ukuran berkas SK cuti maksimal 2 MB.',
         ]);
 
         $mahasiswaSah = User::query()
@@ -305,13 +320,18 @@ class CutiAkademikController extends Controller
             'tahun_akademik_mulai' => $adalahAktifKembali ? null : $tahunMulaiNormal,
             'durasi_semester' => $adalahAktifKembali ? 1 : (int) ($validated['durasi_semester'] ?? 1),
             'tahun_akademik_aktif' => $tahunAktifNormal,
+            'nominal_biaya_cuti' => $validated['nominal_biaya_cuti'] ?? null,
+            'berkas_sk' => $request->file('berkas_sk'),
             'alasan' => $validated['alasan'] ?? null,
             'catatan' => $validated['catatan'] ?? null,
         ];
 
         $catatan = $this->cutiMahasiswaService->catatManual($payload, $request->user());
+        $pesanTambahan = $catatan->tagihan_mahasiswa_id !== null
+            ? ' Tagihan biaya registrasi cuti otomatis diterbitkan ke mahasiswa.'
+            : '';
 
-        return back()->with('status', 'Pencatatan '.$catatan->labelJenis().' berhasil disimpan.');
+        return back()->with('status', 'Pencatatan '.$catatan->labelJenis().' berhasil disimpan.'.$pesanTambahan);
     }
 
     /**
