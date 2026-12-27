@@ -641,7 +641,7 @@ class DataDasborNyata
         }
 
         return Pengajuan::query()
-            ->with(['layanan', 'dokumenSah'])
+            ->with(['layanan', 'dokumenSahSemua.berkas'])
             ->where('user_id', $user->id)
             ->where('status', '!=', StatusPengajuan::Dibatalkan)
             ->latest()
@@ -652,8 +652,16 @@ class DataDasborNyata
                     ? $pengajuan->status
                     : StatusPengajuan::tryFrom((string) $pengajuan->status);
                 $statusVal = $statusEnum?->value ?? (string) $pengajuan->status;
-                $dokumenSah = $pengajuan->dokumenSah;
-                $punyaBerkas = $dokumenSah?->punyaBerkasFisik() ?? false;
+                $dokumenList = $pengajuan->dokumenSahSemua
+                    ->filter(fn (Dokumen $dok): bool => $dok->punyaBerkasFisik())
+                    ->values()
+                    ->map(fn (Dokumen $dok): array => [
+                        'id' => $dok->id,
+                        'label' => $dok->labelJenisDokumen(),
+                        'nomor_surat' => $dok->nomor_surat ?? '-',
+                    ])
+                    ->all();
+                $dokumenPertama = $dokumenList[0] ?? null;
 
                 return [
                     'id' => $pengajuan->id,
@@ -664,8 +672,9 @@ class DataDasborNyata
                     'status_kode' => strtolower(str_replace(' ', '_', $statusVal)),
                     'status_label' => $statusEnum?->label() ?? $statusVal,
                     'is_draf' => $statusVal === StatusPengajuan::Draf->value,
-                    'dokumen_id' => $dokumenSah?->id,
-                    'punya_berkas' => $punyaBerkas,
+                    'dokumen_id' => $dokumenPertama['id'] ?? null,
+                    'punya_berkas' => $dokumenPertama !== null,
+                    'dokumen_list' => $dokumenList,
                     'tanggal' => $pengajuan->created_at
                         ? $pengajuan->created_at->timezone('Asia/Makassar')->format('d/m/Y · H.i').' WITA'
                         : '-',

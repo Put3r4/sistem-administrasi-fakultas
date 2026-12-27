@@ -548,7 +548,7 @@ class PengajuanMahasiswaController extends Controller
         $status = $request->query('status');
         $cari = $request->query('q');
 
-        $query = Pengajuan::with(['layanan', 'dokumenSah'])
+        $query = Pengajuan::with(['layanan', 'dokumenSahSemua.berkas'])
             ->where('user_id', $user->id)
             ->latest();
 

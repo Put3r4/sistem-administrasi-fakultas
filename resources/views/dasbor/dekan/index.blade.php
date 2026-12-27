@@ -207,7 +207,6 @@
                                     </span>
                                 @endif
                             </div>
-                            <p class="text-xs text-neutral-600">{{ $item['keterangan'] }}</p>
                             <p class="text-[11px] text-neutral-500 font-mono">
                                 Rentang Waktu: <strong class="text-[#BB080B]">{{ $item['tanggal_buka'] }}</strong> s.d. <strong class="text-[#BB080B]">{{ $item['tanggal_tutup'] }}</strong>
                             </p>
@@ -330,11 +329,8 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                         @foreach($statistikLayanan as $l)
                             <div class="p-3.5 rounded-2xl bg-[#F0EDE8]/50 border border-[#C9C5BE]/60 flex items-center justify-between gap-3">
-                                <div>
-                                    <div class="flex items-center gap-1.5">
-                                        <span class="font-bold text-xs text-[#191919]">{{ $l['nama'] }}</span>
-                                    </div>
-                                    <span class="text-[10px] text-neutral-500">Kode {{ $l['kode'] }} &bull; {{ $l['kelompok'] }}</span>
+                                <div class="min-w-0 flex items-center">
+                                    <span class="font-bold text-xs text-[#191919] leading-snug">{{ $l['nama'] }}</span>
                                 </div>
                                 <div class="text-right shrink-0 flex items-center gap-3">
                                     <div>

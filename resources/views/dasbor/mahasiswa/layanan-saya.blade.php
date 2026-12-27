@@ -123,6 +123,11 @@
                                 </td>
                                 <td class="py-3.5 px-4 font-medium text-[#191919]">
                                     <div class="font-semibold">{{ $p->layanan?->nama ?? 'Layanan FRS' }}</div>
+                                    @if($p->dokumenSahSemua->count() > 1)
+                                        <span class="mt-0.5 inline-flex items-center text-[11px] font-medium text-status-success">
+                                            {{ $p->dokumenSahSemua->count() }} dokumen terbit
+                                        </span>
+                                    @endif
                                 </td>
                                 <td class="py-3.5 px-4 whitespace-nowrap">
                                     {{ $p->created_at ? $p->created_at->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-' }}

@@ -181,10 +181,10 @@ class TahapM52PeriodeJadwalTest extends TestCase
         $responseMhs = $this->actingAs($this->mahasiswa)->get(route('dasbor.dekan.periode-akademik'));
         $responseMhs->assertStatus(403);
 
-        // F. Wakil Dekan BERHASIL melihat antarmuka (mode baca)
+        // F. Wakil Dekan BERHASIL melihat antarmuka (mode baca) tanpa banner peringatan lama
         $responseLihatWadek = $this->actingAs($this->wakilDekan)->get(route('dasbor.wakil-dekan.periode-akademik'));
         $responseLihatWadek->assertStatus(200);
-        $responseLihatWadek->assertSee('Mode Pemantauan (Hanya Lihat)');
+        $responseLihatWadek->assertDontSee('Mode Pemantauan (Hanya Lihat)');
     }
 
     public function test_aktivasi_periode_wajib_konfirmasi_dan_menjelaskan_aturan_penomoran_tahun_kalender(): void

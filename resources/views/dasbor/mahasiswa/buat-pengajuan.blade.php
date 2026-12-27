@@ -178,19 +178,20 @@
         }
         $isLayananGedung = ($layanan->kode ?? null) === '05_peminjaman_gedung';
         $modeGedungGabungan = \App\Services\PenerbitanService::MODE_GEDUNG_GABUNGAN;
+        $modeGedungSaja = \App\Services\PenerbitanService::MODE_GEDUNG_SAJA;
         $modeGedungIzinSaja = \App\Services\PenerbitanService::MODE_GEDUNG_IZIN_SAJA;
         $jenisTujuanGedungLainnya = \App\Services\PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA;
 
         // Pastikan aturan klien selalu punya kondisi mode, agar tampilan dinamis ikut tab.
         if ($isLayananGedung) {
-            foreach (['nama_gedung', 'ruangan_digunakan', 'jenis_tujuan_gedung'] as $namaKolomModeGabungan) {
-                if (! isset($aturanKlien[$namaKolomModeGabungan])) {
+            foreach (['nama_gedung', 'ruangan_digunakan', 'jenis_tujuan_gedung'] as $namaKolomModeGedung) {
+                if (! isset($aturanKlien[$namaKolomModeGedung])) {
                     continue;
                 }
-                $aturanKlien[$namaKolomModeGabungan]['kondisi'] = [
+                $aturanKlien[$namaKolomModeGedung]['kondisi'] = [
                     'kolom' => 'mode_layanan_gedung',
-                    'nilai' => $modeGedungGabungan,
-                    'operator' => '=',
+                    'nilai' => $modeGedungIzinSaja,
+                    'operator' => '!=',
                 ];
             }
             if (isset($aturanKlien['tempat_kegiatan'])) {
@@ -354,6 +355,10 @@
             @if(app(\App\Services\ContohDokumenRegistry::class)->punya($layanan))
                 @php
                     $urlContohUtama = route('layanan.pratinjau-template', $layanan->slug);
+                    $urlContohPermohonanGedung = route('layanan.pratinjau-template', [
+                        'layanan' => $layanan->slug,
+                        'varian' => 'permohonan',
+                    ]);
                     $urlContohPik = route('layanan.pratinjau-template', [
                         'layanan' => $layanan->slug,
                         'varian' => 'izin-kegiatan',
@@ -370,7 +375,7 @@
                 <div class="shrink-0">
                     <a
                         @if(($layanan->kode ?? null) === '05_peminjaman_gedung')
-                            :href="nilai.mode_layanan_gedung === @js(\App\Services\PenerbitanService::MODE_GEDUNG_IZIN_SAJA) ? @js($urlContohPik) : @js($urlContohUtama)"
+                            :href="nilai.mode_layanan_gedung === @js(\App\Services\PenerbitanService::MODE_GEDUNG_IZIN_SAJA) ? @js($urlContohPik) : (nilai.mode_layanan_gedung === @js(\App\Services\PenerbitanService::MODE_GEDUNG_SAJA) ? @js($urlContohPermohonanGedung) : @js($urlContohUtama))"
                         @elseif($isDosen && ($layanan->kode ?? null) === '05_rekomendasi_prodi')
                             :href="nilai.atas_nama === 'Program Studi' ? @js($urlContohProdi) : @js($urlContohDosen)"
                         @elseif($isDosen && ($layanan->kode ?? null) === '05_kunjungan_industri')
@@ -617,6 +622,16 @@
                                 <button
                                     type="button"
                                     role="tab"
+                                    :aria-selected="nilai.mode_layanan_gedung === @js($modeGedungSaja)"
+                                    @click="nilai.mode_layanan_gedung = @js($modeGedungSaja); if (nilai.tempat_kegiatan) { nilai.tempat_kegiatan = ''; }"
+                                    :class="nilai.mode_layanan_gedung === @js($modeGedungSaja) ? 'bg-[#1B4D89] text-white border-[#1B4D89]' : 'bg-white text-neutral-700 border-[#C9C5BE] hover:bg-[#F0EDE8]'"
+                                    class="min-h-[40px] px-4 py-2 rounded-xl border text-xs font-semibold transition-colors"
+                                >
+                                    {{ $modeGedungSaja }}
+                                </button>
+                                <button
+                                    type="button"
+                                    role="tab"
                                     :aria-selected="nilai.mode_layanan_gedung === @js($modeIzinSaja)"
                                     @click="nilai.mode_layanan_gedung = @js($modeIzinSaja); if (nilai.jenis_tujuan_gedung) { nilai.jenis_tujuan_gedung = ''; } if (nilai.instansi_tujuan_alamat) { nilai.instansi_tujuan_alamat = ''; } if (nilai.nama_gedung) { nilai.nama_gedung = ''; } if (nilai.ruangan_digunakan) { nilai.ruangan_digunakan = ''; }"
                                     :class="nilai.mode_layanan_gedung === @js($modeIzinSaja) ? 'bg-[#1B4D89] text-white border-[#1B4D89]' : 'bg-white text-neutral-700 border-[#C9C5BE] hover:bg-[#F0EDE8]'"
@@ -625,7 +640,7 @@
                                     {{ $modeIzinSaja }}
                                 </button>
                             </div>
-                            <p class="text-[11px] text-neutral-500" x-text="nilai.mode_layanan_gedung === @js($modeIzinSaja) ? 'Menghasilkan Surat Izin Kegiatan (PIK) saja.' : 'Menghasilkan Surat Permohonan Peminjaman (PP) dan Surat Izin Kegiatan (PIK).'"></p>
+                            <p class="text-[11px] text-neutral-500" x-text="nilai.mode_layanan_gedung === @js($modeIzinSaja) ? 'Menghasilkan Surat Izin Kegiatan (PIK) saja.' : (nilai.mode_layanan_gedung === @js($modeGedungSaja) ? 'Menghasilkan Surat Permohonan Peminjaman Gedung (PP) saja tanpa Surat Izin Kegiatan.' : 'Menghasilkan Surat Permohonan Peminjaman (PP) dan Surat Izin Kegiatan (PIK).')"></p>
                             <template x-if="galat('mode_layanan_gedung')">
                                 <p class="text-xs text-[#BB080B]" x-text="galat('mode_layanan_gedung')"></p>
                             </template>
@@ -641,11 +656,11 @@
                                 // Bind langsung ke tab mode agar perubahan tampilan instan di klien.
                                 if ($isLayananGedung) {
                                     if (in_array($namaKolom, ['nama_gedung', 'ruangan_digunakan', 'jenis_tujuan_gedung'], true)) {
-                                        $atributKondisi = 'x-show="nilai.mode_layanan_gedung === '.\Illuminate\Support\Js::from($modeGabungan).'" x-cloak';
+                                        $atributKondisi = 'x-show="nilai.mode_layanan_gedung !== '.\Illuminate\Support\Js::from($modeIzinSaja).'" x-cloak';
                                     } elseif ($namaKolom === 'tempat_kegiatan') {
                                         $atributKondisi = 'x-show="nilai.mode_layanan_gedung === '.\Illuminate\Support\Js::from($modeIzinSaja).'" x-cloak';
                                     } elseif ($namaKolom === 'instansi_tujuan_alamat') {
-                                        $atributKondisi = 'x-show="nilai.mode_layanan_gedung === '.\Illuminate\Support\Js::from($modeGabungan).' && nilai.jenis_tujuan_gedung === '.\Illuminate\Support\Js::from($jenisTujuanGedungLainnya).'" x-cloak';
+                                        $atributKondisi = 'x-show="nilai.mode_layanan_gedung !== '.\Illuminate\Support\Js::from($modeIzinSaja).' && nilai.jenis_tujuan_gedung === '.\Illuminate\Support\Js::from($jenisTujuanGedungLainnya).'" x-cloak';
                                     }
                                 }
                             @endphp
@@ -1815,7 +1830,7 @@
                                         name="jenis_pratinjau"
                                         value="permohonan"
                                         data-pratinjau="true"
-                                        x-show="nilai.mode_layanan_gedung === @js($modeGedungGabungan)"
+                                        x-show="nilai.mode_layanan_gedung !== @js($modeGedungIzinSaja)"
                                         x-cloak
                                         class="px-4 py-2.5 rounded-xl border border-slate-warm bg-surface text-carbon text-xs font-semibold hover:bg-carrara"
                                     >
@@ -1828,6 +1843,8 @@
                                         name="jenis_pratinjau"
                                         value="izin"
                                         data-pratinjau="true"
+                                        x-show="nilai.mode_layanan_gedung !== @js($modeGedungSaja)"
+                                        x-cloak
                                         class="px-4 py-2.5 rounded-xl border border-slate-warm bg-surface text-carbon text-xs font-semibold hover:bg-carrara"
                                     >
                                         Pratinjau Surat Izin Kegiatan

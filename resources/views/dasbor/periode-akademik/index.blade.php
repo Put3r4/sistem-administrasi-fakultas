@@ -136,17 +136,6 @@
         >
         </x-judul-halaman>
 
-        <!-- Banner Otorisasi / Peringatan -->
-        @if(! $bisaUbah)
-            <div class="p-4 rounded-2xl bg-[#FFF8E6] border border-[#FEE685] flex items-start gap-3">
-                <svg class="w-5 h-5 text-[#B45309] shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                <div class="text-xs text-[#78350F]">
-                    <span class="font-bold block">Mode Pemantauan (Hanya Lihat):</span>
-                    <span>Anda berada dalam mode peninjauan. Perubahan konfigurasi periode akademik dan jadwal operasional layanan memerlukan otorisasi Dekan, Admin Fakultas, atau Super Admin; penyesuaian nomor urut surat khusus Super Admin.</span>
-                </div>
-            </div>
-        @endif
-
         @if (session('status'))
             <div class="p-4 rounded-2xl bg-[#EAF5ED] border border-[#B6DFCA] text-xs text-[#1E6B37] font-medium flex items-center gap-2.5">
                 <svg class="w-4 h-4 text-[#1E6B37] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>

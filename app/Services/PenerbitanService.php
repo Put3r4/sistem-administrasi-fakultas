@@ -60,6 +60,8 @@ class PenerbitanService
 
     public const MODE_GEDUNG_GABUNGAN = 'Peminjaman + Izin Kegiatan';
 
+    public const MODE_GEDUNG_SAJA = 'Hanya Permohonan Gedung';
+
     public const MODE_GEDUNG_IZIN_SAJA = 'Hanya Izin Kegiatan';
 
     public function __construct(
@@ -84,7 +86,7 @@ class PenerbitanService
      *
      * @param  array{ipk?: float|string|null, tanggal_lulus?: string|CarbonInterface|null}  $overrideData
      */
-    public function pratinjau(Pengajuan $pengajuan, User $admin, array $overrideData = []): \Barryvdh\DomPDF\PDF
+    public function pratinjau(Pengajuan $pengajuan, User $admin, array $overrideData = [], string $jenisPratinjau = ''): \Barryvdh\DomPDF\PDF
     {
         if (! $admin->punyaPeran([PeranKode::AdminFakultas, PeranKode::SuperAdmin, PeranKode::Dekan])) {
             abort(403, 'Hanya Admin Fakultas, Dekan, atau Super Admin yang berwenang menghasilkan pratinjau dokumen.');
@@ -111,11 +113,16 @@ class PenerbitanService
         $dataForm = is_array($pengajuan->snapshot_data['data_form'] ?? null)
             ? $pengajuan->snapshot_data['data_form']
             : [];
-        $izinSajaGedung = $pengajuan->layanan?->kode === '05_peminjaman_gedung'
-            && $this->apakahModeGedungIzinSaja($dataForm);
+        $isLayananGedung = $pengajuan->layanan?->kode === '05_peminjaman_gedung';
+        $izinSajaGedung = $isLayananGedung && $this->apakahModeGedungIzinSaja($dataForm);
+        $gedungSaja = $isLayananGedung && $this->apakahModeGedungSaja($dataForm);
+        $tampilPratinjauIzin = $isLayananGedung && (
+            $izinSajaGedung
+            || (! $gedungSaja && $jenisPratinjau === 'izin')
+        );
 
-        // Mode izin saja memakai template PIK (lembar 2), bukan surat permohonan peminjaman gedung.
-        $kodeSurat = $izinSajaGedung
+        // Mode izin saja atau pratinjau lembar izin memakai template PIK (lembar 2).
+        $kodeSurat = $tampilPratinjauIzin
             ? KodeSurat::PIK
             : ($pengajuan->layanan->kode_surat_bawaan ?? KodeSurat::SPP);
         $nomorDummy = '[PRATINJAU]/UTS/FRS/'.($kodeSurat instanceof KodeSurat ? $kodeSurat->value : $kodeSurat).'/'.$this->normalisasiService->formatBulanRomawi(now()).'/'.now()->year;
@@ -140,7 +147,7 @@ class PenerbitanService
             $dataView['tanggal_lulus'] = $this->normalisasiService->formatTanggalPanjang($overrideData['tanggal_lulus']);
         }
 
-        $view = $izinSajaGedung
+        $view = $tampilPratinjauIzin
             ? 'pdf.gedung-izin-kegiatan'
             : $this->pdfRegistry->viewUntuk($pengajuan->layanan);
 
@@ -633,8 +640,16 @@ class PenerbitanService
 
         if ($layanan->kode === '05_peminjaman_gedung') {
             $izinSaja = $this->apakahModeGedungIzinSaja($dataForm);
+            $gedungSaja = $this->apakahModeGedungSaja($dataForm);
             $dataView['mode_izin_saja'] = $izinSaja;
             $dataView['tempat_kegiatan'] = trim((string) ($dataForm['tempat_kegiatan'] ?? ''));
+
+            $permohonan = [
+                'kunci' => 'permohonan',
+                'judul' => 'Pratinjau Surat Permohonan Gedung',
+                'view' => 'pdf.gedung-permohonan-peminjaman',
+                'data' => $dataView,
+            ];
 
             $izin = [
                 'kunci' => 'izin',
@@ -647,15 +662,11 @@ class PenerbitanService
                 return [$izin];
             }
 
-            return [
-                [
-                    'kunci' => 'permohonan',
-                    'judul' => 'Pratinjau Surat Permohonan Gedung',
-                    'view' => 'pdf.gedung-permohonan-peminjaman',
-                    'data' => $dataView,
-                ],
-                $izin,
-            ];
+            if ($gedungSaja) {
+                return [$permohonan];
+            }
+
+            return [$permohonan, $izin];
         }
 
         return [
@@ -2385,10 +2396,13 @@ class PenerbitanService
             $snapshot = $locked->snapshot_data ?? [];
             $dataForm = $snapshot['data_form'] ?? [];
             $izinSaja = $this->apakahModeGedungIzinSaja($dataForm);
+            $gedungSaja = $this->apakahModeGedungSaja($dataForm);
+            $terbitkanPP = ! $izinSaja;
+            $terbitkanPIK = ! $gedungSaja;
 
             if ($locked->peminjamanGedung
-                && $locked->peminjamanGedung->dokumenIzin?->isSah()
-                && ($izinSaja || $locked->peminjamanGedung->dokumenPengantar?->isSah())) {
+                && (! $terbitkanPIK || $locked->peminjamanGedung->dokumenIzin?->isSah())
+                && (! $terbitkanPP || $locked->peminjamanGedung->dokumenPengantar?->isSah())) {
                 return $locked->peminjamanGedung;
             }
 
@@ -2453,7 +2467,7 @@ class PenerbitanService
             $dokumenPP = null;
             $nomorPP = null;
 
-            if (! $izinSaja) {
+            if ($terbitkanPP) {
                 // 1. Dokumen 1: Surat Permohonan Peminjaman Gedung (PP) -> Kategori 1 (Layanan Permohonan)
                 $nomorPP = $this->penomoranService->alokasiNomor(
                     KodeSurat::PP,
@@ -2536,91 +2550,96 @@ class PenerbitanService
                 ]);
             }
 
-            // Dokumen: Surat Pemberian Izin Kegiatan (PIK) -> Kategori 1 (Layanan Permohonan)
-            $nomorPIK = $this->penomoranService->alokasiNomor(
-                KodeSurat::PIK,
-                now(),
-                kategori: KategoriNomorSurat::Permohonan
-            );
-            $tokenPIK = Str::random(32);
-            $qrBase64PIK = $this->renderQrCode(url('/verifikasi/'.$tokenPIK));
+            $dokumenPIK = null;
+            $nomorPIK = null;
 
-            $namaFakultasIzin = $this->namaFakultas();
-            $dataViewPIK = [
-                'nama_fakultas' => $namaFakultasIzin,
-                'judul_dokumen' => 'Surat Pemberian Izin Kegiatan',
-                'nomor_surat' => $nomorPIK,
-                'nama_pejabat' => $namaPejabat,
-                'nidn_pejabat' => $nidnPejabat,
-                'jabatan_pejabat' => "Dekan {$namaFakultasIzin}",
-                'tanggal_terbit' => $tanggalTerbitFormatted,
-                'qr_base64' => $qrBase64PIK,
-                'token_verifikasi' => $tokenPIK,
-                'nama_penyelenggara' => $namaPenyelenggara,
-                'nomor_surat_ormawa' => $nomorSuratOrmawa,
-                'nama_pj' => $namaPj,
-                'label_identitas_pj' => $labelIdentitasPj,
-                'nomor_identitas_pj' => $nomorIdentitasPj,
-                'prodi_pj' => $prodiPj,
-                'kontak_pj' => $kontakPj,
-                'agenda_kegiatan' => $agendaKegiatan,
-                'mode_izin_saja' => $izinSaja,
-                'tempat_kegiatan' => $tempatKegiatan !== '' ? $tempatKegiatan : '-',
-                'nama_gedung' => $namaGedung,
-                'ruangan_digunakan' => $ruanganDigunakan,
-                'rentang_tanggal' => $rentangTanggal,
-                'waktu' => $waktu,
-            ];
+            if ($terbitkanPIK) {
+                // Dokumen: Surat Pemberian Izin Kegiatan (PIK) -> Kategori 1 (Layanan Permohonan)
+                $nomorPIK = $this->penomoranService->alokasiNomor(
+                    KodeSurat::PIK,
+                    now(),
+                    kategori: KategoriNomorSurat::Permohonan
+                );
+                $tokenPIK = Str::random(32);
+                $qrBase64PIK = $this->renderQrCode(url('/verifikasi/'.$tokenPIK));
 
-            $dompdfPIK = Pdf::loadView('pdf.gedung-izin-kegiatan', $dataViewPIK)
-                ->setPaper('a4', 'portrait')
-                ->setOptions([
-                    'isRemoteEnabled' => true,
-                    'isHtml5ParserEnabled' => true,
-                    'dpi' => 96,
-                    'defaultFont' => 'Times-Roman',
+                $namaFakultasIzin = $this->namaFakultas();
+                $dataViewPIK = [
+                    'nama_fakultas' => $namaFakultasIzin,
+                    'judul_dokumen' => 'Surat Pemberian Izin Kegiatan',
+                    'nomor_surat' => $nomorPIK,
+                    'nama_pejabat' => $namaPejabat,
+                    'nidn_pejabat' => $nidnPejabat,
+                    'jabatan_pejabat' => "Dekan {$namaFakultasIzin}",
+                    'tanggal_terbit' => $tanggalTerbitFormatted,
+                    'qr_base64' => $qrBase64PIK,
+                    'token_verifikasi' => $tokenPIK,
+                    'nama_penyelenggara' => $namaPenyelenggara,
+                    'nomor_surat_ormawa' => $nomorSuratOrmawa,
+                    'nama_pj' => $namaPj,
+                    'label_identitas_pj' => $labelIdentitasPj,
+                    'nomor_identitas_pj' => $nomorIdentitasPj,
+                    'prodi_pj' => $prodiPj,
+                    'kontak_pj' => $kontakPj,
+                    'agenda_kegiatan' => $agendaKegiatan,
+                    'mode_izin_saja' => $izinSaja,
+                    'tempat_kegiatan' => $tempatKegiatan !== '' ? $tempatKegiatan : '-',
+                    'nama_gedung' => $namaGedung,
+                    'ruangan_digunakan' => $ruanganDigunakan,
+                    'rentang_tanggal' => $rentangTanggal,
+                    'waktu' => $waktu,
+                ];
+
+                $dompdfPIK = Pdf::loadView('pdf.gedung-izin-kegiatan', $dataViewPIK)
+                    ->setPaper('a4', 'portrait')
+                    ->setOptions([
+                        'isRemoteEnabled' => true,
+                        'isHtml5ParserEnabled' => true,
+                        'dpi' => 96,
+                        'defaultFont' => 'Times-Roman',
+                    ]);
+                $binaryPIK = $dompdfPIK->output();
+                $pathPIK = 'dokumen/'.now()->year.'/'.sprintf('%02d', now()->month).'/'.Str::slug(str_replace('/', '-', $nomorPIK)).'.pdf';
+                Storage::disk('local')->put($pathPIK, $binaryPIK);
+
+                $nomorPartsPIK = explode('/', $nomorPIK);
+                $nomorUrutPIK = (int) ($nomorPartsPIK[0] ?? 1);
+                $tahunPIK = (int) ($nomorPartsPIK[5] ?? now()->year);
+
+                $dokumenPIK = Dokumen::create([
+                    'uuid' => (string) Str::uuid(),
+                    'pengajuan_id' => $locked->id,
+                    'jenis_dokumen' => 'Surat Pemberian Izin Kegiatan',
+                    'nomor_surat' => $nomorPIK,
+                    'kode_surat' => KodeSurat::PIK->value,
+                    'kategori_nomor' => KategoriNomorSurat::Permohonan,
+                    'nomor_urut' => $nomorUrutPIK,
+                    'tahun' => $tahunPIK,
+                    'tahun_akademik' => $this->penomoranService->tahunAkademikAktif(),
+                    'token_qr' => $tokenPIK,
+                    'hash_sha256' => hash('sha256', $binaryPIK),
+                    'path_berkas' => $pathPIK,
+                    'ukuran_bita' => strlen($binaryPIK),
+                    'mime_type' => 'application/pdf',
+                    'penandatangan_snapshot' => [
+                        'nama' => $namaPejabat,
+                        'nidn' => $nidnPejabat,
+                        'jabatan' => "Dekan {$namaFakultasIzin}",
+                        'keterangan_an' => null,
+                    ],
+                    'tembusan' => [],
+                    'status' => StatusDokumen::Sah,
+                    'diterbitkan_oleh' => $admin->id,
+                    'diterbitkan_pada' => now(),
                 ]);
-            $binaryPIK = $dompdfPIK->output();
-            $pathPIK = 'dokumen/'.now()->year.'/'.sprintf('%02d', now()->month).'/'.Str::slug(str_replace('/', '-', $nomorPIK)).'.pdf';
-            Storage::disk('local')->put($pathPIK, $binaryPIK);
-
-            $nomorPartsPIK = explode('/', $nomorPIK);
-            $nomorUrutPIK = (int) ($nomorPartsPIK[0] ?? 1);
-            $tahunPIK = (int) ($nomorPartsPIK[5] ?? now()->year);
-
-            $dokumenPIK = Dokumen::create([
-                'uuid' => (string) Str::uuid(),
-                'pengajuan_id' => $locked->id,
-                'jenis_dokumen' => 'Surat Pemberian Izin Kegiatan',
-                'nomor_surat' => $nomorPIK,
-                'kode_surat' => KodeSurat::PIK->value,
-                'kategori_nomor' => KategoriNomorSurat::Permohonan,
-                'nomor_urut' => $nomorUrutPIK,
-                'tahun' => $tahunPIK,
-                'tahun_akademik' => $this->penomoranService->tahunAkademikAktif(),
-                'token_qr' => $tokenPIK,
-                'hash_sha256' => hash('sha256', $binaryPIK),
-                'path_berkas' => $pathPIK,
-                'ukuran_bita' => strlen($binaryPIK),
-                'mime_type' => 'application/pdf',
-                'penandatangan_snapshot' => [
-                    'nama' => $namaPejabat,
-                    'nidn' => $nidnPejabat,
-                    'jabatan' => "Dekan {$namaFakultasIzin}",
-                    'keterangan_an' => null,
-                ],
-                'tembusan' => [],
-                'status' => StatusDokumen::Sah,
-                'diterbitkan_oleh' => $admin->id,
-                'diterbitkan_pada' => now(),
-            ]);
+            }
 
             // Catat entri PeminjamanGedung
             $peminjamanGedung = PeminjamanGedung::updateOrCreate(
                 ['pengajuan_id' => $locked->id],
                 [
                     'dokumen_pengantar_id' => $dokumenPP?->id,
-                    'dokumen_izin_id' => $dokumenPIK->id,
+                    'dokumen_izin_id' => $dokumenPIK?->id,
                     'jenis_pemohon' => $jenisPemohon,
                     'nama_ormawa' => $namaOrmawa,
                     'nama_gedung' => $namaGedung,
@@ -2643,7 +2662,9 @@ class PenerbitanService
 
             $catatanTerbit = $izinSaja
                 ? "Surat Izin Kegiatan diterbitkan: {$nomorPIK}."
-                : "Dua dokumen resmi diterbitkan: Surat Permohonan Gedung ({$nomorPP}) dan Surat Izin Kegiatan ({$nomorPIK}).";
+                : ($gedungSaja
+                    ? "Surat Permohonan Peminjaman Gedung diterbitkan: {$nomorPP}."
+                    : "Dua dokumen resmi diterbitkan: Surat Permohonan Gedung ({$nomorPP}) dan Surat Izin Kegiatan ({$nomorPIK}).");
 
             LinimasaPengajuan::create([
                 'pengajuan_id' => $locked->id,
@@ -2651,7 +2672,9 @@ class PenerbitanService
                 'status_ke' => StatusPengajuan::Diterbitkan->value,
                 'pelaku_id' => $admin->id,
                 'peran_pelaku' => 'admin_fakultas',
-                'aksi' => $izinSaja ? 'Dokumen Izin Kegiatan Gedung Diterbitkan' : 'Dokumen Peminjaman Gedung Diterbitkan Atomik',
+                'aksi' => $izinSaja
+                    ? 'Dokumen Izin Kegiatan Gedung Diterbitkan'
+                    : ($gedungSaja ? 'Dokumen Permohonan Gedung Diterbitkan' : 'Dokumen Peminjaman Gedung Diterbitkan Atomik'),
                 'catatan' => $catatanTerbit,
                 'created_at' => now(),
             ]);
@@ -2661,7 +2684,7 @@ class PenerbitanService
                 'pengajuan',
                 (string) $locked->id,
                 [
-                    'mode' => $izinSaja ? self::MODE_GEDUNG_IZIN_SAJA : self::MODE_GEDUNG_GABUNGAN,
+                    'mode' => $izinSaja ? self::MODE_GEDUNG_IZIN_SAJA : ($gedungSaja ? self::MODE_GEDUNG_SAJA : self::MODE_GEDUNG_GABUNGAN),
                     'nomor_pp' => $nomorPP,
                     'nomor_pik' => $nomorPIK,
                     'gedung' => $namaGedung,
@@ -2672,7 +2695,9 @@ class PenerbitanService
             if ($dokumenPP) {
                 $locked->user?->notify(new DokumenDiterbitkan($dokumenPP));
             }
-            $locked->user?->notify(new DokumenDiterbitkan($dokumenPIK));
+            if ($dokumenPIK) {
+                $locked->user?->notify(new DokumenDiterbitkan($dokumenPIK));
+            }
 
             return $peminjamanGedung;
         });
@@ -3076,6 +3101,16 @@ class PenerbitanService
     public function apakahModeGedungIzinSaja(array $dataForm): bool
     {
         return trim((string) ($dataForm['mode_layanan_gedung'] ?? '')) === self::MODE_GEDUNG_IZIN_SAJA;
+    }
+
+    /**
+     * Apakah permohonan gedung hanya menerbitkan Surat Permohonan Peminjaman Gedung (PP) tanpa Surat Izin Kegiatan (PIK).
+     *
+     * @param  array<string, mixed>  $dataForm
+     */
+    public function apakahModeGedungSaja(array $dataForm): bool
+    {
+        return trim((string) ($dataForm['mode_layanan_gedung'] ?? '')) === self::MODE_GEDUNG_SAJA;
     }
 
     /**

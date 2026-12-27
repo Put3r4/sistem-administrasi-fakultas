@@ -138,7 +138,7 @@
             }
 
             // Riwayat Layanan Nyata (Dibatalkan hanya di filter Arsip halaman Layanan Saya)
-            $pengajuanList = \App\Models\Pengajuan::with(['layanan', 'dokumenSah'])
+            $pengajuanList = \App\Models\Pengajuan::with(['layanan', 'dokumenSahSemua.berkas'])
                 ->where('user_id', $user->id)
                 ->where('status', '!=', \App\Enums\StatusPengajuan::Dibatalkan)
                 ->latest()
@@ -147,8 +147,16 @@
 
             if ($pengajuanList->isNotEmpty()) {
                 $data['layanan_saya'] = $pengajuanList->map(function ($p) {
-                    $dokumenSah = $p->dokumenSah;
-                    $punyaBerkas = $dokumenSah?->punyaBerkasFisik() ?? false;
+                    $dokumenList = $p->dokumenSahSemua
+                        ->filter(fn ($dok) => $dok->punyaBerkasFisik())
+                        ->values()
+                        ->map(fn ($dok) => [
+                            'id' => $dok->id,
+                            'label' => $dok->labelJenisDokumen(),
+                            'nomor_surat' => $dok->nomor_surat ?? '-',
+                        ])
+                        ->toArray();
+                    $dokumenPertama = $dokumenList[0] ?? null;
 
                     return [
                         'id' => $p->id,
@@ -157,8 +165,9 @@
                         'tanggal' => $p->created_at ? $p->created_at->format('d/m/Y') : '-',
                         'status' => strtolower(str_replace(' ', '_', $p->status->value)),
                         'status_label' => $p->status->label(),
-                        'dokumen_id' => $dokumenSah?->id,
-                        'punya_berkas' => $punyaBerkas,
+                        'dokumen_id' => $dokumenPertama['id'] ?? null,
+                        'punya_berkas' => $dokumenPertama !== null,
+                        'dokumen_list' => $dokumenList,
                     ];
                 })->toArray();
             }
@@ -223,7 +232,7 @@
                     <span class="w-2.5 h-2.5 rounded-full bg-[#945B00] shrink-0 animate-pulse" aria-hidden="true"></span>
                     <div class="text-xs">
                         <span class="font-bold">Mode pratinjau antarmuka</span>
-                        <span class="text-neutral-700 ml-1">· Angka dan daftar pada dasbor ini berasal dari data sistem.</span>
+                        <span class="text-neutral-700 ml-1">Â· Angka dan daftar pada dasbor ini berasal dari data sistem.</span>
                     </div>
                 </div>
                 <div class="flex items-center gap-2 shrink-0">
@@ -319,14 +328,14 @@
             <x-alert tipe="bahaya" judul="Perhatian: Berkas Pengajuan Memerlukan Revisi!">
                 <div class="space-y-2 mt-1">
                     <p class="text-xs text-neutral-700 leading-relaxed">
-                        <strong class="text-[#BB080B]">{{ $data['alert_revisi']['nomor_tiket'] }}</strong> · {{ $data['alert_revisi']['layanan'] }}
+                        <strong class="text-[#BB080B]">{{ $data['alert_revisi']['nomor_tiket'] }}</strong> Â· {{ $data['alert_revisi']['layanan'] }}
                     </p>
                     <div class="p-3 rounded-xl bg-white/80 border border-[#F8B4B4] text-xs text-[#191919] font-medium leading-relaxed">
                         <span class="font-bold text-[#BB080B]">Alasan Pengembalian:</span> {{ $data['alert_revisi']['alasan'] }}
                     </div>
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
                         <span class="text-[11px] text-neutral-500">
-                            Dikembalikan pada: {{ $data['alert_revisi']['waktu'] }} · Tenggat perbaikan: <strong class="text-[#BB080B]">{{ $data['alert_revisi']['tenggat'] }}</strong>
+                            Dikembalikan pada: {{ $data['alert_revisi']['waktu'] }} Â· Tenggat perbaikan: <strong class="text-[#BB080B]">{{ $data['alert_revisi']['tenggat'] }}</strong>
                         </span>
                         @if(!empty($data['alert_revisi']['id']))
                             <x-tombol 
@@ -436,10 +445,14 @@
                         $urlDetail = ! empty($item['id'])
                             ? route('dasbor.mahasiswa.pengajuan.show', $item['id'])
                             : route('dasbor.mahasiswa.layanan-saya');
-                        $urlLihat = (! empty($item['dokumen_id']) && ($item['punya_berkas'] ?? false))
+                        $dokumenList = $item['dokumen_list'] ?? [];
+                        $jumlahDokumen = count($dokumenList);
+                        $multiDokumen = $jumlahDokumen > 1;
+                        $urlLihat = (! $multiDokumen && ! empty($item['dokumen_id']) && ($item['punya_berkas'] ?? false))
                             ? route('dokumen.lihat', $item['dokumen_id'])
                             : $urlDetail;
                         $bisaUnduh = ! empty($item['dokumen_id']) && ($item['punya_berkas'] ?? false);
+                        $namaModalDokumen = 'dokumen-layanan-'.$item['id'];
                     @endphp
                     <tr>
                         <td class="px-4 py-3.5 font-mono text-xs font-bold text-[#BB080B]">
@@ -447,6 +460,9 @@
                         </td>
                         <td class="px-4 py-3.5">
                             <p class="font-semibold text-xs text-[#191919]">{{ $item['layanan'] }}</p>
+                            @if($multiDokumen)
+                                <p class="text-[11px] text-status-success font-medium mt-0.5">{{ $jumlahDokumen }} lembar surat terbit</p>
+                            @endif
                         </td>
                         <td class="px-4 py-3.5 text-xs text-neutral-600 whitespace-nowrap tabular-nums">
                             {{ $item['tanggal'] }}
@@ -464,30 +480,91 @@
                                         <span>Unggah Ulang</span>
                                     </a>
                                 @endif
-                                <a
-                                    href="{{ $urlLihat }}"
-                                    @if($bisaUnduh) target="_blank" @endif
-                                    class="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#C9C5BE] bg-white text-[#191919] hover:bg-[#E8E5DF] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                                    title="{{ $bisaUnduh ? 'Buka pratinjau dokumen PDF' : 'Buka detail pengajuan' }}"
-                                >
-                                    <svg class="w-3.5 h-3.5 text-neutral-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                                    <span>Lihat</span>
-                                </a>
-                                @if($bisaUnduh)
-                                    <a
-                                        href="{{ route('dokumen.unduh', $item['dokumen_id']) }}"
+                                @if($multiDokumen)
+                                    <button
+                                        type="button"
+                                        onclick="window.dispatchEvent(new CustomEvent('buka-modal-{{ $namaModalDokumen }}'))"
+                                        class="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#C9C5BE] bg-white text-[#191919] hover:bg-[#E8E5DF] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                        title="Lihat semua {{ $jumlahDokumen }} lembar surat resmi"
+                                    >
+                                        <svg class="w-3.5 h-3.5 text-neutral-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                        <span>Lihat ({{ $jumlahDokumen }})</span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onclick="window.dispatchEvent(new CustomEvent('buka-modal-{{ $namaModalDokumen }}'))"
                                         class="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[#BB080B] text-white hover:bg-[#990609] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                                        title="Unduh salinan berkas PDF resmi"
+                                        title="Unduh semua {{ $jumlahDokumen }} lembar surat resmi"
                                     >
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                                        <span>Unduh</span>
+                                        <span>Unduh ({{ $jumlahDokumen }})</span>
+                                    </button>
+                                @else
+                                    <a
+                                        href="{{ $urlLihat }}"
+                                        @if($bisaUnduh) target="_blank" @endif
+                                        class="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border border-[#C9C5BE] bg-white text-[#191919] hover:bg-[#E8E5DF] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                        title="{{ $bisaUnduh ? 'Buka pratinjau dokumen PDF' : 'Buka detail pengajuan' }}"
+                                    >
+                                        <svg class="w-3.5 h-3.5 text-neutral-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                        <span>Lihat</span>
                                     </a>
+                                    @if($bisaUnduh)
+                                        <a
+                                            href="{{ route('dokumen.unduh', $item['dokumen_id']) }}"
+                                            class="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[#BB080B] text-white hover:bg-[#990609] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                            title="Unduh salinan berkas PDF resmi"
+                                        >
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                            <span>Unduh</span>
+                                        </a>
+                                    @endif
                                 @endif
                             </div>
                         </td>
                     </tr>
                 @endforeach
             </x-tabel>
+
+            @foreach($data['layanan_saya'] as $item)
+                @if(count($item['dokumen_list'] ?? []) > 1)
+                    <x-modal :nama="'dokumen-layanan-'.$item['id']" :judul="'Dokumen Resmi â€” '.$item['layanan']" ukuran="md">
+                        <div class="space-y-3 text-xs">
+                            @foreach($item['dokumen_list'] as $dokItem)
+                                <div class="p-3.5 rounded-xl bg-carrara/50 border border-slate-warm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div class="min-w-0 space-y-0.5">
+                                        <p class="font-bold text-carbon">{{ $dokItem['label'] }}</p>
+                                        <p class="font-mono text-[11px] text-status-success">{{ $dokItem['nomor_surat'] }}</p>
+                                    </div>
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <a
+                                            href="{{ route('dokumen.lihat', $dokItem['id']) }}"
+                                            target="_blank"
+                                            class="min-h-[38px] inline-flex items-center px-3 py-1.5 rounded-xl border border-slate-warm bg-surface text-carbon font-semibold hover:bg-carrara"
+                                        >
+                                            Lihat PDF
+                                        </a>
+                                        <a
+                                            href="{{ route('dokumen.unduh', $dokItem['id']) }}"
+                                            class="min-h-[38px] inline-flex items-center px-3 py-1.5 rounded-xl bg-milano text-white font-semibold hover:bg-milano-hover"
+                                        >
+                                            Unduh
+                                        </a>
+                                    </div>
+                                </div>
+                            @endforeach
+                            <div class="pt-2 border-t border-slate-subtle flex items-center justify-between gap-2">
+                                <a href="{{ route('dasbor.mahasiswa.pengajuan.show', $item['id']) }}" class="text-xs font-semibold text-milano hover:underline">
+                                    Buka Detail Pengajuan
+                                </a>
+                                <x-tombol type="button" varian="sekunder" ukuran="sm" onclick="window.dispatchEvent(new CustomEvent('tutup-modal-dokumen-layanan-{{ $item['id'] }}'))">
+                                    Tutup
+                                </x-tombol>
+                            </div>
+                        </div>
+                    </x-modal>
+                @endif
+            @endforeach
         </div>
 
         <!-- Modul Sarpras & Fasilitas Laboratorium (Milestone 4) -->
@@ -527,10 +604,10 @@
                                     ? $p->details->map(fn ($d) => $d->ruangan?->nama)->filter()->implode(', ')
                                     : ($p->ruangan?->nama ?? 'Ruangan');
                                 $jadwal = $p->waktuMulai()->timezone('Asia/Makassar')->format('d/m/Y H.i')
-                                    .' – '.$p->waktuSelesai()->timezone('Asia/Makassar')->format('H.i').' WITA';
+                                    .' â€“ '.$p->waktuSelesai()->timezone('Asia/Makassar')->format('H.i').' WITA';
                                 $urlDetail = route('dasbor.mahasiswa.peminjaman-ruangan.show', $p->id);
                             } else {
-                                $namaFasilitas = $p->details->map(fn ($d) => ($d->inventaris?->nama ?? 'Barang').' ×'.$d->jumlah_pinjam)->implode(', ');
+                                $namaFasilitas = $p->details->map(fn ($d) => ($d->inventaris?->nama ?? 'Barang').' Ã—'.$d->jumlah_pinjam)->implode(', ');
                                 $jadwal = $p->rencana_kembali
                                     ? 'Rencana kembali '.$p->rencana_kembali->timezone('Asia/Makassar')->format('d/m/Y')
                                     : 'Jadwal belum ditetapkan';

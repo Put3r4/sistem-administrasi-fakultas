@@ -189,7 +189,7 @@
                     <div class="space-y-1" x-show="jenis !== 'gedung'" x-cloak>
                         <label class="block font-semibold text-[#191919]">Induk Gedung / Lingkup</label>
                         <select name="parent_id" class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
-                            <option value="">— Tanpa induk (mandiri) —</option>
+                            <option value="">Tidak Ada (Ruangan Mandiri)</option>
                             @foreach($daftarGedung as $g)
                                 <option value="{{ $g->id }}">{{ $g->nama }}</option>
                             @endforeach
@@ -272,12 +272,12 @@
                 </form>
             </x-modal>
 
-            {{-- MODAL UBAH: data + pilihan inventaris / sub-ruangan --}}
-            <x-modal nama="edit-ruangan" judul="Ubah Data Ruangan" ukuran="lg">
+            {{-- MODAL UBAH: ringkas, data + pilihan inventaris / sub-ruangan --}}
+            <x-modal nama="edit-ruangan" judul="Ubah Data Ruangan" ukuran="md">
                 <form
                     :action="ruanganTerpilih ? '{{ $urlDasarRuangan }}/' + ruanganTerpilih.id : '#'"
                     method="POST"
-                    class="space-y-4 text-xs"
+                    class="space-y-3 text-xs"
                 >
                     @csrf
                     @method('PUT')
@@ -286,51 +286,53 @@
                     </template>
 
                     <div class="space-y-1">
-                        <label class="block font-semibold text-[#191919]">Nama Ruangan <span class="text-[#BB080B]">*</span></label>
+                        <label class="block font-semibold text-carbon">Nama Ruangan <span class="text-milano">*</span></label>
                         <input
                             type="text"
                             name="nama"
                             x-model="ruanganTerpilih ? ruanganTerpilih.nama : ''"
                             required
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-warm bg-surface text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
                         >
                     </div>
 
-                    <div class="space-y-1">
-                        <label class="block font-semibold text-[#191919]">Jenis Ruangan <span class="text-[#BB080B]">*</span></label>
-                        <select
-                            name="jenis"
-                            x-model="ruanganTerpilih ? (ruanganTerpilih.jenis ? (ruanganTerpilih.jenis.value || ruanganTerpilih.jenis) : '') : ''"
-                            required
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
-                        >
-                            @foreach($jenisRuanganEnum as $jenis)
-                                <option value="{{ $jenis->value }}">{{ $jenis->label() }}</option>
-                            @endforeach
-                        </select>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div class="space-y-1" :class="ruanganTerpilih && apakahGedung(ruanganTerpilih) ? 'sm:col-span-2' : ''">
+                            <label class="block font-semibold text-carbon">Jenis Ruangan <span class="text-milano">*</span></label>
+                            <select
+                                name="jenis"
+                                x-model="ruanganTerpilih ? (ruanganTerpilih.jenis ? (ruanganTerpilih.jenis.value || ruanganTerpilih.jenis) : '') : ''"
+                                required
+                                class="w-full px-3 py-2 rounded-xl border border-slate-warm bg-surface text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
+                            >
+                                @foreach($jenisRuanganEnum as $jenis)
+                                    <option value="{{ $jenis->value }}">{{ $jenis->label() }}</option>
+                                @endforeach
+                            </select>
+                        </div>
+
+                        <div class="space-y-1" x-show="ruanganTerpilih && !apakahGedung(ruanganTerpilih)" x-cloak>
+                            <label class="block font-semibold text-carbon">Induk Gedung / Lingkup</label>
+                            <select name="parent_id" x-model="ruanganTerpilih ? ruanganTerpilih.parent_id : ''" class="w-full px-3 py-2 rounded-xl border border-slate-warm bg-surface text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-milano">
+                                <option value="">Tidak Ada (Ruangan Mandiri)</option>
+                                @foreach($daftarGedung as $g)
+                                    <option value="{{ $g->id }}">{{ $g->nama }}</option>
+                                @endforeach
+                            </select>
+                        </div>
                     </div>
 
-                    <div class="space-y-1" x-show="ruanganTerpilih && !apakahGedung(ruanganTerpilih)" x-cloak>
-                        <label class="block font-semibold text-[#191919]">Induk Gedung / Lingkup</label>
-                        <select name="parent_id" x-model="ruanganTerpilih ? ruanganTerpilih.parent_id : ''" class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]">
-                            <option value="">— Tanpa induk (mandiri) —</option>
-                            @foreach($daftarGedung as $g)
-                                <option value="{{ $g->id }}">{{ $g->nama }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
                     <div class="space-y-1">
-                        <label class="block font-semibold text-[#191919]">Keterangan</label>
+                        <label class="block font-semibold text-carbon">Keterangan</label>
                         <textarea
                             name="keterangan"
                             x-model="ruanganTerpilih ? ruanganTerpilih.keterangan : ''"
                             rows="2"
-                            class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-warm bg-surface text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
                         ></textarea>
                     </div>
 
-                    <div class="flex items-center gap-2 pt-1">
+                    <div class="flex items-center gap-2">
                         <input type="hidden" name="aktif" value="0">
                         <input
                             type="checkbox"
@@ -338,27 +340,21 @@
                             name="aktif"
                             value="1"
                             :checked="ruanganTerpilih && ruanganTerpilih.aktif"
-                            class="rounded border-[#C9C5BE] text-[#BB080B] focus:ring-[#BB080B]"
+                            class="rounded border-slate-warm text-milano focus:ring-milano"
                         >
-                        <label for="edit-aktif" class="font-semibold text-[#191919]">Ruangan aktif beroperasi</label>
+                        <label for="edit-aktif" class="font-semibold text-carbon">Ruangan aktif beroperasi</label>
                     </div>
 
-                    {{-- Pilihan tambahan setelah data dasar --}}
-                    <div class="pt-3 border-t border-[#C9C5BE] space-y-3">
-                        <div>
-                            <h4 class="font-bold text-[#191919]">Kelola Tambahan</h4>
-                            <p class="text-[11px] text-neutral-500 mt-0.5">Pilih yang ingin dikelola untuk ruangan ini.</p>
-                        </div>
-
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {{-- Pilihan tambahan ringkas --}}
+                    <div class="pt-3 border-t border-slate-warm space-y-2.5">
+                        <div class="flex flex-wrap items-center gap-2">
                             <button
                                 type="button"
                                 @click="panelEdit = 'inventaris'"
-                                :class="panelEdit === 'inventaris' ? 'border-[#BB080B] bg-[#FDE8E8]/50 ring-1 ring-[#BB080B]/30' : 'border-[#C9C5BE] bg-white hover:bg-[#F0EDE8]/50'"
-                                class="text-left p-3.5 rounded-2xl border transition-colors"
+                                :class="panelEdit === 'inventaris' ? 'border-milano bg-milano-subtle text-milano font-bold' : 'border-slate-warm bg-surface text-carbon hover:bg-carrara font-semibold'"
+                                class="min-h-[38px] px-3 py-1.5 rounded-xl border text-xs transition-colors"
                             >
-                                <span class="block text-xs font-bold text-[#191919]">Tambah Inventaris</span>
-                                <span class="block text-[11px] text-neutral-500 mt-1">Kelola barang tetap di dalam ruangan (PC, AC, kursi, dll.).</span>
+                                Kelola Inventaris
                             </button>
 
                             <button
@@ -366,57 +362,47 @@
                                 x-show="apakahGedung(ruanganTerpilih)"
                                 x-cloak
                                 @click="bukaModalSub(ruanganTerpilih); window.dispatchEvent(new CustomEvent('tutup-modal-edit-ruangan'));"
-                                class="text-left p-3.5 rounded-2xl border border-[#C9C5BE] bg-white hover:bg-[#F0EDE8]/50 transition-colors"
+                                class="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-warm bg-surface text-carbon hover:bg-carrara text-xs font-semibold transition-colors"
                             >
-                                <span class="block text-xs font-bold text-[#191919]">Tambah Sub-Ruangan</span>
-                                <span class="block text-[11px] text-neutral-500 mt-1">Tambah ruang kelas/lab di dalam gedung, sekaligus inventarisnya.</span>
+                                + Tambah Sub-Ruangan
                             </button>
                         </div>
 
-                        <div x-show="panelEdit === 'inventaris'" x-cloak class="space-y-3 pt-1">
+                        <div x-show="panelEdit === 'inventaris'" x-cloak class="space-y-2.5">
                             <div class="flex items-center justify-between gap-2">
-                                <div>
-                                    <h4 class="font-bold text-[#191919]">Inventaris di Dalam Ruangan</h4>
-                                    <p class="text-[11px] text-neutral-500">Barang tetap otomatis ikut terpinjam bila ruangan dipinjam.</p>
-                                </div>
+                                <span class="font-bold text-carbon">Inventaris di Dalam Ruangan</span>
                                 <button
                                     type="button"
                                     @click="tambahItemFasilitasEdit()"
-                                    class="px-2.5 py-1.5 rounded-lg bg-[#191919] text-white text-[11px] font-semibold hover:bg-neutral-800 shrink-0"
+                                    class="px-2.5 py-1.5 rounded-lg bg-carbon text-white text-[11px] font-semibold hover:bg-carbon-body shrink-0"
                                 >
                                     + Tambah Barang
                                 </button>
                             </div>
 
                             <template x-if="!ruanganTerpilih || !ruanganTerpilih.fasilitas || ruanganTerpilih.fasilitas.length === 0">
-                                <div class="p-3 rounded-xl bg-[#F0EDE8]/60 border border-[#C9C5BE] text-[11px] text-neutral-600 text-center">
-                                    Belum ada inventaris ruangan tercatat. Klik "+ Tambah Barang" untuk menambahkan.
+                                <div class="p-2.5 rounded-xl bg-carrara/60 border border-slate-warm text-[11px] text-carbon-muted text-center">
+                                    Belum ada inventaris ruangan tercatat.
                                 </div>
                             </template>
 
-                            <div class="space-y-2 max-h-60 overflow-y-auto pr-1" x-show="ruanganTerpilih && ruanganTerpilih.fasilitas && ruanganTerpilih.fasilitas.length > 0">
+                            <div class="space-y-2 max-h-44 overflow-y-auto pr-1" x-show="ruanganTerpilih && ruanganTerpilih.fasilitas && ruanganTerpilih.fasilitas.length > 0">
                                 <template x-for="(item, idx) in (ruanganTerpilih ? ruanganTerpilih.fasilitas : [])" :key="idx">
-                                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 p-2.5 rounded-xl bg-[#F0EDE8]/50 border border-[#C9C5BE]/80 items-center">
-                                        <div class="sm:col-span-5">
-                                            <input type="text" :name="'fasilitas[' + idx + '][nama]'" x-model="item.nama" required placeholder="Nama barang (mis. PC, Kursi, AC)" class="w-full px-2.5 py-1.5 rounded-lg border border-[#C9C5BE] bg-white text-xs text-[#191919]">
+                                    <div class="space-y-1.5 p-2 rounded-xl bg-carrara/50 border border-slate-subtle">
+                                        <div class="flex items-center gap-1.5">
+                                            <input type="text" :name="'fasilitas[' + idx + '][nama]'" x-model="item.nama" required placeholder="Nama barang (mis. PC, Kursi, AC)" class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-slate-warm bg-surface text-xs text-carbon">
+                                            <input type="number" min="0" :name="'fasilitas[' + idx + '][jumlah]'" x-model="item.jumlah" required placeholder="Jml" class="w-16 shrink-0 px-2 py-1.5 rounded-lg border border-slate-warm bg-surface text-xs text-carbon tabular-nums">
+                                            <button type="button" @click="hapusItemFasilitasEdit(idx)" class="shrink-0 px-2 py-1.5 rounded-lg border border-status-danger-border text-status-danger hover:bg-status-danger-bg text-[11px] font-semibold">Hapus</button>
                                         </div>
-                                        <div class="sm:col-span-2">
-                                            <input type="number" min="0" :name="'fasilitas[' + idx + '][jumlah]'" x-model="item.jumlah" required placeholder="Jml" class="w-full px-2.5 py-1.5 rounded-lg border border-[#C9C5BE] bg-white text-xs text-[#191919]">
-                                        </div>
-                                        <div class="sm:col-span-3">
-                                            <select :name="'fasilitas[' + idx + '][kondisi]'" x-model="item.kondisi" class="w-full px-2.5 py-1.5 rounded-lg border border-[#C9C5BE] bg-white text-xs text-[#191919]">
+                                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                            <select :name="'fasilitas[' + idx + '][kondisi]'" x-model="item.kondisi" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-warm bg-surface text-xs text-carbon">
                                                 <option value="Baik">Baik</option>
                                                 <option value="Sebagian Rusak">Sebagian Rusak</option>
                                                 <option value="Perlu Perawatan">Perlu Perawatan</option>
                                                 <option value="Rusak">Rusak</option>
                                                 <option value="Tidak Ada">Tidak Ada</option>
                                             </select>
-                                        </div>
-                                        <div class="sm:col-span-2 flex justify-end">
-                                            <button type="button" @click="hapusItemFasilitasEdit(idx)" class="px-2 py-1 rounded-lg border border-[#BB080B]/40 text-[#BB080B] hover:bg-[#FDE8E8] text-[11px] font-semibold">Hapus</button>
-                                        </div>
-                                        <div class="sm:col-span-12">
-                                            <input type="text" :name="'fasilitas[' + idx + '][keterangan]'" x-model="item.keterangan" placeholder="Rincian kondisi / keterangan" class="w-full px-2.5 py-1.5 rounded-lg border border-[#C9C5BE] bg-white text-[11px] text-neutral-700">
+                                            <input type="text" :name="'fasilitas[' + idx + '][keterangan]'" x-model="item.keterangan" placeholder="Keterangan (opsional)" class="w-full px-2.5 py-1.5 rounded-lg border border-slate-warm bg-surface text-[11px] text-carbon-body">
                                         </div>
                                     </div>
                                 </template>
@@ -426,15 +412,15 @@
                         <div
                             x-show="apakahGedung(ruanganTerpilih) && panelEdit === 'pilihan'"
                             x-cloak
-                            class="p-3 rounded-xl bg-[#F0EDE8]/60 border border-[#C9C5BE] text-[11px] text-neutral-600"
+                            class="p-2.5 rounded-xl bg-carrara/60 border border-slate-warm text-[11px] text-carbon-muted"
                         >
                             Gedung ini memiliki
                             <strong x-text="ruanganTerpilih ? (ruanganTerpilih.anak_count || 0) : 0"></strong>
-                            sub-ruangan. Pilih <strong>Tambah Sub-Ruangan</strong> untuk menambah ruang baru beserta inventarisnya.
+                            sub-ruangan.
                         </div>
                     </div>
 
-                    <div class="pt-2 flex items-center justify-end gap-2 border-t border-[#C9C5BE]">
+                    <div class="pt-2.5 flex items-center justify-end gap-2 border-t border-slate-warm">
                         <x-tombol type="button" varian="sekunder" ukuran="sm" onclick="window.dispatchEvent(new CustomEvent('tutup-modal-edit-ruangan'))">
                             Batal
                         </x-tombol>
@@ -462,7 +448,7 @@
                             type="text"
                             name="nama"
                             required
-                            placeholder="Contoh: Integrated Lab — Kelas A"
+                            placeholder="Contoh: Integrated Lab â€” Kelas A"
                             class="w-full px-3.5 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919] focus:outline-none focus:ring-2 focus:ring-[#BB080B]"
                         >
                     </div>

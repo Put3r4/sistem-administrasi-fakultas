@@ -196,7 +196,7 @@
                     }
                     if (
                         $isLayananGedung
-                        && ($nilaiEditAwal['mode_layanan_gedung'] ?? '') === \App\Services\PenerbitanService::MODE_GEDUNG_GABUNGAN
+                        && ($nilaiEditAwal['mode_layanan_gedung'] ?? '') !== \App\Services\PenerbitanService::MODE_GEDUNG_IZIN_SAJA
                         && ($nilaiEditAwal['jenis_tujuan_gedung'] ?? '') === ''
                     ) {
                         $penerimaLamaIsian = (string) ($formDataIsian['penerima_gedung'] ?? '');
@@ -395,7 +395,7 @@
                                     @if($isLayananGedung)
                                         <div
                                             class="space-y-3 pt-1"
-                                            x-show="nilai.mode_layanan_gedung === @js(\App\Services\PenerbitanService::MODE_GEDUNG_GABUNGAN)"
+                                            x-show="nilai.mode_layanan_gedung !== @js(\App\Services\PenerbitanService::MODE_GEDUNG_IZIN_SAJA)"
                                             x-cloak
                                         >
                                             <div>
@@ -406,7 +406,7 @@
                                                     id="isian_jenis_tujuan_gedung"
                                                     name="jenis_tujuan_gedung"
                                                     x-model="nilai.jenis_tujuan_gedung"
-                                                    :required="nilai.mode_layanan_gedung === @js(\App\Services\PenerbitanService::MODE_GEDUNG_GABUNGAN)"
+                                                    :required="nilai.mode_layanan_gedung !== @js(\App\Services\PenerbitanService::MODE_GEDUNG_IZIN_SAJA)"
                                                     class="w-full px-3 py-2 rounded-xl border {{ $errors->has('jenis_tujuan_gedung') ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]"
                                                 >
                                                     <option value="{{ \App\Services\PenerbitanService::PENERIMA_GEDUNG_DEFAULT }}">{{ \App\Services\PenerbitanService::PENERIMA_GEDUNG_DEFAULT }}</option>
@@ -425,7 +425,7 @@
                                                     name="instansi_tujuan_alamat"
                                                     rows="3"
                                                     x-model="nilai.instansi_tujuan_alamat"
-                                                    :required="nilai.mode_layanan_gedung === @js(\App\Services\PenerbitanService::MODE_GEDUNG_GABUNGAN) && nilai.jenis_tujuan_gedung === '{{ \App\Services\PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA }}'"
+                                                    :required="nilai.mode_layanan_gedung !== @js(\App\Services\PenerbitanService::MODE_GEDUNG_IZIN_SAJA) && nilai.jenis_tujuan_gedung === '{{ \App\Services\PenerbitanService::JENIS_TUJUAN_GEDUNG_LAINNYA }}'"
                                                     class="w-full px-3 py-2 rounded-xl border {{ $errors->has('instansi_tujuan_alamat') ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} text-xs text-[#191919]"
                                                     placeholder="Contoh:&#10;Kepala Bagian Sarana Prasarana&#10;Universitas Teknologi Sumbawa"
                                                 ></textarea>
@@ -455,7 +455,7 @@
                                         $punyaKondisi = ! empty($kolom->kondisi_kolom);
                                         $atributTampilMode = '';
                                         if ($isLayananGedung && in_array($namaKolomEdit, ['nama_gedung', 'ruangan_digunakan'], true)) {
-                                            $atributTampilMode = 'x-show="nilai.mode_layanan_gedung === '.\Illuminate\Support\Js::from(\App\Services\PenerbitanService::MODE_GEDUNG_GABUNGAN).'" x-cloak';
+                                            $atributTampilMode = 'x-show="nilai.mode_layanan_gedung !== '.\Illuminate\Support\Js::from(\App\Services\PenerbitanService::MODE_GEDUNG_IZIN_SAJA).'" x-cloak';
                                         } elseif ($isLayananGedung && $namaKolomEdit === 'tempat_kegiatan') {
                                             $atributTampilMode = 'x-show="nilai.mode_layanan_gedung === '.\Illuminate\Support\Js::from(\App\Services\PenerbitanService::MODE_GEDUNG_IZIN_SAJA).'" x-cloak';
                                         } elseif ($punyaKondisi) {
@@ -2232,19 +2232,47 @@
                     </div>
 
                     @if($pengajuan->layanan?->kerangka_pdf !== 'tanpa_dokumen' && ! $isTurnitin)
-                    <a
-                        href="{{ $isYudisium && isset($urlPratinjauAwalSkl) ? $urlPratinjauAwalSkl : route('dasbor.admin-fakultas.antrean.pratinjau', $pengajuan->id) }}"
-                        @if($isYudisium && $pendaftaranYudisium)
-                            x-data="{ urlPratinjau: @js($urlPratinjauAwalSkl ?? route('dasbor.admin-fakultas.antrean.pratinjau', $pengajuan->id)) }"
-                            @yudisium-skl-ubah.window="urlPratinjau = $event.detail.urlPratinjau"
-                            :href="urlPratinjau"
-                        @endif
-                        target="_blank"
-                        class="min-h-[44px] px-3.5 py-2 rounded-xl border border-status-info text-status-info text-xs font-semibold hover:bg-status-info-bg transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
-                    >
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                        <span>Pratinjau Dokumen</span>
-                    </a>
+                    @php
+                        $isGedungGabunganAdmin = ($pengajuan->layanan?->kode === '05_peminjaman_gedung')
+                            && ! in_array(trim((string) ($pengajuan->snapshot_data['data_form']['mode_layanan_gedung'] ?? '')), [
+                                \App\Services\PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
+                                \App\Services\PenerbitanService::MODE_GEDUNG_SAJA,
+                            ], true);
+                    @endphp
+                    @if($isGedungGabunganAdmin)
+                        <div class="flex flex-wrap items-center gap-2">
+                            <a
+                                href="{{ route('dasbor.admin-fakultas.antrean.pratinjau', ['pengajuan' => $pengajuan->id, 'jenis_pratinjau' => 'permohonan']) }}"
+                                target="_blank"
+                                class="min-h-[44px] px-3.5 py-2 rounded-xl border border-status-info text-status-info text-xs font-semibold hover:bg-status-info-bg transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
+                            >
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                <span>Pratinjau Permohonan Gedung</span>
+                            </a>
+                            <a
+                                href="{{ route('dasbor.admin-fakultas.antrean.pratinjau', ['pengajuan' => $pengajuan->id, 'jenis_pratinjau' => 'izin']) }}"
+                                target="_blank"
+                                class="min-h-[44px] px-3.5 py-2 rounded-xl border border-status-info text-status-info text-xs font-semibold hover:bg-status-info-bg transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
+                            >
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                <span>Pratinjau Izin Kegiatan</span>
+                            </a>
+                        </div>
+                    @else
+                        <a
+                            href="{{ $isYudisium && isset($urlPratinjauAwalSkl) ? $urlPratinjauAwalSkl : route('dasbor.admin-fakultas.antrean.pratinjau', $pengajuan->id) }}"
+                            @if($isYudisium && $pendaftaranYudisium)
+                                x-data="{ urlPratinjau: @js($urlPratinjauAwalSkl ?? route('dasbor.admin-fakultas.antrean.pratinjau', $pengajuan->id)) }"
+                                @yudisium-skl-ubah.window="urlPratinjau = $event.detail.urlPratinjau"
+                                :href="urlPratinjau"
+                            @endif
+                            target="_blank"
+                            class="min-h-[44px] px-3.5 py-2 rounded-xl border border-status-info text-status-info text-xs font-semibold hover:bg-status-info-bg transition-colors flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-info"
+                        >
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                            <span>Pratinjau Dokumen</span>
+                        </a>
+                    @endif
                     @endif
                 </div>
 

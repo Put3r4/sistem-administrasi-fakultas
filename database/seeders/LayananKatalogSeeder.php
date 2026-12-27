@@ -2957,6 +2957,7 @@ class LayananKatalogSeeder extends Seeder
                     'aturan_validasi' => json_encode(['required', 'string']),
                     'nilai_pilihan' => [
                         PenerbitanService::MODE_GEDUNG_GABUNGAN,
+                        PenerbitanService::MODE_GEDUNG_SAJA,
                         PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
                     ],
                     'urutan' => 1,
@@ -3028,8 +3029,8 @@ class LayananKatalogSeeder extends Seeder
                     'urutan' => 8,
                     'wajib' => true,
                     'kondisi_kolom' => 'mode_layanan_gedung',
-                    'kondisi_nilai' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
-                    'kondisi_operator' => '=',
+                    'kondisi_nilai' => PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
+                    'kondisi_operator' => '!=',
                 ],
                 [
                     'nama_kolom' => 'ruangan_digunakan',
@@ -3040,8 +3041,8 @@ class LayananKatalogSeeder extends Seeder
                     'urutan' => 9,
                     'wajib' => true,
                     'kondisi_kolom' => 'mode_layanan_gedung',
-                    'kondisi_nilai' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
-                    'kondisi_operator' => '=',
+                    'kondisi_nilai' => PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
+                    'kondisi_operator' => '!=',
                 ],
                 [
                     'nama_kolom' => 'tempat_kegiatan',
@@ -3112,8 +3113,8 @@ class LayananKatalogSeeder extends Seeder
                     'urutan' => 16,
                     'wajib' => true,
                     'kondisi_kolom' => 'mode_layanan_gedung',
-                    'kondisi_nilai' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
-                    'kondisi_operator' => '=',
+                    'kondisi_nilai' => PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
+                    'kondisi_operator' => '!=',
                 ],
                 [
                     'nama_kolom' => 'instansi_tujuan_alamat',

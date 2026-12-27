@@ -141,8 +141,19 @@ class TahapM65PeminjamanGedungTest extends TestCase
         $kolomMode = $this->layananGedung->kolom->firstWhere('nama_kolom', 'mode_layanan_gedung');
         $this->assertSame([
             PenerbitanService::MODE_GEDUNG_GABUNGAN,
+            PenerbitanService::MODE_GEDUNG_SAJA,
             PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
         ], $kolomMode->opsiPilihan());
+
+        $this->assertTrue($kolomGedung->apakahAktif([
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_SAJA,
+        ]));
+        $this->assertTrue($kolomRuangan->apakahAktif([
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_SAJA,
+        ]));
+        $this->assertFalse($kolomTempat->apakahAktif([
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_SAJA,
+        ]));
 
         $kolomTujuan = $this->layananGedung->kolom->firstWhere('nama_kolom', 'jenis_tujuan_gedung');
         $this->assertSame([
@@ -151,6 +162,9 @@ class TahapM65PeminjamanGedungTest extends TestCase
         ], $kolomTujuan->opsiPilihan());
         $this->assertTrue($kolomTujuan->apakahAktif([
             'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_GABUNGAN,
+        ]));
+        $this->assertTrue($kolomTujuan->apakahAktif([
+            'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_SAJA,
         ]));
         $this->assertFalse($kolomTujuan->apakahAktif([
             'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_IZIN_SAJA,
@@ -198,6 +212,7 @@ class TahapM65PeminjamanGedungTest extends TestCase
         $halamanForm->assertDontSee('window.initTimePicker($el)', false);
         $halamanForm->assertSee('Jenis Permohonan', false);
         $halamanForm->assertSee(PenerbitanService::MODE_GEDUNG_GABUNGAN, false);
+        $halamanForm->assertSee(PenerbitanService::MODE_GEDUNG_SAJA, false);
         $halamanForm->assertSee(PenerbitanService::MODE_GEDUNG_IZIN_SAJA, false);
         $halamanForm->assertSee('name="mode_layanan_gedung"', false);
         $halamanForm->assertSee('nilai.mode_layanan_gedung ===', false);
@@ -413,6 +428,79 @@ class TahapM65PeminjamanGedungTest extends TestCase
 
         // Verifikasi status pengajuan menjadi Diterbitkan
         $this->assertSame(StatusPengajuan::Diterbitkan, $pengajuan->fresh()->status);
+
+        // Dasbor mahasiswa (panel Layanan Saya) menampilkan kedua lembar surat pada aksi Lihat/Unduh
+        $respDasbor = $this->actingAs($this->mahasiswa)
+            ->withSession(['peran_aktif' => 'mahasiswa'])
+            ->get(route('dasbor'));
+        $respDasbor->assertOk()
+            ->assertSee('2 lembar surat terbit')
+            ->assertSee('Lihat (2)')
+            ->assertSee('Unduh (2)')
+            ->assertSee($dokumenPP->nomor_surat)
+            ->assertSee($dokumenPIK->nomor_surat)
+            ->assertSee(route('dokumen.lihat', $dokumenPP->id), false)
+            ->assertSee(route('dokumen.lihat', $dokumenPIK->id), false);
+
+        // Halaman Layanan Saya menampilkan informasi 2 dokumen terbit
+        $this->actingAs($this->mahasiswa)
+            ->withSession(['peran_aktif' => 'mahasiswa'])
+            ->get(route('dasbor.mahasiswa.layanan-saya'))
+            ->assertOk()
+            ->assertSee('2 dokumen terbit');
+    }
+
+    public function test_penerbitan_mode_gedung_saja_hanya_menerbitkan_pp_tanpa_pik(): void
+    {
+        $pengajuan = Pengajuan::create([
+            'nomor_tiket' => 'TIK-M65-GEDUNG-PP-ONLY',
+            'user_id' => $this->mahasiswa->id,
+            'layanan_id' => $this->layananGedung->id,
+            'status' => StatusPengajuan::DalamVerifikasi,
+            'snapshot_data' => [
+                'pemohon' => [
+                    'nama' => 'Koordinator Ormawa Kampus',
+                    'nim' => '2201010077',
+                    'prodi' => 'Teknik Informatika',
+                ],
+                'data_form' => [
+                    'mode_layanan_gedung' => PenerbitanService::MODE_GEDUNG_SAJA,
+                    'jenis_pemohon' => 'Ormawa',
+                    'nama_ormawa' => 'HIMATIF FRS UTS',
+                    'nama' => 'Koordinator Ormawa Kampus',
+                    'nim' => '2201010077',
+                    'prodi' => 'Teknik Informatika',
+                    'no_hp' => '081234567877',
+                    'nama_gedung' => 'Gedung Rektorat Lantai 3',
+                    'ruangan_digunakan' => 'Aula Rektorat',
+                    'agenda_kegiatan' => 'Rapat Kerja Tahunan 2026',
+                    'tanggal_mulai' => '2026-12-06',
+                    'waktu_mulai' => '09.00',
+                    'tanggal_selesai' => '2026-12-06',
+                    'waktu_selesai' => '15.00',
+                    'jenis_tujuan_gedung' => PenerbitanService::PENERIMA_GEDUNG_DEFAULT,
+                ],
+            ],
+        ]);
+
+        app(TransisiStatusService::class)->setujui($pengajuan, $this->adminFakultas, 'Disetujui hanya surat permohonan gedung.');
+
+        $peminjamanGedung = app(PenerbitanService::class)
+            ->terbitkanPeminjamanGedungAtomik($pengajuan, $this->adminFakultas);
+
+        $this->assertNotNull($peminjamanGedung->dokumen_pengantar_id);
+        $this->assertNull($peminjamanGedung->dokumen_izin_id);
+        $this->assertSame(KodeSurat::PP, $peminjamanGedung->dokumenPengantar->kode_surat);
+        $this->assertSame(StatusDokumen::Sah, $peminjamanGedung->dokumenPengantar->status);
+        $this->assertSame(StatusPengajuan::Diterbitkan, $pengajuan->fresh()->status);
+
+        $susunan = app(PenerbitanService::class)->susunPratinjauPemohon(
+            $this->mahasiswa->fresh(['profilMahasiswa.prodi']),
+            $this->layananGedung,
+            $pengajuan->fresh()->snapshot_data['data_form']
+        );
+        $this->assertSame(['permohonan'], array_column($susunan, 'kunci'));
+        $this->assertSame(1, $pengajuan->fresh()->dokumenSahSemua()->count());
     }
 
     public function test_penerbitan_mode_izin_saja_hanya_menerbitkan_pik(): void

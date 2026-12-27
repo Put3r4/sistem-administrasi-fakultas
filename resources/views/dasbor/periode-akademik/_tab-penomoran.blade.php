@@ -136,9 +136,6 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
                 <p class="text-[11px] font-bold uppercase tracking-wider text-carbon-muted">Tahun Kalender Penomoran</p>
-                <p class="text-xs text-carbon-body mt-0.5">
-                    Pilih tahun kalender (Januari s.d. Desember) untuk melihat atau menetapkan nomor urut terakhir pada keempat deret surat.
-                </p>
             </div>
             @if($sedangLihatTahunBerjalan)
                 <x-badge status="sukses" label="TAHUN BERJALAN" ukuran="sm" />
@@ -172,40 +169,15 @@
         @endif
     </div>
 
-    <!-- Panduan Ringkas Transisi Nomor Surat -->
-    <div class="bg-surface rounded-2xl border border-slate-warm p-4 text-xs text-carbon-body space-y-1">
-        <p class="font-bold text-carbon">Ketentuan Penetapan Nomor Urut Terakhir</p>
-        <p class="leading-relaxed">
-            Penomoran surat dinas terpisah ke dalam <strong>4 kategori</strong> (Layanan Permohonan, Peminjaman Ruangan &amp; Inventaris Fakultas, SKL, dan Kwitansi Pembayaran) dan <strong>direset otomatis ke 0001 setiap awal tahun kalender (1 Januari)</strong>. Pengaturan nomor urut terakhir hanya dapat dilakukan oleh <strong>Super Admin</strong> dan tidak dapat dilangkahi mundur melewati nomor tertinggi yang sudah terbit.
-        </p>
-    </div>
-
     <!-- Kartu 4 Kategori Deret Penomoran -->
     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
         @foreach($ringkasanPenomoran as $item)
             @php
-                $badgeKelas = match ($item['kategori']) {
-                    \App\Enums\KategoriNomorSurat::Peminjaman => 'border-status-warning-border bg-status-warning-bg text-status-warning',
-                    \App\Enums\KategoriNomorSurat::Skl => 'border-academic-gold/30 bg-academic-gold-bg text-academic-gold',
-                    \App\Enums\KategoriNomorSurat::Keuangan => 'border-status-success-border bg-status-success-bg text-status-success',
-                    default => 'border-status-info-border bg-status-info-bg text-status-info',
-                };
                 $payloadJs = $petaKategoriPenomoran[$item['kunci']];
             @endphp
             <section class="bg-surface rounded-2xl border border-slate-warm p-5 flex flex-col justify-between gap-4">
                 <div class="space-y-3">
-                    <div class="flex items-start justify-between gap-2">
-                        <div class="space-y-1">
-                            <span class="inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold {{ $badgeKelas }}">
-                                {{ $item['label_singkat'] }}
-                            </span>
-                            <h3 class="text-sm font-bold text-carbon leading-snug">{{ $item['label'] }}</h3>
-                        </div>
-                    </div>
-
-                    <p class="text-xs text-carbon-muted leading-relaxed">
-                        {{ $item['deskripsi'] }}
-                    </p>
+                    <h3 class="text-sm font-bold text-carbon leading-snug">{{ $item['label'] }}</h3>
 
                     <div class="flex flex-wrap gap-1.5" aria-label="Kode surat tercakup">
                         @foreach($item['kode_surat'] as $kode)
@@ -277,7 +249,6 @@
         <div class="p-4 border-b border-slate-subtle flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
                 <h3 class="text-sm font-bold text-carbon">Riwayat Penyesuaian Nomor Surat (Tahun {{ $tahunPenomoran }})</h3>
-                <p class="text-xs text-carbon-muted">Setiap perubahan tercatat permanen pada jejak audit sistem.</p>
             </div>
             <span class="text-xs font-semibold text-carbon-muted tabular-nums">{{ $riwayatPenomoran->count() }} catatan terbaru</span>
         </div>

@@ -451,6 +451,18 @@ class TagihanVerifikasiKwitansiDanEksporTest extends TestCase
         $this->assertStringContainsString('161-00-0766375-5', $sheetsKeduanya['Skripsi']);
         $this->assertStringContainsString('0001/UTS/FRS/PA/', $sheetsKeduanya['Praktikum']);
 
+        // Pastikan Content-Type .rels sesuai spesifikasi OPC dan xl/styles.xml tersedia agar tidak memicu recovery Excel
+        $tempValidasi = tempnam(sys_get_temp_dir(), 'test_xlsx_opc_');
+        file_put_contents($tempValidasi, $respKeduanya->getContent());
+        $zipValidasi = new ZipArchive;
+        $this->assertTrue($zipValidasi->open($tempValidasi) === true);
+        $contentTypes = (string) $zipValidasi->getFromName('[Content_Types].xml');
+        $this->assertStringContainsString('ContentType="application/vnd.openxmlformats-package.relationships+xml"', $contentTypes);
+        $this->assertStringNotContainsString('spreadsheetml.relationships+xml', $contentTypes);
+        $this->assertIsString($zipValidasi->getFromName('xl/styles.xml'));
+        $zipValidasi->close();
+        @unlink($tempValidasi);
+
         // Ekspor Praktikum Saja & Skripsi Saja
         $sheetsPraktikum = $this->bacaXlsxSheets(
             $this->actingAs($this->adminFakultas)->get(route('dasbor.tagihan.ekspor', ['kategori' => 'praktikum']))->assertOk()->getContent()

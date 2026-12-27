@@ -66,7 +66,7 @@
         @if($tutupDiluar) @click="buka = false" @endif
     ></div>
 
-    <div class="fixed inset-0 z-10 w-screen overflow-y-auto p-4 sm:p-6 md:p-20 flex min-h-full items-center justify-center">
+    <div class="fixed inset-0 z-10 w-screen overflow-y-auto p-4 sm:p-6 flex min-h-full items-center justify-center">
         <!-- Panel Dialog Modal -->
         <div
             x-show="buka"
@@ -76,11 +76,11 @@
             x-transition:leave="ease-in duration-150"
             x-transition:leave-start="opacity-100 scale-100 translate-y-0"
             x-transition:leave-end="opacity-0 scale-95 translate-y-2"
-            class="w-full {{ $sizeClasses }} transform overflow-hidden rounded-2xl bg-white border border-[#C9C5BE] text-left align-middle shadow-lg transition-all"
+            class="w-full {{ $sizeClasses }} max-h-[calc(100dvh-2rem)] sm:max-h-[calc(100dvh-3rem)] flex flex-col transform overflow-hidden rounded-2xl bg-white border border-[#C9C5BE] text-left align-middle shadow-lg transition-all"
             @click.stop
         >
             @if($judul || isset($header))
-                <div class="flex items-center justify-between border-b border-[#C9C5BE] px-6 py-4 bg-[#E8E5DF]/30">
+                <div class="shrink-0 flex items-center justify-between border-b border-[#C9C5BE] px-5 py-3.5 bg-[#E8E5DF]/30">
                     <h3 class="text-base font-bold text-[#191919] tracking-tight">
                         {{ $judul ?? $header }}
                     </h3>
@@ -97,12 +97,12 @@
                 </div>
             @endif
 
-            <div class="p-6">
+            <div class="p-5 overflow-y-auto flex-1 min-h-0">
                 {{ $slot }}
             </div>
 
             @if(isset($footer))
-                <div class="bg-[#E8E5DF]/40 border-t border-[#C9C5BE] px-6 py-3.5 flex items-center justify-end gap-2.5">
+                <div class="shrink-0 bg-[#E8E5DF]/40 border-t border-[#C9C5BE] px-5 py-3 flex items-center justify-end gap-2.5">
                     {{ $footer }}
                 </div>
             @endif

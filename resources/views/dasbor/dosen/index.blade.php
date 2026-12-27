@@ -231,10 +231,14 @@
                             $urlDetail = ! empty($pt['id'])
                                 ? route('dasbor.dosen.pengajuan.show', $pt['id'])
                                 : route('dasbor.dosen.pengajuan');
+                            $dokumenList = $pt['dokumen_list'] ?? [];
+                            $jumlahDokumen = count($dokumenList);
+                            $multiDokumen = $jumlahDokumen > 1;
                             $bisaUnduh = ! empty($pt['dokumen_id']) && ($pt['punya_berkas'] ?? false);
-                            $urlLihat = $bisaUnduh
+                            $urlLihat = (! $multiDokumen && $bisaUnduh)
                                 ? route('dokumen.lihat', $pt['dokumen_id'])
                                 : $urlDetail;
+                            $namaModalDokumen = 'dokumen-pengajuan-dosen-'.$pt['id'];
                         @endphp
                         <tr>
                             <td class="px-4 py-3.5 font-mono text-xs font-bold text-[#BB080B] whitespace-nowrap">
@@ -242,6 +246,9 @@
                             </td>
                             <td class="px-4 py-3.5">
                                 <p class="font-semibold text-xs text-[#191919]">{{ $pt['layanan'] }}</p>
+                                @if($multiDokumen)
+                                    <p class="text-[11px] text-status-success font-medium mt-0.5">{{ $jumlahDokumen }} lembar surat terbit</p>
+                                @endif
                             </td>
                             <td class="px-4 py-3.5 text-xs text-neutral-600 whitespace-nowrap tabular-nums">
                                 {{ $pt['tanggal'] }}
@@ -267,33 +274,94 @@
                                         </a>
                                     @endif
 
-                                    @if(! ($pt['is_draf'] ?? false))
-                                        <a
-                                            href="{{ $urlLihat }}"
-                                            @if($bisaUnduh) target="_blank" @endif
+                                    @if(! ($pt['is_draf'] ?? false) && $multiDokumen)
+                                        <button
+                                            type="button"
+                                            onclick="window.dispatchEvent(new CustomEvent('buka-modal-{{ $namaModalDokumen }}'))"
                                             class="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-[#C9C5BE] bg-white text-[#191919] hover:bg-[#E8E5DF] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                                            title="{{ $bisaUnduh ? 'Buka pratinjau dokumen PDF' : 'Buka detail pengajuan' }}"
+                                            title="Lihat semua {{ $jumlahDokumen }} lembar surat resmi"
                                         >
                                             <svg class="w-3.5 h-3.5 text-neutral-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                                            <span>Lihat</span>
-                                        </a>
-                                    @endif
-
-                                    @if($bisaUnduh)
-                                        <a
-                                            href="{{ route('dokumen.unduh', $pt['dokumen_id']) }}"
+                                            <span>Lihat ({{ $jumlahDokumen }})</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onclick="window.dispatchEvent(new CustomEvent('buka-modal-{{ $namaModalDokumen }}'))"
                                             class="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#BB080B] text-white hover:bg-[#990609] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                                            title="Unduh salinan berkas PDF resmi"
+                                            title="Unduh semua {{ $jumlahDokumen }} lembar surat resmi"
                                         >
                                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                                            <span>Unduh</span>
-                                        </a>
+                                            <span>Unduh ({{ $jumlahDokumen }})</span>
+                                        </button>
+                                    @else
+                                        @if(! ($pt['is_draf'] ?? false))
+                                            <a
+                                                href="{{ $urlLihat }}"
+                                                @if($bisaUnduh) target="_blank" @endif
+                                                class="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border border-[#C9C5BE] bg-white text-[#191919] hover:bg-[#E8E5DF] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                                title="{{ $bisaUnduh ? 'Buka pratinjau dokumen PDF' : 'Buka detail pengajuan' }}"
+                                            >
+                                                <svg class="w-3.5 h-3.5 text-neutral-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+                                                <span>Lihat</span>
+                                            </a>
+                                        @endif
+
+                                        @if($bisaUnduh)
+                                            <a
+                                                href="{{ route('dokumen.unduh', $pt['dokumen_id']) }}"
+                                                class="min-h-[40px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#BB080B] text-white hover:bg-[#990609] transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                                title="Unduh salinan berkas PDF resmi"
+                                            >
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                                <span>Unduh</span>
+                                            </a>
+                                        @endif
                                     @endif
                                 </div>
                             </td>
                         </tr>
                     @endforeach
                 </x-tabel>
+
+                @foreach($pengajuanTerbaru as $pt)
+                    @if(count($pt['dokumen_list'] ?? []) > 1)
+                        <x-modal :nama="'dokumen-pengajuan-dosen-'.$pt['id']" :judul="'Dokumen Resmi — '.$pt['layanan']" ukuran="md">
+                            <div class="space-y-3 text-xs">
+                                @foreach($pt['dokumen_list'] as $dokItem)
+                                    <div class="p-3.5 rounded-xl bg-carrara/50 border border-slate-warm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <div class="min-w-0 space-y-0.5">
+                                            <p class="font-bold text-carbon">{{ $dokItem['label'] }}</p>
+                                            <p class="font-mono text-[11px] text-status-success">{{ $dokItem['nomor_surat'] }}</p>
+                                        </div>
+                                        <div class="flex items-center gap-2 shrink-0">
+                                            <a
+                                                href="{{ route('dokumen.lihat', $dokItem['id']) }}"
+                                                target="_blank"
+                                                class="min-h-[38px] inline-flex items-center px-3 py-1.5 rounded-xl border border-slate-warm bg-surface text-carbon font-semibold hover:bg-carrara"
+                                            >
+                                                Lihat PDF
+                                            </a>
+                                            <a
+                                                href="{{ route('dokumen.unduh', $dokItem['id']) }}"
+                                                class="min-h-[38px] inline-flex items-center px-3 py-1.5 rounded-xl bg-milano text-white font-semibold hover:bg-milano-hover"
+                                            >
+                                                Unduh
+                                            </a>
+                                        </div>
+                                    </div>
+                                @endforeach
+                                <div class="pt-2 border-t border-slate-subtle flex items-center justify-between gap-2">
+                                    <a href="{{ route('dasbor.dosen.pengajuan.show', $pt['id']) }}" class="text-xs font-semibold text-milano hover:underline">
+                                        Buka Detail Pengajuan
+                                    </a>
+                                    <x-tombol type="button" varian="sekunder" ukuran="sm" onclick="window.dispatchEvent(new CustomEvent('tutup-modal-dokumen-pengajuan-dosen-{{ $pt['id'] }}'))">
+                                        Tutup
+                                    </x-tombol>
+                                </div>
+                            </div>
+                        </x-modal>
+                    @endif
+                @endforeach
             @else
                 <div class="p-6 rounded-2xl bg-[#F0EDE8]/45 border border-[#C9C5BE]/70 text-center space-y-2.5">
                     <p class="text-xs font-bold text-[#191919]">Belum Ada Pengajuan Layanan</p>

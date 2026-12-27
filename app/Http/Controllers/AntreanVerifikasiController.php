@@ -585,7 +585,8 @@ class AntreanVerifikasiController extends Controller
         }
 
         try {
-            $binary = $this->penerbitanService->pratinjau($pengajuan, Auth::user(), $overrideData)->output();
+            $jenisPratinjau = trim((string) $request->query('jenis_pratinjau', ''));
+            $binary = $this->penerbitanService->pratinjau($pengajuan, Auth::user(), $overrideData, $jenisPratinjau)->output();
         } catch (\Throwable $e) {
             report($e);
 
