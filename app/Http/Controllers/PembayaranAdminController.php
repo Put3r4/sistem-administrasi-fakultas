@@ -200,6 +200,7 @@ class PembayaranAdminController extends Controller
             : collect();
 
         $pengaturanPembayaran = $this->pengaturanService->ringkasanPengaturanPembayaran();
+        $biayaCutiPerProdi = $this->pengaturanService->daftarBiayaCutiPerProdi($daftarProdi);
 
         $prodiPraktikumPayload = $daftarProdi->mapWithKeys(function (Prodi $prodi): array {
             $rek = $prodi->rekeningTagihan;
@@ -249,8 +250,10 @@ class PembayaranAdminController extends Controller
             'daftarTahunAkademik' => $daftarTahunAkademik,
             'daftarProdi' => $daftarProdi,
             'pengaturanPembayaran' => $pengaturanPembayaran,
+            'biayaCutiPerProdi' => $biayaCutiPerProdi,
             'prodiPraktikumPayload' => $prodiPraktikumPayload,
             'jenisPengaturanAktif' => $jenisPengaturanAktif,
+            'adalahSuperAdmin' => $user->punyaPeran(PeranKode::SuperAdmin),
         ]);
     }
 
@@ -269,6 +272,13 @@ class PembayaranAdminController extends Controller
         if (array_key_exists('nominal', $input) && trim((string) $input['nominal']) !== '') {
             $input['nominal'] = $this->pembayaranService->normalisasiInputNominal($input['nominal']);
         }
+        if (isset($input['biaya_cuti_prodi']) && is_array($input['biaya_cuti_prodi'])) {
+            foreach ($input['biaya_cuti_prodi'] as $prodiKey => $nilaiProdi) {
+                if (trim((string) $nilaiProdi) !== '') {
+                    $input['biaya_cuti_prodi'][$prodiKey] = $this->pembayaranService->normalisasiInputNominal($nilaiProdi);
+                }
+            }
+        }
 
         $jenis = (string) ($input['jenis_pengaturan'] ?? '');
         $rules = [
@@ -280,21 +290,45 @@ class PembayaranAdminController extends Controller
 
         if ($jenis === 'praktikum') {
             $rules['prodi_id'] = ['required', 'integer', 'exists:prodi,id'];
+        } elseif ($jenis === 'cuti') {
+            $rules['nominal'] = ['required_without:biaya_cuti_prodi', 'nullable', 'integer', 'min:1', 'max:1000000000'];
+            $rules['biaya_cuti_prodi'] = ['required_without:nominal', 'nullable', 'array', 'min:1'];
+            $rules['biaya_cuti_prodi.*'] = ['required', 'integer', 'min:1', 'max:1000000000'];
         } else {
             $rules['nominal'] = ['required', 'integer', 'min:1', 'max:1000000000'];
         }
 
-        $validated = Validator::make($input, $rules, [
+        $validator = Validator::make($input, $rules, [
             'jenis_pengaturan.required' => 'Pilih jenis pembayaran terlebih dahulu.',
             'jenis_pengaturan.in' => 'Jenis pembayaran tidak didukung pada pengaturan tarif fakultas.',
             'nominal.required' => 'Nominal biaya wajib diisi.',
+            'nominal.required_without' => 'Minimal isi tarif cuti per prodi atau tarif bawaan cuti.',
             'nominal.integer' => 'Nominal biaya harus berupa angka bulat dalam Rupiah.',
             'nominal.min' => 'Nominal biaya minimal Rp 1.',
+            'biaya_cuti_prodi.required_without' => 'Tarif biaya cuti per program studi wajib diisi.',
+            'biaya_cuti_prodi.*.required' => 'Tarif biaya cuti pada setiap program studi wajib diisi.',
+            'biaya_cuti_prodi.*.integer' => 'Tarif biaya cuti per program studi harus berupa angka bulat dalam Rupiah.',
+            'biaya_cuti_prodi.*.min' => 'Tarif biaya cuti per program studi minimal Rp 1.',
+            'biaya_cuti_prodi.*.max' => 'Tarif biaya cuti per program studi melebihi batas maksimal.',
             'nama_bank.required' => 'Nama bank wajib diisi.',
             'nomor_rekening.required' => 'Nomor rekening wajib diisi.',
             'atas_nama_rekening.required' => 'Atas nama rekening wajib diisi.',
             'prodi_id.required' => 'Program studi wajib dipilih untuk rekening praktikum.',
-        ])->validate();
+        ]);
+
+        if ($jenis === 'cuti' && isset($input['biaya_cuti_prodi']) && is_array($input['biaya_cuti_prodi'])) {
+            $validator->after(function (\Illuminate\Validation\Validator $val) use ($input): void {
+                $prodiIdsValid = Prodi::query()->pluck('id')->map(fn ($id): string => (string) $id)->all();
+                foreach (array_keys($input['biaya_cuti_prodi']) as $prodiIdKey) {
+                    if (! in_array((string) $prodiIdKey, $prodiIdsValid, true)) {
+                        $val->errors()->add('biaya_cuti_prodi', 'Program studi yang dipilih untuk tarif cuti tidak valid.');
+                        break;
+                    }
+                }
+            });
+        }
+
+        $validated = $validator->validate();
 
         $bank = trim($validated['nama_bank']);
         $nomor = trim($validated['nomor_rekening']);
@@ -336,16 +370,60 @@ class PembayaranAdminController extends Controller
                 ->with('sukses', "Rekening Praktikum Program Studi {$prodi->nama} berhasil diperbarui.");
         }
 
+        if ($jenis === 'cuti') {
+            $lama = $this->pengaturanService->ringkasanPengaturanPembayaran()['cuti'] ?? [];
+            $pasanganCuti = [
+                'cuti_rekening_bank' => $bank,
+                'cuti_rekening_nomor' => $nomor,
+                'cuti_rekening_atas_nama' => $atasNama,
+            ];
+
+            if (! empty($validated['nominal'])) {
+                $pasanganCuti['cuti_biaya'] = (string) (int) $validated['nominal'];
+            }
+
+            $tarifProdiBaru = [];
+            if (! empty($validated['biaya_cuti_prodi']) && is_array($validated['biaya_cuti_prodi'])) {
+                foreach ($validated['biaya_cuti_prodi'] as $prodiIdKey => $nominalProdi) {
+                    $prodiIdInt = (int) $prodiIdKey;
+                    $nominalInt = (int) $nominalProdi;
+                    $pasanganCuti[$this->pengaturanService->kunciBiayaCutiProdi($prodiIdInt)] = (string) $nominalInt;
+                    $tarifProdiBaru[(string) $prodiIdInt] = $nominalInt;
+                }
+            }
+
+            $this->simpanKunciPengaturan($pasanganCuti, $user->id);
+
+            AuditLog::catat(
+                aksi: 'ubah_pengaturan_pembayaran',
+                objekTipe: 'pengaturan_sistem',
+                objekId: 'cuti',
+                data: [
+                    'jenis' => 'cuti',
+                    'lama' => $lama,
+                    'baru' => [
+                        'nominal_default' => ! empty($validated['nominal']) ? (int) $validated['nominal'] : $this->pengaturanService->biayaCuti(),
+                        'per_prodi' => $tarifProdiBaru,
+                        'nama_bank' => $bank,
+                        'nomor_rekening' => $nomor,
+                        'atas_nama_rekening' => $atasNama,
+                    ],
+                ],
+                pelaku: $user
+            );
+
+            return redirect()
+                ->route('dasbor.admin-fakultas.pembayaran', [
+                    'sumber' => 'pengaturan',
+                    'jenis' => 'cuti',
+                ])
+                ->with('sukses', 'Tarif Cuti Akademik per Program Studi dan rekening bersama berhasil diperbarui. Pengajuan dan tagihan lama tetap menggunakan nominal saat diterbitkan.');
+        }
+
         $nominalBaru = (int) $validated['nominal'];
         $lama = $this->pengaturanService->ringkasanPengaturanPembayaran()[$jenis] ?? [];
 
         match ($jenis) {
-            'cuti' => $this->simpanKunciPengaturan([
-                'cuti_biaya' => (string) $nominalBaru,
-                'cuti_rekening_bank' => $bank,
-                'cuti_rekening_nomor' => $nomor,
-                'cuti_rekening_atas_nama' => $atasNama,
-            ], $user->id),
             'yudisium' => $this->simpanKunciPengaturan([
                 'yudisium_biaya' => (string) $nominalBaru,
                 'yudisium_rekening_bank' => $bank,
@@ -533,41 +611,39 @@ class PembayaranAdminController extends Controller
             abort(403, 'Layanan pada pengajuan ini bukan layanan berbayar.');
         }
 
-        $pengajuan->loadMissing(['layanan', 'statusPersyaratan.persyaratan']);
+        $pengajuan->loadMissing(['layanan', 'statusPersyaratan.persyaratan', 'user.profilMahasiswa']);
         $nominalBawaan = $this->pembayaranService->nominalPembayaran($pengajuan);
-        $wajibNominal = $this->pembayaranService->apakahNominalWajibPadaVerifikasi(
-            $pengajuan,
-            $request->exists('nominal_bayar')
-        );
+        $butuhNominalFallback = $nominalBawaan <= 0;
 
         $inputDisiapkan = $request->all();
-        if (array_key_exists('nominal_bayar', $inputDisiapkan)) {
+        if ($butuhNominalFallback && array_key_exists('nominal_bayar', $inputDisiapkan)) {
             $inputDisiapkan['nominal_bayar'] = $this->pembayaranService->normalisasiInputNominal($inputDisiapkan['nominal_bayar']);
         }
 
-        $aturanNominal = $wajibNominal
-            ? ['required', 'integer', 'min:1', 'max:1000000000']
-            : ['nullable', 'integer', 'min:1', 'max:1000000000'];
-
-        $validated = Validator::make($inputDisiapkan, [
-            'nominal_bayar' => $aturanNominal,
+        $rules = [
             'catatan_pembayaran' => ['nullable', 'string', 'max:500'],
-        ], [
-            'nominal_bayar.required' => 'Nominal uang masuk wajib diisi sebelum mengonfirmasi verifikasi pembayaran.',
+        ];
+        if ($butuhNominalFallback) {
+            $rules['nominal_bayar'] = ['required', 'integer', 'min:1', 'max:1000000000'];
+        }
+
+        $validated = Validator::make($inputDisiapkan, $rules, [
+            'nominal_bayar.required' => 'Nominal uang masuk wajib diisi untuk transaksi historis tanpa tarif baku.',
             'nominal_bayar.integer' => 'Nominal uang masuk harus berupa angka bulat dalam Rupiah.',
             'nominal_bayar.min' => 'Nominal uang masuk minimal Rp 1.',
             'nominal_bayar.max' => 'Nominal uang masuk melebihi batas maksimal yang diizinkan.',
             'catatan_pembayaran.max' => 'Catatan verifikasi maksimal 500 karakter.',
         ])->validate();
 
-        $nominalInput = isset($validated['nominal_bayar'])
+        // Verifikasi rutin otomatis menggunakan nominal baku dari tarif terdaftar (tanpa input manual)
+        $nominalFinal = $butuhNominalFallback
             ? (int) $validated['nominal_bayar']
-            : ($nominalBawaan > 0 ? $nominalBawaan : null);
+            : $nominalBawaan;
 
         $nominalTersimpan = $this->pembayaranService->verifikasiLunas(
             $pengajuan,
             $user,
-            $nominalInput,
+            $nominalFinal,
             $validated['catatan_pembayaran'] ?? null
         );
 
@@ -584,13 +660,13 @@ class PembayaranAdminController extends Controller
     }
 
     /**
-     * Input atau perbarui nominal uang masuk pada pembayaran yang sudah berstatus Lunas Sah.
+     * Koreksi nominal uang masuk pada pembayaran yang sudah berstatus Lunas Sah (khusus Super Admin).
      */
     public function perbaruiNominal(Request $request, Pengajuan $pengajuan): RedirectResponse
     {
         $user = $request->user();
-        if (! $user || ! $user->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas])) {
-            abort(403, 'Akses ditolak.');
+        if (! $user || ! $user->punyaPeran(PeranKode::SuperAdmin)) {
+            abort(403, 'Akses ditolak. Koreksi nominal pembayaran pasca-lunas hanya diizinkan untuk Super Admin.');
         }
 
         if ($pengajuan->adalahDrafAtauDibatalkan()) {
@@ -659,7 +735,15 @@ class PembayaranAdminController extends Controller
             abort(403, 'Pengajuan berstatus Draf atau Dibatalkan tidak dapat ditolak pembayarannya.');
         }
 
-        if (in_array($pengajuan->status, [StatusPengajuan::Diterbitkan, StatusPengajuan::Selesai], true) || $pengajuan->dokumenSah()->exists()) {
+        if (
+            in_array($pengajuan->status, [
+                StatusPengajuan::MenungguTtdLuar,
+                StatusPengajuan::MenungguKonfirmasiAkhir,
+                StatusPengajuan::Diterbitkan,
+                StatusPengajuan::Selesai,
+            ], true)
+            || $pengajuan->dokumenTerbitAktif()->exists()
+        ) {
             abort(403, 'Pengajuan yang dokumen resminya sudah diterbitkan tidak dapat ditolak pembayarannya.');
         }
 

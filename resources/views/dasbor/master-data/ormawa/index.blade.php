@@ -623,7 +623,7 @@
                                 >
                             </div>
                             <div class="sm:col-span-2">
-                                <label class="block font-semibold text-[#191919] mb-1">Unggah Berkas (PDF, DOC, DOCX, JPG, PNG · Maks. 10 MB)</label>
+                                <label class="block font-semibold text-[#191919] mb-1">Unggah Berkas (PDF, DOC, DOCX, JPG, PNG Â· Maks. 10 MB)</label>
                                 <input
                                     type="file"
                                     name="dokumen_awal"

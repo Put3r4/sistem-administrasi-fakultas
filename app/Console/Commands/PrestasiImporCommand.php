@@ -264,47 +264,80 @@ class PrestasiImporCommand extends Command
             return [];
         }
 
-        $strings = [];
-        $sharedXml = $zip->getFromName('xl/sharedStrings.xml');
-        if ($sharedXml) {
-            $sx = new SimpleXMLElement($sharedXml);
-            foreach ($sx->si as $val) {
-                $strings[] = (string) ($val->t ?? $val->r->t ?? '');
-            }
-        }
+        $prevUseErrors = libxml_use_internal_errors(true);
 
-        $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
-        if (! $sheetXml) {
+        try {
+            $strings = [];
+            $sharedXml = $zip->getFromName('xl/sharedStrings.xml');
+            if ($sharedXml) {
+                $sx = simplexml_load_string($sharedXml);
+                if ($sx instanceof SimpleXMLElement) {
+                    foreach ($sx->si as $val) {
+                        if (isset($val->t)) {
+                            $strings[] = (string) $val->t;
+                        } elseif (isset($val->r)) {
+                            $teks = '';
+                            foreach ($val->r as $run) {
+                                $teks .= (string) ($run->t ?? '');
+                            }
+                            $strings[] = $teks;
+                        } else {
+                            $strings[] = '';
+                        }
+                    }
+                }
+            }
+
+            $sheetXml = $zip->getFromName('xl/worksheets/sheet1.xml');
+            if (! $sheetXml) {
+                return [];
+            }
+
+            $ws = simplexml_load_string($sheetXml);
+            if (! $ws instanceof SimpleXMLElement) {
+                return [];
+            }
+
+            $rows = [];
+
+            foreach ($ws->sheetData->row as $rowNode) {
+                $rowCells = [];
+                foreach ($rowNode->c as $c) {
+                    $rAttr = (string) $c['r'];
+                    preg_match('/([A-Z]+)(\d+)/', $rAttr, $m);
+                    $colStr = $m[1] ?? 'A';
+                    $colIdx = 0;
+                    for ($i = 0; $i < strlen($colStr); $i++) {
+                        $colIdx = $colIdx * 26 + (ord($colStr[$i]) - ord('A') + 1);
+                    }
+
+                    $tipe = (string) $c['t'];
+                    if ($tipe === 's') {
+                        $val = $strings[(int) $c->v] ?? (string) $c->v;
+                    } elseif ($tipe === 'inlineStr') {
+                        if (isset($c->is->t)) {
+                            $val = (string) $c->is->t;
+                        } elseif (isset($c->is->r)) {
+                            $val = '';
+                            foreach ($c->is->r as $run) {
+                                $val .= (string) ($run->t ?? '');
+                            }
+                        } else {
+                            $val = '';
+                        }
+                    } else {
+                        $val = (string) $c->v;
+                    }
+                    $rowCells[$colIdx] = $val;
+                }
+                $rows[] = $rowCells;
+            }
+
+            return $rows;
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($prevUseErrors);
             $zip->close();
-
-            return [];
         }
-
-        $ws = new SimpleXMLElement($sheetXml);
-        $rows = [];
-
-        foreach ($ws->sheetData->row as $rowNode) {
-            $rowCells = [];
-            foreach ($rowNode->c as $c) {
-                $rAttr = (string) $c['r'];
-                preg_match('/([A-Z]+)(\d+)/', $rAttr, $m);
-                $colStr = $m[1] ?? 'A';
-                $colIdx = 0;
-                for ($i = 0; $i < strlen($colStr); $i++) {
-                    $colIdx = $colIdx * 26 + (ord($colStr[$i]) - ord('A') + 1);
-                }
-
-                $val = (string) $c->v;
-                if ((string) $c['t'] === 's') {
-                    $val = $strings[(int) $val] ?? $val;
-                }
-                $rowCells[$colIdx] = $val;
-            }
-            $rows[] = $rowCells;
-        }
-
-        $zip->close();
-
-        return $rows;
     }
 }

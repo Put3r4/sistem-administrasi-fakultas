@@ -39,6 +39,7 @@ use App\Notifications\DokumenDibatalkan;
 use App\Notifications\DokumenDiterbitkan;
 use App\Notifications\KwitansiLayananDiterbitkan;
 use App\Notifications\KwitansiTagihanDiterbitkan;
+use App\Notifications\NotifikasiTtdLuar;
 use App\Notifications\NotifikasiTurnitinMahasiswa;
 use App\Notifications\PerluRevisi;
 use App\Notifications\TembusanDokumenTerbit;
@@ -379,6 +380,12 @@ class PenerbitanService
             if (! empty($penandatangan['keterangan_an'])) {
                 $dataView['keterangan_an'] = $penandatangan['keterangan_an'];
             }
+            if (filled($dokumen->kode_kontrol)) {
+                $dataView['kode_kontrol'] = $dokumen->kode_kontrol;
+            }
+            if (is_array($penandatangan['ttd_internal'] ?? null)) {
+                $dataView = $this->sisipkanDataQrTtdInternal($dataView, $penandatangan['ttd_internal']);
+            }
             if ($dokumen->diterbitkan_pada) {
                 $dataView['tanggal_terbit'] = $this->normalisasiService->formatTanggalPanjang($dokumen->diterbitkan_pada);
                 $dataView['diterbitkan_pada'] = $dokumen->diterbitkan_pada;
@@ -486,7 +493,7 @@ class PenerbitanService
                 ->with('dokumenSah')
                 ->where('user_id', $pemohon->id)
                 ->whereHas('layanan', fn ($query) => $query->where('kode', '10'))
-                ->whereIn('status', [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan])
+                ->whereIn('status', [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan, StatusPengajuan::Selesai])
                 ->latest()
                 ->first();
         }
@@ -828,21 +835,21 @@ class PenerbitanService
      */
     public function terbitkan(Pengajuan $pengajuan, User $admin): Dokumen
     {
-        if (! $admin->punyaPeran([PeranKode::AdminFakultas, PeranKode::SuperAdmin, PeranKode::Dekan])) {
-            abort(403, 'Hanya Admin Fakultas, Dekan, atau Super Admin yang berwenang menerbitkan dokumen resmi.');
+        if (! $admin->punyaPeran([PeranKode::AdminFakultas, PeranKode::SuperAdmin, PeranKode::Dekan, PeranKode::WakilDekan])) {
+            abort(403, 'Hanya Admin Fakultas, Dekan, Wakil Dekan, atau Super Admin yang berwenang menerbitkan dokumen resmi.');
         }
 
         return DB::transaction(function () use ($pengajuan, $admin) {
             /** @var Pengajuan $locked */
-            $locked = Pengajuan::with(['layanan', 'user.profilMahasiswa'])->where('id', $pengajuan->id)->lockForUpdate()->firstOrFail();
+            $locked = Pengajuan::with(['layanan.persyaratan', 'user.profilMahasiswa'])->where('id', $pengajuan->id)->lockForUpdate()->firstOrFail();
 
             $mode = $locked->layanan?->mode_penandatanganan ?? ModePenandatanganan::AtasNama;
             if (is_string($mode)) {
                 $mode = ModePenandatanganan::tryFrom($mode) ?? ModePenandatanganan::AtasNama;
             }
 
-            if (! $admin->punyaPeran([PeranKode::AdminFakultas, PeranKode::SuperAdmin, PeranKode::Dekan])) {
-                abort(403, 'Hanya Admin Fakultas, Dekan, atau Super Admin yang berwenang menerbitkan dokumen resmi.');
+            if (! $admin->punyaPeran([PeranKode::AdminFakultas, PeranKode::SuperAdmin, PeranKode::Dekan, PeranKode::WakilDekan])) {
+                abort(403, 'Hanya Admin Fakultas, Dekan, Wakil Dekan, atau Super Admin yang berwenang menerbitkan dokumen resmi.');
             }
 
             if ($locked->status !== StatusPengajuan::Disetujui) {
@@ -891,10 +898,28 @@ class PenerbitanService
                 }
             }
 
-            // Jika sudah ada dokumen sah, kembalikan dokumen tersebut
-            $dokumenAda = $locked->dokumenSah;
+            // Jika sudah ada dokumen sah atau menunggu pengesahan luar, kembalikan dokumen tersebut
+            $dokumenAda = $locked->dokumenTerbitAktif;
             if ($dokumenAda) {
                 return $dokumenAda;
+            }
+
+            $butuhTtdLuar = $locked->butuhAlurTtdLuar();
+            $ttdLuarService = $butuhTtdLuar ? app(PersetujuanTtdLuarService::class) : null;
+            $ttdInternalSnapshot = $butuhTtdLuar ? $ttdLuarService->dataPengesahan($locked) : [];
+            $kodeKontrol = $butuhTtdLuar ? $ttdLuarService->buatKodeKontrol($locked) : null;
+
+            // Pastikan QR Pemohon selalu tersedia untuk layanan TTD luar (termasuk bila terbit langsung dari status Disetujui)
+            if ($butuhTtdLuar && empty($ttdInternalSnapshot['pemohon']['token_qr'])) {
+                $pemohonNamaFallback = (string) ($locked->snapshot_data['pemohon']['nama'] ?? $locked->user?->name ?? '-');
+                $pemohonNimFallback = (string) ($locked->snapshot_data['pemohon']['nim'] ?? $locked->user?->profilMahasiswa?->nim ?? '-');
+                $ttdInternalSnapshot['pemohon'] = [
+                    'status' => 'disahkan',
+                    'nama' => $pemohonNamaFallback,
+                    'nim' => $pemohonNimFallback,
+                    'waktu' => now('Asia/Makassar')->toIso8601String(),
+                    'token_qr' => Str::random(32),
+                ];
             }
 
             // Ambil data pejabat dekan
@@ -937,6 +962,19 @@ class PenerbitanService
                 isPratinjau: false,
                 pejabat: $pejabat
             );
+
+            $namaFakultas = $this->namaFakultas();
+            $keteranganAn = $mode === ModePenandatanganan::AtasNama
+                ? "a.n. Dekan {$namaFakultas} oleh Admin Fakultas"
+                : null;
+            $dataView['keterangan_an'] = $keteranganAn;
+
+            if ($butuhTtdLuar) {
+                $dataView['kode_kontrol'] = $kodeKontrol;
+                $dataView['is_dokumen_ttd_luar'] = true;
+                $dataView = $this->sisipkanDataQrTtdInternal($dataView, $ttdInternalSnapshot);
+            }
+
             $pemohon = $dataView['pemohon'];
 
             // Render PDF resmi
@@ -984,10 +1022,25 @@ class PenerbitanService
             $kodeSuratVal = $kodeSurat instanceof KodeSurat ? $kodeSurat->value : explode('.', (string) ($nomorParts[3] ?? 'SPP'))[0];
             $tahunVal = (int) (end($nomorParts) ?: now()->year);
 
-            $namaFakultas = $this->namaFakultas();
-            $keteranganAn = $mode === ModePenandatanganan::AtasNama
-                ? "a.n. Dekan {$namaFakultas} oleh Admin Fakultas"
-                : null;
+            $penandatanganPayload = [
+                'nama' => $namaPejabat,
+                'nidn' => $nidnPejabat,
+                'jabatan' => "Dekan {$namaFakultas}",
+                'keterangan_an' => $keteranganAn,
+            ];
+            if ($butuhTtdLuar) {
+                $penandatanganPayload['alur_ttd_luar'] = true;
+                $penandatanganPayload['kode_kontrol'] = $kodeKontrol;
+                $penandatanganPayload['ttd_internal'] = [
+                    'pemohon' => $ttdInternalSnapshot['pemohon'] ?? null,
+                    'dosen_pa' => $ttdInternalSnapshot['dosen_pa'] ?? null,
+                    'kaprodi' => $ttdInternalSnapshot['kaprodi'] ?? null,
+                ];
+            }
+
+            $statusDokumenBaru = $butuhTtdLuar
+                ? StatusDokumen::MenungguPengesahanLuar->value
+                : StatusDokumen::Sah->value;
 
             $dokumen = Dokumen::create([
                 'uuid' => (string) Str::uuid(),
@@ -999,39 +1052,57 @@ class PenerbitanService
                 'tahun' => $tahunVal,
                 'tahun_akademik' => $this->penomoranService->tahunAkademikAktif(),
                 'token_qr' => $token,
+                'kode_kontrol' => $kodeKontrol,
                 'hash_sha256' => $hashSha256,
                 'path_berkas' => $relPath,
                 'ukuran_bita' => strlen($pdfBinary),
                 'mime_type' => 'application/pdf',
-                'penandatangan_snapshot' => [
-                    'nama' => $namaPejabat,
-                    'nidn' => $nidnPejabat,
-                    'jabatan' => "Dekan {$namaFakultas}",
-                    'keterangan_an' => $keteranganAn,
-                ],
+                'penandatangan_snapshot' => $penandatanganPayload,
                 'tembusan' => [],
-                'status' => 'Sah',
+                'status' => $statusDokumenBaru,
                 'diterbitkan_oleh' => $admin->id,
                 'diterbitkan_pada' => now(),
             ]);
 
-            // Perbarui status pengajuan menjadi Diterbitkan
+            // Perbarui status pengajuan: layanan TTD luar masuk Menunggu TTD Luar (Langkah 3B), selainnya langsung Diterbitkan
             $statusAwal = $locked->status->value;
-            $locked->status = StatusPengajuan::Diterbitkan;
-            $locked->langkah_saat_ini = 'dokumen_terbit';
-            $locked->save();
+            if ($butuhTtdLuar) {
+                $slaHari = app(PengaturanService::class)->slaTtdLuarHari();
+                $batasTtdLuar = now()->addDays($slaHari);
 
-            // Catat linimasa
-            LinimasaPengajuan::create([
-                'pengajuan_id' => $locked->id,
-                'status_dari' => $statusAwal,
-                'status_ke' => StatusPengajuan::Diterbitkan->value,
-                'pelaku_id' => $admin->id,
-                'peran_pelaku' => 'admin_fakultas',
-                'aksi' => 'Dokumen Diterbitkan',
-                'catatan' => "Surat Keterangan resmi diterbitkan dengan nomor {$nomorSurat} dan kode verifikasi QR digital.",
-                'created_at' => now(),
-            ]);
+                $locked->status = StatusPengajuan::MenungguTtdLuar;
+                $locked->langkah_saat_ini = 'kirim_persetujuan';
+                $locked->batas_ttd_luar_pada = $batasTtdLuar;
+                $locked->pengingat_ttd_luar_terkirim_pada = null;
+                $locked->save();
+
+                LinimasaPengajuan::create([
+                    'pengajuan_id' => $locked->id,
+                    'status_dari' => $statusAwal,
+                    'status_ke' => StatusPengajuan::MenungguTtdLuar->value,
+                    'pelaku_id' => $admin->id,
+                    'peran_pelaku' => $admin->punyaPeran(PeranKode::Dekan) ? 'dekan' : 'admin_fakultas',
+                    'aksi' => 'Lembar Persetujuan Ber-TTD Dekan Diterbitkan',
+                    'catatan' => "Dokumen {$nomorSurat} (Kode Kontrol: {$kodeKontrol}) telah disahkan Dekan. Pemohon diminta mengunduh, melengkapi TTD/paraf pihak terkait, dan mengunggah hasil scan sebelum ".$batasTtdLuar->copy()->setTimezone('Asia/Makassar')->format('d/m/Y').'.',
+                    'created_at' => now(),
+                ]);
+            } else {
+                $locked->status = StatusPengajuan::Diterbitkan;
+                $locked->langkah_saat_ini = 'dokumen_terbit';
+                $locked->save();
+
+                // Catat linimasa
+                LinimasaPengajuan::create([
+                    'pengajuan_id' => $locked->id,
+                    'status_dari' => $statusAwal,
+                    'status_ke' => StatusPengajuan::Diterbitkan->value,
+                    'pelaku_id' => $admin->id,
+                    'peran_pelaku' => 'admin_fakultas',
+                    'aksi' => 'Dokumen Diterbitkan',
+                    'catatan' => "Surat Keterangan resmi diterbitkan dengan nomor {$nomorSurat} dan kode verifikasi QR digital.",
+                    'created_at' => now(),
+                ]);
+            }
 
             // Catat audit log
             AuditLog::catat(
@@ -1042,20 +1113,33 @@ class PenerbitanService
                     'pengajuan_id' => $locked->id,
                     'nomor_dokumen' => $nomorSurat,
                     'token' => $token,
+                    'kode_kontrol' => $kodeKontrol,
+                    'status_dokumen' => $statusDokumenBaru,
                     'hash_sha256' => $hashSha256,
                 ],
                 $admin
             );
 
             // Beritahu pemohon via notifikasi lonceng
-            $locked->user?->notify(new DokumenDiterbitkan($dokumen));
-
-            if (in_array($locked->layanan?->kode, ['10'], true) || $locked->layanan?->slug === 'cuti-akademik') {
-                app(CutiMahasiswaService::class)->sinkronkanDariPengajuanCuti($locked, $admin);
+            if ($butuhTtdLuar) {
+                $batasTeks = $locked->batas_ttd_luar_pada?->copy()->setTimezone('Asia/Makassar')->format('d/m/Y') ?? '-';
+                $locked->user?->notify(new NotifikasiTtdLuar(
+                    $locked,
+                    'dokumen_siap_ttd_luar',
+                    "Nomor Surat: {$nomorSurat}. Batas unggah scan: {$batasTeks}."
+                ));
+            } else {
+                $locked->user?->notify(new DokumenDiterbitkan($dokumen));
             }
 
-            if (in_array($locked->layanan?->kode, ['11'], true) || $locked->layanan?->slug === 'aktif-kuliah-kembali') {
-                app(CutiMahasiswaService::class)->sinkronkanDariPengajuanAktifKembali($locked, $admin);
+            if (! $butuhTtdLuar) {
+                if (in_array($locked->layanan?->kode, ['10'], true) || $locked->layanan?->slug === 'cuti-akademik') {
+                    app(CutiMahasiswaService::class)->sinkronkanDariPengajuanCuti($locked, $admin);
+                }
+
+                if (in_array($locked->layanan?->kode, ['11'], true) || $locked->layanan?->slug === 'aktif-kuliah-kembali') {
+                    app(CutiMahasiswaService::class)->sinkronkanDariPengajuanAktifKembali($locked, $admin);
+                }
             }
 
             if ($locked->layanan?->kode === '13') {
@@ -1590,8 +1674,13 @@ class PenerbitanService
         User $admin,
         ?Dokumen $dokumenDiganti = null,
     ): Dokumen {
-        if (! $admin->punyaPeran([PeranKode::AdminFakultas, PeranKode::SuperAdmin])) {
-            abort(403, 'Hanya Admin Fakultas atau Super Admin yang berwenang menerbitkan kwitansi pembayaran layanan.');
+        if (! $admin->punyaPeran([
+            PeranKode::AdminFakultas,
+            PeranKode::SuperAdmin,
+            PeranKode::Dekan,
+            PeranKode::WakilDekan,
+        ])) {
+            abort(403, 'Anda tidak berwenang menerbitkan kwitansi pembayaran layanan.');
         }
 
         return DB::transaction(function () use ($pengajuan, $admin, $dokumenDiganti): Dokumen {
@@ -1758,6 +1847,15 @@ class PenerbitanService
         $emailTu = trim((string) $pengaturan->get('kontak_email_tu', 'frs@uts.ac.id'));
         $teleponTu = $this->normalisasiService->formatWhatsAppCetak((string) $pengaturan->get('kontak_whatsapp_tu', '081353840363'));
 
+        $jabatanPenandatangan = 'Admin Fakultas';
+        if ($admin?->punyaPeran(PeranKode::Dekan)) {
+            $jabatanPenandatangan = 'Dekan';
+        } elseif ($admin?->punyaPeran(PeranKode::WakilDekan)) {
+            $jabatanPenandatangan = 'Wakil Dekan';
+        } elseif ($admin?->punyaPeran(PeranKode::SuperAdmin) && ! $admin->punyaPeran(PeranKode::AdminFakultas)) {
+            $jabatanPenandatangan = 'Super Admin';
+        }
+
         return [
             'nama_fakultas' => $namaFakultas,
             'judul_dokumen' => "Kwitansi {$nomorKwitansi}",
@@ -1780,7 +1878,7 @@ class PenerbitanService
             'diterbitkan_pada' => $waktuTerbit,
             'penandatangan' => [
                 'nama' => $admin?->nama ?? $admin?->name ?? 'Admin Fakultas',
-                'jabatan' => 'Admin Fakultas',
+                'jabatan' => $jabatanPenandatangan,
                 'penerima_tetap' => $namaFakultas,
                 'user_id' => $admin?->id,
                 'sumber_dana' => $sumberDana,
@@ -2095,9 +2193,9 @@ class PenerbitanService
                 'peminjamanInventaris.user',
             ])->where('id', $dokumen->id)->lockForUpdate()->firstOrFail();
 
-            if (! $lockedDokumen->isSah()) {
+            if (! $lockedDokumen->isAktifAtauMenungguPengesahanLuar()) {
                 throw ValidationException::withMessages([
-                    'status' => 'Hanya dokumen berstatus Sah yang dapat dibatalkan.',
+                    'status' => 'Hanya dokumen berstatus Sah atau Menunggu Pengesahan Luar yang dapat dibatalkan.',
                 ]);
             }
 
@@ -3201,6 +3299,35 @@ class PenerbitanService
             'label_identitas_pj' => $identitas['label'],
             'nomor_identitas_pj' => $identitas['nomor'],
         ];
+    }
+
+    /**
+     * Sisipkan QR Code dan metadata TTD digital pihak internal (Pemohon, Dosen PA, Kaprodi) ke data view PDF.
+     *
+     * @param  array<string, mixed>  $dataView
+     * @param  array<string, mixed>  $ttdInternal
+     * @return array<string, mixed>
+     */
+    protected function sisipkanDataQrTtdInternal(array $dataView, array $ttdInternal): array
+    {
+        $pemohon = is_array($ttdInternal['pemohon'] ?? null) ? $ttdInternal['pemohon'] : [];
+        $dosenPa = is_array($ttdInternal['dosen_pa'] ?? null) ? $ttdInternal['dosen_pa'] : [];
+        $kaprodi = is_array($ttdInternal['kaprodi'] ?? null) ? $ttdInternal['kaprodi'] : [];
+
+        $tokenPemohon = trim((string) ($pemohon['token_qr'] ?? ''));
+        $tokenPa = trim((string) ($dosenPa['token_qr'] ?? ''));
+        $tokenKaprodi = trim((string) ($kaprodi['token_qr'] ?? ''));
+
+        $dataView['ttd_internal'] = [
+            'pemohon' => $pemohon,
+            'dosen_pa' => $dosenPa,
+            'kaprodi' => $kaprodi,
+        ];
+        $dataView['qr_pemohon_base64'] = $tokenPemohon !== '' ? $this->renderQrCode(url('/verifikasi/'.$tokenPemohon)) : '';
+        $dataView['qr_pa_base64'] = $tokenPa !== '' ? $this->renderQrCode(url('/verifikasi/'.$tokenPa)) : '';
+        $dataView['qr_kaprodi_base64'] = $tokenKaprodi !== '' ? $this->renderQrCode(url('/verifikasi/'.$tokenKaprodi)) : '';
+
+        return $dataView;
     }
 
     /**

@@ -136,6 +136,11 @@ class CutiAkademikController extends Controller
             default => 'dasbor.admin-fakultas.antrean.show',
         };
 
+        $pengaturanService = app(PengaturanService::class);
+        $biayaCutiPerProdi = collect($pengaturanService->daftarBiayaCutiPerProdi($daftarProdi))
+            ->mapWithKeys(fn (array $item, string $prodiId): array => [$prodiId => (int) $item['nominal']])
+            ->all();
+
         return view('dasbor.super-admin.cuti-akademik.index', [
             'daftar' => $daftar,
             'bisaKelola' => $bisaKelola,
@@ -149,7 +154,8 @@ class CutiAkademikController extends Controller
             'semesterDefault' => $semesterDefault,
             'tahunMulaiDefault' => $tahunMulaiDefault,
             'tahunAktifDefault' => (string) ($perkiraanAktifDefault['tahun_awal'] ?? $tahunMulaiDefault),
-            'biayaCutiDefault' => app(PengaturanService::class)->biayaCuti(),
+            'biayaCutiDefault' => $pengaturanService->biayaCuti(),
+            'biayaCutiPerProdi' => $biayaCutiPerProdi,
             'totalBerlangsung' => CutiMahasiswa::query()
                 ->whereIn('jenis', [CutiMahasiswa::JENIS_CUTI_MANDIRI, CutiMahasiswa::JENIS_DICUTIKAN_KAMPUS])
                 ->where('status', CutiMahasiswa::STATUS_BERLANGSUNG)

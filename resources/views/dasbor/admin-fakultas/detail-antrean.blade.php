@@ -103,6 +103,10 @@
             <x-stepper-turnitin :pengajuan="$pengajuan" />
         @endif
 
+        @if($butuhTtdLuar ?? false)
+            <x-stepper-ttd-luar :pengajuan="$pengajuan" />
+        @endif
+
         @if(session('status'))
             <x-alert tipe="sukses" :pesan="session('status')" />
         @endif
@@ -775,19 +779,40 @@
             <div id="seksi-penilaian-berkas" class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4 scroll-mt-24">
                 <div class="border-b border-[#C9C5BE]/60 pb-3">
                     <h2 class="text-base font-bold text-[#191919]">Penilaian Berkas Persyaratan</h2>
-                    <p class="text-xs text-neutral-500">
-                        @if($sedangDiprosesTurnitin)
-                            Berkas telah disetujui. Tandai <strong>Revisi Berkas</strong> jika ditemukan kendala berkas saat uji Turnitin.
-                        @elseif($bisaNilaiBerkas)
-                            Periksa dokumen. Saat ada revisi, maksimal dua berkas ditampilkan per slot (dokumen pengajuan tepat sebelumnya dan dokumen terbaru). Tandai Revisi Berkas hanya pada butir bermasalah (catatan wajib). {{ $isTurnitin ? 'Setujui Berkas di bawah menandai semua Sesuai.' : 'Setujui di akhir menandai semua Sesuai otomatis.' }}
-                        @else
-                            Status penilaian berkas bersifat baca-saja untuk status pengajuan saat ini. Dokumen pengajuan tepat sebelumnya dan dokumen terbaru tetap ditampilkan bila ada revisi.
-                        @endif
-                    </p>
                 </div>
 
                 @if(session('status_berkas'))
                     <x-alert tipe="sukses" :pesan="session('status_berkas')" bisa-ditutup />
+                @endif
+
+                @if(! empty($riwayatCutiSistem) && is_array($riwayatCutiSistem))
+                    <div class="p-4 rounded-xl border border-[#B6DFCA] bg-[#EAF5ED]/60 text-xs space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="font-bold text-[#191919]">Riwayat Cuti Akademik Terverifikasi Sistem</span>
+                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#EAF5ED] text-[#1E6B37] border border-[#B6DFCA]">
+                                {{ $riwayatCutiSistem['status_label'] ?? 'Terverifikasi Otomatis' }}
+                            </span>
+                        </div>
+                        <p class="text-[#403E3B] leading-relaxed">
+                            {{ $riwayatCutiSistem['keterangan_ringkas'] ?? '-' }}
+                            @if(($riwayatCutiSistem['sisa_kuota'] ?? null) !== null)
+                                Sisa kuota cuti: <strong class="text-[#191919] tabular-nums">{{ $riwayatCutiSistem['sisa_kuota'] }} semester</strong>.
+                            @endif
+                        </p>
+                        @if(! empty($riwayatCutiSistem['daftar_riwayat']))
+                            <ul class="list-disc list-inside text-[11px] text-[#403E3B] space-y-0.5 pt-1 border-t border-[#B6DFCA]/70">
+                                @foreach($riwayatCutiSistem['daftar_riwayat'] as $riwayatItem)
+                                    <li>
+                                        <strong>{{ $riwayatItem['jenis'] ?? 'Cuti Akademik' }}</strong>
+                                        ({{ $riwayatItem['periode'] ?? '-' }}, {{ $riwayatItem['durasi'] ?? 1 }} semester &bull; {{ $riwayatItem['status'] ?? '-' }})
+                                        @if(! empty($riwayatItem['nomor_surat']))
+                                            &mdash; No. <span class="font-mono font-semibold text-[#191919]">{{ $riwayatItem['nomor_surat'] }}</span>
+                                        @endif
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @endif
+                    </div>
                 @endif
 
                 @if($errors->has('berkas') || $errors->has('alasan_penggantian'))
@@ -1346,6 +1371,11 @@
                                     <p class="text-xs text-carbon-body leading-relaxed">
                                         Data kelulusan akan disimpan, seluruh berkas persyaratan ditandai <strong>Sesuai</strong>, dan Surat Keterangan Lulus (SKL) resmi bertanda tangan digital QR Code akan langsung diterbitkan ke mahasiswa.
                                     </p>
+                                    @if(! empty($infoPembayaran) && ($infoPembayaran['status'] ?? '') !== 'lunas' && ($infoPembayaran['nominal'] ?? 0) > 0)
+                                        <div class="p-3 rounded-xl bg-status-success-bg border border-status-success-border text-xs text-status-success">
+                                            Dana pembayaran {{ $infoPembayaran['sumber_dana'] }} sebesar <strong class="tabular-nums">Rp {{ number_format((int) $infoPembayaran['nominal'], 0, ',', '.') }}</strong> akan otomatis tercatat lunas beserta penerbitan Kwitansi Resmi ber-QR.
+                                        </div>
+                                    @endif
                                     <dl class="p-3.5 rounded-xl bg-carrara/60 border border-slate-warm grid grid-cols-3 gap-2 text-xs">
                                         <div>
                                             <dt class="text-carbon-muted">IPK Kumulatif</dt>
@@ -1900,6 +1930,272 @@
             </div>
         @endif
 
+        <!-- ================= SEKSI KHUSUS ALUR TTD LUAR (TTD INTERNAL, PROVISIONAL, & KONFIRMASI SIDE-BY-SIDE) ================= -->
+        @if($butuhTtdLuar ?? false)
+            @php
+                $konfigTtdAdm = is_array($konfigTtdLuar ?? null)
+                    ? $konfigTtdLuar
+                    : app(\App\Services\PersetujuanTtdLuarService::class)->konfigurasiAlur($pengajuan);
+                $butuhPaKaprodiAdm = (bool) ($konfigTtdAdm['butuh_pa_kaprodi'] ?? false);
+                $dataTtdAdm = is_array($dataTtdLuar ?? null) ? $dataTtdLuar : [];
+                $paTtdAdm = is_array($dataTtdAdm['dosen_pa'] ?? null) ? $dataTtdAdm['dosen_pa'] : [];
+                $kaprodiTtdAdm = is_array($dataTtdAdm['kaprodi'] ?? null) ? $dataTtdAdm['kaprodi'] : [];
+                $pemohonTtdAdm = is_array($dataTtdAdm['pemohon'] ?? null) ? $dataTtdAdm['pemohon'] : [];
+                $scanTtdAdm = is_array($dataTtdAdm['scan_persetujuan'] ?? null) ? $dataTtdAdm['scan_persetujuan'] : [];
+                $paSudahSahAdm = ($paTtdAdm['status'] ?? null) === 'disahkan';
+                $kaprodiSudahSahAdm = ($kaprodiTtdAdm['status'] ?? null) === 'disahkan';
+                $pemohonSudahSahAdm = ($pemohonTtdAdm['status'] ?? null) === 'disahkan';
+                $dokumenAktifTtdLuar = $pengajuan->dokumenTerbitAktif ?? $pengajuan->dokumenSah;
+                $dekanSudahSahAdm = $dokumenAktifTtdLuar !== null;
+                $adalahTahapAwalTtdLuar = in_array($pengajuan->status->value, ['Diajukan', 'Dalam Verifikasi', 'Disetujui'], true);
+            @endphp
+            <div id="seksi-ttd-luar" class="bg-white p-6 rounded-2xl border-2 {{ $pengajuan->status->value === 'Menunggu Konfirmasi Akhir' ? 'border-[#BB080B]' : 'border-[#C9C5BE]' }} shadow-xs space-y-5 scroll-mt-24">
+                <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[#E2DFD9] pb-3">
+                    <div>
+                        <h2 class="text-base font-bold text-[#191919]">Panel Pengesahan Digital &amp; Verifikasi TTD Pihak Luar</h2>
+                        <p class="text-xs text-[#66625C] mt-0.5">
+                            {{ $konfigTtdAdm['deskripsi_panel_admin'] }}
+                        </p>
+                    </div>
+                    @if($dokumenAktifTtdLuar?->kode_kontrol)
+                        <span class="px-2.5 py-1 rounded-lg bg-[#F0EDE8] border border-[#C9C5BE] font-mono text-xs font-bold text-[#191919]">
+                            Kode Kontrol: {{ $dokumenAktifTtdLuar->kode_kontrol }}
+                        </span>
+                    @endif
+                </div>
+
+                <!-- Grid Pihak Internal -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 {{ $butuhPaKaprodiAdm ? 'lg:grid-cols-4' : '' }} gap-3 text-xs">
+                    <div class="p-3.5 rounded-xl border {{ $pemohonSudahSahAdm ? 'border-[#B6DFCA] bg-[#EAF5ED]/50' : 'border-[#C9C5BE] bg-[#F0EDE8]/40' }} space-y-1">
+                        <span class="text-[11px] font-semibold text-[#66625C] block">1. Pemohon (QR Otomatis)</span>
+                        <strong class="text-[#191919] block truncate">{{ $pemohonTtdAdm['nama'] ?? ($pemohonData['nama'] ?? '-') }}</strong>
+                        <span class="font-bold text-[11px] {{ $pemohonSudahSahAdm ? 'text-[#1E6B37]' : 'text-[#66625C]' }}">
+                            {{ $pemohonSudahSahAdm ? 'QR Sah' : 'Menunggu' }}
+                        </span>
+                    </div>
+
+                    @if($butuhPaKaprodiAdm)
+                        <div class="p-3.5 rounded-xl border {{ $paSudahSahAdm ? 'border-[#B6DFCA] bg-[#EAF5ED]/50' : 'border-[#F7DCB0] bg-[#FEF7E8]/60' }} space-y-2">
+                            <div class="space-y-0.5">
+                                <span class="text-[11px] font-semibold text-[#66625C] block">2. Dosen PA (Clearance #1)</span>
+                                <strong class="text-[#191919] block truncate">{{ $paTtdAdm['nama'] ?? 'Belum terhubung relasi PA' }}</strong>
+                                <span class="font-bold text-[11px] {{ $paSudahSahAdm ? 'text-[#1E6B37]' : 'text-[#945B00]' }}">
+                                    {{ $paSudahSahAdm ? (! empty($paTtdAdm['keterangan_an']) ? 'Disahkan a.n. PA' : 'Paraf Digital Sah') : 'Menunggu Dosen PA' }}
+                                </span>
+                            </div>
+                            @if($adalahTahapAwalTtdLuar && ! $paSudahSahAdm && ($bisaSahkanPaTtdLuar ?? false))
+                                <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.ttd-luar.sahkan-pa', $pengajuan->id) }}">
+                                    @csrf
+                                    <button
+                                        type="submit"
+                                        class="w-full min-h-[38px] px-3 py-1.5 rounded-lg border border-[#1E6B37] bg-white text-[#1E6B37] text-[11px] font-bold hover:bg-[#EAF5ED] transition-colors"
+                                    >
+                                        Sahkan a.n. Dosen PA
+                                    </button>
+                                </form>
+                            @endif
+                        </div>
+
+                        <div class="p-3.5 rounded-xl border {{ $kaprodiSudahSahAdm ? 'border-[#B6DFCA] bg-[#EAF5ED]/50' : 'border-[#F7DCB0] bg-[#FEF7E8]/60' }} space-y-2">
+                            <div class="space-y-0.5">
+                                <span class="text-[11px] font-semibold text-[#66625C] block">3. Ketua Program Studi</span>
+                                <strong class="text-[#191919] block truncate">{{ $kaprodiTtdAdm['nama'] ?? 'Belum ditetapkan' }}</strong>
+                                <span class="font-bold text-[11px] {{ $kaprodiSudahSahAdm ? 'text-[#1E6B37]' : 'text-[#945B00]' }}">
+                                    {{ $kaprodiSudahSahAdm ? (! empty($kaprodiTtdAdm['keterangan_an']) ? 'Disahkan a.n. Kaprodi' : 'TTD Digital Sah') : 'Menunggu Kaprodi' }}
+                                </span>
+                            </div>
+                            @if($adalahTahapAwalTtdLuar && ! $kaprodiSudahSahAdm && ($bisaSahkanKaprodiTtdLuar ?? false))
+                                <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.ttd-luar.sahkan-kaprodi', $pengajuan->id) }}">
+                                    @csrf
+                                    <button
+                                        type="submit"
+                                        class="w-full min-h-[38px] px-3 py-1.5 rounded-lg border border-[#1E6B37] bg-white text-[#1E6B37] text-[11px] font-bold hover:bg-[#EAF5ED] transition-colors"
+                                    >
+                                        Sahkan a.n. Kaprodi
+                                    </button>
+                                </form>
+                            @endif
+                        </div>
+                    @endif
+
+                    <div class="p-3.5 rounded-xl border {{ $dekanSudahSahAdm ? 'border-[#B6DFCA] bg-[#EAF5ED]/50' : 'border-[#BCD8FA] bg-[#EBF3FC]/60' }} space-y-1">
+                        <span class="text-[11px] font-semibold text-[#66625C] block">{{ $butuhPaKaprodiAdm ? '4. Dekan FRS' : '2. Dekan FRS' }}</span>
+                        <strong class="text-[#191919] block truncate">{{ $dokumenAktifTtdLuar?->penandatangan_snapshot['nama'] ?? 'Menunggu Penerbitan' }}</strong>
+                        <span class="font-bold text-[11px] {{ $dekanSudahSahAdm ? 'text-[#1E6B37]' : 'text-[#1B4D89]' }}">
+                            {{ $dekanSudahSahAdm ? ($dokumenAktifTtdLuar->isSah() ? 'Sah Final & Lengkap' : 'Terbit ('.$konfigTtdAdm['label_status_menunggu_ttd'].')') : 'Menunggu Verifikasi & TTD' }}
+                        </span>
+                    </div>
+                </div>
+
+                @if($pengajuan->status->value === 'Menunggu TTD Luar' && $dokumenAktifTtdLuar)
+                    <div class="p-4 rounded-xl bg-[#FEF7E8] border border-[#F7DCB0] text-xs space-y-3">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <p class="font-bold text-[#945B00]">Menunggu Pemohon Mengembalikan Scan Berparaf</p>
+                                <p class="text-[#403E3B] mt-0.5">
+                                    Nomor Surat: <strong class="font-mono text-[#191919]">{{ $dokumenAktifTtdLuar->nomor_surat }}</strong>
+                                    @if($pengajuan->batas_ttd_luar_pada)
+                                        &bull; Batas SLA: <strong class="text-[#191919] tabular-nums">{{ $pengajuan->batas_ttd_luar_pada->copy()->setTimezone('Asia/Makassar')->format('d/m/Y') }}</strong>
+                                    @endif
+                                </p>
+                            </div>
+                            <div class="flex flex-wrap items-center gap-2">
+                                @if($dokumenAktifTtdLuar->punyaBerkasFisik())
+                                    <a href="{{ route('dokumen.lihat', $dokumenAktifTtdLuar->id) }}" target="_blank" class="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#1B4D89] text-white font-semibold hover:bg-[#153D6D] inline-flex items-center">
+                                        Lihat PDF Ber-TTD Dekan
+                                    </a>
+                                @endif
+                                <a href="{{ route('verifikasi', $dokumenAktifTtdLuar->token_qr) }}" target="_blank" class="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] bg-white text-[#191919] font-semibold hover:bg-[#F0EDE8] inline-flex items-center">
+                                    Cek Status QR
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+
+                @if($pengajuan->status->value === 'Menunggu Konfirmasi Akhir')
+                    <!-- Pemeriksaan Side-by-Side: PDF Asli Terbitan Sistem vs Scan Berparaf Mahasiswa -->
+                    <div class="space-y-4 pt-2 border-t border-[#E2DFD9]">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#EBF3FC] text-[#1B4D89] border border-[#BCD8FA]">TAHAP 4 · KONFIRMASI AKHIR</span>
+                                <h3 class="text-sm font-bold text-[#191919] mt-1">Perbandingan Dokumen Asli vs Scan Berparaf Mahasiswa</h3>
+                            </div>
+                            @if($dokumenAktifTtdLuar?->kode_kontrol)
+                                <span class="font-mono text-xs font-bold text-[#BB080B]">Cocokkan Kode Kontrol: {{ $dokumenAktifTtdLuar->kode_kontrol }}</span>
+                            @endif
+                        </div>
+
+                        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            <!-- Kiri: PDF Asli Terbitan Sistem -->
+                            <div class="rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 overflow-hidden flex flex-col">
+                                <div class="px-4 py-2.5 bg-[#E8E5DF] border-b border-[#C9C5BE] flex items-center justify-between gap-2 text-xs">
+                                    <span class="font-bold text-[#191919]">1. PDF Asli Terbitan Sistem</span>
+                                    @if($dokumenAktifTtdLuar?->punyaBerkasFisik())
+                                        <a href="{{ route('dokumen.lihat', $dokumenAktifTtdLuar->id) }}" target="_blank" class="font-semibold text-[#1B4D89] hover:underline">Buka Tab Baru</a>
+                                    @endif
+                                </div>
+                                @if($dokumenAktifTtdLuar?->punyaBerkasFisik())
+                                    <iframe src="{{ route('dokumen.lihat', $dokumenAktifTtdLuar->id) }}" title="PDF Asli Terbitan Sistem" class="w-full h-[380px] bg-white"></iframe>
+                                @else
+                                    <div class="p-6 text-xs text-[#66625C] text-center">Berkas PDF sistem tidak tersedia.</div>
+                                @endif
+                            </div>
+
+                            <!-- Kanan: Scan Berparaf Mahasiswa -->
+                            <div class="rounded-xl border border-[#C9C5BE] bg-[#F0EDE8]/40 overflow-hidden flex flex-col">
+                                <div class="px-4 py-2.5 bg-[#E8E5DF] border-b border-[#C9C5BE] flex items-center justify-between gap-2 text-xs">
+                                    <span class="font-bold text-[#191919]">2. Scan Berparaf Unggahan Pemohon</span>
+                                    @if($berkasScanTtdLuar ?? null)
+                                        <div class="flex items-center gap-3">
+                                            <a href="{{ route('berkas.lihat', $berkasScanTtdLuar->id) }}" target="_blank" class="font-semibold text-[#1B4D89] hover:underline">Buka Tab Baru</a>
+                                            <a href="{{ route('berkas.unduh', $berkasScanTtdLuar->id) }}" class="font-semibold text-[#191919] hover:underline">Unduh</a>
+                                        </div>
+                                    @endif
+                                </div>
+                                @if($berkasScanTtdLuar ?? null)
+                                    @if(str_starts_with((string) $berkasScanTtdLuar->mime, 'image/'))
+                                        <div class="h-[380px] overflow-auto bg-white p-3 flex items-start justify-center">
+                                            <img src="{{ route('berkas.lihat', $berkasScanTtdLuar->id) }}" alt="Scan Berparaf Pemohon" class="max-w-full h-auto rounded border border-[#E2DFD9]">
+                                        </div>
+                                    @else
+                                        <iframe src="{{ route('berkas.lihat', $berkasScanTtdLuar->id) }}" title="Scan Berparaf Unggahan Pemohon" class="w-full h-[380px] bg-white"></iframe>
+                                    @endif
+                                @else
+                                    <div class="p-6 text-xs text-[#BB080B] text-center">Berkas scan belum ditemukan.</div>
+                                @endif
+                            </div>
+                        </div>
+
+                        <!-- Form Konfirmasi Selesai + Checklist + Tombol Minta Unggah Ulang Scan -->
+                        <div class="p-4 rounded-xl bg-[#F0EDE8]/50 border border-[#C9C5BE] space-y-4">
+                            <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.ttd-luar.konfirmasi-selesai', $pengajuan->id) }}" class="space-y-4">
+                                @csrf
+                                <div class="space-y-2 text-xs">
+                                    <span class="font-bold text-[#191919] block">Checklist Pemeriksaan Visual Sebelum Konfirmasi Akhir:</span>
+                                    <label class="flex items-start gap-2.5 cursor-pointer">
+                                        <input type="checkbox" name="cek_kode_kontrol" value="1" required class="mt-0.5 rounded border-[#C9C5BE] text-[#1E6B37] focus:ring-[#1E6B37]">
+                                        <span class="text-[#403E3B]">Nomor surat dan <strong>Kode Kontrol ({{ $dokumenAktifTtdLuar?->kode_kontrol ?? '-' }})</strong> pada scan cocok dengan PDF terbitan sistem.</span>
+                                    </label>
+                                    <label class="flex items-start gap-2.5 cursor-pointer">
+                                        <input type="checkbox" name="cek_data_identitas" value="1" required class="mt-0.5 rounded border-[#C9C5BE] text-[#1E6B37] focus:ring-[#1E6B37]">
+                                        <span class="text-[#403E3B]">{{ $konfigTtdAdm['checklist_identitas'] }}</span>
+                                    </label>
+                                    <label class="flex items-start gap-2.5 cursor-pointer">
+                                        <input type="checkbox" name="cek_paraf_lengkap" value="1" required class="mt-0.5 rounded border-[#C9C5BE] text-[#1E6B37] focus:ring-[#1E6B37]">
+                                        <span class="text-[#403E3B]">{{ $konfigTtdAdm['checklist_paraf'] }}</span>
+                                    </label>
+                                    <label class="flex items-start gap-2.5 cursor-pointer">
+                                        <input type="checkbox" name="cek_keterbacaan" value="1" required class="mt-0.5 rounded border-[#C9C5BE] text-[#1E6B37] focus:ring-[#1E6B37]">
+                                        <span class="text-[#403E3B]">Hasil pindaian utuh, tidak terpotong, dan seluruh teks serta QR terbaca jelas.</span>
+                                    </label>
+                                </div>
+
+                                <div class="space-y-1">
+                                    <label for="catatan_konfirmasi_ttd_luar" class="block text-xs font-semibold text-[#191919]">Catatan Konfirmasi (Opsional)</label>
+                                    <input
+                                        id="catatan_konfirmasi_ttd_luar"
+                                        type="text"
+                                        name="catatan_konfirmasi"
+                                        placeholder="{{ $konfigTtdAdm['placeholder_catatan_konfirmasi'] }}"
+                                        class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919]"
+                                    >
+                                </div>
+
+                                <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#E2DFD9]">
+                                    <button
+                                        type="submit"
+                                        class="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1E6B37] text-white text-xs font-bold hover:bg-[#16532A] inline-flex items-center gap-2 transition-colors shadow-xs"
+                                    >
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                        <span>Konfirmasi Selesai &amp; Sahkan QR Final</span>
+                                    </button>
+                                </div>
+                            </form>
+
+                            <!-- Modal Minta Unggah Ulang Scan (Tanpa Batalkan TTD Dekan) -->
+                            <div class="pt-3 border-t border-[#E2DFD9]" x-data="{ bukaRevisiScan: false }">
+                                <button
+                                    type="button"
+                                    @click="bukaRevisiScan = true"
+                                    class="min-h-[44px] px-4 py-2 rounded-xl border border-[#945B00] bg-white text-[#945B00] text-xs font-semibold hover:bg-[#FEF7E8] transition-colors"
+                                >
+                                    Minta Unggah Ulang Scan (Tanpa Batalkan TTD Dekan)
+                                </button>
+                                <div x-show="bukaRevisiScan" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
+                                    <div @click.away="bukaRevisiScan = false" class="bg-white rounded-2xl border border-[#C9C5BE] p-6 max-w-md w-full shadow-xl space-y-4">
+                                        <h3 class="text-sm font-bold text-[#945B00]">Minta Unggah Ulang Scan Persetujuan</h3>
+                                        <p class="text-xs text-[#403E3B] leading-relaxed">
+                                            Status pengajuan kembali ke <strong>Menunggu TTD Luar</strong> agar pemohon mengunggah ulang pindaian yang lebih jelas/lengkap. Nomor surat dan TTD Dekan tetap berlaku.
+                                        </p>
+                                        <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.ttd-luar.unggah-ulang-scan', $pengajuan->id) }}" class="space-y-3">
+                                            @csrf
+                                            <div>
+                                                <label for="catatan_revisi_scan_modal" class="block text-xs font-bold text-[#191919] mb-1">Alasan / Bagian yang Kurang <span class="text-[#BB080B]">*</span></label>
+                                                <textarea
+                                                    id="catatan_revisi_scan_modal"
+                                                    name="catatan_revisi_scan"
+                                                    rows="3"
+                                                    required
+                                                    minlength="5"
+                                                    placeholder="{{ $konfigTtdAdm['placeholder_revisi_scan'] }}"
+                                                    class="w-full p-3 rounded-xl border border-[#C9C5BE] text-xs text-[#191919]"
+                                                ></textarea>
+                                            </div>
+                                            <div class="flex justify-end gap-2">
+                                                <button type="button" @click="bukaRevisiScan = false" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-[#C9C5BE] text-xs font-semibold text-[#403E3B] hover:bg-[#F0EDE8]">Batal</button>
+                                                <button type="submit" class="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#945B00] text-white text-xs font-bold hover:bg-[#7A4B00]">Kirim Permintaan</button>
+                                            </div>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                @endif
+            </div>
+        @endif
+
         <!-- ================= SEKSI 3: CATATAN INTERNAL FAKULTAS ================= -->
         <div id="seksi-catatan-internal" class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-4 scroll-mt-24">
             <div class="border-b border-[#C9C5BE]/60 pb-3 flex items-center justify-between">
@@ -2162,13 +2458,45 @@
                     </div>
                 </div>
             @endif
+        @elseif(in_array($pengajuan->status->value, ['Menunggu TTD Luar', 'Menunggu Konfirmasi Akhir'], true))
+            {{-- Panel aksi utama untuk Menunggu TTD Luar dan Konfirmasi Akhir berada di #seksi-ttd-luar --}}
         @elseif($pengajuan->status->value === 'Selesai')
-            <div class="bg-white p-6 rounded-2xl border-2 border-[#1E6B37] shadow-sm space-y-3">
-                <div>
-                    <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-green-100 text-[#1E6B37] inline-block mb-1">PERMOHONAN SELESAI</span>
-                    <h2 class="text-base font-bold text-[#191919]">Layanan Telah Diselesaikan</h2>
-                    <p class="text-xs text-neutral-500">Seluruh proses administrasi untuk pengajuan tiket <span class="font-mono font-semibold text-[#191919]">{{ $pengajuan->nomor_tiket }}</span> telah selesai.</p>
+            @php
+                $dokumenSelesai = $pengajuan->dokumenSah ?? $pengajuan->dokumenTerbitAktif;
+            @endphp
+            <div class="bg-white p-6 rounded-2xl border-2 border-[#1E6B37] shadow-sm space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <span class="px-2.5 py-1 rounded-full text-xs font-bold bg-green-100 text-[#1E6B37] inline-block mb-1">PERMOHONAN SELESAI · SAH LENGKAP</span>
+                        <h2 class="text-base font-bold text-[#191919]">Layanan Telah Diselesaikan</h2>
+                        <p class="text-xs text-neutral-500">Seluruh proses administrasi untuk pengajuan tiket <span class="font-mono font-semibold text-[#191919]">{{ $pengajuan->nomor_tiket }}</span> telah selesai.</p>
+                    </div>
+                    @if($dokumenSelesai)
+                        <div class="text-right">
+                            <span class="text-xs text-neutral-400 block">Nomor Surat Dinas:</span>
+                            <span class="text-sm font-bold font-mono text-[#191919]">{{ $dokumenSelesai->nomor_surat }}</span>
+                        </div>
+                    @endif
                 </div>
+                @if($dokumenSelesai)
+                    <div class="flex flex-wrap items-center gap-2.5 pt-2 border-t border-[#E2DFD9]">
+                        @if($dokumenSelesai->punyaBerkasFisik())
+                            <a href="{{ route('dokumen.lihat', $dokumenSelesai->id) }}" target="_blank" class="min-h-[44px] px-4 py-2 rounded-xl bg-[#1B4D89] text-white text-xs font-bold hover:bg-[#153D6D] inline-flex items-center">
+                                Lihat PDF Terbitan Sistem
+                            </a>
+                        @endif
+                        @if($berkasScanTtdLuar ?? null)
+                            <a href="{{ route('berkas.lihat', $berkasScanTtdLuar->id) }}" target="_blank" class="min-h-[44px] px-4 py-2 rounded-xl border border-[#1E6B37] text-[#1E6B37] text-xs font-bold hover:bg-[#EAF5ED] inline-flex items-center">
+                                Lihat Scan Berparaf Terkonfirmasi
+                            </a>
+                        @endif
+                        @if($dokumenSelesai->token_qr)
+                            <a href="{{ url('/verifikasi/' . $dokumenSelesai->token_qr) }}" target="_blank" class="min-h-[44px] px-4 py-2 rounded-xl border border-[#C9C5BE] text-[#191919] text-xs font-semibold hover:bg-[#F0EDE8] inline-flex items-center">
+                                Laman Verifikasi Publik QR
+                            </a>
+                        @endif
+                    </div>
+                @endif
             </div>
         @elseif(in_array($pengajuan->status->value, ['Ditolak', 'Perlu Revisi'], true))
             <div class="bg-white p-6 rounded-2xl border-2 border-[#BB080B] shadow-sm space-y-4">
@@ -2276,19 +2604,60 @@
                     @endif
                 </div>
 
+                @if(! empty($infoPembayaran) && ($infoPembayaran['nominal'] ?? 0) > 0)
+                    <div class="p-4 rounded-xl border {{ ($infoPembayaran['status'] ?? '') === 'lunas' ? 'bg-status-success-bg/60 border-status-success-border' : 'bg-carrara/70 border-slate-warm' }} flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                        <div class="space-y-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="font-bold text-carbon">Pembayaran {{ $infoPembayaran['sumber_dana'] }}</span>
+                                @if(($infoPembayaran['status'] ?? '') === 'lunas')
+                                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-status-success-bg text-status-success border border-status-success-border">Lunas Sah</span>
+                                @else
+                                    <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-status-warning-bg text-status-warning border border-status-warning-border">Tercatat Otomatis Saat Disetujui</span>
+                                @endif
+                            </div>
+                            <p class="text-carbon-body tabular-nums">
+                                Nominal Baku: <strong class="text-carbon">Rp {{ number_format((int) $infoPembayaran['nominal'], 0, ',', '.') }}</strong>
+                                @if(! empty($infoPembayaran['rincian_tarif']))
+                                    <span class="text-carbon-muted">({{ $infoPembayaran['rincian_tarif'] }})</span>
+                                @endif
+                            </p>
+                            @if(($infoPembayaran['status'] ?? '') !== 'lunas')
+                                <p class="text-[11px] text-carbon-muted">
+                                    Pastikan slip transfer sesuai. Menyetujui permohonan otomatis mencatat dana masuk dan menerbitkan Kwitansi Resmi ber-QR tanpa input manual.
+                                </p>
+                            @elseif(! empty($infoPembayaran['kwitansi']))
+                                <p class="text-[11px] font-mono text-status-success">
+                                    Kwitansi: {{ $infoPembayaran['kwitansi']->nomor_surat }}
+                                </p>
+                            @endif
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 shrink-0">
+                            @if(! empty($infoPembayaran['berkas_url']))
+                                <a
+                                    href="{{ $infoPembayaran['berkas_url'] }}"
+                                    target="_blank"
+                                    class="min-h-[40px] inline-flex items-center px-3.5 py-1.5 rounded-xl border border-slate-warm bg-surface hover:bg-carrara text-xs font-semibold text-carbon transition-colors"
+                                >
+                                    Lihat Slip Transfer
+                                </a>
+                            @endif
+                            @if(! empty($infoPembayaran['kwitansi']) && $infoPembayaran['kwitansi']->punyaBerkasFisik())
+                                <a
+                                    href="{{ route('dokumen.unduh', $infoPembayaran['kwitansi']->id) }}"
+                                    class="min-h-[40px] inline-flex items-center px-3.5 py-1.5 rounded-xl border border-status-success-border bg-status-success-bg text-status-success hover:opacity-90 text-xs font-semibold transition-opacity"
+                                >
+                                    Unduh Kwitansi
+                                </a>
+                            @endif
+                        </div>
+                    </div>
+                @endif
+
                 @if($daftarButirRevisi->isNotEmpty())
                     <div class="p-3.5 rounded-xl bg-status-warning-bg border border-status-warning-border text-xs text-status-warning space-y-1">
                         <div class="font-bold">Terdapat {{ $daftarButirRevisi->count() }} butir berkas bertanda Perlu Revisi.</div>
                         <p class="leading-relaxed">Catatan revisi per berkas akan dirangkum otomatis saat Anda menekan <strong>Kembalikan untuk Revisi</strong>.</p>
                     </div>
-                @elseif($sedangDiprosesTurnitin)
-                    <p class="text-[11px] text-carbon-muted">
-                        Tandai minimal satu <strong>Revisi Berkas</strong> di atas sebelum mengembalikan ke pemohon.
-                    </p>
-                @elseif($isTurnitin)
-                    <p class="text-[11px] text-carbon-muted">
-                        <strong>Setujui Berkas &amp; Proses Turnitin</strong> menandai semua berkas Sesuai untuk dilanjutkan ke uji Turnitin.
-                    </p>
                 @elseif($isYudisium && $pendaftaranYudisium && ! ($siapTerbitSkl ?? false))
                     <p class="text-xs text-status-warning bg-status-warning-bg border border-status-warning-border p-3 rounded-xl">
                         Penerbitan SKL menunggu persetujuan <strong>Dosen PA</strong> dan <strong>Ketua Program Studi</strong> pada Surat Persetujuan Yudisium.
@@ -2300,11 +2669,6 @@
                 @elseif($isYudisium)
                     <p class="text-xs text-status-success bg-status-success-bg border border-status-success-border p-3 rounded-xl">
                         Data kelulusan resmi sudah lengkap. Klik <strong>Setujui &amp; Terbitkan SKL</strong> untuk menerbitkan SKL resmi bertanda tangan digital QR Code.
-                    </p>
-                @else
-                    <p class="text-[11px] text-carbon-muted">
-                        <strong>Setujui</strong> menandai semua berkas Sesuai sekaligus.
-                        Untuk mengembalikan ke pemohon, tandai minimal satu <strong>Revisi Berkas</strong> terlebih dahulu.
                     </p>
                 @endif
 
@@ -2321,30 +2685,42 @@
                             <span>Setujui &amp; Terbitkan SKL</span>
                         </button>
                     @elseif(! $sedangDiprosesTurnitin && ! $isYudisium)
+                    @php
+                        $terkunciMenungguInternalTtdLuar = ($butuhTtdLuar ?? false) && ! ($pengesahanInternalTtdLuarLengkap ?? true);
+                    @endphp
                     <div x-data="{ bukaSetujui: false }">
                         <button 
                             type="button" 
                             @click="bukaSetujui = true"
-                            class="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1E6B37] text-white text-xs font-bold hover:bg-[#16532A] transition-all shadow-xs flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]"
+                            @disabled($terkunciMenungguInternalTtdLuar)
+                            title="{{ $terkunciMenungguInternalTtdLuar ? 'Selesaikan pengesahan digital Dosen PA dan Kaprodi terlebih dahulu pada Panel Pengesahan Digital di atas.' : '' }}"
+                            class="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1E6B37] text-white text-xs font-bold hover:bg-[#16532A] transition-all shadow-xs flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37] disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                            <span>{{ $isTurnitin ? 'Setujui Berkas & Proses Turnitin' : 'Setujui Permohonan' }}</span>
+                            <span>{{ $isTurnitin ? 'Setujui Berkas & Proses Turnitin' : (($butuhTtdLuar ?? false) ? 'Setujui & Terbitkan Lembar Persetujuan Dekan' : 'Setujui Permohonan') }}</span>
                         </button>
 
                         <div x-show="bukaSetujui" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
                             <div @click.away="bukaSetujui = false" class="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
                                 <h3 class="text-sm font-bold text-[#191919]">
-                                    {{ $isTurnitin ? 'Konfirmasi Persetujuan Berkas Turnitin' : 'Konfirmasi Persetujuan Permohonan' }}
+                                    {{ $isTurnitin ? 'Konfirmasi Persetujuan Berkas Turnitin' : (($butuhTtdLuar ?? false) ? ($konfigTtdLuar['judul_modal_terbit'] ?? 'Terbitkan Lembar Persetujuan Ber-TTD Dekan') : 'Konfirmasi Persetujuan Permohonan') }}
                                 </h3>
                                 <p class="text-xs text-neutral-600 leading-relaxed">
                                     @if($isTurnitin)
                                         Semua berkas persyaratan pemohon akan ditandai <strong>Sesuai</strong> dan dilanjutkan ke uji Turnitin. Lanjutkan?
+                                    @elseif($butuhTtdLuar ?? false)
+                                        {{ $konfigTtdLuar['deskripsi_modal_terbit'] ?? 'Seluruh berkas awal akan ditandai Sesuai dan Lembar Persetujuan ber-TTD Dekan akan diterbitkan. Pemohon akan diminta mencetak, melengkapi TTD/paraf pihak eksternal, lalu mengunggah hasil pindaian dalam 30 hari.' }} Lanjutkan?
                                     @elseif($pengajuan->layanan?->kerangka_pdf !== 'tanpa_dokumen')
                                         Semua berkas akan ditandai Sesuai. Dokumen resmi akan langsung diterbitkan dan dikirimkan ke pemohon. Lanjutkan?
                                     @else
                                         Semua berkas akan ditandai Sesuai dan permohonan disetujui. Lanjutkan?
                                     @endif
                                 </p>
+                                @if(! empty($infoPembayaran) && ($infoPembayaran['status'] ?? '') !== 'lunas' && ($infoPembayaran['nominal'] ?? 0) > 0)
+                                    <div class="p-3 rounded-xl bg-status-success-bg border border-status-success-border text-xs text-status-success">
+                                        Dana pembayaran {{ $infoPembayaran['sumber_dana'] }} sebesar <strong class="tabular-nums">Rp {{ number_format((int) $infoPembayaran['nominal'], 0, ',', '.') }}</strong> otomatis masuk dan Kwitansi Resmi ber-QR langsung diterbitkan ke pemohon.
+                                    </div>
+                                @endif
                                 <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.setujui', $pengajuan->id) }}" class="flex items-center justify-end gap-2 pt-2">
                                     @csrf
                                     <button type="button" @click="bukaSetujui = false" class="min-h-[40px] px-4 py-1.5 text-xs rounded-xl border border-[#C9C5BE] text-neutral-700 font-semibold hover:bg-[#F0EDE8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1E6B37]">
@@ -2369,12 +2745,12 @@
                         </button>
 
                         <div x-show="bukaTolak" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
-                            <div class="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
-                                <h3 class="text-sm font-bold text-red-600">Kembalikan untuk Revisi</h3>
-                                <p class="text-xs text-neutral-500">Status menjadi Perlu Revisi. Pemohon memperbaiki berkas sesuai catatan lalu mengirim ulang ke antrean.</p>
+                            <div class="bg-surface rounded-2xl border border-slate-warm p-6 max-w-md w-full shadow-xl space-y-4">
+                                <h3 class="text-sm font-bold text-status-danger">Kembalikan untuk Revisi</h3>
+                                <p class="text-xs text-carbon-muted">Status menjadi Perlu Revisi. Pemohon memperbaiki data atau berkas sesuai catatan lalu mengirim ulang ke antrean.</p>
 
                                 @if($daftarButirRevisi->isNotEmpty())
-                                    <div class="p-3 rounded-xl bg-[#FEF7E8] border border-[#F7DCB0] text-xs text-[#945B00] space-y-1.5">
+                                    <div class="p-3 rounded-xl bg-status-warning-bg border border-status-warning-border text-xs text-status-warning space-y-1.5">
                                         <div class="font-bold">Rangkuman Berkas Perlu Revisi:</div>
                                         <ul class="list-disc list-inside space-y-0.5 text-[11px]">
                                             @foreach($daftarButirRevisi as $butirRevisi)
@@ -2383,17 +2759,24 @@
                                         </ul>
                                     </div>
                                 @else
-                                    <p class="text-xs text-[#945B00] bg-[#FEF7E8] border border-[#F7DCB0] p-3 rounded-xl">
-                                        Belum ada berkas bertanda Revisi. Tandai minimal satu <strong>Revisi Berkas</strong> di atas sebelum mengembalikan.
+                                    <p class="text-xs text-status-info bg-status-info-bg border border-status-info-border p-3 rounded-xl">
+                                        Tidak ada berkas yang ditandai <strong>Revisi Berkas</strong>. Anda tetap dapat mengembalikan pengajuan ini dengan mengisi catatan revisi di bawah (misalnya untuk perbaikan isian formulir atau hal penting lain selain berkas).
                                     </p>
                                 @endif
 
                                 <form method="POST" action="{{ route('dasbor.admin-fakultas.antrean.tolak', $pengajuan->id) }}" class="space-y-4">
                                     @csrf
-                                    <textarea name="alasan_penolakan" rows="4" maxlength="1000" placeholder="Opsional — catatan per berkas digabung otomatis jika dikosongkan." class="w-full p-2.5 rounded-xl border border-[#C9C5BE] text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">{{ old('alasan_penolakan', $ringkasanAlasanDefault) }}</textarea>
+                                    <textarea
+                                        name="alasan_penolakan"
+                                        rows="4"
+                                        maxlength="1000"
+                                        @if($daftarButirRevisi->isEmpty()) required minlength="3" @endif
+                                        placeholder="{{ $daftarButirRevisi->isNotEmpty() ? 'Opsional — catatan per berkas digabung otomatis jika dikosongkan.' : 'Jelaskan bagian data atau hal yang perlu diperbaiki pemohon (minimal 3 karakter)...' }}"
+                                        class="w-full p-2.5 rounded-xl border border-slate-warm bg-surface text-xs text-carbon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-milano"
+                                    >{{ old('alasan_penolakan', $ringkasanAlasanDefault) }}</textarea>
                                     <div class="flex items-center justify-end gap-2">
-                                        <button type="button" @click="bukaTolak = false" class="min-h-[40px] px-3.5 py-1.5 text-xs rounded-xl border border-[#C9C5BE] text-neutral-700 hover:bg-[#F0EDE8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">Batal</button>
-                                        <button type="submit" class="min-h-[40px] px-4 py-1.5 text-xs rounded-xl bg-red-600 text-white font-semibold hover:bg-red-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600">Kembalikan ke Pemohon</button>
+                                        <button type="button" @click="bukaTolak = false" class="min-h-[40px] px-3.5 py-1.5 text-xs rounded-xl border border-slate-warm text-carbon-body hover:bg-carrara transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-milano">Batal</button>
+                                        <button type="submit" class="min-h-[40px] px-4 py-1.5 text-xs rounded-xl bg-milano text-surface font-semibold hover:bg-milano-hover transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-milano">Kembalikan ke Pemohon</button>
                                     </div>
                                 </form>
                             </div>

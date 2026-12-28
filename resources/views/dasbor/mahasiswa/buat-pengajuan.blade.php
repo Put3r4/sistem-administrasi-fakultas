@@ -21,9 +21,17 @@
         $kunciAtasNamaProdi = $kunciAtasNamaProdi ?? false;
         $infoJabatanProdi = $infoJabatanProdi ?? null;
         $draftData = $pengajuan?->snapshot_data['data_form'] ?? [];
+        $butuhAlurTtdLuar = $layanan->butuhTtdLuarPascaDekan();
+        $konfigTtdLuar = $konfigTtdLuar ?? ($butuhAlurTtdLuar ? app(\App\Services\PersetujuanTtdLuarService::class)->konfigurasiAlur($layanan) : null);
+        $riwayatCutiOtomatis = $riwayatCutiOtomatis ?? null;
         $persyaratanPemohon = $layanan->persyaratan
             ->where('kelas_berkas', '!=', \App\Enums\KelasBerkas::Admin)
-            ->filter(fn ($syarat) => $syarat->is_active !== false)
+            ->filter(fn ($syarat) => $syarat->is_active !== false && $syarat->adalahTahapAwal())
+            ->sortBy('urutan')
+            ->values();
+        $persyaratanPascaPersetujuan = $layanan->persyaratan
+            ->where('kelas_berkas', '!=', \App\Enums\KelasBerkas::Admin)
+            ->filter(fn ($syarat) => $syarat->is_active !== false && $syarat->adalahPascaPersetujuan())
             ->sortBy('urutan')
             ->values();
         $hasPersyaratan = $persyaratanPemohon->count() > 0;
@@ -49,6 +57,13 @@
             $langkahItems = [
                 ['nomor' => 1, 'judul' => 'Unggah Daftar Persyaratan', 'deskripsi' => 'Berkas untuk Admin FRS'],
                 ['nomor' => 2, 'judul' => 'Konfirmasi & Ajukan', 'deskripsi' => 'Ajukan ke Fakultas'],
+            ];
+        } elseif ($butuhAlurTtdLuar) {
+            $langkahItems = [
+                ['nomor' => 1, 'judul' => 'Isian Formulir', 'deskripsi' => 'Biodata & Tujuan'],
+                ['nomor' => 2, 'judul' => 'Unggah Berkas', 'deskripsi' => 'Syarat Awal'],
+                ['nomor' => 3, 'judul' => 'Kirim Persetujuan', 'deskripsi' => $konfigTtdLuar['deskripsi_langkah_3'] ?? 'TTD & Scan Paraf'],
+                ['nomor' => 4, 'judul' => 'Konfirmasi', 'deskripsi' => 'Verifikasi Akhir'],
             ];
         } else {
             $langkahItems = [
@@ -300,7 +315,7 @@
             'langkahAwal' => $yudisiumBerkasSaja
                 ? 1
                 : (($adaGalatBerkas && ! $adaGalatKolom && $hasPersyaratan) ? 2 : 1),
-            'totalLangkah' => count($langkahItems),
+            'totalLangkah' => $butuhAlurTtdLuar ? 3 : count($langkahItems),
             'hasPersyaratan' => $yudisiumBerkasSaja ? true : $hasPersyaratan,
             'yudisiumBerkasSaja' => $yudisiumBerkasSaja,
             'aturan' => $aturanKlien,
@@ -542,13 +557,11 @@
                 <div class="font-bold">
                     Kuota Cuti Akademik: terpakai {{ $kuotaCuti['total_terpakai'] }} dari {{ $kuotaCuti['batas_maksimal'] }} semester
                 </div>
-                <p class="{{ $kuotaCutiHabis ? 'text-[#BB080B]' : 'text-neutral-600' }} leading-relaxed">
-                    @if($kuotaCutiHabis)
+                @if($kuotaCutiHabis)
+                    <p class="text-[#BB080B] leading-relaxed">
                         Batas maksimal akumulasi cuti akademik ({{ $kuotaCuti['batas_maksimal'] }} semester) telah tercapai ({{ $kuotaCuti['terpakai_disetujui'] }} disetujui/terbit, {{ $kuotaCuti['terpakai_proses'] }} sedang diproses). Anda tidak dapat mengajukan permohonan cuti baru.
-                    @else
-                        Rincian pemakaian: {{ $kuotaCuti['terpakai_disetujui'] }} semester disetujui/terbit, {{ $kuotaCuti['terpakai_proses'] }} semester sedang diproses. Sisa kuota tersedia: <strong>{{ $kuotaCuti['sisa_kuota'] }} semester</strong>.
-                    @endif
-                </p>
+                    </p>
+                @endif
             </div>
         @endif
 
@@ -1351,6 +1364,15 @@
                             </p>
                         </div>
 
+                        @if($butuhAlurTtdLuar && $persyaratanPascaPersetujuan->isNotEmpty())
+                            <div class="p-4 rounded-xl bg-[#EBF3FC] border border-[#BCD8FA] text-xs text-[#1B4D89] space-y-1">
+                                <p class="font-bold">{{ $konfigTtdLuar['judul_info_langkah_2'] ?? 'Tahap Unggah Berkas Awal — Belum Perlu Scan Formulir TTD Luar' }}</p>
+                                <p class="text-[#403E3B] leading-relaxed">
+                                    {{ $konfigTtdLuar['deskripsi_info_langkah_2'] ?? 'Cukup unggah berkas syarat awal terlebih dahulu. Dokumen ber-TTD Dekan akan diterbitkan pada langkah Kirim Persetujuan untuk dilengkapi tanda tangan pihak eksternal, lalu dipindai dan diunggah kembali.' }}
+                                </p>
+                            </div>
+                        @endif
+
                         <div class="space-y-4">
                             @foreach($persyaratanPemohon as $syarat)
                                 @if($adalahYudisium && in_array($syarat->kode_slot, ['bukti_upload_repositori', \App\Services\YudisiumService::KODE_SLOT_TRANSKRIP_PA], true))
@@ -1527,9 +1549,12 @@
                                         </div>
                                     @elseif(($layanan->kode === '10' || $layanan->slug === 'cuti-akademik') && $syarat->kode_slot === 'cuti_bukti_bayar_25')
                                         @php
-                                            $pengaturanBayarCuti = app(\App\Services\PengaturanService::class);
-                                            $biayaCutiAktif = $pengaturanBayarCuti->biayaCuti();
-                                            $rekeningCutiAktif = $pengaturanBayarCuti->rekeningCuti();
+                                            $pengaturanCutiData = $pengaturanCuti ?? null;
+                                            $prodiIdMhsCuti = $user?->profilMahasiswa?->prodi_id;
+                                            $biayaCutiAktif = (int) ($pengaturanCutiData['tarif_per_semester']
+                                                ?? app(\App\Services\PengaturanService::class)->biayaCutiUntukProdi($prodiIdMhsCuti !== null ? (int) $prodiIdMhsCuti : null));
+                                            $prodiNamaCuti = (string) ($pengaturanCutiData['prodi_nama'] ?? $user?->profilMahasiswa?->prodi?->nama ?? '');
+                                            $rekeningCutiAktif = $pengaturanCutiData['rekening'] ?? app(\App\Services\PengaturanService::class)->rekeningCuti();
                                         @endphp
                                         <div class="rounded-2xl border border-slate-warm bg-surface p-4 space-y-3">
                                             <div class="space-y-0.5">
@@ -1543,7 +1568,12 @@
 
                                             <div class="p-4 rounded-xl bg-carrara/50 border border-slate-warm space-y-2.5 text-xs">
                                                 <div class="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-subtle">
-                                                    <span class="text-xs font-bold uppercase tracking-wider text-carbon-muted">Acuan Biaya Cuti / Semester</span>
+                                                    <div>
+                                                        <span class="text-xs font-bold uppercase tracking-wider text-carbon-muted block">Nominal Biaya Cuti / Semester</span>
+                                                        @if($prodiNamaCuti !== '')
+                                                            <span class="text-xs text-carbon-muted">Tarif Program Studi {{ $prodiNamaCuti }}</span>
+                                                        @endif
+                                                    </div>
                                                     <span class="text-sm sm:text-base font-extrabold text-carbon tabular-nums">
                                                         Rp {{ number_format($biayaCutiAktif, 0, ',', '.') }}
                                                     </span>
@@ -1729,6 +1759,42 @@
                                                 </div>
                                             @endif
                                         </div>
+                                    @elseif($isLayananCuti && $syarat->kode_slot === 'cuti_ket_fakultas' && is_array($riwayatCutiOtomatis))
+                                        <div class="rounded-2xl border border-status-success-border bg-status-success-bg/60 p-4 space-y-3">
+                                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                                <span class="text-sm font-bold text-carbon">{{ $syarat->nama_persyaratan }}</span>
+                                                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-status-success-bg text-status-success border-status-success-border">
+                                                    Terverifikasi Otomatis dari Sistem
+                                                </span>
+                                            </div>
+                                            <p class="text-xs text-carbon-body leading-relaxed">
+                                                <strong>{{ $riwayatCutiOtomatis['status_label'] ?? 'Belum Pernah Mengambil Cuti Akademik' }}</strong> — {{ $riwayatCutiOtomatis['keterangan_ringkas'] ?? 'Belum ada catatan cuti akademik sebelumnya pada sistem Fakultas.' }} Data riwayat cuti ini otomatis disertakan ke verifikasi Fakultas sehingga Anda <strong>tidak perlu</strong> mencetak atau mengunggah surat keterangan manual.
+                                            </p>
+                                            <details class="pt-2 border-t border-status-success-border/60 text-xs">
+                                                <summary class="cursor-pointer font-semibold text-carbon-body hover:text-carbon select-none">
+                                                    Punya surat keterangan riwayat cuti manual dari periode lama? (Opsional)
+                                                </summary>
+                                                <div class="pt-3">
+                                                    <x-unggah-berkas
+                                                        :persyaratan="$syarat"
+                                                        :berkas="$berkasSyarat"
+                                                        label=""
+                                                        :tampilkan-deskripsi="false"
+                                                        :dapat-diedit="true"
+                                                        :template-dinamis="$isTemplateDinamis"
+                                                        :template-lihat-url="$urlTemplateLihat"
+                                                        :template-url="$urlTemplateUnduh"
+                                                        :template-lihat-post-url="$isTemplateDinamis ? route('layanan.template-lihat.dinamis', $syarat) : null"
+                                                        :template-unduh-post-url="$isTemplateDinamis ? route('layanan.template-unduh.dinamis', $syarat) : null"
+                                                        :unggah-url="route('berkas.unggah', array_filter([
+                                                            'persyaratan' => $syarat->id,
+                                                            'pengajuan' => $pengajuan?->id,
+                                                        ]))"
+                                                        :hapus-url="$berkasSyarat ? route('berkas.hapus', $berkasSyarat) : null"
+                                                    />
+                                                </div>
+                                            </details>
+                                        </div>
                                     @else
                                         <x-unggah-berkas 
                                             :persyaratan="$syarat"
@@ -1786,9 +1852,15 @@
             <div x-show="yudisiumBerkasSaja ? langkahAktif === 2 : ((hasPersyaratan && langkahAktif === 3) || (!hasPersyaratan && langkahAktif === 2))" x-cloak class="space-y-6">
                 <div class="bg-white p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-6">
                     <div class="border-b border-[#C9C5BE]/60 pb-3">
-                        <h2 class="text-base font-bold text-[#191919]">Konfirmasi & Pernyataan Kebenaran Data</h2>
+                        <h2 class="text-base font-bold text-[#191919]">
+                            {{ $butuhAlurTtdLuar ? 'Kirim Permohonan untuk Verifikasi & Persetujuan Dekan' : 'Konfirmasi & Pernyataan Kebenaran Data' }}
+                        </h2>
                         <p class="text-xs text-neutral-500">
-                            Periksa kembali seluruh data sebelum diserahkan. Setelah diajukan secara resmi, Anda akan menerima Nomor Tiket Pelayanan FRS.
+                            @if($butuhAlurTtdLuar)
+                                {{ $konfigTtdLuar['deskripsi_konfirmasi_awal'] ?? 'Periksa kembali isian Anda lalu kirim permohonan awal. QR tanda tangan Pemohon dibuat otomatis; setelah disahkan Fakultas, lembar cetak ber-TTD Dekan akan tersedia di halaman detail pengajuan.' }}
+                            @else
+                                Periksa kembali seluruh data sebelum diserahkan. Setelah diajukan secara resmi, Anda akan menerima Nomor Tiket Pelayanan FRS.
+                            @endif
                         </p>
                     </div>
 

@@ -49,6 +49,9 @@
         'tahunAktifManual' => $tahunAktifManualAwal,
         'tahunPeriodeAktif' => $tahunMulaiDefault,
         'semesterPeriodeAktif' => $semesterDefault,
+        'biayaCutiDefault' => (int) ($biayaCutiDefault ?? 500000),
+        'biayaCutiPerProdi' => $biayaCutiPerProdi ?? [],
+        'nominalBiayaAwal' => old('nominal_biaya_cuti') !== null ? (string) old('nominal_biaya_cuti') : '',
     ];
 @endphp
 
@@ -455,12 +458,13 @@
                             type="text"
                             inputmode="numeric"
                             name="nominal_biaya_cuti"
-                            value="{{ old('nominal_biaya_cuti', $biayaCutiDefault ?? 500000) }}"
-                            placeholder="Contoh: 500000"
+                            x-model="nominalBiayaCuti"
+                            @input="nominalBiayaManual = true"
+                            placeholder="Otomatis sesuai tarif Prodi × durasi"
                             class="w-full max-w-xs min-h-[44px] rounded-xl border border-slate-warm bg-surface px-3.5 py-2 text-xs font-mono text-carbon tabular-nums focus:outline-none focus:ring-2 focus:ring-milano focus:border-milano"
                         >
-                        <p class="text-xs text-carbon-body">
-                            Saat pencatatan <strong>Dicutikan Kampus</strong> disimpan, tagihan biaya registrasi cuti otomatis diterbitkan ke menu Tagihan mahasiswa. Kosongkan untuk memakai tarif bawaan sistem (Rp {{ number_format((int) ($biayaCutiDefault ?? 500000), 0, ',', '.') }} per semester).
+                        <p class="text-xs text-carbon-body" x-text="keteranganBiayaCuti()">
+                            Saat pencatatan Dicutikan Kampus disimpan, tagihan biaya registrasi cuti otomatis diterbitkan ke menu Tagihan mahasiswa sesuai tarif Program Studi dikalikan durasi semester.
                         </p>
                         @error('nominal_biaya_cuti')<p class="text-xs text-status-danger">{{ $message }}</p>@enderror
                     </div>
@@ -761,6 +765,10 @@
                         tahunAktifManual: Boolean(konfig.tahunAktifManual),
                         tahunPeriodeAktif: String(konfig.tahunPeriodeAktif || ''),
                         semesterPeriodeAktif: String(konfig.semesterPeriodeAktif || 'Ganjil'),
+                        biayaCutiDefault: Number(konfig.biayaCutiDefault || 500000),
+                        biayaCutiPerProdi: konfig.biayaCutiPerProdi || {},
+                        nominalBiayaCuti: String(konfig.nominalBiayaAwal || ''),
+                        nominalBiayaManual: String(konfig.nominalBiayaAwal || '') !== '',
                         sedangSimpan: false,
 
                         init() {
@@ -769,6 +777,9 @@
                             }
                             if (!this.tahunAktifManual) {
                                 this.sinkronkanTahunAktifOtomatis(true);
+                            }
+                            if (!this.nominalBiayaManual) {
+                                this.sinkronkanBiayaCutiOtomatis();
                             }
                             if (this.hanyaSedangCuti) {
                                 this.muatMahasiswa();
@@ -815,6 +826,35 @@
                         pilihMahasiswaDariSelect() {
                             const cocok = this.mahasiswaList.find((m) => String(m.id) === String(this.selectedUserId));
                             this.selectedSnapshot = cocok || null;
+                            if (!this.nominalBiayaManual) {
+                                this.sinkronkanBiayaCutiOtomatis();
+                            }
+                        },
+
+                        tarifCutiProdiTerpilih() {
+                            const mhs = this.mahasiswaTerpilih();
+                            const prodiId = mhs && mhs.prodi_id ? String(mhs.prodi_id) : '';
+                            const tarif = prodiId && this.biayaCutiPerProdi[prodiId]
+                                ? Number(this.biayaCutiPerProdi[prodiId])
+                                : this.biayaCutiDefault;
+
+                            return Number.isFinite(tarif) && tarif > 0 ? tarif : this.biayaCutiDefault;
+                        },
+
+                        sinkronkanBiayaCutiOtomatis() {
+                            const durasi = Math.max(1, Math.min(2, Number(this.durasiSemester || 1)));
+                            this.nominalBiayaCuti = String(this.tarifCutiProdiTerpilih() * durasi);
+                        },
+
+                        keteranganBiayaCuti() {
+                            const mhs = this.mahasiswaTerpilih();
+                            const durasi = Math.max(1, Math.min(2, Number(this.durasiSemester || 1)));
+                            const tarif = this.tarifCutiProdiTerpilih();
+                            const total = tarif * durasi;
+                            const formatRp = (n) => 'Rp ' + new Intl.NumberFormat('id-ID').format(n);
+                            const infoProdi = mhs && mhs.prodi_nama ? `Prodi ${mhs.prodi_nama}` : 'tarif bawaan';
+
+                            return `Tagihan otomatis diterbitkan ke menu Tagihan mahasiswa (${infoProdi}: ${durasi} semester × ${formatRp(tarif)} = ${formatRp(total)}). Kosongkan untuk memakai tarif Prodi otomatis.`;
                         },
 
                         jadwalkanMuatMahasiswa() {
@@ -1020,6 +1060,10 @@
                         },
 
                         sinkronkanTahunAktifOtomatis(paksa = false) {
+                            if (!this.nominalBiayaManual) {
+                                this.sinkronkanBiayaCutiOtomatis();
+                            }
+
                             if (this.tahunAktifManual && !paksa) {
                                 return;
                             }

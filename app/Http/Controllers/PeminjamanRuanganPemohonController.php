@@ -364,6 +364,15 @@ class PeminjamanRuanganPemohonController extends Controller
             'selfie_waktu_lokal' => ['nullable', 'string', 'max:80'],
         ]);
 
+        if (in_array($peminjaman->status, [
+            StatusPeminjamanRuangan::Disetujui,
+            StatusPeminjamanRuangan::Digunakan,
+        ], true) && ! $peminjaman->bisaUnggahSelfieSelesai()) {
+            return back()->withErrors([
+                'foto_selfie' => 'Swafoto selesai penggunaan baru dapat diunggah mulai '.$peminjaman->waktuMulai()->format('d/m/Y H:i').' WITA.',
+            ]);
+        }
+
         $berkas = $this->berkasService->simpanSelfie(
             $request->file('foto_selfie'),
             $user,

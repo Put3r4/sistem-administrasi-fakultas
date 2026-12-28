@@ -413,8 +413,8 @@ class RevisiKelompokGPembayaranDanTagihanTest extends TestCase
 
         $resp->assertSee('Piutang / Belum Dibayar');
         $resp->assertSee('Rp 1.450.000');
-        $resp->assertSee('Layanan: Rp 800.000');
-        $resp->assertSee('Tagihan: Rp 650.000');
+        $resp->assertDontSee('Layanan: Rp 800.000');
+        $resp->assertDontSee('Tagihan: Rp 650.000');
     }
 
     public function test_g4_verifikasi_layanan_terbitkan_kwitansi_qr_otomatis_tampil_di_tagihan_tanpa_ganggu_surat_resmi(): void
@@ -492,8 +492,15 @@ class RevisiKelompokGPembayaranDanTagihanTest extends TestCase
             ->get(route('dokumen.unduh', $kwitansiRem->id))
             ->assertForbidden();
 
-        // 5. Koreksi nominal pembayaran -> kwitansi lama dibatalkan & diterbitkan kwitansi pengganti dengan nominal baru
+        // 5. Koreksi nominal pembayaran pasca-lunas: ditolak bagi Admin Fakultas (403), hanya diizinkan Super Admin (Opsi B)
         $this->actingAs($this->adminFakultas)
+            ->post(route('dasbor.admin-fakultas.pembayaran.nominal', $pengajuanRemedial->id), [
+                'nominal_bayar' => 525000,
+                'alasan_koreksi' => 'Penyesuaian 7 SKS sesuai slip transfer bank',
+            ])
+            ->assertForbidden();
+
+        $this->actingAs($this->superAdmin)
             ->post(route('dasbor.admin-fakultas.pembayaran.nominal', $pengajuanRemedial->id), [
                 'nominal_bayar' => 525000,
                 'alasan_koreksi' => 'Penyesuaian 7 SKS sesuai slip transfer bank',

@@ -450,7 +450,7 @@ class FormulirYudisiumRevisiTest extends TestCase
 
         $halaman = $this->actingAs($admin)->get(route('dasbor.admin-fakultas.pembayaran'));
         $halaman->assertOk();
-        $halaman->assertSee('Pencatatan & Verifikasi Pembayaran Layanan');
+        $halaman->assertSee('Verifikasi Pembayaran');
         $halaman->assertSee('Praktikum &amp; Skripsi', false);
         $halaman->assertSee('Remedial &amp; Yudisium', false);
     }

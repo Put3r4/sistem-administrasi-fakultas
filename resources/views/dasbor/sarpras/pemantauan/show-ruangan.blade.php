@@ -209,10 +209,13 @@
 
                     <div class="relative pl-6 space-y-6 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#E5E0D8]">
                         @forelse($riwayat as $r)
+                            @php
+                                $statusRiwayat = \App\Enums\StatusPeminjamanRuangan::tryFrom((string) $r->ke);
+                            @endphp
                             <div class="relative text-xs space-y-1">
                                 <div class="absolute -left-6 top-1 w-2.5 h-2.5 rounded-full bg-[#BB080B] ring-4 ring-white"></div>
                                 <div class="flex flex-wrap items-center justify-between gap-1.5">
-                                    <x-badge :status="$r->ke" ukuran="sm" />
+                                    <x-badge :status="$r->ke" :label="$statusRiwayat?->label()" :varian="$statusRiwayat?->varianBadge()" ukuran="sm" />
                                     <span class="text-[10px] text-neutral-400 font-mono">{{ $r->created_at ? $r->created_at->format('d/m/Y H:i') : '-' }}</span>
                                 </div>
                                 <div class="text-[11px] text-neutral-600 font-medium">

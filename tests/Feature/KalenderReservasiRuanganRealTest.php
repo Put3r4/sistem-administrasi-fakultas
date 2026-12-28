@@ -245,7 +245,9 @@ class KalenderReservasiRuanganRealTest extends TestCase
             'jenis' => JenisBerkas::SelfiePeminjaman->value,
             'mime' => 'image/jpeg',
         ]);
+        $this->travelTo($peminjamanB->waktuMulai('Asia/Makassar')->addMinutes(15));
         $peminjamanB = $this->ruanganService->selesaiGunakanRuangan($peminjamanB, $this->mahasiswa, $selfie);
+        $this->travelBack();
         $this->assertSame(StatusPeminjamanRuangan::MenungguVerifikasiSelesai, $peminjamanB->status);
 
         $dokumenB = Dokumen::findOrFail($peminjamanB->dokumen_id);
@@ -309,9 +311,10 @@ class KalenderReservasiRuanganRealTest extends TestCase
         $bulanPenuhStr = $tanggalPenuh->format('Y-m');
 
         foreach ([
-            ['08:00', '12:00', 'Seluruh Gedung Sesi Pagi'],
-            ['12:00', '16:00', 'Seluruh Gedung Sesi Siang'],
-            ['16:00', '17:00', 'Seluruh Gedung Sesi Sore'],
+            ['05:00', '09:00', 'Seluruh Gedung Sesi Pagi Awal'],
+            ['09:00', '13:00', 'Seluruh Gedung Sesi Pagi Siang'],
+            ['13:00', '17:00', 'Seluruh Gedung Sesi Siang Sore'],
+            ['17:00', '18:00', 'Seluruh Gedung Sesi Sore'],
         ] as [$mulai, $selesai, $keperluan]) {
             $peminjamanPenuh = $this->ruanganService->ajukan($this->mahasiswa, [
                 'mode_lingkup' => 'penuh',

@@ -901,7 +901,7 @@ class PeminjamanRuanganService
     }
 
     /**
-     * Kembalikan peminjaman ruangan ke pemohon untuk perbaikan berkas.
+     * Kembalikan peminjaman ruangan ke pemohon untuk perbaikan (revisi).
      */
     public function mintaRevisi(PeminjamanRuangan $peminjaman, User $petugas, ?string $alasan = null): PeminjamanRuangan
     {
@@ -1187,13 +1187,19 @@ class PeminjamanRuanganService
                 StatusPeminjamanRuangan::MenungguVerifikasiSelesai,
             ], true)) {
                 throw ValidationException::withMessages([
-                    'status' => 'Peminjaman ruangan harus berstatus Disetujui atau Menunggu Verifikasi Selesai untuk mengunggah swafoto selesai.',
+                    'status' => 'Peminjaman ruangan harus berstatus Dipinjam atau Menunggu Verifikasi Selesai untuk mengunggah swafoto selesai.',
                 ]);
             }
 
             if ($locked->user_id !== $pemohon->id && ! $pemohon->punyaPeran([PeranKode::SuperAdmin, PeranKode::AdminFakultas])) {
                 throw ValidationException::withMessages([
                     'pemohon' => 'Hanya pemohon yang bersangkutan yang dapat mengunggah selfie selesai penggunaan.',
+                ]);
+            }
+
+            if (! $locked->bisaUnggahSelfieSelesai()) {
+                throw ValidationException::withMessages([
+                    'foto_selfie' => 'Swafoto selesai penggunaan baru dapat diunggah mulai '.$locked->waktuMulai()->format('d/m/Y H:i').' WITA.',
                 ]);
             }
 

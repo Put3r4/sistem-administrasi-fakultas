@@ -95,8 +95,9 @@ class ValidasiFormPindahUniversitasTest extends TestCase
         $response->assertSee('inputmode="numeric"', false);
         $response->assertSee('maxlength="4"', false);
         $response->assertSee('Masukkan 4 digit angka tahun mulai');
-        $response->assertSee(route('layanan.template-lihat', $syaratParaf), false);
-        $response->assertSee(route('layanan.template-unduh', $syaratParaf), false);
+        $response->assertSee('Kirim Persetujuan');
+        $response->assertSee('Konfirmasi');
+        $response->assertDontSee(route('layanan.template-unduh', $syaratParaf), false);
     }
 
     public function test_validasi_tahun_akademik_pindah_menolak_non_angka_dan_menormalisasi_empat_digit(): void
@@ -322,7 +323,7 @@ class ValidasiFormPindahUniversitasTest extends TestCase
             'status' => StatusPengajuan::Draf,
         ]);
 
-        foreach ($this->layanan12->persyaratan()->where('wajib', true)->get() as $syarat) {
+        foreach ($this->layanan12->persyaratan()->where('wajib', true)->where('tahap_unggah', 'awal')->get() as $syarat) {
             $this->actingAs($pemohon)->post(route('berkas.unggah', [
                 'persyaratan' => $syarat->id,
                 'pengajuan' => $pengajuan->id,

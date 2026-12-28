@@ -234,7 +234,7 @@
                 @endforeach
             </div>
 
-            <!-- Kolom Kanan: Keranjang Pinjam & Formulir (5 Kolom) � sticky agar sejajar katalog -->
+            <!-- Kolom Kanan: Keranjang Pinjam & Formulir (5 Kolom) — sticky agar sejajar katalog -->
             <div class="lg:col-span-5 space-y-6 lg:sticky lg:top-24 lg:self-start">
                 <div class="bg-white rounded-3xl border border-[#C9C5BE] p-6 shadow-xs space-y-6 max-h-[calc(100vh-7rem)] overflow-y-auto">
                     <div class="border-b border-[#C9C5BE] pb-4 flex items-center justify-between">

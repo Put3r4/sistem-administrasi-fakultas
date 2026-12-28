@@ -249,12 +249,9 @@ class ValidasiFormAktifKembaliTest extends TestCase
         $respBuat = $this->actingAs($this->mahasiswa)
             ->get(route('dasbor.mahasiswa.ajukan.buat', $this->layanan11->slug));
         $respBuat->assertOk();
-        $respBuat->assertSee('data-template-dinamis="lihat"', false);
-        $respBuat->assertSee('data-template-dinamis="unduh"', false);
-        $respBuat->assertSee(route('layanan.template-lihat', $syarat), false);
-        $respBuat->assertSee(route('layanan.template-unduh', $syarat), false);
-        $respBuat->assertSee(route('layanan.template-lihat.dinamis', $syarat), false);
-        $respBuat->assertSee(route('layanan.template-unduh.dinamis', $syarat), false);
+        // Slot aktif_formulir_ttd kini diunggah pada tahap Kirim Persetujuan (pasca TTD Dekan), bukan di awal
+        $respBuat->assertSee('Kirim Persetujuan');
+        $respBuat->assertDontSee('Formulir bertanda tangan orang tua atau wali (scan)');
 
         // 1. Pratinjau (Lihat) dinamis via POST -> 303 -> GET dengan isian pertama
         $isianAwal = [

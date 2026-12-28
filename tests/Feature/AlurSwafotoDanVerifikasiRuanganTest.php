@@ -6,6 +6,7 @@ use App\Enums\JenisJabatan;
 use App\Enums\PeranKode;
 use App\Enums\StatusAkun;
 use App\Enums\StatusPeminjamanRuangan;
+use App\Models\Berkas;
 use App\Models\JabatanDosen;
 use App\Models\PeminjamanRuangan;
 use App\Models\PeriodeAkademik;
@@ -149,10 +150,10 @@ class AlurSwafotoDanVerifikasiRuanganTest extends TestCase
             'tanggal_pinjam' => $this->tanggalUji,
             'jam_mulai' => '09:00',
             'jam_selesai' => '11:00',
-            'keperluan' => 'Uji Stepper 4 Langkah',
+            'keperluan' => 'Uji Stepper 5 Langkah',
         ]);
 
-        $this->assertSame(1, $peminjaman->status->langkahStepper());
+        $this->assertSame(1, $peminjaman->langkahStepper());
 
         foreach ([
             route('dasbor.mahasiswa.peminjaman-ruangan.show', $peminjaman),
@@ -163,14 +164,20 @@ class AlurSwafotoDanVerifikasiRuanganTest extends TestCase
                 ->get($url)
                 ->assertOk()
                 ->assertSee('Diajukan')
-                ->assertSee('Disetujui')
+                ->assertSee('Dipinjam')
+                ->assertSee('Foto Selesai')
                 ->assertSee('Verifikasi')
                 ->assertSee('Selesai')
                 ->assertDontSee('Swafoto mulai');
         }
 
         $peminjaman = $this->ruanganService->setujui($peminjaman, $this->adminFakultas);
-        $this->assertSame(2, $peminjaman->status->langkahStepper());
+        $this->assertSame(2, $peminjaman->langkahStepper());
+
+        // Melewati jam selesai tanpa foto -> langkah stepper otomatis ke tahap 3 (Foto Selesai)
+        $this->travelTo($peminjaman->waktuSelesai('Asia/Makassar')->addMinutes(5));
+        $this->flushSession();
+        $this->assertSame(3, $peminjaman->langkahStepper());
 
         $this->actingAs($this->mahasiswa)
             ->post(route('dasbor.mahasiswa.peminjaman-ruangan.selfie-selesai', $peminjaman), [
@@ -178,7 +185,7 @@ class AlurSwafotoDanVerifikasiRuanganTest extends TestCase
             ])
             ->assertRedirect();
         $peminjaman->refresh();
-        $this->assertSame(3, $peminjaman->status->langkahStepper());
+        $this->assertSame(4, $peminjaman->langkahStepper());
 
         $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.sarpras.ruangan.verifikasi-selesai', $peminjaman), [
@@ -186,7 +193,10 @@ class AlurSwafotoDanVerifikasiRuanganTest extends TestCase
             ])
             ->assertRedirect();
         $peminjaman->refresh();
-        $this->assertSame(4, $peminjaman->status->langkahStepper());
+        $this->assertSame(5, $peminjaman->langkahStepper());
+
+        $this->travelBack();
+        $this->flushSession();
 
         // Cek status dibatalkan mengembalikan langkah null dan menampilkan banner status
         $pDibatalkan = $this->ruanganService->ajukan($this->mahasiswa, [
@@ -197,7 +207,7 @@ class AlurSwafotoDanVerifikasiRuanganTest extends TestCase
             'keperluan' => 'Uji Stepper Dibatalkan',
         ]);
         $pDibatalkan = $this->ruanganService->batalkan($pDibatalkan, $this->mahasiswa, 'Acara ditunda.');
-        $this->assertNull($pDibatalkan->status->langkahStepper());
+        $this->assertNull($pDibatalkan->langkahStepper());
 
         $this->actingAs($this->mahasiswa)
             ->get(route('dasbor.mahasiswa.peminjaman-ruangan.show', $pDibatalkan))
@@ -206,9 +216,117 @@ class AlurSwafotoDanVerifikasiRuanganTest extends TestCase
             ->assertSee('Acara ditunda.');
     }
 
+    public function test_penanda_fase_penggunaan_gerbang_waktu_foto_selesai_dan_label_dipinjam_konsisten(): void
+    {
+        $peminjaman = $this->buatPeminjamanDisetujui($this->labDasar);
+
+        // 1. Sebelum jam mulai: fase terjadwal, langkah 2, kamera terkunci & POST ditolak tanpa menyimpan berkas
+        $this->assertSame('terjadwal', $peminjaman->fasePenggunaan());
+        $this->assertFalse($peminjaman->bisaUnggahSelfieSelesai());
+        $this->assertSame(2, $peminjaman->langkahStepper());
+
+        $this->actingAs($this->mahasiswa)
+            ->get(route('dasbor.mahasiswa.peminjaman-ruangan.show', $peminjaman))
+            ->assertOk()
+            ->assertSee('Dipinjam')
+            ->assertSee('Terjadwal')
+            ->assertSee('Tersedia mulai '.$peminjaman->waktuMulai('Asia/Makassar')->format('d/m/Y H:i').' WITA.')
+            ->assertDontSee('Unggah Swafoto &amp; Selesai Gunakan', false);
+
+        $this->actingAs($this->mahasiswa)
+            ->get(route('dasbor.mahasiswa.peminjaman-ruangan'))
+            ->assertOk()
+            ->assertSee('Dipinjam')
+            ->assertSee('Terjadwal')
+            ->assertDontSee('#seksi-swafoto-selesai', false);
+
+        $jumlahBerkasSebelum = Berkas::count();
+        $this->actingAs($this->mahasiswa)
+            ->post(route('dasbor.mahasiswa.peminjaman-ruangan.selfie-selesai', $peminjaman), [
+                'foto_selfie' => UploadedFile::fake()->image('terlalu-awal.jpg', 640, 480),
+            ])
+            ->assertSessionHasErrors('foto_selfie');
+        $this->assertSame($jumlahBerkasSebelum, Berkas::count());
+
+        // Label Dipinjam konsisten di Admin Sarpras, Kepala Lab, dan Pemantauan (termasuk filter status=dipinjam)
+        $this->actingAs($this->adminFakultas)
+            ->withSession(['peran_aktif' => 'admin_fakultas'])
+            ->get(route('dasbor.admin-fakultas.sarpras'))
+            ->assertOk()
+            ->assertSee('Dipinjam');
+
+        $this->actingAs($this->kalabInformatika)
+            ->withSession(['peran_aktif' => 'dosen'])
+            ->get(route('dasbor.dosen.laboratorium'))
+            ->assertOk()
+            ->assertSee('Dipinjam');
+
+        $this->actingAs($this->adminFakultas)
+            ->withSession(['peran_aktif' => 'admin_fakultas'])
+            ->get(route('dasbor.sarpras.pemantauan', ['status' => 'dipinjam']))
+            ->assertOk()
+            ->assertSee($peminjaman->nomor_peminjaman)
+            ->assertSee('Dipinjam');
+
+        // 2. Di dalam jam penggunaan: fase sedang_digunakan, langkah 2, form & tombol Foto Selesai aktif
+        $this->travelTo($peminjaman->waktuMulai('Asia/Makassar')->addMinutes(15));
+        $this->flushSession();
+        $this->assertSame('sedang_digunakan', $peminjaman->fasePenggunaan());
+        $this->assertTrue($peminjaman->bisaUnggahSelfieSelesai());
+        $this->assertSame(2, $peminjaman->langkahStepper());
+
+        $this->actingAs($this->mahasiswa)
+            ->get(route('dasbor.mahasiswa.peminjaman-ruangan.show', $peminjaman))
+            ->assertOk()
+            ->assertSee('Sedang Digunakan')
+            ->assertSee('Unggah Foto Selesai')
+            ->assertSee('Unggah Swafoto &amp; Selesai Gunakan', false);
+
+        $this->actingAs($this->mahasiswa)
+            ->get(route('dasbor.mahasiswa.peminjaman-ruangan'))
+            ->assertOk()
+            ->assertSee('Sedang Digunakan')
+            ->assertSee('#seksi-swafoto-selesai', false);
+
+        // 3. Melewati jam selesai tanpa foto: fase perlu_foto_selesai, langkah 3, banner dasbor tampil, dan tidak memblokir pengajuan baru
+        $this->travelTo($peminjaman->waktuSelesai('Asia/Makassar')->addMinutes(10));
+        $this->flushSession();
+        $this->assertSame('perlu_foto_selesai', $peminjaman->fasePenggunaan());
+        $this->assertTrue($peminjaman->bisaUnggahSelfieSelesai());
+        $this->assertSame(3, $peminjaman->langkahStepper());
+
+        $this->actingAs($this->mahasiswa)
+            ->get(route('dasbor'))
+            ->assertOk()
+            ->assertSee('Peminjaman Ruangan Perlu Foto Selesai')
+            ->assertSee('#seksi-swafoto-selesai', false);
+
+        $peminjamanBaru = $this->ruanganService->ajukan($this->mahasiswa, [
+            'ruangan_id' => $this->ruangSeminar->id,
+            'tanggal_pinjam' => now('Asia/Makassar')->addDay()->toDateString(),
+            'jam_mulai' => '13:00',
+            'jam_selesai' => '15:00',
+            'keperluan' => 'Pengajuan baru tetap diizinkan tanpa blokir',
+        ]);
+        $this->assertSame(StatusPeminjamanRuangan::Diajukan, $peminjamanBaru->status);
+
+        // 4. Unggah swafoto selesai berhasil -> langkah 4 (Verifikasi)
+        $this->actingAs($this->mahasiswa)
+            ->post(route('dasbor.mahasiswa.peminjaman-ruangan.selfie-selesai', $peminjaman), [
+                'foto_selfie' => UploadedFile::fake()->image('selesai-tepat.jpg', 640, 480),
+            ])
+            ->assertSessionHasNoErrors();
+        $peminjaman->refresh();
+        $this->assertSame(StatusPeminjamanRuangan::MenungguVerifikasiSelesai, $peminjaman->status);
+        $this->assertSame(4, $peminjaman->langkahStepper());
+
+        $this->travelBack();
+    }
+
     public function test_unggah_swafoto_selesai_menyimpan_metadata_lokasi_gps_dan_tampil_di_pemohon_serta_petugas(): void
     {
         $peminjaman = $this->buatPeminjamanDisetujui();
+        $this->travelTo($peminjaman->waktuMulai('Asia/Makassar')->addMinutes(30));
 
         // Pastikan kontrol kamera dan lokasi ringkas di kamera-swafoto hadir di halaman pemohon
         $this->actingAs($this->mahasiswa)
@@ -264,6 +382,7 @@ class AlurSwafotoDanVerifikasiRuanganTest extends TestCase
     public function test_pemohon_dapat_mengganti_dan_membatalkan_swafoto_selesai(): void
     {
         $peminjaman = $this->buatPeminjamanDisetujui();
+        $this->travelTo($peminjaman->waktuMulai('Asia/Makassar')->addMinutes(30));
 
         // 1. Unggah swafoto selesai langsung dari status Disetujui -> MenungguVerifikasiSelesai
         $this->actingAs($this->mahasiswa)
@@ -298,6 +417,7 @@ class AlurSwafotoDanVerifikasiRuanganTest extends TestCase
     public function test_petugas_dapat_menolak_swafoto_selesai_untuk_perbaikan_pemohon(): void
     {
         $peminjaman = $this->buatPeminjamanDisetujui();
+        $this->travelTo($peminjaman->waktuMulai('Asia/Makassar')->addMinutes(30));
 
         $this->actingAs($this->mahasiswa)
             ->post(route('dasbor.mahasiswa.peminjaman-ruangan.selfie-selesai', $peminjaman), [
@@ -358,6 +478,7 @@ class AlurSwafotoDanVerifikasiRuanganTest extends TestCase
     public function test_verifikasi_selesai_oleh_admin_dan_kalab_mengakhiri_peminjaman_dan_mengosongkan_kalender(): void
     {
         $peminjaman = $this->buatPeminjamanDisetujui($this->labDasar);
+        $this->travelTo($peminjaman->waktuMulai('Asia/Makassar')->addMinutes(30));
 
         $this->actingAs($this->mahasiswa)
             ->post(route('dasbor.mahasiswa.peminjaman-ruangan.selfie-selesai', $peminjaman), [
@@ -399,6 +520,7 @@ class AlurSwafotoDanVerifikasiRuanganTest extends TestCase
     public function test_batasan_otorisasi_batal_ganti_swafoto_dan_verifikasi_petugas(): void
     {
         $peminjaman = $this->buatPeminjamanDisetujui($this->labDasar);
+        $this->travelTo($peminjaman->waktuMulai('Asia/Makassar')->addMinutes(30));
 
         $this->actingAs($this->mahasiswa)
             ->post(route('dasbor.mahasiswa.peminjaman-ruangan.selfie-selesai', $peminjaman), [
@@ -445,6 +567,7 @@ class AlurSwafotoDanVerifikasiRuanganTest extends TestCase
     public function test_pembatalan_swafoto_selesai_setelah_penolakan_mereset_penilaian_dan_tampilan_petugas_jelas(): void
     {
         $peminjaman = $this->buatPeminjamanDisetujui();
+        $this->travelTo($peminjaman->waktuMulai('Asia/Makassar')->addMinutes(30));
 
         // Unggah swafoto selesai
         $this->actingAs($this->mahasiswa)

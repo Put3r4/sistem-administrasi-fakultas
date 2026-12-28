@@ -76,8 +76,11 @@
                             'antrean' => 'Antrean Aktif',
                             'Diajukan' => 'Diajukan',
                             'Dalam Verifikasi' => 'Dalam Verifikasi',
+                            'Menunggu TTD Luar' => 'Menunggu TTD Luar',
+                            'Menunggu Konfirmasi Akhir' => 'Konfirmasi Akhir',
                             'Ditolak' => 'Ditolak / Perbaikan',
                             'Diterbitkan' => 'Diterbitkan',
+                            'Selesai' => 'Selesai',
                             'semua' => 'Semua Riwayat',
                         ];
                     @endphp

@@ -47,11 +47,6 @@
     <div id="seksi-penilaian-berkas" class="p-6 rounded-3xl bg-white border border-[#E5E0D8] space-y-4 shadow-xs scroll-mt-24">
         <div class="border-b border-[#E5E0D8] pb-3">
             <h4 class="text-xs font-bold text-[#191919] uppercase tracking-wider">Penilaian Berkas</h4>
-            @unless($bisaNilai)
-                <p class="text-xs text-neutral-500 mt-0.5">
-                    Riwayat penilaian berkas (termasuk yang tidak direvisi dan yang dikembalikan) ditampilkan lengkap di bawah.
-                </p>
-            @endunless
         </div>
 
         @if(session('status_berkas'))
@@ -230,25 +225,36 @@
 
         @if($bisaNilai)
             <div class="pt-3 border-t border-[#E5E0D8] space-y-3">
-                <p class="text-xs text-neutral-600">
-                    @if(! $bisaSetujui)
-                        Catatan: swafoto pemohon wajib ada sebelum verifikasi peminjaman dapat disetujui.
-                    @elseif($adaRevisi)
-                        Terdapat berkas bertanda Perlu Revisi. Gunakan <strong>Kembalikan untuk Revisi</strong> agar pemohon memperbaiki sesuai catatan. Berkas bertanda Tidak direvisi tetap dipakai.
-                    @elseif($jenis === 'inventaris')
-                        <strong>Setujui</strong> akan menandai semua berkas Sesuai dan langsung ke status <strong>Dipinjam</strong>. Atau kembalikan ke pemohon jika ada yang perlu diperbaiki.
-                    @else
-                        <strong>Setujui</strong> akan menandai semua berkas Sesuai sekaligus. Atau kembalikan ke pemohon jika ada yang perlu diperbaiki.
-                    @endif
-                </p>
+                @if(! $bisaSetujui || $adaRevisi)
+                    <p class="text-xs text-neutral-600">
+                        @if(! $bisaSetujui)
+                            Catatan: swafoto pemohon wajib ada sebelum verifikasi peminjaman dapat disetujui.
+                        @else
+                            Terdapat berkas bertanda Perlu Revisi. Gunakan <strong>Kembalikan untuk Revisi</strong> agar pemohon memperbaiki sesuai catatan. Berkas bertanda Tidak direvisi tetap dipakai.
+                        @endif
+                    </p>
+                @endif
 
                 <div class="flex flex-wrap items-center gap-2">
+                    @php
+                        $jamSelesaiOverrideAwal = $jenis === 'ruangan'
+                            ? (string) old('jam_selesai_override', substr((string) ($peminjaman->jam_selesai ?? ''), 0, 5))
+                            : '';
+                    @endphp
                     <div x-data="{
                         buka: false,
-                        jamSelesaiOverride: '{{ $jenis === 'ruangan' ? substr((string) ($peminjaman->jam_selesai ?? ''), 0, 5) : '' }}',
+                        jamSelesaiOverride: @js($jamSelesaiOverrideAwal),
                         lewatiBatasJam: false,
+                        formatJam(nilai) {
+                            const digit = String(nilai).replace(/\D/g, '').slice(0, 4);
+                            return digit.length <= 2 ? digit : digit.slice(0, 2) + ':' + digit.slice(2);
+                        },
                         get melewati1800() {
-                            return this.jamSelesaiOverride && this.jamSelesaiOverride > '18:00';
+                            return /^([01]\d|2[0-3]):[0-5]\d$/.test(this.jamSelesaiOverride) && this.jamSelesaiOverride > '18:00';
+                        },
+                        tutupModal() {
+                            this.$refs.jamSelesaiOverrideInput?._flatpickr?.close();
+                            this.buka = false;
                         }
                     }">
                         <button
@@ -314,14 +320,36 @@
                                     @else
                                         <div class="space-y-3 text-xs">
                                             <div>
-                                                <label class="block font-semibold text-carbon-body mb-1">Penyesuaian Jam Selesai (Opsional, Khusus Validator)</label>
-                                                <input
-                                                    type="time"
-                                                    name="jam_selesai_override"
-                                                    x-model="jamSelesaiOverride"
-                                                    class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-warm bg-surface text-xs font-mono text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
-                                                >
-                                                <p class="text-[11px] text-carbon-muted mt-1">Batas normal ruangan sampai 18:00 WITA. Validator dapat memperpanjang melewati 18:00 dengan konfirmasi peringatan.</p>
+                                                <label for="jam-selesai-override-{{ $peminjaman->id }}" class="block font-semibold text-carbon-body mb-1">Penyesuaian Jam Selesai (Opsional, Khusus Validator)</label>
+                                                <div class="relative">
+                                                    <input
+                                                        id="jam-selesai-override-{{ $peminjaman->id }}"
+                                                        type="text"
+                                                        name="jam_selesai_override"
+                                                        x-ref="jamSelesaiOverrideInput"
+                                                        value="{{ $jamSelesaiOverrideAwal }}"
+                                                        autocomplete="off"
+                                                        inputmode="numeric"
+                                                        maxlength="5"
+                                                        placeholder="HH:MM"
+                                                        pattern="([01]\d|2[0-3]):[0-5]\d"
+                                                        :value="jamSelesaiOverride"
+                                                        x-init="window.initTimePicker && window.initTimePicker($el, {
+                                                            ...(jamSelesaiOverride ? { defaultDate: jamSelesaiOverride } : {}),
+                                                            onValueUpdate: (_d, str) => { jamSelesaiOverride = str; },
+                                                            onChange: (_d, str) => { jamSelesaiOverride = str; }
+                                                        })"
+                                                        @input="jamSelesaiOverride = formatJam($event.target.value); $event.target.value = jamSelesaiOverride"
+                                                        @change="jamSelesaiOverride = $event.target.value"
+                                                        class="w-full min-h-[40px] px-3 py-2 pr-10 rounded-xl border border-slate-warm bg-surface text-xs font-mono tabular-nums text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
+                                                    >
+                                                    <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-carbon-muted">
+                                                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                                        </svg>
+                                                    </div>
+                                                </div>
+                                                <p class="text-[11px] text-carbon-muted mt-1">Format 24 jam (HH:MM). Batas normal ruangan sampai 18:00 WITA. Validator dapat memperpanjang melewati 18:00 dengan konfirmasi peringatan.</p>
                                             </div>
                                             <div x-show="melewati1800" x-cloak class="p-3 rounded-xl bg-status-warning-bg border border-status-warning-border text-status-warning space-y-2">
                                                 <p class="font-bold">Peringatan: Di luar batas waktu yang disarankan (melewati pukul 18.00 WITA).</p>
@@ -337,7 +365,7 @@
                                         </div>
                                     @endif
                                     <div class="flex justify-end gap-2 pt-2 border-t border-slate-subtle">
-                                        <button type="button" @click="buka = false" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-slate-warm text-xs font-semibold text-carbon hover:bg-carrara">Tidak</button>
+                                        <button type="button" @click="tutupModal()" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-slate-warm text-xs font-semibold text-carbon hover:bg-carrara">Tidak</button>
                                         <button type="submit" :disabled="melewati1800 && !lewatiBatasJam" class="min-h-[40px] px-5 py-1.5 rounded-xl bg-status-success text-surface text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed">Ya, Setujui</button>
                                     </div>
                                 </form>
@@ -350,22 +378,31 @@
                             Kembalikan untuk Revisi
                         </button>
                         <div x-show="buka" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
-                            <div class="bg-white rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
-                                <h3 class="text-sm font-bold text-[#191919]">Konfirmasi Kembalikan untuk Revisi</h3>
-                                <p class="text-xs text-neutral-600">
-                                    Kembalikan permohonan {{ $peminjaman->nomor_peminjaman }} ke pemohon?
-                                    @if($slots !== [])
-                                        Wajib menandai minimal satu berkas sebagai Revisi Berkas. Berkas lain otomatis ditandai Tidak direvisi dan tetap dipakai.
+                            <div class="bg-surface rounded-2xl border border-slate-warm p-6 max-w-md w-full shadow-xl space-y-4">
+                                <h3 class="text-sm font-bold text-carbon">Konfirmasi Kembalikan untuk Revisi</h3>
+                                <p class="text-xs text-carbon-body">
+                                    Kembalikan permohonan {{ $peminjaman->nomor_peminjaman }} ke pemohon untuk revisi?
+                                    @if($adaRevisi)
+                                        Catatan berkas bertanda Revisi Berkas akan dirangkum otomatis bila kolom di bawah dikosongkan. Berkas lain otomatis ditandai Tidak direvisi dan tetap dipakai.
+                                    @elseif($slots !== [])
+                                        Tidak ada berkas yang ditandai Revisi Berkas. Isi catatan perbaikan untuk pemohon (wajib); seluruh berkas terunggah otomatis ditandai Tidak direvisi dan tetap dipakai.
                                     @else
-                                        Isi catatan perbaikan untuk pemohon (wajib karena tidak ada berkas terunggah).
+                                        Isi catatan perbaikan untuk pemohon (wajib).
                                     @endif
                                 </p>
                                 <form method="POST" action="{{ $ruteTolak }}" class="space-y-3">
                                     @csrf
-                                    <textarea name="alasan_penolakan" rows="3" @if($slots === []) required minlength="5" @endif class="w-full p-2.5 rounded-xl border border-[#C9C5BE] text-xs" placeholder="Catatan perbaikan untuk pemohon..."></textarea>
+                                    <textarea
+                                        name="alasan_penolakan"
+                                        rows="3"
+                                        maxlength="500"
+                                        @if(! $adaRevisi) required minlength="5" @endif
+                                        class="w-full p-2.5 rounded-xl border border-slate-warm bg-surface text-xs text-carbon focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-milano"
+                                        placeholder="{{ $adaRevisi ? 'Opsional — catatan per berkas digabung otomatis jika dikosongkan.' : 'Jelaskan bagian yang perlu diperbaiki pemohon (minimal 5 karakter)...' }}"
+                                    ></textarea>
                                     <div class="flex justify-end gap-2">
-                                        <button type="button" @click="buka = false" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-[#C9C5BE] text-xs font-semibold">Tidak</button>
-                                        <button type="submit" class="min-h-[40px] px-5 py-1.5 rounded-xl bg-[#BB080B] text-white text-xs font-bold">Ya</button>
+                                        <button type="button" @click="buka = false" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-slate-warm text-xs font-semibold text-carbon-body hover:bg-carrara">Tidak</button>
+                                        <button type="submit" class="min-h-[40px] px-5 py-1.5 rounded-xl bg-milano hover:bg-milano-hover text-surface text-xs font-bold">Ya</button>
                                     </div>
                                 </form>
                             </div>

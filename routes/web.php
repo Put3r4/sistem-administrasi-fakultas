@@ -487,6 +487,7 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::get('/dasbor/mahasiswa/pengajuan/{pengajuan}', [PengajuanMahasiswaController::class, 'show'])->name('dasbor.mahasiswa.pengajuan.show');
     Route::post('/dasbor/mahasiswa/pengajuan/{pengajuan}/batalkan', [PengajuanMahasiswaController::class, 'batalkan'])->name('dasbor.mahasiswa.pengajuan.batalkan');
     Route::post('/dasbor/mahasiswa/pengajuan/{pengajuan}/kirim-revisi', [PengajuanMahasiswaController::class, 'kirimRevisi'])->name('dasbor.mahasiswa.pengajuan.kirim-revisi');
+    Route::post('/dasbor/mahasiswa/pengajuan/{pengajuan}/kirim-persetujuan', [PengajuanMahasiswaController::class, 'kirimPersetujuan'])->name('dasbor.mahasiswa.pengajuan.kirim-persetujuan');
     Route::post('/dasbor/mahasiswa/pengajuan/{pengajuan}/ajukan-ulang', [PengajuanMahasiswaController::class, 'ajukanUlang'])->name('dasbor.mahasiswa.pengajuan.ajukan-ulang');
 
     Route::get('/dasbor/mahasiswa/dokumen', [DokumenController::class, 'indexMahasiswa'])->name('dasbor.mahasiswa.dokumen');
@@ -554,6 +555,7 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::get('/dasbor/dosen/pengajuan/{pengajuan}', [PengajuanMahasiswaController::class, 'show'])->name('dasbor.dosen.pengajuan.show');
     Route::post('/dasbor/dosen/pengajuan/{pengajuan}/batalkan', [PengajuanMahasiswaController::class, 'batalkan'])->name('dasbor.dosen.pengajuan.batalkan');
     Route::post('/dasbor/dosen/pengajuan/{pengajuan}/kirim-revisi', [PengajuanMahasiswaController::class, 'kirimRevisi'])->name('dasbor.dosen.pengajuan.kirim-revisi');
+    Route::post('/dasbor/dosen/pengajuan/{pengajuan}/kirim-persetujuan', [PengajuanMahasiswaController::class, 'kirimPersetujuan'])->name('dasbor.dosen.pengajuan.kirim-persetujuan');
     Route::post('/dasbor/dosen/pengajuan/{pengajuan}/ajukan-ulang', [PengajuanMahasiswaController::class, 'ajukanUlang'])->name('dasbor.dosen.pengajuan.ajukan-ulang');
 
     Route::get('/dasbor/dosen/tugas-jabatan', [TugasJabatanDosenController::class, 'index'])->name('dasbor.dosen.tugas-jabatan');
@@ -563,6 +565,8 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::post('/dasbor/dosen/tugas/pa/yudisium/{pengajuan}/form-06', [TugasJabatanDosenController::class, 'verifikasiForm06'])->name('dasbor.dosen.tugas.pa.form06');
     Route::post('/dasbor/dosen/tugas/pengajuan/{pengajuan}/remedial/sahkan', [TugasJabatanDosenController::class, 'sahkanRemedial'])->name('dasbor.dosen.tugas.remedial.sahkan');
     Route::post('/dasbor/dosen/tugas/pengajuan/{pengajuan}/remedial/cabut', [TugasJabatanDosenController::class, 'cabutRemedial'])->name('dasbor.dosen.tugas.remedial.cabut');
+    Route::post('/dasbor/dosen/tugas/pengajuan/{pengajuan}/ttd-luar/sahkan-pa', [TugasJabatanDosenController::class, 'sahkanPaTtdLuar'])->name('dasbor.dosen.tugas.ttd-luar.sahkan-pa');
+    Route::post('/dasbor/dosen/tugas/pengajuan/{pengajuan}/ttd-luar/sahkan-kaprodi', [TugasJabatanDosenController::class, 'sahkanKaprodiTtdLuar'])->name('dasbor.dosen.tugas.ttd-luar.sahkan-kaprodi');
     Route::get('/dasbor/dosen/tugas/yudisium', [YudisiumVerifikasiController::class, 'daftar'])->name('dasbor.dosen.tugas.yudisium');
     Route::get('/dasbor/dosen/tugas/yudisium/{pengajuan}', [YudisiumVerifikasiController::class, 'tunjukkan'])->name('dasbor.dosen.tugas.yudisium.verifikasi');
     Route::post('/dasbor/dosen/tugas/yudisium/{pengajuan}/berkas/nilai', [YudisiumVerifikasiController::class, 'nilai'])->name('dasbor.dosen.tugas.yudisium.nilai');
@@ -636,6 +640,10 @@ Route::middleware(['auth', 'akun.aktif'])->group(function () {
     Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/yudisium/kembalikan-kaprodi', [AntreanVerifikasiController::class, 'kembalikanYudisiumKeKaprodi'])->name('dasbor.admin-fakultas.antrean.yudisium-kembalikan-kaprodi');
     Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/remedial/sahkan', [AntreanVerifikasiController::class, 'sahkanRemedial'])->name('dasbor.admin-fakultas.antrean.remedial-sahkan');
     Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/remedial/cabut', [AntreanVerifikasiController::class, 'cabutRemedial'])->name('dasbor.admin-fakultas.antrean.remedial-cabut');
+    Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/ttd-luar/sahkan-pa', [AntreanVerifikasiController::class, 'sahkanPaTtdLuar'])->name('dasbor.admin-fakultas.antrean.ttd-luar.sahkan-pa');
+    Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/ttd-luar/sahkan-kaprodi', [AntreanVerifikasiController::class, 'sahkanKaprodiTtdLuar'])->name('dasbor.admin-fakultas.antrean.ttd-luar.sahkan-kaprodi');
+    Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/ttd-luar/unggah-ulang-scan', [AntreanVerifikasiController::class, 'mintaUnggahUlangScan'])->name('dasbor.admin-fakultas.antrean.ttd-luar.unggah-ulang-scan');
+    Route::post('/dasbor/admin-fakultas/antrean/{pengajuan}/ttd-luar/konfirmasi-selesai', [AntreanVerifikasiController::class, 'konfirmasiSelesaiTtdLuar'])->name('dasbor.admin-fakultas.antrean.ttd-luar.konfirmasi-selesai');
 
     Route::get('/dasbor/admin-fakultas/dokumen-terbit', [DokumenController::class, 'indexAdmin'])->name('dasbor.admin-fakultas.dokumen-terbit');
 

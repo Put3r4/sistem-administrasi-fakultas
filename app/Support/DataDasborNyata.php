@@ -9,7 +9,6 @@ use App\Enums\StatusDokumen;
 use App\Enums\StatusPeminjamanInventaris;
 use App\Enums\StatusPeminjamanRuangan;
 use App\Enums\StatusPengajuan;
-use App\Enums\StatusPersyaratan;
 use App\Enums\StatusRelasi;
 use App\Enums\TahapYudisium;
 use App\Models\Dokumen;
@@ -26,6 +25,7 @@ use App\Models\Prodi;
 use App\Models\RelasiAkademik;
 use App\Models\Ruangan;
 use App\Models\User;
+use App\Services\PembayaranLayananService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
 
@@ -46,12 +46,7 @@ class DataDasborNyata
             StatusPengajuan::Selesai,
         ])->count();
 
-        $pembayaranMenunggu = Pengajuan::query()
-            ->bukanDrafAtauDibatalkan()
-            ->whereHas('statusPersyaratan', function ($sp) {
-                $sp->where('status', StatusPersyaratan::Menunggu->value)
-                    ->whereHas('persyaratan', fn ($p) => $p->where('kode_slot', 'like', '%bayar%'));
-            })->count();
+        $pembayaranMenunggu = app(PembayaranLayananService::class)->hitungMenungguVerifikasi();
 
         $terlambat = PeminjamanInventaris::query()
             ->where('status', StatusPeminjamanInventaris::Terlambat->value)

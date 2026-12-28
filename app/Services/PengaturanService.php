@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\PengaturanSistem;
+use App\Models\Prodi;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 
@@ -48,6 +50,9 @@ class PengaturanService
         'remedial_rekening_bank' => 'Bank Mandiri',
         'remedial_rekening_nomor' => '161-00-0766375-5',
         'remedial_rekening_atas_nama' => 'Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa',
+        'ttd_luar_sla_hari' => '30',
+        'retensi_berkas_kedaluwarsa_hari' => '30',
+        'retensi_draf_hari' => '30',
     ];
 
     /**
@@ -340,6 +345,64 @@ class PengaturanService
     }
 
     /**
+     * Kunci pengaturan biaya cuti akademik untuk satu program studi.
+     */
+    public function kunciBiayaCutiProdi(int $prodiId): string
+    {
+        return "cuti_biaya_prodi_{$prodiId}";
+    }
+
+    /**
+     * Ambil nominal biaya registrasi cuti akademik per semester untuk program studi tertentu
+     * (jatuh ke tarif bawaan fakultas bila prodi belum disetel khusus).
+     */
+    public function biayaCutiUntukProdi(?int $prodiId): int
+    {
+        if ($prodiId !== null && $prodiId > 0) {
+            $nilaiMentah = $this->get($this->kunciBiayaCutiProdi($prodiId), '');
+            $nilai = (int) preg_replace('/\D/', '', (string) $nilaiMentah);
+            if ($nilai > 0) {
+                return $nilai;
+            }
+        }
+
+        return $this->biayaCuti();
+    }
+
+    /**
+     * Daftar konfigurasi tarif biaya cuti akademik per program studi (per semester).
+     *
+     * @param  Collection<int, Prodi>|null  $daftarProdi
+     * @return array<string, array{prodi_id: int, kode: string, nama: string, nominal: int, kustom: bool}>
+     */
+    public function daftarBiayaCutiPerProdi(?Collection $daftarProdi = null): array
+    {
+        $prodiList = $daftarProdi ?? (
+            Schema::hasTable('prodi')
+                ? Prodi::query()->orderBy('nama')->get(['id', 'kode', 'nama'])
+                : collect()
+        );
+
+        $defaultBiaya = $this->biayaCuti();
+        $hasil = [];
+
+        foreach ($prodiList as $prodi) {
+            $nilaiMentah = $this->get($this->kunciBiayaCutiProdi((int) $prodi->id), '');
+            $nilaiKustom = (int) preg_replace('/\D/', '', (string) $nilaiMentah);
+
+            $hasil[(string) $prodi->id] = [
+                'prodi_id' => (int) $prodi->id,
+                'kode' => (string) ($prodi->kode ?? ''),
+                'nama' => (string) $prodi->nama,
+                'nominal' => $nilaiKustom > 0 ? $nilaiKustom : $defaultBiaya,
+                'kustom' => $nilaiKustom > 0,
+            ];
+        }
+
+        return $hasil;
+    }
+
+    /**
      * Ambil nominal default tagihan skripsi dalam Rupiah (default Rp 500.000).
      */
     public function biayaSkripsiDefault(): int
@@ -419,12 +482,14 @@ class PengaturanService
         $rekYudisium = $this->rekeningYudisium();
         $rekRemedial = $this->rekeningRemedial();
         $rekSkripsi = $this->rekeningFakultas();
+        $cutiPerProdi = $this->daftarBiayaCutiPerProdi();
 
         return [
             'cuti' => [
                 'label' => 'Cuti Akademik',
-                'satuan' => 'per semester',
+                'satuan' => 'per semester (per prodi)',
                 'nominal' => $this->biayaCuti(),
+                'per_prodi' => $cutiPerProdi,
                 'nama_bank' => $rekCuti['nama_bank'],
                 'nomor_rekening' => $rekCuti['nomor_rekening'],
                 'atas_nama_rekening' => $rekCuti['atas_nama_rekening'],
@@ -521,6 +586,36 @@ class PengaturanService
         $keterangan = trim((string) $this->get('yudisium_keterangan_pembayaran', static::$defaultValues['yudisium_keterangan_pembayaran']));
 
         return $keterangan !== '' ? $keterangan : static::$defaultValues['yudisium_keterangan_pembayaran'];
+    }
+
+    /**
+     * Ambil batas waktu (SLA) pengembalian scan persetujuan pihak luar dalam hari kalender (default 30 hari).
+     */
+    public function slaTtdLuarHari(): int
+    {
+        $nilai = (int) $this->get('ttd_luar_sla_hari', static::$defaultValues['ttd_luar_sla_hari']);
+
+        return max(1, min(365, $nilai > 0 ? $nilai : 30));
+    }
+
+    /**
+     * Ambil masa tenggang retensi berkas fisik pengajuan/dokumen dibatalkan dalam hari kalender (default 30 hari).
+     */
+    public function retensiBerkasKedaluwarsaHari(): int
+    {
+        $nilai = (int) $this->get('retensi_berkas_kedaluwarsa_hari', static::$defaultValues['retensi_berkas_kedaluwarsa_hari']);
+
+        return max(1, min(365, $nilai > 0 ? $nilai : 30));
+    }
+
+    /**
+     * Ambil batas usia draf pengajuan terbengkalai sebelum dihapus penuh dari database dan storage (default 30 hari).
+     */
+    public function retensiDrafHari(): int
+    {
+        $nilai = (int) $this->get('retensi_draf_hari', static::$defaultValues['retensi_draf_hari']);
+
+        return max(1, min(365, $nilai > 0 ? $nilai : 30));
     }
 
     /**

@@ -177,7 +177,17 @@ class BerkasController extends Controller
                 ]);
             }
 
-            if ($pengajuan->dokumenSah()->exists()) {
+            if ($persyaratan->adalahPascaPersetujuan()) {
+                if ($pengajuan->status !== StatusPengajuan::MenungguTtdLuar) {
+                    throw ValidationException::withMessages([
+                        'berkas' => 'Berkas hasil pindaian persetujuan hanya dapat diunggah setelah Lembar Persetujuan ber-TTD Dekan diterbitkan (status Menunggu TTD Luar).',
+                    ]);
+                }
+
+                return $pengajuan;
+            }
+
+            if ($pengajuan->dokumenTerbitAktif()->exists()) {
                 throw ValidationException::withMessages([
                     'berkas' => 'Berkas tidak dapat diubah karena dokumen resmi sudah diterbitkan.',
                 ]);

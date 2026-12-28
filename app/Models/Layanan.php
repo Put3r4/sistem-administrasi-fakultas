@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\KodeSurat;
 use App\Enums\ModePenandatanganan;
+use App\Enums\TahapUnggahPersyaratan;
 use Database\Factories\LayananFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -87,6 +88,23 @@ class Layanan extends Model
     public function persyaratan(): HasMany
     {
         return $this->hasMany(PersyaratanLayanan::class, 'layanan_id')->orderBy('urutan');
+    }
+
+    /**
+     * Periksa apakah layanan ini memakai alur 2-tahap (TTD Dekan lalu unggah scan TTD/paraf luar).
+     */
+    public function butuhTtdLuarPascaDekan(): bool
+    {
+        if ($this->relationLoaded('persyaratan')) {
+            return $this->persyaratan->contains(
+                static fn (PersyaratanLayanan $syarat): bool => $syarat->is_active !== false && $syarat->adalahPascaPersetujuan()
+            );
+        }
+
+        return $this->persyaratan()
+            ->where('is_active', true)
+            ->where('tahap_unggah', TahapUnggahPersyaratan::PascaPersetujuan->value)
+            ->exists();
     }
 
     public function langkah(): HasMany

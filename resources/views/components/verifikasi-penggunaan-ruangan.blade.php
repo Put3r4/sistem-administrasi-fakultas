@@ -48,18 +48,7 @@
         }"
     >
         <div class="border-b border-[#E5E0D8] pb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-                <h4 class="text-xs font-bold text-[#191919] uppercase tracking-wider">Verifikasi Penggunaan &amp; Swafoto Ruangan</h4>
-                <p class="text-xs text-neutral-500 mt-0.5">
-                    @if($status === StatusPeminjamanRuangan::MenungguVerifikasiSelesai)
-                        Pemohon telah mengunggah swafoto selesai penggunaan. Periksa bukti foto serta kondisi ruangan, lalu sahkan penyelesaian atau tolak foto untuk perbaikan.
-                    @elseif($revisiSelesai)
-                        Swafoto selesai penggunaan sebelumnya ditolak. Menunggu pemohon mengunggah ulang swafoto selesai di lokasi ruangan.
-                    @else
-                        Permohonan telah disetujui dan disposisi terbit. Menunggu pemohon mengunggah swafoto selesai penggunaan setelah kegiatan berakhir.
-                    @endif
-                </p>
-            </div>
+            <h4 class="text-xs font-bold text-[#191919] uppercase tracking-wider">Verifikasi Penggunaan &amp; Swafoto Ruangan</h4>
             <x-lencana-status :status="$peminjaman->status" />
         </div>
 

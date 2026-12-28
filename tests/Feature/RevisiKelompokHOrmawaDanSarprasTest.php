@@ -352,6 +352,50 @@ class RevisiKelompokHOrmawaDanSarprasTest extends TestCase
         $this->assertStringContainsString('Di luar batas waktu yang disarankan', (string) $peminjamanNormal->catatan_lewati_batas);
     }
 
+    public function test_penyesuaian_jam_selesai_persetujuan_ruangan_memakai_flatpickr_24_jam(): void
+    {
+        Notification::fake();
+        $service = app(PeminjamanRuanganService::class);
+        $besok = now('Asia/Makassar')->addDay()->toDateString();
+
+        $peminjaman = $service->ajukan($this->mahasiswa, [
+            'ruangan_id' => $this->ruangan->id,
+            'tanggal_pinjam' => $besok,
+            'jam_mulai' => '09:00',
+            'jam_selesai' => '15:00',
+            'keperluan' => 'Uji Input Jam 24 Jam Flatpickr',
+        ]);
+
+        // 1. Kartu Konfirmasi Persetujuan Ruangan di halaman detail pemantauan (x-putusan-peminjaman)
+        $this->actingAs($this->adminFakultas)
+            ->get(route('dasbor.sarpras.pemantauan.ruangan', $peminjaman))
+            ->assertOk()
+            ->assertSee('Konfirmasi Persetujuan Ruangan', false)
+            ->assertSee('Penyesuaian Jam Selesai (Opsional, Khusus Validator)', false)
+            ->assertSee('name="jam_selesai_override"', false)
+            ->assertSee('window.initTimePicker', false)
+            ->assertSee('placeholder="HH:MM"', false)
+            ->assertDontSee('type="time"', false);
+
+        // 2. Modal Konfirmasi Persetujuan Ruangan di antrean Sarpras Admin Fakultas
+        $this->actingAs($this->adminFakultas)
+            ->get(route('dasbor.admin-fakultas.sarpras'))
+            ->assertOk()
+            ->assertSee('name="jam_selesai_override"', false)
+            ->assertSee('initJamSelesaiPicker($el)', false)
+            ->assertSee('placeholder="HH:MM"', false)
+            ->assertDontSee('type="time"', false);
+
+        // 3. Modal Konfirmasi Persetujuan Ruangan di Ruang Kerja Kepala Laboratorium
+        $this->actingAs($this->kalab)
+            ->get(route('dasbor.dosen.laboratorium'))
+            ->assertOk()
+            ->assertSee('name="jam_selesai_override"', false)
+            ->assertSee('initJamSelesaiPicker($el)', false)
+            ->assertSee('placeholder="HH:MM"', false)
+            ->assertDontSee('type="time"', false);
+    }
+
     public function test_h6_peminjaman_inventaris_pengembalian_hari_yang_sama_berhasil(): void
     {
         Notification::fake();
@@ -511,7 +555,9 @@ class RevisiKelompokHOrmawaDanSarprasTest extends TestCase
 
         $fotoSelesai = UploadedFile::fake()->image('selesai_ruang.jpg', 400, 400);
         $berkasSelesai = $berkasService->simpanSelfie($fotoSelesai, $this->mahasiswa);
+        $this->travelTo($peminjaman->waktuMulai('Asia/Makassar')->addMinutes(15));
         $peminjaman = $ruanganService->selesaiGunakanRuangan($peminjaman, $this->mahasiswa, $berkasSelesai);
+        $this->travelBack();
 
         // Isi cache lencana admin sebelum verifikasi selesai (harus >= 1)
         $menuSebelum = LencanaMenu::sisipkan([

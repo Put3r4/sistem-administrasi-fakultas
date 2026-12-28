@@ -38,12 +38,52 @@
             catatanSetujuiKeluar: '',
             jamSelesaiOverride: '',
             lewatiBatasJamOverride: false,
+            jamSelesaiPicker: null,
             alasanTolak: '',
             alasanBatalkan: '',
             catatanSerahTerima: '',
             catatanKembali: '',
             laporanKembaliItems: [],
 
+            formatJam(nilai) {
+                const digit = String(nilai).replace(/\D/g, '').slice(0, 4);
+                return digit.length <= 2 ? digit : digit.slice(0, 2) + ':' + digit.slice(2);
+            },
+            get melewatiBatasJam1800() {
+                return /^([01]\d|2[0-3]):[0-5]\d$/.test(this.jamSelesaiOverride) && this.jamSelesaiOverride > '18:00';
+            },
+            initJamSelesaiPicker(el) {
+                if (this.jamSelesaiPicker) {
+                    this.jamSelesaiPicker.destroy();
+                    this.jamSelesaiPicker = null;
+                }
+                if (!window.initTimePicker) {
+                    return;
+                }
+                this.jamSelesaiPicker = window.initTimePicker(el, {
+                    ...(this.jamSelesaiOverride ? { defaultDate: this.jamSelesaiOverride } : {}),
+                    onValueUpdate: (_d, str) => {
+                        this.jamSelesaiOverride = str;
+                    },
+                    onChange: (_d, str) => {
+                        this.jamSelesaiOverride = str;
+                    },
+                });
+            },
+            sinkronJamSelesaiPicker() {
+                if (!this.jamSelesaiPicker) {
+                    return;
+                }
+                if (this.jamSelesaiOverride) {
+                    this.jamSelesaiPicker.setDate(this.jamSelesaiOverride, false, 'H:i');
+                } else {
+                    this.jamSelesaiPicker.clear(false);
+                }
+            },
+            tutupSetujui() {
+                this.jamSelesaiPicker?.close();
+                this.modalSetujui = false;
+            },
             bukaSetujui(url, pesan, jenis = 'ruangan', item = null) {
                 this.urlSetujui = url;
                 this.pesanSetujui = pesan;
@@ -51,6 +91,10 @@
                 this.catatanSetujuiKeluar = '';
                 this.jamSelesaiOverride = (jenis === 'ruangan' && item && item.jam_selesai) ? String(item.jam_selesai).slice(0, 5) : '';
                 this.lewatiBatasJamOverride = false;
+                if (jenis !== 'ruangan' && this.jamSelesaiPicker) {
+                    this.jamSelesaiPicker.destroy();
+                    this.jamSelesaiPicker = null;
+                }
                 this.inspeksiKeluarItems = (jenis === 'inventaris' && item && item.details)
                     ? item.details.map(d => ({
                         detail_id: d.id,
@@ -66,6 +110,9 @@
                     }))
                     : [];
                 this.modalSetujui = true;
+                if (jenis === 'ruangan') {
+                    this.$nextTick(() => this.sinkronJamSelesaiPicker());
+                }
             },
             bukaTolak(item, tipe) {
                 this.targetItem = item;
@@ -99,6 +146,18 @@
                     kelengkapan: (d.kelengkapan || []).map(k => ({ id: k.id, nama: k.nama, jumlah: k.jumlah, kondisi: 'kembali' }))
                 }));
                 this.modalKembali = true;
+            },
+            validKembali() {
+                const barangValid = this.laporanKembaliItems.every(i => {
+                    const layak = Number(i.layak || 0);
+                    const rusak = Number(i.rusak || 0);
+                    const hilang = Number(i.hilang || 0);
+                    return layak >= 0 && rusak >= 0 && hilang >= 0
+                        && (layak + rusak + hilang) === Number(i.jumlah_pinjam)
+                        && ((rusak + hilang) === 0 || String(i.catatan || '').trim().length > 0);
+                });
+                const adaKelengkapanBermasalah = this.laporanKembaliItems.some(i => (i.kelengkapan || []).some(k => k.kondisi !== 'kembali'));
+                return barangValid && (!adaKelengkapanBermasalah || String(this.catatanKembali || '').trim().length > 0);
             }
         }"
     >
@@ -597,104 +656,22 @@
                     :action="'{{ url('/dasbor/admin-fakultas/sarpras/inventaris') }}/' + (targetItem ? targetItem.id : '') + '/pengembalian'" 
                     method="POST" 
                     class="space-y-4"
-                    @submit.prevent="konfirmasiKembali ? $el.submit() : (konfirmasiKembali = true)"
+                    @submit.prevent="konfirmasiKembali ? $el.submit() : (validKembali() && (konfirmasiKembali = true))"
                 >
                     @csrf
                     <x-bukti-swafoto-inventaris kunci="selesai" />
 
-                    <div class="space-y-3 max-h-64 overflow-y-auto pr-1">
-                        <template x-for="(item, idx) in laporanKembaliItems" :key="item.detail_id">
-                            <div class="p-3.5 rounded-2xl bg-[#F0EDE8]/50 border border-[#E5E0D8] space-y-2 text-xs">
-                                <div class="flex justify-between font-bold text-[#191919]">
-                                    <span x-text="item.nama"></span>
-                                    <span class="font-mono text-neutral-600">Dipinjam: <span x-text="item.jumlah_pinjam"></span> unit</span>
-                                </div>
-                                <input type="hidden" :name="'items[' + idx + '][detail_id]'" :value="item.detail_id">
-                                
-                                <div class="grid grid-cols-3 gap-2">
-                                    <div>
-                                        <label class="block text-[11px] text-green-700 font-semibold mb-0.5">Layak</label>
-                                        <input 
-                                            type="number" 
-                                            min="0" 
-                                            :max="item.jumlah_pinjam" 
-                                            :name="'items[' + idx + '][layak]'" 
-                                            x-model.number="item.layak" 
-                                            class="w-full min-h-[40px] p-2 text-xs font-mono rounded-lg border border-[#C9C5BE] outline-none focus:border-[#BB080B]"
-                                        >
-                                    </div>
-                                    <div>
-                                        <label class="block text-[11px] text-amber-700 font-semibold mb-0.5">Rusak</label>
-                                        <input 
-                                            type="number" 
-                                            min="0" 
-                                            :max="item.jumlah_pinjam" 
-                                            :name="'items[' + idx + '][rusak]'" 
-                                            x-model.number="item.rusak" 
-                                            class="w-full min-h-[40px] p-2 text-xs font-mono rounded-lg border border-[#C9C5BE] outline-none focus:border-[#BB080B]"
-                                        >
-                                    </div>
-                                    <div>
-                                        <label class="block text-[11px] text-red-700 font-semibold mb-0.5">Hilang</label>
-                                        <input 
-                                            type="number" 
-                                            min="0" 
-                                            :max="item.jumlah_pinjam" 
-                                            :name="'items[' + idx + '][hilang]'" 
-                                            x-model.number="item.hilang" 
-                                            class="w-full min-h-[40px] p-2 text-xs font-mono rounded-lg border border-[#C9C5BE] outline-none focus:border-[#BB080B]"
-                                        >
-                                    </div>
-                                </div>
-
-                                <div x-show="(item.rusak > 0 || item.hilang > 0)">
-                                    <label class="block text-[11px] text-[#BB080B] font-semibold mb-0.5">Catatan Kerusakan/Kehilangan <span class="text-red-600">*</span></label>
-                                    <input 
-                                        type="text" 
-                                        :name="'items[' + idx + '][catatan]'" 
-                                        x-model="item.catatan" 
-                                        placeholder="Kondisi kerusakan..."
-                                        class="w-full min-h-[40px] p-2 text-xs rounded-lg border border-red-300 outline-none focus:border-[#BB080B]"
-                                    >
-                                </div>
-
-                                <div x-show="(item.layak + item.rusak + item.hilang) !== item.jumlah_pinjam" class="text-[11px] text-[#BB080B] font-semibold">
-                                    ⚠️ Total (<span x-text="item.layak + item.rusak + item.hilang"></span>) belum sama dengan dipinjam (<span x-text="item.jumlah_pinjam"></span>)
-                                </div>
-
-                                <div x-show="item.kelengkapan.length" class="pt-2 border-t border-[#E5E0D8] space-y-1.5">
-                                    <span class="block text-[11px] font-semibold text-neutral-700">Kelengkapan (catatan kondisi, tidak mengubah stok)</span>
-                                    <template x-for="k in item.kelengkapan" :key="k.id">
-                                        <div class="flex items-center justify-between gap-2">
-                                            <span class="text-[11px] text-[#191919]" x-text="k.nama + ' x' + k.jumlah"></span>
-                                            <select :name="'kelengkapan[' + k.id + ']'" x-model="k.kondisi" class="min-h-[36px] px-2 text-[11px] rounded-lg border border-[#C9C5BE] bg-white outline-none focus:border-[#BB080B]">
-                                                <option value="kembali">Kembali</option>
-                                                <option value="rusak">Rusak</option>
-                                                <option value="hilang">Hilang</option>
-                                            </select>
-                                        </div>
-                                    </template>
-                                </div>
-                            </div>
-                        </template>
+                    <div class="space-y-3 max-h-72 overflow-y-auto pr-1">
+                        @include('components.partials.inspeksi-pengembalian-item', ['itemsVar' => 'laporanKembaliItems'])
                     </div>
 
-                    <div>
-                        <label class="block text-xs font-semibold text-neutral-700 mb-1">Catatan Pengembalian Umum</label>
-                        <textarea 
-                            name="catatan_pengembalian" 
-                            x-model="catatanKembali" 
-                            rows="2" 
-                            class="w-full text-xs p-3 rounded-xl border border-[#C9C5BE] focus:border-[#BB080B] outline-none"
-                            placeholder="Catatan hasil inspeksi akhir..."
-                        ></textarea>
-                    </div>
+                    @include('components.partials.inspeksi-pengembalian-catatan', ['itemsVar' => 'laporanKembaliItems', 'catatanVar' => 'catatanKembali'])
 
                     <div class="flex justify-end gap-2 pt-2" x-show="! konfirmasiKembali">
                         <button type="button" @click="modalKembali = false" class="min-h-[44px] px-4 py-2 rounded-xl border border-[#C9C5BE] text-xs font-semibold text-neutral-700 hover:bg-[#F0EDE8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]">
                             Tidak
                         </button>
-                        <button type="submit" class="min-h-[44px] px-4 py-2 rounded-xl bg-[#191919] hover:bg-neutral-800 text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-600">
+                        <button type="submit" :disabled="! validKembali()" class="min-h-[44px] px-4 py-2 rounded-xl bg-[#191919] hover:bg-neutral-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-neutral-600">
                             Konfirmasi Selesai
                         </button>
                     </div>
@@ -712,7 +689,7 @@
 
         <!-- Modal Konfirmasi Persetujuan Sarpras (Ya / Tidak + Inspeksi Keluar / Override Jam) -->
         <div x-show="modalSetujui" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-2xs">
-            <div @click.away="modalSetujui = false" class="bg-surface rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 border border-slate-warm shadow-xl space-y-4">
+            <div @click.away="if (!$event.target.closest('.flatpickr-calendar')) tutupSetujui()" class="bg-surface rounded-3xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 border border-slate-warm shadow-xl space-y-4">
                 <h3 class="text-base font-bold text-carbon" x-text="jenisSetujui === 'inventaris' ? 'Inspeksi Keluar & Persetujuan Inventaris' : 'Konfirmasi Persetujuan Ruangan'"></h3>
                 <p class="text-xs text-carbon-body leading-relaxed" x-text="pesanSetujui"></p>
                 <form :action="urlSetujui" method="POST" class="space-y-4">
@@ -753,24 +730,45 @@
                     <template x-if="jenisSetujui === 'ruangan'">
                         <div class="space-y-3 text-xs">
                             <div>
-                                <label class="block font-semibold text-carbon-body mb-1">Penyesuaian Jam Selesai (Opsional, Khusus Validator)</label>
-                                <input type="time" name="jam_selesai_override" x-model="jamSelesaiOverride" class="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-warm bg-surface text-xs font-mono text-carbon focus:outline-none focus:ring-2 focus:ring-milano">
-                                <p class="text-[11px] text-carbon-muted mt-1">Batas normal ruangan sampai 18:00 WITA. Validator dapat melewati batas ini dengan konfirmasi peringatan.</p>
+                                <label for="jam-selesai-override-sarpras" class="block font-semibold text-carbon-body mb-1">Penyesuaian Jam Selesai (Opsional, Khusus Validator)</label>
+                                <div class="relative">
+                                    <input
+                                        id="jam-selesai-override-sarpras"
+                                        type="text"
+                                        name="jam_selesai_override"
+                                        autocomplete="off"
+                                        inputmode="numeric"
+                                        maxlength="5"
+                                        placeholder="HH:MM"
+                                        pattern="([01]\d|2[0-3]):[0-5]\d"
+                                        :value="jamSelesaiOverride"
+                                        x-init="initJamSelesaiPicker($el)"
+                                        @input="jamSelesaiOverride = formatJam($event.target.value); $event.target.value = jamSelesaiOverride"
+                                        @change="jamSelesaiOverride = $event.target.value"
+                                        class="w-full min-h-[40px] px-3 py-2 pr-10 rounded-xl border border-slate-warm bg-surface text-xs font-mono tabular-nums text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
+                                    >
+                                    <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-3 text-carbon-muted">
+                                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+                                        </svg>
+                                    </div>
+                                </div>
+                                <p class="text-[11px] text-carbon-muted mt-1">Format 24 jam (HH:MM). Batas normal ruangan sampai 18:00 WITA. Validator dapat melewati batas ini dengan konfirmasi peringatan.</p>
                             </div>
-                            <div x-show="jamSelesaiOverride && jamSelesaiOverride > '18:00'" x-cloak class="p-3 rounded-xl bg-status-warning-bg border border-status-warning-border text-status-warning space-y-2">
+                            <div x-show="melewatiBatasJam1800" x-cloak class="p-3 rounded-xl bg-status-warning-bg border border-status-warning-border text-status-warning space-y-2">
                                 <p class="font-bold">Peringatan: Di luar batas waktu yang disarankan (melewati pukul 18.00 WITA).</p>
                                 <label class="flex items-start gap-2 cursor-pointer">
-                                    <input type="checkbox" name="lewati_batas_jam" value="1" x-model="lewatiBatasJamOverride" :required="jamSelesaiOverride && jamSelesaiOverride > '18:00'" class="mt-0.5 rounded border-slate-warm text-milano focus:ring-milano">
+                                    <input type="checkbox" name="lewati_batas_jam" value="1" x-model="lewatiBatasJamOverride" :required="melewatiBatasJam1800" class="mt-0.5 rounded border-slate-warm text-milano focus:ring-milano">
                                     <span>Saya menyetujui jadwal di luar batas 18.00 WITA dengan pertimbangan khusus.</span>
                                 </label>
                             </div>
                         </div>
                     </template>
                     <div class="flex justify-end gap-2 pt-2 border-t border-slate-subtle">
-                        <button type="button" @click="modalSetujui = false" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-slate-warm text-xs font-semibold text-carbon-body hover:bg-carrara transition-colors">
+                        <button type="button" @click="tutupSetujui()" class="min-h-[40px] px-4 py-1.5 rounded-xl border border-slate-warm text-xs font-semibold text-carbon-body hover:bg-carrara transition-colors">
                             Tidak
                         </button>
-                        <button type="submit" :disabled="jenisSetujui === 'ruangan' && jamSelesaiOverride && jamSelesaiOverride > '18:00' && !lewatiBatasJamOverride" class="min-h-[40px] px-5 py-1.5 rounded-xl bg-status-success hover:bg-status-success/90 text-surface text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                        <button type="submit" :disabled="jenisSetujui === 'ruangan' && melewatiBatasJam1800 && !lewatiBatasJamOverride" class="min-h-[40px] px-5 py-1.5 rounded-xl bg-status-success hover:bg-status-success/90 text-surface text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                             Ya, Setujui
                         </button>
                     </div>

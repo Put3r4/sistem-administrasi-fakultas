@@ -124,6 +124,122 @@ class PeminjamanRuangan extends Model
     }
 
     /**
+     * Apakah swafoto selesai penggunaan sebelumnya ditolak petugas dan perlu diunggah ulang.
+     */
+    public function adaRevisiSelfieSelesai(): bool
+    {
+        $penilaian = is_array($this->penilaian_berkas) ? $this->penilaian_berkas : [];
+
+        return ($penilaian['selfie_selesai']['status'] ?? null) === 'revisi';
+    }
+
+    /**
+     * Catatan penolakan swafoto selesai dari petugas bila sedang perlu foto ulang.
+     */
+    public function catatanRevisiSelfieSelesai(): ?string
+    {
+        if (! $this->adaRevisiSelfieSelesai()) {
+            return null;
+        }
+
+        $penilaian = is_array($this->penilaian_berkas) ? $this->penilaian_berkas : [];
+        $catatan = $penilaian['selfie_selesai']['catatan'] ?? null;
+
+        return is_string($catatan) && trim($catatan) !== '' ? trim($catatan) : null;
+    }
+
+    /**
+     * Fase waktu penggunaan ruangan saat status aktif (Dipinjam / Sedang Digunakan):
+     * - 'terjadwal'          : sebelum jam mulai pemakaian
+     * - 'sedang_digunakan'   : sedang berada di rentang jam mulai s.d. jam selesai
+     * - 'perlu_foto_selesai' : melewati jam selesai atau swafoto selesai perlu diulang
+     * - null                 : di luar tahap peminjaman aktif
+     */
+    public function fasePenggunaan(?Carbon $sekarang = null): ?string
+    {
+        if (! in_array($this->status, [
+            StatusPeminjamanRuangan::Disetujui,
+            StatusPeminjamanRuangan::Digunakan,
+        ], true)) {
+            return null;
+        }
+
+        if ($this->adaRevisiSelfieSelesai()) {
+            return 'perlu_foto_selesai';
+        }
+
+        if (! $this->tanggal_pinjam || ! $this->jam_mulai || ! $this->jam_selesai) {
+            return 'terjadwal';
+        }
+
+        $waktuSaatIni = ($sekarang ?? now('Asia/Makassar'))->copy()->timezone('Asia/Makassar');
+
+        if ($waktuSaatIni->gt($this->waktuSelesai('Asia/Makassar'))) {
+            return 'perlu_foto_selesai';
+        }
+
+        if ($waktuSaatIni->gte($this->waktuMulai('Asia/Makassar'))) {
+            return 'sedang_digunakan';
+        }
+
+        return 'terjadwal';
+    }
+
+    /**
+     * Apakah pemohon sudah boleh mengunggah (atau mengganti) swafoto selesai penggunaan.
+     * Terbuka mulai jam mulai pemakaian (WITA), saat perlu foto ulang, atau saat mengganti foto sebelum diverifikasi.
+     */
+    public function bisaUnggahSelfieSelesai(?Carbon $sekarang = null): bool
+    {
+        if ($this->status === StatusPeminjamanRuangan::MenungguVerifikasiSelesai) {
+            return true;
+        }
+
+        if (! in_array($this->status, [
+            StatusPeminjamanRuangan::Disetujui,
+            StatusPeminjamanRuangan::Digunakan,
+        ], true)) {
+            return false;
+        }
+
+        if ($this->adaRevisiSelfieSelesai()) {
+            return true;
+        }
+
+        if (! $this->tanggal_pinjam || ! $this->jam_mulai) {
+            return false;
+        }
+
+        $waktuSaatIni = ($sekarang ?? now('Asia/Makassar'))->copy()->timezone('Asia/Makassar');
+
+        return $waktuSaatIni->gte($this->waktuMulai('Asia/Makassar'));
+    }
+
+    /**
+     * Nomor langkah stepper 5 tahap (1–5) yang memperhitungkan fase waktu penggunaan.
+     * 1: Diajukan | 2: Dipinjam | 3: Foto Selesai | 4: Verifikasi | 5: Selesai.
+     */
+    public function langkahStepper(?Carbon $sekarang = null): ?int
+    {
+        $status = $this->status instanceof StatusPeminjamanRuangan
+            ? $this->status
+            : StatusPeminjamanRuangan::tryFrom((string) $this->status);
+
+        if ($status === null) {
+            return null;
+        }
+
+        if (in_array($status, [
+            StatusPeminjamanRuangan::Disetujui,
+            StatusPeminjamanRuangan::Digunakan,
+        ], true) && $this->fasePenggunaan($sekarang) === 'perlu_foto_selesai') {
+            return 3;
+        }
+
+        return $status->langkahStepper();
+    }
+
+    /**
      * Label rentang waktu untuk tampilan (sama hari atau lintas hari).
      */
     public function labelRentang(): string

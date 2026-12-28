@@ -5,7 +5,6 @@ namespace App\Support;
 use App\Models\PeminjamanInventaris;
 use App\Models\PeminjamanRuangan;
 use App\Models\User;
-use Illuminate\Validation\ValidationException;
 
 class PenilaianBerkasPeminjaman
 {
@@ -164,23 +163,13 @@ class PenilaianBerkasPeminjaman
     }
 
     /**
-     * Validasi sebelum kembalikan revisi: jika ada berkas terunggah, wajib minimal satu bertanda revisi.
-     *
-     * @throws ValidationException
+     * Legacy: sebelumnya mewajibkan minimal satu berkas bertanda revisi sebelum dikembalikan.
+     * Kini verifikator dapat mengembalikan permohonan untuk revisi non-berkas tanpa menandai berkas;
+     * helper tetap dipertahankan untuk kompatibilitas pemanggil yang ada.
      */
     public static function pastikanSiapDikembalikanRevisi(PeminjamanRuangan|PeminjamanInventaris $peminjaman): void
     {
-        $slots = self::slotTersedia($peminjaman);
-        if ($slots === []) {
-            return;
-        }
-
-        $penilaian = is_array($peminjaman->penilaian_berkas) ? $peminjaman->penilaian_berkas : [];
-        if (! self::adaYangPerluRevisi($penilaian)) {
-            throw ValidationException::withMessages([
-                'penilaian_berkas' => 'Tandai minimal satu berkas sebagai Revisi Berkas (dengan catatan) sebelum mengembalikan ke pemohon.',
-            ]);
-        }
+        // Penandaan berkas sebagai Revisi Berkas bersifat opsional.
     }
 
     /**
@@ -219,7 +208,7 @@ class PenilaianBerkasPeminjaman
         }
 
         if ($baris === []) {
-            return 'Mohon perbaiki berkas peminjaman sesuai catatan verifikator.';
+            return 'Mohon perbaiki permohonan peminjaman sesuai catatan verifikator.';
         }
 
         return "Mohon perbaiki berkas berikut:\n".collect($baris)->values()->map(fn ($b, $i) => ($i + 1).'. '.$b)->implode("\n");

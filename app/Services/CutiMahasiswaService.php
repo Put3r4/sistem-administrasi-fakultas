@@ -444,7 +444,7 @@ class CutiMahasiswaService
             }
         }
 
-        // 2. Cek pengajuan Layanan 10 yang sedang dalam proses (Diajukan / Dalam Verifikasi / Perlu Revisi) atau periode sama
+        // 2. Cek pengajuan Layanan 10 yang sedang dalam proses (termasuk Menunggu TTD Luar / Konfirmasi Akhir) atau periode sama
         $pengajuanAktif = Pengajuan::query()
             ->where('user_id', $userId)
             ->whereHas('layanan', fn (Builder $l) => $l->where('kode', '10')->orWhere('slug', 'cuti-akademik'))
@@ -453,8 +453,11 @@ class CutiMahasiswaService
                 StatusPengajuan::Diajukan,
                 StatusPengajuan::DalamVerifikasi,
                 StatusPengajuan::PerluRevisi,
+                StatusPengajuan::MenungguTtdLuar,
+                StatusPengajuan::MenungguKonfirmasiAkhir,
                 StatusPengajuan::Disetujui,
                 StatusPengajuan::Diterbitkan,
+                StatusPengajuan::Selesai,
             ])
             ->orderByDesc('created_at')
             ->get();
@@ -464,6 +467,8 @@ class CutiMahasiswaService
                 StatusPengajuan::Diajukan,
                 StatusPengajuan::DalamVerifikasi,
                 StatusPengajuan::PerluRevisi,
+                StatusPengajuan::MenungguTtdLuar,
+                StatusPengajuan::MenungguKonfirmasiAkhir,
             ], true)) {
                 return "Sudah terdapat pengajuan Cuti Akademik yang masih diproses ({$item->nomor_tiket} — {$item->status->value}). Selesaikan atau batalkan pengajuan tersebut terlebih dahulu.";
             }
@@ -512,7 +517,7 @@ class CutiMahasiswaService
         $durasi = max(1, (int) ($catatan->durasi_semester ?? 1));
         $nominalTotal = ($nominalOverride !== null && $nominalOverride > 0)
             ? $nominalOverride
-            : ($pengaturan->biayaCuti() * $durasi);
+            : ($pengaturan->biayaCutiUntukProdi((int) $prodiId) * $durasi);
 
         if ($nominalTotal <= 0) {
             return null;
@@ -742,13 +747,13 @@ class CutiMahasiswaService
             ];
         }
 
-        // Fallback: pengajuan Layanan 10 yang disetujui/diterbitkan (data lama sebelum registry cuti)
+        // Fallback: pengajuan Layanan 10 yang disetujui/diterbitkan/selesai (data lama sebelum registry cuti)
         $pengajuanLama = Pengajuan::query()
             ->with('dokumenSah')
             ->where('user_id', $mahasiswa->id)
             ->whereHas('layanan', fn (Builder $l) => $l->where('kode', '10')->orWhere('slug', 'cuti-akademik'))
             ->when($kecualikanPengajuanId !== null, fn (Builder $q) => $q->where('id', '!=', $kecualikanPengajuanId))
-            ->whereIn('status', [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan])
+            ->whereIn('status', [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan, StatusPengajuan::Selesai])
             ->orderByDesc('disetujui_pada')
             ->orderByDesc('id')
             ->first();
@@ -851,7 +856,7 @@ class CutiMahasiswaService
 
         return Pengajuan::query()
             ->where('user_id', $userId)
-            ->whereIn('status', [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan])
+            ->whereIn('status', [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan, StatusPengajuan::Selesai])
             ->whereHas('layanan', function (Builder $layanan) {
                 $layanan->where('kode', '10')->orWhere('slug', 'cuti-akademik');
             })
@@ -859,6 +864,106 @@ class CutiMahasiswaService
             ->when($sudahTersinkronIds !== [], fn (Builder $q) => $q->whereNotIn('id', $sudahTersinkronIds))
             ->orderByDesc('disetujui_pada')
             ->first();
+    }
+
+    /**
+     * Susun ringkasan riwayat cuti terverifikasi otomatis dari sistem (CutiMahasiswa + riwayat pengajuan)
+     * untuk menggantikan kebutuhan unggah manual surat keterangan belum/sudah pernah cuti pada Layanan 10.
+     *
+     * @return array{
+     *     pernah_cuti: bool,
+     *     total_semester_terpakai: int,
+     *     batas_maksimal: int|null,
+     *     sisa_kuota: int|null,
+     *     status_label: string,
+     *     keterangan_ringkas: string,
+     *     daftar_riwayat: list<array{jenis: string, periode: string, durasi: int, nomor_surat: string|null, status: string}>,
+     *     diverifikasi_otomatis_pada: string
+     * }
+     */
+    public function ringkasanRiwayatCutiOtomatis(User $mahasiswa, ?string $kecualikanPengajuanId = null): array
+    {
+        $catatanRegistry = CutiMahasiswa::query()
+            ->with(['pengajuan.dokumenSah'])
+            ->where('user_id', $mahasiswa->id)
+            ->whereIn('jenis', [CutiMahasiswa::JENIS_CUTI_MANDIRI, CutiMahasiswa::JENIS_DICUTIKAN_KAMPUS])
+            ->when(
+                $kecualikanPengajuanId !== null,
+                fn (Builder $q) => $q->where(function (Builder $inner) use ($kecualikanPengajuanId): void {
+                    $inner->whereNull('pengajuan_id')
+                        ->orWhere('pengajuan_id', '!=', $kecualikanPengajuanId);
+                })
+            )
+            ->orderByDesc('id')
+            ->get();
+
+        $pengajuanRegistryIds = $catatanRegistry->pluck('pengajuan_id')->filter()->all();
+        $daftarRiwayat = [];
+
+        foreach ($catatanRegistry as $catatan) {
+            $periode = trim(implode(' ', array_filter([$catatan->semester_mulai, $catatan->tahun_akademik_mulai])));
+            $daftarRiwayat[] = [
+                'jenis' => $catatan->labelJenis(),
+                'periode' => $periode !== '' ? $periode : '-',
+                'durasi' => max(1, (int) ($catatan->durasi_semester ?? 1)),
+                'nomor_surat' => $catatan->pengajuan?->dokumenSah?->nomor_surat,
+                'status' => $catatan->status === CutiMahasiswa::STATUS_BERLANGSUNG ? 'Berlangsung' : 'Selesai',
+            ];
+        }
+
+        // Sertakan pengajuan Layanan 10 lama yang sudah terbit/selesai namun belum tercatat di registry
+        $pengajuanFallback = Pengajuan::query()
+            ->with('dokumenSah')
+            ->where('user_id', $mahasiswa->id)
+            ->whereHas('layanan', fn (Builder $l) => $l->where('kode', '10')->orWhere('slug', 'cuti-akademik'))
+            ->whereIn('status', [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan, StatusPengajuan::Selesai])
+            ->when($kecualikanPengajuanId !== null, fn (Builder $q) => $q->where('id', '!=', $kecualikanPengajuanId))
+            ->when($pengajuanRegistryIds !== [], fn (Builder $q) => $q->whereNotIn('id', $pengajuanRegistryIds))
+            ->orderByDesc('disetujui_pada')
+            ->get();
+
+        foreach ($pengajuanFallback as $item) {
+            $formItem = is_array($item->snapshot_data['data_form'] ?? null) ? $item->snapshot_data['data_form'] : [];
+            $periode = trim(implode(' ', array_filter([
+                $formItem['semester_mulai'] ?? null,
+                $formItem['tahun_akademik_mulai'] ?? null,
+            ])));
+            $daftarRiwayat[] = [
+                'jenis' => 'Cuti Mandiri',
+                'periode' => $periode !== '' ? $periode : '-',
+                'durasi' => $this->pengajuanService->parseDurasiSemesterCuti($formItem['durasi_semester'] ?? '1 Semester'),
+                'nomor_surat' => $item->dokumenSah?->nomor_surat,
+                'status' => 'Tercatat Sistem',
+            ];
+        }
+
+        $kuota = $this->pengajuanService->ringkasanKuotaCuti($mahasiswa, null, $kecualikanPengajuanId);
+        $totalTerpakai = (int) $kuota['terpakai_disetujui'];
+        $pernahCuti = $daftarRiwayat !== [] || $totalTerpakai > 0;
+        $batasTeks = $kuota['batas_maksimal'] !== null ? " dari {$kuota['batas_maksimal']} semester" : '';
+
+        if ($pernahCuti) {
+            $periodeRingkas = collect($daftarRiwayat)
+                ->pluck('periode')
+                ->filter(static fn (string $p): bool => $p !== '-')
+                ->implode(', ');
+            $keteranganRingkas = "Pernah mengambil cuti akademik ({$totalTerpakai}{$batasTeks} terpakai"
+                .($periodeRingkas !== '' ? " — {$periodeRingkas}" : '')
+                .').';
+        } else {
+            $keteranganRingkas = "Belum pernah mengambil cuti akademik (0{$batasTeks} terpakai).";
+        }
+
+        return [
+            'pernah_cuti' => $pernahCuti,
+            'total_semester_terpakai' => $totalTerpakai,
+            'batas_maksimal' => $kuota['batas_maksimal'],
+            'sisa_kuota' => $kuota['sisa_kuota'],
+            'status_label' => $pernahCuti ? 'Pernah Mengambil Cuti Akademik' : 'Belum Pernah Mengambil Cuti Akademik',
+            'keterangan_ringkas' => $keteranganRingkas,
+            'daftar_riwayat' => $daftarRiwayat,
+            'diverifikasi_otomatis_pada' => now('Asia/Makassar')->toIso8601String(),
+        ];
     }
 
     /**

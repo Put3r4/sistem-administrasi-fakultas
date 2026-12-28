@@ -190,7 +190,23 @@ class TagihanAdminController extends Controller
     {
         Gate::authorize('lihat-rekap-tagihan');
 
-        $scope = (string) ($request->input('scope') ?? $request->input('kategori') ?? PembayaranEksporService::SCOPE_SEMUA);
+        $scopeInput = (string) ($request->input('scope') ?? $request->input('kategori') ?? PembayaranEksporService::SCOPE_SEMUA);
+        $scopeValid = [
+            PembayaranEksporService::SCOPE_SEMUA,
+            PembayaranEksporService::SCOPE_LAYANAN,
+            PembayaranEksporService::SCOPE_CUTI,
+            PembayaranEksporService::SCOPE_AKTIF_KEMBALI,
+            PembayaranEksporService::SCOPE_REMEDIAL,
+            PembayaranEksporService::SCOPE_YUDISIUM,
+            PembayaranEksporService::SCOPE_TAGIHAN,
+            PembayaranEksporService::SCOPE_PRAKTIKUM,
+            PembayaranEksporService::SCOPE_SKRIPSI,
+            PembayaranEksporService::SCOPE_TAGIHAN_CUTI,
+        ];
+        $scope = in_array($scopeInput, $scopeValid, true)
+            ? $scopeInput
+            : PembayaranEksporService::SCOPE_SEMUA;
+
         $binary = $eksporService->eksporXlsx(
             user: $request->user(),
             scope: $scope,

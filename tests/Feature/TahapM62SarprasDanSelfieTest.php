@@ -179,7 +179,9 @@ class TahapM62SarprasDanSelfieTest extends TestCase
         $this->assertSame(JenisBerkas::SelfiePeminjaman, $berkasSelesai->jenis);
         $this->assertTrue((bool) $berkasSelesai->sensitif);
 
+        $this->travelTo($peminjaman->waktuMulai('Asia/Makassar')->addMinutes(15));
         $peminjaman = $ruanganService->selesaiGunakanRuangan($peminjaman, $this->mahasiswa, $berkasSelesai);
+        $this->travelBack();
         $this->assertSame(StatusPeminjamanRuangan::MenungguVerifikasiSelesai, $peminjaman->status);
         $this->assertSame($berkasSelesai->id, $peminjaman->selfie_selesai_berkas_id);
 
@@ -210,7 +212,9 @@ class TahapM62SarprasDanSelfieTest extends TestCase
 
         $fotoSelesai = UploadedFile::fake()->image('wajah_rahasia_selesai.jpg', 640, 480);
         $berkasSelesai = $berkasService->simpanSelfie($fotoSelesai, $this->mahasiswa);
+        $this->travelTo($peminjaman->waktuMulai('Asia/Makassar')->addMinutes(15));
         $peminjaman = $ruanganService->selesaiGunakanRuangan($peminjaman, $this->mahasiswa, $berkasSelesai);
+        $this->travelBack();
 
         // Ambil dokumen disposisi yang diterbitkan sistem untuk peminjaman ini
         $dokumen = $peminjaman->dokumen;
@@ -248,7 +252,9 @@ class TahapM62SarprasDanSelfieTest extends TestCase
 
         $fotoSelesai = UploadedFile::fake()->image('selfie_label_uji.jpg', 640, 480);
         $berkasSelesai = $berkasService->simpanSelfie($fotoSelesai, $this->mahasiswa);
+        $this->travelTo($peminjaman->waktuMulai('Asia/Makassar')->addMinutes(15));
         $peminjaman = $ruanganService->selesaiGunakanRuangan($peminjaman, $this->mahasiswa, $berkasSelesai);
+        $this->travelBack();
 
         $this->assertSame(StatusPeminjamanRuangan::MenungguVerifikasiSelesai, $peminjaman->status);
 

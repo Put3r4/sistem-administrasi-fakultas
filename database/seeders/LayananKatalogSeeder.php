@@ -6,6 +6,7 @@ use App\Enums\KategoriNomorSurat;
 use App\Enums\KelasBerkas;
 use App\Enums\KodeSurat;
 use App\Enums\ModePenandatanganan;
+use App\Enums\TahapUnggahPersyaratan;
 use App\Enums\TipeKolom;
 use App\Enums\TipeLangkah;
 use App\Models\JadwalLayanan;
@@ -570,7 +571,7 @@ class LayananKatalogSeeder extends Seeder
                 'layanan_kode' => '10',
                 'kode_slot' => 'cuti_ket_fakultas',
                 'nama_persyaratan' => 'Surat keterangan cuti dari Fakultas (sudah atau belum pernah cuti)',
-                'deskripsi' => 'Surat keterangan riwayat cuti dari Fakultas',
+                'deskripsi' => 'Riwayat cuti diverifikasi otomatis dari sistem Fakultas (opsional unggah manual bila ada arsip lama sebelum sistem digital).',
                 'wajib' => false,
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
@@ -605,11 +606,12 @@ class LayananKatalogSeeder extends Seeder
                 'layanan_kode' => '10',
                 'kode_slot' => 'cuti_formulir_ttd',
                 'nama_persyaratan' => 'Formulir cuti bertanda tangan orang tua atau wali (scan)',
-                'deskripsi' => 'Pindaian formulir bermaterai yang telah ditandatangani orang tua',
+                'deskripsi' => 'Unggah hasil pindaian Formulir Cuti Akademik ber-TTD Dekan yang telah ditandatangani Orang Tua / Wali.',
                 'wajib' => true,
+                'tahap_unggah' => TahapUnggahPersyaratan::PascaPersetujuan->value,
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
-                'ukuran_maks_mb' => 2,
+                'ukuran_maks_mb' => 5,
                 'template_path' => 'formulir-unduh/cuti-akademik/formulir-cuti-akademik.docx',
                 'template_varian' => json_encode(['pdf' => 'formulir-unduh/cuti-akademik/formulir-cuti-akademik.pdf']),
                 'urutan' => 6,
@@ -659,11 +661,12 @@ class LayananKatalogSeeder extends Seeder
                 'layanan_kode' => '11',
                 'kode_slot' => 'aktif_formulir_ttd',
                 'nama_persyaratan' => 'Formulir bertanda tangan orang tua atau wali (scan)',
-                'deskripsi' => 'Formulir permohonan aktif kembali bertanda tangan orang tua/wali',
+                'deskripsi' => 'Unggah hasil pindaian Formulir Aktif Kuliah Kembali ber-TTD Dekan yang telah ditandatangani Orang Tua / Wali.',
                 'wajib' => true,
+                'tahap_unggah' => TahapUnggahPersyaratan::PascaPersetujuan->value,
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
-                'ukuran_maks_mb' => 2,
+                'ukuran_maks_mb' => 5,
                 'template_path' => 'formulir-unduh/aktif-kembali/formulir-aktif-kembali.docx',
                 'template_varian' => json_encode(['pdf' => 'formulir-unduh/aktif-kembali/formulir-aktif-kembali.pdf']),
                 'urutan' => 3,
@@ -708,11 +711,12 @@ class LayananKatalogSeeder extends Seeder
                 'layanan_kode' => '12',
                 'kode_slot' => 'pindah_formulir_paraf',
                 'nama_persyaratan' => 'Formulir berparaf 4 pejabat (scan)',
-                'deskripsi' => 'Formulir pelepasan berparaf Dosen PA, Perpus, BAUK, dan BAA',
+                'deskripsi' => 'Unggah hasil pindaian Formulir Pindah Universitas ber-TTD Dekan yang telah ditandatangani Orang Tua/Wali serta diparaf Kepala Perpustakaan, Direktur Keuangan, dan Direktur Akademik.',
                 'wajib' => true,
+                'tahap_unggah' => TahapUnggahPersyaratan::PascaPersetujuan->value,
                 'format_diizinkan' => 'PDF, JPG, PNG',
                 'kelas_berkas' => KelasBerkas::Bukti,
-                'ukuran_maks_mb' => 2,
+                'ukuran_maks_mb' => 5,
                 'template_path' => 'formulir-unduh/pindah-universitas/formulir-pindah-universitas.docx',
                 'template_varian' => json_encode(['pdf' => 'formulir-unduh/pindah-universitas/formulir-pindah-universitas.pdf']),
                 'urutan' => 3,
@@ -1230,6 +1234,7 @@ class LayananKatalogSeeder extends Seeder
                         'nama_persyaratan' => $row['nama_persyaratan'],
                         'deskripsi' => $row['deskripsi'],
                         'wajib' => $row['wajib'],
+                        'tahap_unggah' => $row['tahap_unggah'] ?? TahapUnggahPersyaratan::Awal->value,
                         'format_diizinkan' => $row['format_diizinkan'],
                         'kelas_berkas' => $row['kelas_berkas'],
                         'ukuran_maks_mb' => $row['ukuran_maks_mb'],
@@ -1821,24 +1826,31 @@ class LayananKatalogSeeder extends Seeder
 
         $langkah10 = [
             [
-                'nama_langkah' => 'Pengisian Formulir Permohonan Cuti',
+                'nama_langkah' => 'Isian Formulir Permohonan Cuti Akademik',
                 'tipe_langkah' => TipeLangkah::IsiFormulir,
                 'peran_pelaku' => 'mahasiswa',
                 'urutan' => 1,
                 'is_active' => true,
             ],
             [
-                'nama_langkah' => 'Verifikasi Berkas Admin FRS',
-                'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
-                'peran_pelaku' => 'admin_fakultas',
+                'nama_langkah' => 'Unggah Berkas Syarat Awal & Bukti Bayar 25% SPP',
+                'tipe_langkah' => TipeLangkah::UnggahBerkas,
+                'peran_pelaku' => 'mahasiswa',
                 'urutan' => 2,
                 'is_active' => true,
             ],
             [
-                'nama_langkah' => 'Pengesahan Dekan FRS',
-                'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
-                'peran_pelaku' => 'dekan',
+                'nama_langkah' => 'Kirim Persetujuan (TTD Digital Dekan & Scan TTD Orang Tua/Wali)',
+                'tipe_langkah' => TipeLangkah::UnggahUlangBerkasTtd,
+                'peran_pelaku' => 'mahasiswa',
                 'urutan' => 3,
+                'is_active' => true,
+            ],
+            [
+                'nama_langkah' => 'Konfirmasi Akhir Kelengkapan Berkas oleh Fakultas',
+                'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
+                'peran_pelaku' => 'admin_fakultas',
+                'urutan' => 4,
                 'is_active' => true,
             ],
         ];
@@ -1966,24 +1978,31 @@ class LayananKatalogSeeder extends Seeder
 
         $langkah11 = [
             [
-                'nama_langkah' => 'Pengisian Formulir Aktif Kembali',
+                'nama_langkah' => 'Isian Formulir Aktif Kuliah Kembali',
                 'tipe_langkah' => TipeLangkah::IsiFormulir,
                 'peran_pelaku' => 'mahasiswa',
                 'urutan' => 1,
                 'is_active' => true,
             ],
             [
-                'nama_langkah' => 'Verifikasi Berkas Admin FRS',
-                'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
-                'peran_pelaku' => 'admin_fakultas',
+                'nama_langkah' => 'Unggah Berkas Syarat Awal',
+                'tipe_langkah' => TipeLangkah::UnggahBerkas,
+                'peran_pelaku' => 'mahasiswa',
                 'urutan' => 2,
                 'is_active' => true,
             ],
             [
-                'nama_langkah' => 'Pengesahan Dekan FRS',
-                'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
-                'peran_pelaku' => 'dekan',
+                'nama_langkah' => 'Kirim Persetujuan (TTD Digital Dekan & Scan TTD Orang Tua/Wali)',
+                'tipe_langkah' => TipeLangkah::UnggahUlangBerkasTtd,
+                'peran_pelaku' => 'mahasiswa',
                 'urutan' => 3,
+                'is_active' => true,
+            ],
+            [
+                'nama_langkah' => 'Konfirmasi Akhir Kelengkapan Berkas oleh Fakultas',
+                'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
+                'peran_pelaku' => 'admin_fakultas',
+                'urutan' => 4,
                 'is_active' => true,
             ],
         ];
@@ -2126,24 +2145,31 @@ class LayananKatalogSeeder extends Seeder
 
         $langkah12 = [
             [
-                'nama_langkah' => 'Pengisian Formulir Pindah Universitas',
+                'nama_langkah' => 'Isian Formulir Pindah Universitas',
                 'tipe_langkah' => TipeLangkah::IsiFormulir,
                 'peran_pelaku' => 'mahasiswa',
                 'urutan' => 1,
                 'is_active' => true,
             ],
             [
-                'nama_langkah' => 'Verifikasi Berkas Admin FRS',
-                'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
-                'peran_pelaku' => 'admin_fakultas',
+                'nama_langkah' => 'Unggah Berkas Syarat Awal (Transkrip & LoA)',
+                'tipe_langkah' => TipeLangkah::UnggahBerkas,
+                'peran_pelaku' => 'mahasiswa',
                 'urutan' => 2,
                 'is_active' => true,
             ],
             [
-                'nama_langkah' => 'Pengesahan Dekan FRS',
-                'tipe_langkah' => TipeLangkah::PenerbitanDokumen,
-                'peran_pelaku' => 'dekan',
+                'nama_langkah' => 'Kirim Persetujuan (TTD Digital PA, Kaprodi, Dekan & Unggah Scan Paraf Luar)',
+                'tipe_langkah' => TipeLangkah::UnggahUlangBerkasTtd,
+                'peran_pelaku' => 'mahasiswa',
                 'urutan' => 3,
+                'is_active' => true,
+            ],
+            [
+                'nama_langkah' => 'Konfirmasi Akhir Kelengkapan Berkas oleh Fakultas',
+                'tipe_langkah' => TipeLangkah::VerifikasiAdmin,
+                'peran_pelaku' => 'admin_fakultas',
+                'urutan' => 4,
                 'is_active' => true,
             ],
         ];

@@ -126,7 +126,7 @@
             <tr>
                 <td class="label">Periode Observasi</td>
                 <td class="titik-dua">:</td>
-                <td class="nilai"><em>Terlampir</em></td>
+                <td class="nilai">{{ $periode_observasi ?? '-' }}</td>
             </tr>
             <tr>
                 <td class="label">Alamat</td>
@@ -217,7 +217,7 @@
                             @endif
                         </td>
                         <td style="text-align: center; font-family: monospace;">{{ $mhs['nim'] ?? '-' }}</td>
-                        <td>{{ $mhs['prodi'] ?? ($prodi ?? '-') }}</td>
+                        <td style="text-align: center;">{{ $mhs['prodi'] ?? ($prodi ?? '-') }}</td>
                         @if($idx === 0)
                             <td rowspan="{{ count($listAnggota) }}" style="text-align: center; vertical-align: middle;">{{ $periode_observasi ?? '-' }}</td>
                         @endif

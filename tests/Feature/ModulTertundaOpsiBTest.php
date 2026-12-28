@@ -8,13 +8,16 @@ use App\Models\Berkas;
 use App\Models\Layanan;
 use App\Models\Pengajuan;
 use App\Models\Peran;
+use App\Models\PeriodeAkademik;
 use App\Models\PersyaratanLayanan;
 use App\Models\StatusPersyaratanPengajuan;
 use App\Models\User;
 use Database\Seeders\PeranSeeder;
 use Database\Seeders\ProdiSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ModulTertundaOpsiBTest extends TestCase
@@ -33,8 +36,18 @@ class ModulTertundaOpsiBTest extends TestCase
     {
         parent::setUp();
 
+        Storage::fake('local');
+        Notification::fake();
+
         $this->seed(PeranSeeder::class);
         $this->seed(ProdiSeeder::class);
+
+        PeriodeAkademik::factory()->aktif()->create([
+            'nama' => 'Ganjil 2026/2027',
+            'tahun_mulai' => 2026,
+            'tahun_selesai' => 2027,
+            'semester' => 'ganjil',
+        ]);
 
         // Akun Super Admin
         $peranSuperAdmin = Peran::where('kode', 'super_admin')->first();
@@ -142,9 +155,12 @@ class ModulTertundaOpsiBTest extends TestCase
             'user_id' => $this->mahasiswa->id,
             'nomor_tiket' => 'FRS-REM-2026-0001',
             'status' => StatusPengajuan::Diajukan,
-            'kolom_kustom' => [
-                'total_sks' => 6,
-                'nominal_bayar' => 450000,
+            'nominal_pembayaran' => 450000,
+            'snapshot_data' => [
+                'data_form' => [
+                    'total_sks' => 6,
+                    'nominal_bayar' => 450000,
+                ],
             ],
         ]);
 
@@ -165,7 +181,7 @@ class ModulTertundaOpsiBTest extends TestCase
         // 3. Admin Fakultas membuka antrean pembayaran
         $respAdmin = $this->actingAs($this->adminFakultas)->get(route('dasbor.admin-fakultas.pembayaran'));
         $respAdmin->assertStatus(200);
-        $respAdmin->assertSee('Pencatatan & Verifikasi Pembayaran Layanan');
+        $respAdmin->assertSee('Verifikasi Pembayaran');
         $respAdmin->assertSee('FRS-REM-2026-0001');
         $respAdmin->assertSee('Rp 450.000');
 

@@ -116,6 +116,232 @@
             <x-stepper-turnitin :pengajuan="$pengajuan" />
         @endif
 
+        @if(($butuhTtdLuar ?? false) && $pengajuan->status->value !== 'Draf')
+            @php
+                $konfigTtd = is_array($konfigTtdLuar ?? null)
+                    ? $konfigTtdLuar
+                    : app(\App\Services\PersetujuanTtdLuarService::class)->konfigurasiAlur($pengajuan);
+                $butuhPaKaprodi = (bool) ($konfigTtd['butuh_pa_kaprodi'] ?? false);
+                $dokumenProvisionalAtauSah = $pengajuan->dokumenTerbitAktif ?? $dokumenSah;
+                $dataTtd = is_array($dataTtdLuar ?? null) ? $dataTtdLuar : [];
+                $statusPemohonQr = ($dataTtd['pemohon']['status'] ?? null) === 'disahkan';
+                $statusPaQr = ($dataTtd['dosen_pa']['status'] ?? null) === 'disahkan';
+                $statusKaprodiQr = ($dataTtd['kaprodi']['status'] ?? null) === 'disahkan';
+                $statusDekanQr = $dokumenProvisionalAtauSah !== null;
+                $scanInfo = is_array($dataTtd['scan_persetujuan'] ?? null) ? $dataTtd['scan_persetujuan'] : [];
+                $catatanRevisiScan = trim((string) ($scanInfo['catatan_revisi_scan'] ?? ''));
+                $sisaHariTtdLuar = $pengajuan->batas_ttd_luar_pada
+                    ? max(0, (int) now()->startOfDay()->diffInDays($pengajuan->batas_ttd_luar_pada->copy()->startOfDay(), false))
+                    : null;
+            @endphp
+
+            <x-stepper-ttd-luar :pengajuan="$pengajuan" />
+
+            <!-- Panel Progres TTD Digital Internal & Langkah Kirim Persetujuan -->
+            <div id="seksi-ttd-luar" class="bg-white p-5 sm:p-6 rounded-2xl border border-[#C9C5BE] shadow-xs space-y-5">
+                <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[#E2DFD9] pb-3">
+                    <div>
+                        <h2 class="text-base font-bold text-[#191919]">Alur Persetujuan Digital &amp; Pihak Terkait</h2>
+                        <p class="text-xs text-[#66625C] mt-0.5">
+                            {{ $konfigTtd['deskripsi_panel_mahasiswa'] }}
+                        </p>
+                    </div>
+                    @if($dokumenProvisionalAtauSah?->kode_kontrol)
+                        <span class="px-2.5 py-1 rounded-lg bg-[#F0EDE8] border border-[#C9C5BE] font-mono text-xs font-bold text-[#191919]">
+                            Kode Kontrol: {{ $dokumenProvisionalAtauSah->kode_kontrol }}
+                        </span>
+                    @endif
+                </div>
+
+                <!-- Grid Pihak TTD Digital Internal -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 {{ $butuhPaKaprodi ? 'lg:grid-cols-4' : '' }} gap-3 text-xs">
+                    <div class="p-3 rounded-xl border {{ $statusPemohonQr ? 'border-[#B6DFCA] bg-[#EAF5ED]/60' : 'border-[#C9C5BE] bg-[#F0EDE8]/40' }} space-y-1">
+                        <span class="text-[11px] font-semibold text-[#66625C] block">1. Pemohon</span>
+                        <strong class="text-[#191919] block truncate">{{ $dataTtd['pemohon']['nama'] ?? ($pemohonData['nama'] ?? '-') }}</strong>
+                        <span class="inline-block text-[11px] font-bold {{ $statusPemohonQr ? 'text-[#1E6B37]' : 'text-[#66625C]' }}">
+                            {{ $statusPemohonQr ? 'QR Otomatis · Sah' : 'Menunggu' }}
+                        </span>
+                    </div>
+
+                    @if($butuhPaKaprodi)
+                        <div class="p-3 rounded-xl border {{ $statusPaQr ? 'border-[#B6DFCA] bg-[#EAF5ED]/60' : 'border-[#F7DCB0] bg-[#FEF7E8]/60' }} space-y-1">
+                            <span class="text-[11px] font-semibold text-[#66625C] block">2. Dosen PA (Clearance #1)</span>
+                            <strong class="text-[#191919] block truncate">{{ $dataTtd['dosen_pa']['nama'] ?? 'Menunggu Penetapan / a.n.' }}</strong>
+                            <span class="inline-block text-[11px] font-bold {{ $statusPaQr ? 'text-[#1E6B37]' : 'text-[#945B00]' }}">
+                                {{ $statusPaQr ? 'Paraf Digital Sah' : 'Menunggu Pengesahan PA' }}
+                            </span>
+                        </div>
+
+                        <div class="p-3 rounded-xl border {{ $statusKaprodiQr ? 'border-[#B6DFCA] bg-[#EAF5ED]/60' : 'border-[#F7DCB0] bg-[#FEF7E8]/60' }} space-y-1">
+                            <span class="text-[11px] font-semibold text-[#66625C] block">3. Ketua Program Studi</span>
+                            <strong class="text-[#191919] block truncate">{{ $dataTtd['kaprodi']['nama'] ?? 'Menunggu Pengesahan' }}</strong>
+                            <span class="inline-block text-[11px] font-bold {{ $statusKaprodiQr ? 'text-[#1E6B37]' : 'text-[#945B00]' }}">
+                                {{ $statusKaprodiQr ? 'TTD Digital Sah' : 'Menunggu Pengesahan Kaprodi' }}
+                            </span>
+                        </div>
+                    @endif
+
+                    <div class="p-3 rounded-xl border {{ $statusDekanQr ? 'border-[#B6DFCA] bg-[#EAF5ED]/60' : 'border-[#BCD8FA] bg-[#EBF3FC]/60' }} space-y-1">
+                        <span class="text-[11px] font-semibold text-[#66625C] block">{{ $butuhPaKaprodi ? '4. Dekan FRS' : '2. Dekan FRS' }}</span>
+                        <strong class="text-[#191919] block truncate">{{ $dokumenProvisionalAtauSah?->penandatangan_snapshot['nama'] ?? 'Dekan Fakultas Rekayasa Sistem' }}</strong>
+                        <span class="inline-block text-[11px] font-bold {{ $statusDekanQr ? 'text-[#1E6B37]' : 'text-[#1B4D89]' }}">
+                            {{ $statusDekanQr ? 'TTD Digital Dekan Sah' : 'Menunggu Verifikasi Fakultas' }}
+                        </span>
+                    </div>
+                </div>
+
+                @if($pengajuan->status === \App\Enums\StatusPengajuan::MenungguTtdLuar && $dokumenProvisionalAtauSah)
+                    <!-- Tahap 3B: Unduh PDF ber-TTD Dekan -> Minta TTD/Paraf Eksternal -> Unggah Scan -->
+                    @if($catatanRevisiScan !== '')
+                        <div class="p-4 rounded-xl bg-[#FEF7E8] border-2 border-[#F7DCB0] text-xs text-[#945B00] space-y-1" role="alert">
+                            <p class="font-bold">Permintaan Unggah Ulang Scan dari Admin Fakultas</p>
+                            <p class="text-[#191919] leading-relaxed">{{ $catatanRevisiScan }}</p>
+                            <p class="text-[11px] text-[#66625C]">Nomor surat dan TTD Dekan Anda tetap berlaku — cukup unggah ulang hasil pindaian yang lebih jelas/lengkap.</p>
+                        </div>
+                    @endif
+
+                    <div class="p-4 sm:p-5 rounded-2xl bg-[#FEF7E8]/60 border border-[#F7DCB0] space-y-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <h3 class="text-sm font-bold text-[#191919]">Langkah 3 · Unduh Dokumen Ber-TTD Dekan &amp; Kirim Hasil Scan</h3>
+                                <p class="text-xs text-[#403E3B] mt-0.5">
+                                    Nomor Surat: <strong class="font-mono text-[#191919]">{{ $dokumenProvisionalAtauSah->nomor_surat }}</strong>
+                                </p>
+                            </div>
+                            @if($pengajuan->batas_ttd_luar_pada)
+                                <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-white border border-[#F7DCB0] text-[#945B00] tabular-nums self-start sm:self-auto">
+                                    Batas Unggah: {{ $pengajuan->batas_ttd_luar_pada->copy()->setTimezone('Asia/Makassar')->format('d/m/Y') }}
+                                    @if($sisaHariTtdLuar !== null)
+                                        ({{ $sisaHariTtdLuar }} hari lagi)
+                                    @endif
+                                </span>
+                            @endif
+                        </div>
+
+                        <ol class="list-decimal list-inside text-xs text-[#403E3B] space-y-1.5 leading-relaxed">
+                            <li>{{ $konfigTtd['panduan_langkah_1'] }}</li>
+                            <li>{{ $konfigTtd['panduan_langkah_2'] }}</li>
+                            <li>Pindai (scan) lembar yang sudah lengkap seluruh TTD/parafnya dengan jelas (format PDF/JPG/PNG, maks. {{ $syaratScanTtdLuar?->ukuran_maks_mb ?? 5 }} MB), lalu unggah pada formulir di bawah ini.</li>
+                        </ol>
+
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            @if($dokumenProvisionalAtauSah->punyaBerkasFisik())
+                                <a
+                                    href="{{ route('dokumen.unduh', $dokumenProvisionalAtauSah->id) }}"
+                                    class="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#BB080B] text-white text-xs font-bold hover:bg-[#990609] inline-flex items-center gap-2 transition-colors shadow-xs"
+                                >
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                                    <span>Unduh Formulir Ber-TTD Dekan (PDF)</span>
+                                </a>
+                                <a
+                                    href="{{ route('dokumen.lihat', $dokumenProvisionalAtauSah->id) }}"
+                                    target="_blank"
+                                    class="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#1B4D89] bg-white text-[#1B4D89] text-xs font-semibold hover:bg-[#EBF3FC] inline-flex items-center gap-1.5 transition-colors"
+                                >
+                                    <span>Lihat PDF</span>
+                                </a>
+                            @endif
+                            <a
+                                href="{{ route('verifikasi', $dokumenProvisionalAtauSah->token_qr) }}"
+                                target="_blank"
+                                class="min-h-[44px] px-4 py-2.5 rounded-xl border border-[#C9C5BE] bg-white text-[#191919] text-xs font-semibold hover:bg-[#F0EDE8] inline-flex items-center transition-colors"
+                            >
+                                Cek Status Verifikasi QR
+                            </a>
+                        </div>
+
+                        <!-- Form Unggah & Kirim Scan Persetujuan -->
+                        <form
+                            method="POST"
+                            action="{{ route($rutePrefix . '.pengajuan.kirim-persetujuan', $pengajuan->id) }}"
+                            enctype="multipart/form-data"
+                            class="pt-4 border-t border-[#F7DCB0] space-y-3"
+                        >
+                            @csrf
+                            <div class="space-y-1.5">
+                                <label for="berkas_scan_persetujuan" class="block text-xs font-bold text-[#191919]">
+                                    {{ $syaratScanTtdLuar?->nama_persyaratan ?? 'Unggah Scan Formulir Berparaf Lengkap' }} <span class="text-[#BB080B]">*</span>
+                                </label>
+                                <input
+                                    id="berkas_scan_persetujuan"
+                                    type="file"
+                                    name="berkas"
+                                    accept=".pdf,.jpg,.jpeg,.png"
+                                    required
+                                    class="block w-full min-h-[44px] text-xs text-[#191919] file:mr-3 file:min-h-[40px] file:rounded-lg file:border-0 file:bg-[#191919] file:px-4 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-[#403E3B] rounded-xl border border-[#C9C5BE] bg-white px-2.5 py-1.5"
+                                >
+                                <p class="text-[11px] text-[#66625C]">
+                                    Format: {{ $syaratScanTtdLuar?->format_diizinkan ?? 'PDF, JPG, PNG' }} &bull; Maks: {{ $syaratScanTtdLuar?->ukuran_maks_mb ?? 5 }} MB. Pastikan Kode Kontrol di footer serta seluruh TTD/paraf terbaca jelas.
+                                </p>
+                                @error('berkas')
+                                    <p class="text-xs font-semibold text-[#BB080B]">{{ $message }}</p>
+                                @enderror
+                            </div>
+
+                            <div class="flex flex-wrap items-center justify-end gap-3">
+                                <button
+                                    type="submit"
+                                    class="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1E6B37] text-white text-xs font-bold hover:bg-[#16532A] inline-flex items-center gap-2 transition-colors shadow-xs"
+                                >
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                                    <span>Kirim Persetujuan ke Fakultas</span>
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                @elseif($pengajuan->status === \App\Enums\StatusPengajuan::MenungguKonfirmasiAkhir)
+                    <div class="p-4 rounded-2xl bg-[#EBF3FC] border border-[#BCD8FA] text-xs space-y-3">
+                        <div class="space-y-1">
+                            <p class="font-bold text-[#1B4D89]">Langkah 4 · Menunggu Konfirmasi Akhir Admin Fakultas</p>
+                            <p class="text-[#403E3B] leading-relaxed">
+                                Hasil pindaian formulir berparaf lengkap Anda telah diterima dan masuk antrean pemeriksaan akhir. Setelah dikonfirmasi, status verifikasi QR dokumen akan otomatis berubah menjadi <strong>Sah &amp; Lengkap</strong>.
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            @if($berkasScanTtdLuar ?? null)
+                                <a
+                                    href="{{ route('berkas.lihat', $berkasScanTtdLuar->id) }}"
+                                    target="_blank"
+                                    class="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#1B4D89] text-white text-xs font-semibold hover:bg-[#153D6D] inline-flex items-center"
+                                >
+                                    Lihat Scan yang Dikirim
+                                </a>
+                            @endif
+                            @if($dokumenProvisionalAtauSah && $dokumenProvisionalAtauSah->punyaBerkasFisik())
+                                <a
+                                    href="{{ route('dokumen.unduh', $dokumenProvisionalAtauSah->id) }}"
+                                    class="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#C9C5BE] bg-white text-[#191919] text-xs font-semibold hover:bg-[#F0EDE8] inline-flex items-center"
+                                >
+                                    Unduh PDF Ber-TTD Dekan
+                                </a>
+                            @endif
+                        </div>
+                    </div>
+                @elseif($pengajuan->status === \App\Enums\StatusPengajuan::Selesai)
+                    <div class="p-4 rounded-2xl bg-[#EAF5ED] border border-[#B6DFCA] text-xs space-y-2">
+                        <p class="font-bold text-[#1E6B37]">Permohonan Selesai &amp; Terkonfirmasi Lengkap</p>
+                        <p class="text-[#403E3B]">
+                            Arsip scan berparaf telah diverifikasi oleh Fakultas pada
+                            <strong class="text-[#191919] tabular-nums">
+                                {{ ! empty($scanInfo['dikonfirmasi_pada']) ? \Carbon\Carbon::parse($scanInfo['dikonfirmasi_pada'])->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA' : '-' }}
+                            </strong>.
+                            Kode QR pada formulir cetak kini berstatus <strong>Sah &amp; Lengkap</strong>.
+                        </p>
+                        @if($berkasScanTtdLuar ?? null)
+                            <div class="pt-1">
+                                <a
+                                    href="{{ route('berkas.unduh', $berkasScanTtdLuar->id) }}"
+                                    class="min-h-[40px] px-3.5 py-2 rounded-xl border border-[#1E6B37] bg-white text-[#1E6B37] text-xs font-semibold hover:bg-[#EAF5ED] inline-flex items-center"
+                                >
+                                    Unduh Arsip Scan Berparaf
+                                </a>
+                            </div>
+                        @endif
+                    </div>
+                @endif
+            </div>
+        @endif
+
         @if($pengajuan->adalahLayananRemedial() && $pengajuan->status->value !== 'Draf')
             @php
                 $pengesahanRemMhs = is_array($snapshot['pengesahan_remedial'] ?? null) ? $snapshot['pengesahan_remedial'] : [];
@@ -352,7 +578,18 @@
 
         <!-- ================= SEKSI 2: PERSYARATAN BERKAS & STATUS VERIFIKASI ================= -->
         @php
-            $persyaratanPemohon = $layanan->persyaratan->where('kelas_berkas', '!=', \App\Enums\KelasBerkas::Admin);
+            $persyaratanPemohon = $layanan->persyaratan
+                ->where('kelas_berkas', '!=', \App\Enums\KelasBerkas::Admin)
+                ->filter(function ($syarat) use ($pengajuan) {
+                    if ($syarat->is_active === false) {
+                        return false;
+                    }
+                    if ($syarat->adalahPascaPersetujuan()) {
+                        return in_array($pengajuan->status->value, ['Menunggu TTD Luar', 'Menunggu Konfirmasi Akhir', 'Selesai', 'Diterbitkan'], true);
+                    }
+
+                    return true;
+                });
             $laporanTurnitinMhs = $laporanTurnitinAktif ?? null;
         @endphp
         @if($persyaratanPemohon->count() > 0)

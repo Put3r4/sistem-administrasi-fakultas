@@ -23,6 +23,18 @@ Schedule::command('frs:periksa-kedaluwarsa-revisi')
     ->dailyAt('00:30')
     ->timezone('Asia/Makassar');
 
+// Jadwal harian pengingat H-3 dan pembatalan otomatis pengajuan Menunggu TTD Luar melewati batas SLA (WITA)
+Schedule::command('frs:periksa-kedaluwarsa-ttd-luar')
+    ->dailyAt('00:40')
+    ->timezone('Asia/Makassar')
+    ->withoutOverlapping();
+
+// Jadwal harian pemangkasan file fisik kedaluwarsa (menjaga metadata QR) dan penghapusan penuh draf terbengkalai (WITA)
+Schedule::command('frs:bersihkan-retensi-kedaluwarsa')
+    ->dailyAt('02:30')
+    ->timezone('Asia/Makassar')
+    ->withoutOverlapping();
+
 // Jadwal harian otomasi keterlambatan peminjaman inventaris (Pukul 08.00 WITA, anti tumpang tindih)
 Schedule::command('peminjaman:cek-terlambat')
     ->dailyAt('08:00')

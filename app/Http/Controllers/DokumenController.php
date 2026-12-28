@@ -45,7 +45,7 @@ class DokumenController extends Controller
             'tagihanMahasiswa.tagihan',
             'berkas',
         ])
-            ->where('status', StatusDokumen::Sah->value)
+            ->whereIn('status', [StatusDokumen::Sah->value, StatusDokumen::MenungguPengesahanLuar->value])
             ->bukanSuratPersetujuanYudisium()
             ->where(function ($q) use ($user) {
                 $q->whereHas('pengajuan', fn ($pq) => $pq->where('user_id', $user->id))
@@ -241,7 +241,7 @@ class DokumenController extends Controller
     private function terapkanSaringanArsip(Builder $query, Request $request): void
     {
         $status = $request->string('status')->toString();
-        if (in_array($status, [StatusDokumen::Sah->value, StatusDokumen::Dibatalkan->value], true)) {
+        if (in_array($status, [StatusDokumen::Sah->value, StatusDokumen::MenungguPengesahanLuar->value, StatusDokumen::Dibatalkan->value], true)) {
             $query->where('status', $status);
         }
 
@@ -399,6 +399,10 @@ class DokumenController extends Controller
         $user = Auth::user();
         $this->otorisasiAksesBerkas($dokumen, $user);
 
+        if ($dokumen->pengajuan && (int) $dokumen->pengajuan->user_id === (int) $user->id && $dokumen->pengajuan->diunduh_pertama_pada === null) {
+            $dokumen->pengajuan->forceFill(['diunduh_pertama_pada' => now()])->save();
+        }
+
         [$pathAbsolut, $namaUnduh] = $this->resolusiPathBerkas($dokumen);
 
         $response = response()->file($pathAbsolut, [
@@ -419,6 +423,10 @@ class DokumenController extends Controller
     {
         $user = Auth::user();
         $this->otorisasiAksesBerkas($dokumen, $user);
+
+        if ($dokumen->pengajuan && (int) $dokumen->pengajuan->user_id === (int) $user->id && $dokumen->pengajuan->diunduh_pertama_pada === null) {
+            $dokumen->pengajuan->forceFill(['diunduh_pertama_pada' => now()])->save();
+        }
 
         [$pathAbsolut, $namaUnduh] = $this->resolusiPathBerkas($dokumen);
 
@@ -443,8 +451,8 @@ class DokumenController extends Controller
             PeranKode::WakilDekan,
         ]);
 
-        // 1. Dokumen yang telah dibatalkan tidak dapat diakses oleh pemohon biasa (403)
-        if (! $dokumen->isSah() && ! $adalahPejabatArsip) {
+        // 1. Dokumen yang telah dibatalkan tidak dapat diakses oleh pemohon biasa (403); dokumen Menunggu Pengesahan Luar tetap boleh diakses pemohon untuk dicetak
+        if (! $dokumen->isAktifAtauMenungguPengesahanLuar() && ! $adalahPejabatArsip) {
             abort(403, 'Dokumen resmi telah dicabut/dibatalkan oleh pimpinan fakultas dan tidak dapat diakses.');
         }
 

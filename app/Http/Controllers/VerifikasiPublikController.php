@@ -7,6 +7,7 @@ use App\Models\Dokumen;
 use App\Models\PendaftaranYudisium;
 use App\Models\Pengajuan;
 use App\Services\NormalisasiService;
+use App\Services\PersetujuanTtdLuarService;
 use App\Support\DataDummyUi;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -75,6 +76,7 @@ class VerifikasiPublikController extends Controller
         ])
             ->where('token_qr', $tokenInput)
             ->orWhere('nomor_surat', $tokenInput)
+            ->when(Schema::hasColumn('dokumen', 'kode_kontrol'), fn ($q) => $q->orWhere('kode_kontrol', $tokenInput))
             ->first();
 
         $jenisTokenYudisium = null;
@@ -141,6 +143,35 @@ class VerifikasiPublikController extends Controller
             }
         }
 
+        $jenisTokenTtdInternal = null;
+        if (! $dokumen) {
+            $dokumenTtdInternal = Dokumen::with([
+                'pengajuan.layanan',
+                'pengajuan.user.profilMahasiswa.prodi',
+                'diterbitkanOleh',
+                'dibatalkanOleh',
+            ])
+                ->where(function ($query) use ($tokenInput): void {
+                    $query->where('penandatangan_snapshot->ttd_internal->pemohon->token_qr', $tokenInput)
+                        ->orWhere('penandatangan_snapshot->ttd_internal->dosen_pa->token_qr', $tokenInput)
+                        ->orWhere('penandatangan_snapshot->ttd_internal->kaprodi->token_qr', $tokenInput);
+                })
+                ->latest('id')
+                ->first();
+
+            if ($dokumenTtdInternal) {
+                $dokumen = $dokumenTtdInternal;
+                $ttdInt = $dokumenTtdInternal->penandatangan_snapshot['ttd_internal'] ?? [];
+                if (($ttdInt['kaprodi']['token_qr'] ?? null) === $tokenInput) {
+                    $jenisTokenTtdInternal = 'kaprodi';
+                } elseif (($ttdInt['dosen_pa']['token_qr'] ?? null) === $tokenInput) {
+                    $jenisTokenTtdInternal = 'dosen_pa';
+                } elseif (($ttdInt['pemohon']['token_qr'] ?? null) === $tokenInput) {
+                    $jenisTokenTtdInternal = 'pemohon';
+                }
+            }
+        }
+
         // Fallback backward-compatible untuk token demo simulasi UI (misal FRS-2026-AKT-0459 pada pengujian awal)
         if (! $dokumen && in_array($tokenInput, ['FRS-2026-AKT-0459', 'contoh-sah'])) {
             $hasil = DataDummyUi::contohVerifikasi('sah', $tokenInput);
@@ -157,20 +188,21 @@ class VerifikasiPublikController extends Controller
 
         if ($dokumen) {
             $isSah = $dokumen->isSah();
+            $isMenungguLuar = $dokumen->isMenungguPengesahanLuar();
             $namaFakultas = trim((string) setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem')) ?: 'Fakultas Rekayasa Sistem';
 
-            // Catat audit pencarian QR valid / dibatalkan
+            // Catat audit pencarian QR valid / menunggu pengesahan luar / dibatalkan
             if (Schema::hasTable('audit_verifikasi_qr')) {
                 AuditVerifikasiQr::create([
                     'token_qr' => substr($tokenInput, 0, 32),
-                    'status_hasil' => $isSah ? 'valid' : 'dibatalkan',
+                    'status_hasil' => $isSah ? 'valid' : ($isMenungguLuar ? 'menunggu_pengesahan_luar' : 'dibatalkan'),
                     'ip_hash' => $ipHash,
                     'user_agent' => $userAgent,
                     'accessed_at' => now(),
                 ]);
             }
 
-            if ($isSah) {
+            if ($isSah || $isMenungguLuar) {
                 $penandatanganSnapshot = $dokumen->penandatangan_snapshot ?? [];
 
                 // A. Dokumen Disposisi Peminjaman Ruangan M4
@@ -551,11 +583,74 @@ class VerifikasiPublikController extends Controller
                         ? 'Dokumen sah & ditandatangani secara elektronik '.$penandatanganSnapshot['keterangan_an'].'.'
                         : "Dokumen sah & ditandatangani secara elektronik oleh Dekan {$namaFakultas}.";
 
+                    $ttdInternal = is_array($penandatanganSnapshot['ttd_internal'] ?? null) ? $penandatanganSnapshot['ttd_internal'] : null;
+                    $konfirmasiAkhir = is_array($penandatanganSnapshot['konfirmasi_akhir'] ?? null) ? $penandatanganSnapshot['konfirmasi_akhir'] : null;
+                    $adalahAlurTtdLuar = ! empty($penandatanganSnapshot['alur_ttd_luar']) || $isMenungguLuar || $konfirmasiAkhir !== null;
+
+                    $penandatanganTampil = $penandatanganSnapshot['nama'] ?? 'Muhamad Hidayat, S.T., M.T., Ph.D.';
+                    $jabatanTampil = $penandatanganSnapshot['jabatan'] ?? "Dekan {$namaFakultas}";
+
+                    if ($jenisTokenTtdInternal === 'kaprodi' && ! empty($ttdInternal['kaprodi'])) {
+                        $penandatanganTampil = $ttdInternal['kaprodi']['nama'] ?? 'Ketua Program Studi';
+                        $jabatanTampil = $ttdInternal['kaprodi']['jabatan'] ?? 'Ketua Program Studi';
+                        $keteranganPenerbit = ! empty($ttdInternal['kaprodi']['keterangan_an'])
+                            ? 'Pengesahan Ketua Program Studi ditandatangani secara elektronik '.$ttdInternal['kaprodi']['keterangan_an'].'.'
+                            : 'Pengesahan Ketua Program Studi ditandatangani secara elektronik.';
+                    } elseif ($jenisTokenTtdInternal === 'dosen_pa' && ! empty($ttdInternal['dosen_pa'])) {
+                        $penandatanganTampil = $ttdInternal['dosen_pa']['nama'] ?? 'Dosen Pembimbing Akademik';
+                        $jabatanTampil = 'Dosen Pembimbing Akademik (Clearance #1)';
+                        $keteranganPenerbit = ! empty($ttdInternal['dosen_pa']['keterangan_an'])
+                            ? 'Paraf clearance Dosen PA disahkan secara elektronik '.$ttdInternal['dosen_pa']['keterangan_an'].'.'
+                            : 'Paraf clearance Dosen Pembimbing Akademik disahkan secara elektronik.';
+                    } elseif ($jenisTokenTtdInternal === 'pemohon' && ! empty($ttdInternal['pemohon'])) {
+                        $penandatanganTampil = $namaTersamar;
+                        $jabatanTampil = 'Mahasiswa Pemohon';
+                        $keteranganPenerbit = 'Permohonan ditandatangani secara elektronik oleh mahasiswa pemohon pada sistem administrasi fakultas.';
+                    }
+
+                    $statusTampil = $isMenungguLuar ? 'menunggu_pengesahan_luar' : 'sah';
+                    $statusBadgeTampil = $isMenungguLuar
+                        ? 'PERSETUJUAN FAKULTAS TERVERIFIKASI — MENUNGGU KELENGKAPAN TTD/PARAF LUAR'
+                        : ($adalahAlurTtdLuar ? 'DOKUMEN RESMI, SAH & LENGKAP' : 'DOKUMEN RESMI & SAH');
+
+                    $ringkasanTtdLuar = null;
+                    if ($adalahAlurTtdLuar) {
+                        $konfigTtdLuar = $dokumen->pengajuan
+                            ? app(PersetujuanTtdLuarService::class)->konfigurasiAlur($dokumen->pengajuan)
+                            : null;
+                        $ringkasanTtdLuar = [
+                            'kode_kontrol' => $dokumen->kode_kontrol ?? ($penandatanganSnapshot['kode_kontrol'] ?? null),
+                            'status_final' => ! $isMenungguLuar,
+                            'butuh_pa_kaprodi' => (bool) ($konfigTtdLuar['butuh_pa_kaprodi'] ?? ($layananKode === '12')),
+                            'pihak_eksternal_teks' => $konfigTtdLuar['daftar_eksternal_teks'] ?? 'Pihak Terkait',
+                            'sks_lulus' => $dataForm['sks_lulus'] ?? null,
+                            'ipk' => $dataForm['ipk'] ?? null,
+                            'prodi_tujuan' => $dataForm['prodi_tujuan'] ?? null,
+                            'kategori_pemohon' => $layananKode === '11' ? ($dataForm['kategori_pemohon'] ?? null) : null,
+                            'semester_aktif' => $layananKode === '11' ? ($dataForm['semester_aktif'] ?? null) : null,
+                            'batas_ttd_luar' => $dokumen->pengajuan?->batas_ttd_luar_pada?->copy()->setTimezone('Asia/Makassar')->format('d/m/Y'),
+                            'pemohon_sah' => ($ttdInternal['pemohon']['status'] ?? null) === 'disahkan',
+                            'pa_sah' => ($ttdInternal['dosen_pa']['status'] ?? null) === 'disahkan',
+                            'pa_nama' => $ttdInternal['dosen_pa']['nama'] ?? null,
+                            'kaprodi_sah' => ($ttdInternal['kaprodi']['status'] ?? null) === 'disahkan',
+                            'kaprodi_nama' => $ttdInternal['kaprodi']['nama'] ?? null,
+                            'dekan_nama' => $penandatanganSnapshot['nama'] ?? "Dekan {$namaFakultas}",
+                            'konfirmasi_oleh' => $konfirmasiAkhir['oleh_nama'] ?? null,
+                            'konfirmasi_waktu' => ! empty($konfirmasiAkhir['waktu'])
+                                ? Carbon::parse($konfirmasiAkhir['waktu'])->setTimezone('Asia/Makassar')->format('d/m/Y H:i').' WITA'
+                                : null,
+                            'hash_scan_potongan' => ! empty($konfirmasiAkhir['berkas_scan_hash_sha256'])
+                                ? substr((string) $konfirmasiAkhir['berkas_scan_hash_sha256'], 0, 16).'...'
+                                : null,
+                        ];
+                    }
+
                     $hasil = [
-                        'status' => 'sah',
-                        'status_badge' => 'DOKUMEN RESMI & SAH',
+                        'status' => $statusTampil,
+                        'status_badge' => $statusBadgeTampil,
                         'waktu_verifikasi' => now()->setTimezone('Asia/Makassar')->format('d/m/Y H:i:s').' WITA',
                         'nomor_dokumen' => $dokumen->nomor_surat,
+                        'kode_kontrol' => $dokumen->kode_kontrol,
                         'jenis_dokumen' => $dokumen->pengajuan?->layanan?->nama ?? 'Surat Keterangan Resmi',
                         'perihal' => $perihal,
                         'tanggal_terbit' => $dokumen->diterbitkan_pada ? $dokumen->diterbitkan_pada->setTimezone('Asia/Makassar')->format('d/m/Y') : '-',
@@ -571,12 +666,13 @@ class VerifikasiPublikController extends Controller
                         'lama_cuti' => $lamaCuti,
                         'universitas_tujuan' => $universitasTujuan,
                         'turnitin_hasil' => $turnitinHasil,
-                        'penandatangan' => $penandatanganSnapshot['nama'] ?? 'Muhamad Hidayat, S.T., M.T., Ph.D.',
-                        'jabatan' => $penandatanganSnapshot['jabatan'] ?? "Dekan {$namaFakultas}",
+                        'ttd_luar_ringkasan' => $ringkasanTtdLuar,
+                        'penandatangan' => $penandatanganTampil,
+                        'jabatan' => $jabatanTampil,
                         'keterangan_penerbit' => $keteranganPenerbit,
                         'hash_potongan' => substr($dokumen->hash_sha256, 0, 16).'...',
                         'hash_lengkap' => $dokumen->hash_sha256,
-                        'token' => $dokumen->token_qr,
+                        'token' => $tokenInput,
                     ];
                 }
             } else {
@@ -666,12 +762,14 @@ class VerifikasiPublikController extends Controller
         // Cari apakah hash file ini terdaftar di database dokumen mana pun
         $dokumen = Dokumen::where('hash_sha256', $hashCalculated)->first();
 
-        if ($dokumen && $dokumen->isSah()) {
+        if ($dokumen && $dokumen->isAktifAtauMenungguPengesahanLuar()) {
             return response()->json([
                 'cocok' => true,
                 'status' => 'cocok',
                 'nomor_dokumen' => $dokumen->nomor_surat,
-                'pesan' => "Berkas terverifikasi sah sebagai dokumen nomor {$dokumen->nomor_surat}.",
+                'pesan' => $dokumen->isMenungguPengesahanLuar()
+                    ? "Berkas terverifikasi identik dengan terbitan Fakultas nomor {$dokumen->nomor_surat} (status: Menunggu Kelengkapan TTD/Paraf Pihak Luar)."
+                    : "Berkas terverifikasi sah sebagai dokumen nomor {$dokumen->nomor_surat}.",
                 'hash_dihitung' => $hashCalculated,
             ]);
         }

@@ -291,13 +291,35 @@
                                             <span class="block text-[10px] text-neutral-500 font-medium">Ormawa: {{ $p->nama_organisasi }}</span>
                                         @endif
                                     </td>
+                                    @php
+                                        $fase = $p->fasePenggunaan();
+                                        $ruteDetailRuang = route($peran === 'mahasiswa' ? 'dasbor.mahasiswa.peminjaman-ruangan.show' : 'dasbor.dosen.peminjaman-ruangan.show', $p->id);
+                                    @endphp
                                     <td class="p-3.5 text-center">
-                                        <x-badge :status="$p->status?->value ?? (string)$p->status" :label="$p->status?->label() ?? ucfirst((string)$p->status)" :varian="$p->status?->varianBadge() ?? 'netral'" ukuran="sm" />
+                                        <div class="inline-flex flex-col items-center gap-1">
+                                            <x-badge :status="$p->status?->value ?? (string)$p->status" :label="$p->status?->label() ?? ucfirst((string)$p->status)" :varian="$p->status?->varianBadge() ?? 'netral'" ukuran="sm" />
+                                            @if($fase === 'sedang_digunakan')
+                                                <x-badge label="Sedang Digunakan" varian="sukses" ukuran="sm" dot />
+                                            @elseif($fase === 'perlu_foto_selesai')
+                                                <x-badge label="Perlu Foto Selesai" varian="peringatan" ukuran="sm" dot />
+                                            @elseif($fase === 'terjadwal')
+                                                <x-badge label="Terjadwal" varian="info" ukuran="sm" />
+                                            @endif
+                                        </div>
                                     </td>
                                     <td class="p-3.5 text-right">
-                                        <div class="inline-flex items-center gap-2">
+                                        <div class="inline-flex flex-wrap items-center justify-end gap-2">
+                                            @if($fase !== null && $p->bisaUnggahSelfieSelesai())
+                                                <a
+                                                    href="{{ $ruteDetailRuang }}#seksi-swafoto-selesai"
+                                                    class="px-2.5 py-1 rounded-lg {{ $fase === 'perlu_foto_selesai' ? 'bg-[#BB080B] text-white hover:bg-[#990609]' : 'border border-[#BB080B] bg-[#FDE8E8] text-[#BB080B] hover:bg-[#BB080B] hover:text-white' }} text-xs font-semibold transition-all"
+                                                >
+                                                    Foto Selesai
+                                                </a>
+                                            @endif
+
                                             <a 
-                                                href="{{ route($peran === 'mahasiswa' ? 'dasbor.mahasiswa.peminjaman-ruangan.show' : 'dasbor.dosen.peminjaman-ruangan.show', $p->id) }}"
+                                                href="{{ $ruteDetailRuang }}"
                                                 class="px-2.5 py-1 rounded-lg border border-[#C9C5BE] bg-white text-xs font-semibold hover:bg-[#E8E5DF] transition-all"
                                             >
                                                 Detail

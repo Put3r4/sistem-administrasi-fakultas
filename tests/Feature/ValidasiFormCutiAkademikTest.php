@@ -95,6 +95,8 @@ class ValidasiFormCutiAkademikTest extends TestCase
         $response->assertSee('value="1 Semester"', false);
         $response->assertDontSee('2 Semester</option>', false);
         $response->assertSee('Kuota Cuti Akademik: terpakai 0 dari 2 semester');
+        $response->assertDontSee('Rincian pemakaian:');
+        $response->assertDontSee('Sisa kuota tersedia:');
 
         // Simulasikan kuota 2 semester sudah habis
         foreach (['FRS-2026-CUTI-A', 'FRS-2026-CUTI-B'] as $tiket) {

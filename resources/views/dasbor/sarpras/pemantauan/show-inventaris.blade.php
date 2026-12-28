@@ -163,7 +163,7 @@
                                                         <span class="text-carbon-muted">(Keluar: {{ \App\Models\KelengkapanPeminjamanInventaris::labelKondisiKeluar($k->kondisi_keluar) }})</span>
                                                     @endif
                                                     @if($k->kondisi_kembali)
-                                                        <span class="font-semibold {{ $k->kondisi_kembali === 'kembali' ? 'text-status-success' : ($k->kondisi_kembali === 'rusak' ? 'text-status-warning' : 'text-milano') }}">(Kembali: {{ ucfirst($k->kondisi_kembali) }})</span>
+                                                        <span class="font-semibold {{ $k->kondisi_kembali === 'kembali' ? 'text-status-success' : ($k->kondisi_kembali === 'rusak' ? 'text-status-warning' : 'text-milano') }}">({{ ucfirst($k->kondisi_kembali) }})</span>
                                                     @endif
                                                 </li>
                                             @endforeach
@@ -185,9 +185,23 @@
                                 <td class="px-4 py-3 text-center font-bold font-mono {{ ($d->jumlah_hilang ?? 0) > 0 ? 'text-red-700 font-bold' : 'text-neutral-400' }}">
                                     {{ $d->jumlah_hilang ?? 0 }}
                                 </td>
-                                <td class="px-4 py-3 text-neutral-700">
+                                <td class="px-4 py-3 text-neutral-700 space-y-0.5">
+                                    @php
+                                        $kelRusak = $d->kelengkapan->where('kondisi_kembali', 'rusak');
+                                        $kelHilang = $d->kelengkapan->where('kondisi_kembali', 'hilang');
+                                    @endphp
                                     @if($d->kondisi_akhir)
                                         <div class="font-medium">{{ $d->kondisi_akhir }}</div>
+                                    @endif
+                                    @if($kelRusak->isNotEmpty())
+                                        <div class="text-[11px] font-medium text-status-warning">
+                                            Kelengkapan rusak: {{ $kelRusak->map(fn ($k) => $k->nama.' (x'.$k->jumlah.')')->implode(', ') }}
+                                        </div>
+                                    @endif
+                                    @if($kelHilang->isNotEmpty())
+                                        <div class="text-[11px] font-medium text-milano">
+                                            Kelengkapan hilang: {{ $kelHilang->map(fn ($k) => $k->nama.' (x'.$k->jumlah.')')->implode(', ') }}
+                                        </div>
                                     @endif
                                     <div class="text-[10px] text-neutral-400">Awal: {{ $d->kondisi_awal ?? 'Baik' }}</div>
                                 </td>

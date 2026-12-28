@@ -19,10 +19,13 @@ use App\Models\Pengajuan;
 use App\Models\PersyaratanLayanan;
 use App\Models\StatusPersyaratanPengajuan;
 use App\Services\BerkasService;
+use App\Services\CutiMahasiswaService;
 use App\Services\NormalisasiService;
+use App\Services\PembayaranLayananService;
 use App\Services\PenerbitanService;
 use App\Services\PengajuanService;
 use App\Services\PengaturanService;
+use App\Services\PersetujuanTtdLuarService;
 use App\Services\RemedialService;
 use App\Services\TransisiStatusService;
 use App\Services\YudisiumService;
@@ -79,10 +82,11 @@ class AntreanVerifikasiController extends Controller
                 $q->whereIn('status', [
                     StatusPengajuan::Diajukan,
                     StatusPengajuan::DalamVerifikasi,
+                    StatusPengajuan::MenungguKonfirmasiAkhir,
                 ])->orWhere(function ($sub) {
                     $sub->where('status', StatusPengajuan::Disetujui)
                         ->whereHas('layanan', fn ($lq) => $lq->where('kerangka_pdf', '!=', 'tanpa_dokumen'))
-                        ->whereDoesntHave('dokumenSah');
+                        ->whereDoesntHave('dokumenTerbitAktif');
                 });
             });
         } elseif ($status === 'Ditolak') {
@@ -111,8 +115,8 @@ class AntreanVerifikasiController extends Controller
         $daftarAntrean = $query->paginate(15)->withQueryString();
 
         $statistik = [
-            'menunggu' => Pengajuan::where('status', StatusPengajuan::Diajukan)->count(),
-            'sedang_proses' => Pengajuan::where('status', StatusPengajuan::DalamVerifikasi)->count(),
+            'menunggu' => Pengajuan::whereIn('status', [StatusPengajuan::Diajukan, StatusPengajuan::MenungguKonfirmasiAkhir])->count(),
+            'sedang_proses' => Pengajuan::whereIn('status', [StatusPengajuan::DalamVerifikasi, StatusPengajuan::MenungguTtdLuar])->count(),
             'perlu_revisi' => Pengajuan::whereIn('status', [StatusPengajuan::Ditolak, StatusPengajuan::PerluRevisi])->count(),
             'diterbitkan' => Pengajuan::whereIn('status', [StatusPengajuan::Diterbitkan, StatusPengajuan::Selesai])->count(),
         ];
@@ -178,6 +182,9 @@ class AntreanVerifikasiController extends Controller
             'dokumen.dibatalkanOleh',
             'dokumenSah',
             'dokumenSahSemua.berkas',
+            'dokumenTerbitAktif.berkas',
+            'dokumenTerbitAktifSemua.berkas',
+            'dokumenKwitansi',
             'diprosesOleh',
             'ditolakOleh',
             'yudisium.dokumenPersetujuan',
@@ -205,10 +212,64 @@ class AntreanVerifikasiController extends Controller
             ->first(fn (PersyaratanLayanan $syarat): bool => $syarat->kelas_berkas === KelasBerkas::Admin);
         $ukuranMaksLaporanTurnitinMb = max(1, (int) ($slotLaporanAdmin?->ukuran_maks_mb ?? KelasBerkas::Admin->ukuranMaksMb()));
 
+        $pembayaranService = app(PembayaranLayananService::class);
+        $infoPembayaran = null;
+        if ($pembayaranService->apakahLayananBerbayar($pengajuan)) {
+            $berkasBayar = $pembayaranService->berkasBayar($pengajuan);
+            $dokKwitansi = $pengajuan->dokumenKwitansi?->isSah() ? $pengajuan->dokumenKwitansi : null;
+            $nominalBayar = $pembayaranService->nominalPembayaran($pengajuan);
+            $rincianTarif = null;
+
+            if ($pengajuan->adalahLayananRemedial()) {
+                $totalSksRem = $pembayaranService->totalSksRemedial($pengajuan);
+                $tarifSksRem = $pembayaranService->tarifPerSksRemedial($pengajuan);
+                if ($totalSksRem > 0) {
+                    $rincianTarif = "{$totalSksRem} SKS × Rp ".number_format($tarifSksRem, 0, ',', '.');
+                }
+            } elseif ($pengajuan->layanan?->kode === '10' || $pengajuan->layanan?->slug === 'cuti-akademik') {
+                $durasiCuti = $pembayaranService->durasiSemesterCuti($pengajuan);
+                $tarifCuti = $pembayaranService->tarifPerSemesterCuti($pengajuan);
+                $prodiCuti = $pengajuan->user?->profilMahasiswa?->prodi?->nama ?? ($pengajuan->snapshot_data['pemohon']['prodi'] ?? '');
+                $rincianTarif = "{$durasiCuti} Semester × Rp ".number_format($tarifCuti, 0, ',', '.').($prodiCuti !== '' ? " ({$prodiCuti})" : '');
+            }
+
+            $infoPembayaran = [
+                'sumber_dana' => $pembayaranService->labelSumberDana($pengajuan),
+                'status' => $pembayaranService->statusBayar($pengajuan),
+                'nominal' => $nominalBayar,
+                'rincian_tarif' => $rincianTarif,
+                'rekening_tujuan' => $pembayaranService->rekeningTujuanTampil($pengajuan),
+                'berkas_url' => $berkasBayar ? route('berkas.lihat', $berkasBayar->id) : null,
+                'kwitansi' => $dokKwitansi,
+            ];
+        }
+
+        $ttdLuarService = app(PersetujuanTtdLuarService::class);
+        $butuhTtdLuar = $pengajuan->butuhAlurTtdLuar();
+        $riwayatCutiSistem = null;
+        if ($pengajuan->layanan?->kode === '10' || $pengajuan->layanan?->slug === 'cuti-akademik') {
+            $riwayatSnapshot = $pengajuan->snapshot_data['riwayat_cuti_sistem'] ?? null;
+            $riwayatCutiSistem = is_array($riwayatSnapshot)
+                ? $riwayatSnapshot
+                : ($pengajuan->user !== null
+                    ? app(CutiMahasiswaService::class)->ringkasanRiwayatCutiOtomatis($pengajuan->user, $pengajuan->id)
+                    : null);
+        }
+
         return view('dasbor.admin-fakultas.detail-antrean', [
             'pengajuan' => $pengajuan,
             'layanan' => $pengajuan->layanan,
+            'infoPembayaran' => $infoPembayaran,
             'ormawaTerkait' => $ormawaTerkait,
+            'riwayatCutiSistem' => $riwayatCutiSistem,
+            'butuhTtdLuar' => $butuhTtdLuar,
+            'konfigTtdLuar' => $butuhTtdLuar ? $ttdLuarService->konfigurasiAlur($pengajuan) : null,
+            'dataTtdLuar' => $butuhTtdLuar ? $ttdLuarService->dataPengesahan($pengajuan) : [],
+            'syaratScanTtdLuar' => $butuhTtdLuar ? $ttdLuarService->persyaratanPascaPersetujuanUtama($pengajuan) : null,
+            'berkasScanTtdLuar' => $butuhTtdLuar ? $ttdLuarService->berkasScanAktif($pengajuan) : null,
+            'pengesahanInternalTtdLuarLengkap' => $butuhTtdLuar ? $ttdLuarService->pengesahanInternalLengkap($pengajuan) : true,
+            'bisaSahkanPaTtdLuar' => $butuhTtdLuar && $ttdLuarService->bolehSahkanDosenPa(Auth::user(), $pengajuan),
+            'bisaSahkanKaprodiTtdLuar' => $butuhTtdLuar && $ttdLuarService->bolehSahkanKaprodi(Auth::user(), $pengajuan),
             'statusPersyaratan' => $pengajuan->statusPersyaratan->keyBy('persyaratan_id'),
             'berkasAktif' => $pengajuan->berkas->where('aktif', true)->keyBy('persyaratan_id'),
             'berkasPerSlot' => $pengajuan->berkas
@@ -259,7 +320,7 @@ class AntreanVerifikasiController extends Controller
             return false;
         }
 
-        if ($pengajuan->dokumenSah()->exists()) {
+        if ($pengajuan->dokumenTerbitAktif()->exists()) {
             return false;
         }
 
@@ -449,17 +510,26 @@ class AntreanVerifikasiController extends Controller
             $catatan
         );
 
-        $pengajuan->loadMissing('layanan');
+        $pengajuan->loadMissing(['layanan', 'dokumenKwitansi']);
         $redirect = redirect()->route('dasbor.admin-fakultas.antrean.show', $pengajuan->id);
+        $kwitansiSah = $hasil['pengajuan']->fresh(['dokumenKwitansi'])?->dokumenKwitansi;
+        $infoKwitansi = ($kwitansiSah && $kwitansiSah->isSah())
+            ? " Dana pembayaran tercatat otomatis dan kwitansi {$kwitansiSah->nomor_surat} diterbitkan."
+            : '';
 
         if ($hasil['dokumen'] !== null) {
             $nomorDokumen = $hasil['dokumen']->nomor_surat ?? $hasil['dokumen']->nomor_dokumen ?? '-';
-            $pesan = "Pengajuan tiket {$pengajuan->nomor_tiket} berhasil disetujui dan dokumen resmi langsung diterbitkan dengan nomor {$nomorDokumen}.";
+            if ($hasil['pengajuan']->status === StatusPengajuan::MenungguTtdLuar) {
+                $pesan = "Pengajuan tiket {$pengajuan->nomor_tiket} berhasil disetujui. Lembar Persetujuan ber-TTD Dekan ({$nomorDokumen}) telah diterbitkan untuk dicetak dan dilengkapi TTD/paraf pihak terkait oleh pemohon.{$infoKwitansi}";
+                $redirect = $redirect->withFragment('seksi-ttd-luar');
+            } else {
+                $pesan = "Pengajuan tiket {$pengajuan->nomor_tiket} berhasil disetujui dan dokumen resmi langsung diterbitkan dengan nomor {$nomorDokumen}.{$infoKwitansi}";
+            }
         } elseif ($pengajuan->adalahLayananTurnitin()) {
             $pesan = "Berkas tiket {$pengajuan->nomor_tiket} telah disetujui (Sesuai). Silakan input hasil uji & unggah laporan Turnitin untuk menerbitkan surat keterangan.";
             $redirect = $redirect->withFragment('seksi-turnitin');
         } else {
-            $pesan = "Pengajuan tiket {$pengajuan->nomor_tiket} berhasil disetujui.";
+            $pesan = "Pengajuan tiket {$pengajuan->nomor_tiket} berhasil disetujui.{$infoKwitansi}";
         }
 
         return $redirect->with('status', $pesan);
@@ -473,7 +543,10 @@ class AntreanVerifikasiController extends Controller
         $this->pastikanBisaDiverifikasi($pengajuan);
 
         $validated = $request->validate([
-            'alasan_penolakan' => 'nullable|string|min:3|max:1000',
+            'alasan_penolakan' => ['nullable', 'string', 'min:3', 'max:1000'],
+        ], [
+            'alasan_penolakan.min' => 'Catatan revisi minimal 3 karakter.',
+            'alasan_penolakan.max' => 'Catatan revisi maksimal 1000 karakter.',
         ]);
 
         $alasan = trim((string) ($validated['alasan_penolakan'] ?? ''));
@@ -497,7 +570,7 @@ class AntreanVerifikasiController extends Controller
 
         if ($alasan === '') {
             throw ValidationException::withMessages([
-                'alasan_penolakan' => 'Catatan revisi wajib diisi, atau tandai minimal satu berkas sebagai Revisi Berkas.',
+                'alasan_penolakan' => 'Catatan revisi wajib diisi jika tidak ada berkas yang ditandai Revisi Berkas.',
             ]);
         }
 
@@ -635,6 +708,8 @@ class AntreanVerifikasiController extends Controller
             if ($adalahYudisium) {
                 app(YudisiumService::class)->tandaiPersyaratanYudisiumSesuai($pengajuan, $user);
             }
+
+            app(PembayaranLayananService::class)->sinkronkanVerifikasiOtomatisDariPengajuan($pengajuan, $user);
 
             return $this->penerbitanService->terbitkan($pengajuan, $user);
         });
@@ -1264,7 +1339,7 @@ class AntreanVerifikasiController extends Controller
             return false;
         }
 
-        if ($pengajuan->dokumenSah()->exists()) {
+        if ($pengajuan->dokumenTerbitAktif()->exists()) {
             return false;
         }
 
@@ -1827,5 +1902,114 @@ class AntreanVerifikasiController extends Controller
         return back()
             ->with('status_remedial', 'Pengesahan TTD digital Kaprodi pada Formulir Pendaftaran Remedial berhasil dicabut.')
             ->withFragment('seksi-remedial');
+    }
+
+    /**
+     * Sahkan paraf digital a.n. Dosen PA oleh Admin Fakultas / Pimpinan (fallback saat PA berhalangan).
+     */
+    public function sahkanPaTtdLuar(
+        Request $request,
+        Pengajuan $pengajuan,
+        PersetujuanTtdLuarService $ttdLuarService
+    ): RedirectResponse {
+        $this->pastikanBisaDiverifikasi($pengajuan);
+        $user = Auth::user();
+        abort_unless($user && $ttdLuarService->bolehSahkanDosenPa($user, $pengajuan), 403);
+
+        $validated = $request->validate([
+            'catatan' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $ttdLuarService->sahkanDosenPa($pengajuan, $user, $validated['catatan'] ?? null);
+
+        return back()
+            ->with('status', 'Paraf digital a.n. Dosen Pembimbing Akademik berhasil disahkan.')
+            ->withFragment('seksi-ttd-luar');
+    }
+
+    /**
+     * Sahkan TTD digital a.n. Ketua Program Studi oleh Admin Fakultas / Pimpinan (fallback saat Kaprodi berhalangan).
+     */
+    public function sahkanKaprodiTtdLuar(
+        Request $request,
+        Pengajuan $pengajuan,
+        PersetujuanTtdLuarService $ttdLuarService
+    ): RedirectResponse {
+        $this->pastikanBisaDiverifikasi($pengajuan);
+        $user = Auth::user();
+        abort_unless($user && $ttdLuarService->bolehSahkanKaprodi($user, $pengajuan), 403);
+
+        $validated = $request->validate([
+            'catatan' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $ttdLuarService->sahkanKaprodi($pengajuan, $user, $validated['catatan'] ?? null);
+
+        return back()
+            ->with('status', 'TTD digital a.n. Ketua Program Studi berhasil disahkan.')
+            ->withFragment('seksi-ttd-luar');
+    }
+
+    /**
+     * Minta mahasiswa mengunggah ulang hasil scan berparaf tanpa membatalkan nomor surat atau TTD Dekan.
+     */
+    public function mintaUnggahUlangScan(
+        Request $request,
+        Pengajuan $pengajuan,
+        PersetujuanTtdLuarService $ttdLuarService
+    ): RedirectResponse {
+        $this->pastikanBisaDiverifikasi($pengajuan);
+        $user = Auth::user();
+        abort_unless($user && $user->punyaPeran([PeranKode::AdminFakultas, PeranKode::Dekan, PeranKode::WakilDekan, PeranKode::SuperAdmin]), 403);
+
+        $validated = $request->validate([
+            'catatan_revisi_scan' => ['required', 'string', 'min:5', 'max:1000'],
+        ], [
+            'catatan_revisi_scan.required' => 'Alasan permintaan unggah ulang scan wajib diisi.',
+            'catatan_revisi_scan.min' => 'Alasan permintaan unggah ulang scan minimal 5 karakter.',
+        ]);
+
+        $ttdLuarService->mintaUnggahUlangScan($pengajuan, $validated['catatan_revisi_scan'], $user);
+
+        return redirect()->route('dasbor.admin-fakultas.antrean.show', $pengajuan->id)
+            ->with('status', 'Permintaan unggah ulang scan persetujuan telah dikirim ke pemohon tanpa membatalkan TTD Dekan.');
+    }
+
+    /**
+     * Konfirmasi akhir kelengkapan scan berparaf -> ubah status Dokumen menjadi Sah Final dan Pengajuan Selesai.
+     */
+    public function konfirmasiSelesaiTtdLuar(
+        Request $request,
+        Pengajuan $pengajuan,
+        PersetujuanTtdLuarService $ttdLuarService
+    ): RedirectResponse {
+        $this->pastikanBisaDiverifikasi($pengajuan);
+        $user = Auth::user();
+        abort_unless($user && $user->punyaPeran([PeranKode::AdminFakultas, PeranKode::Dekan, PeranKode::WakilDekan, PeranKode::SuperAdmin]), 403);
+
+        $validated = $request->validate([
+            'cek_kode_kontrol' => ['nullable', 'boolean'],
+            'cek_data_identitas' => ['nullable', 'boolean'],
+            'cek_paraf_lengkap' => ['nullable', 'boolean'],
+            'cek_keterbacaan' => ['nullable', 'boolean'],
+            'catatan_konfirmasi' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $checklist = [
+            'kode_kontrol_cocok' => (bool) ($validated['cek_kode_kontrol'] ?? false),
+            'data_identitas_sesuai' => (bool) ($validated['cek_data_identitas'] ?? false),
+            'ttd_paraf_lengkap' => (bool) ($validated['cek_paraf_lengkap'] ?? false),
+            'scan_terbaca_utuh' => (bool) ($validated['cek_keterbacaan'] ?? false),
+        ];
+
+        $ttdLuarService->konfirmasiSelesai(
+            pengajuan: $pengajuan,
+            admin: $user,
+            checklist: $checklist,
+            catatan: $validated['catatan_konfirmasi'] ?? null
+        );
+
+        return redirect()->route('dasbor.admin-fakultas.antrean.show', $pengajuan->id)
+            ->with('status', "Permohonan {$pengajuan->nomor_tiket} telah dikonfirmasi Selesai. Status verifikasi QR dokumen kini Sah & Lengkap.");
     }
 }

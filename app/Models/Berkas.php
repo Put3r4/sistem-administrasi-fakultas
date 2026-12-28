@@ -29,6 +29,7 @@ class Berkas extends Model
         'hash_sha256',
         'sensitif',
         'metadata',
+        'dihapus_retensi_pada',
         'diunggah_oleh',
     ];
 
@@ -44,6 +45,7 @@ class Berkas extends Model
             'sensitif' => 'boolean',
             'ukuran' => 'integer',
             'metadata' => 'array',
+            'dihapus_retensi_pada' => 'datetime',
         ];
     }
 
@@ -77,6 +79,14 @@ class Berkas extends Model
     public function berkasProfil(): HasMany
     {
         return $this->hasMany(BerkasProfil::class, 'berkas_id');
+    }
+
+    /**
+     * Periksa apakah berkas fisik sudah dibersihkan otomatis oleh retensi kedaluwarsa.
+     */
+    public function sudahDihapusRetensi(): bool
+    {
+        return $this->dihapus_retensi_pada !== null;
     }
 
     /**

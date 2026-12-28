@@ -16,6 +16,7 @@ use App\Models\StatusPersyaratanPengajuan;
 use App\Models\TagihanMahasiswa;
 use App\Models\User;
 use App\Services\PenerbitanService;
+use App\Services\PengaturanService;
 use App\Services\TagihanService;
 use Database\Seeders\LayananKatalogSeeder;
 use Database\Seeders\PeranSeeder;
@@ -125,7 +126,7 @@ class PembayaranCutiDanEksporTest extends TestCase
             'FRS-AKTIF-2026-01'
         );
 
-        // 1. Sebelum diverifikasi, tampil label Sumber Dana & "Belum diinput" (bukan Rp 0 di rincian biaya)
+        // 1. Cuti memakai tarif baku per Prodi otomatis (Rp 500.000 bawaan); hanya transaksi historis Aktif Kembali tanpa tarif yang tampil "Belum diinput"
         $halaman = $this->actingAs($this->adminFakultas)
             ->get(route('dasbor.admin-fakultas.pembayaran'));
 
@@ -134,32 +135,33 @@ class PembayaranCutiDanEksporTest extends TestCase
         $halaman->assertSee('FRS-AKTIF-2026-01');
         $halaman->assertSee('Cuti Akademik (25% SPP)');
         $halaman->assertSee('Aktif Kuliah Kembali (SPP Daftar Ulang)');
+        $halaman->assertSee('Rp 500.000');
         $halaman->assertSee('Belum diinput');
         $halaman->assertSee('Unduh Excel (.xlsx)');
         $halaman->assertViewHas('menungguCount', 2);
         $halaman->assertViewHas('nominalLunasTotal', 0);
 
-        // 2. Verifikasi Cuti tanpa nominal / nominal 0 / negatif ditolak validasi
+        // 2. Transaksi historis tanpa tarif baku (Aktif Kembali lama) tanpa nominal / 0 / negatif ditolak validasi
         $this->actingAs($this->adminFakultas)
-            ->post(route('dasbor.admin-fakultas.pembayaran.verifikasi', $pengajuanCuti->id), [])
+            ->post(route('dasbor.admin-fakultas.pembayaran.verifikasi', $pengajuanAktif->id), [])
             ->assertSessionHasErrors('nominal_bayar');
 
         $this->actingAs($this->adminFakultas)
-            ->post(route('dasbor.admin-fakultas.pembayaran.verifikasi', $pengajuanCuti->id), [
+            ->post(route('dasbor.admin-fakultas.pembayaran.verifikasi', $pengajuanAktif->id), [
                 'nominal_bayar' => 0,
             ])
             ->assertSessionHasErrors('nominal_bayar');
 
         $this->actingAs($this->adminFakultas)
-            ->post(route('dasbor.admin-fakultas.pembayaran.verifikasi', $pengajuanCuti->id), [
+            ->post(route('dasbor.admin-fakultas.pembayaran.verifikasi', $pengajuanAktif->id), [
                 'nominal_bayar' => -50000,
             ])
             ->assertSessionHasErrors('nominal_bayar');
 
-        // 3. Verifikasi Cuti dengan nominal berformat Rupiah berhasil tersimpan
+        // 3. Verifikasi Cuti berjalan otomatis tanpa input nominal manual menggunakan tarif Prodi pemohon
+        app(PengaturanService::class)->set('cuti_biaya_prodi_'.$this->prodiIf->id, '750000');
         $this->actingAs($this->adminFakultas)
             ->post(route('dasbor.admin-fakultas.pembayaran.verifikasi', $pengajuanCuti->id), [
-                'nominal_bayar' => '750.000',
                 'catatan_pembayaran' => 'Transfer Mandiri 25% SPP Ganjil',
             ])
             ->assertRedirect()
@@ -183,7 +185,7 @@ class PembayaranCutiDanEksporTest extends TestCase
             'objek_id' => (string) $pengajuanCuti->id,
         ]);
 
-        // 4. Verifikasi Aktif Kembali oleh Super Admin dengan nominal 2.500.000
+        // 4. Verifikasi Aktif Kembali historis oleh Super Admin dengan nominal 2.500.000
         $this->actingAs($this->superAdmin)
             ->post(route('dasbor.admin-fakultas.pembayaran.verifikasi', $pengajuanAktif->id), [
                 'nominal_bayar' => 2500000,
@@ -218,7 +220,15 @@ class PembayaranCutiDanEksporTest extends TestCase
             StatusPersyaratan::Sesuai
         );
 
-        // Tidak boleh mengubah nominal jika belum Lunas Sah (misal Draf/Ditolak/Menunggu)
+        // Admin Fakultas tidak berwenang mengubah nominal pasca-lunas (Opsi B: khusus Super Admin)
+        $this->actingAs($this->adminFakultas)
+            ->post(route('dasbor.admin-fakultas.pembayaran.nominal', $pengajuanCuti->id), [
+                'nominal_bayar' => 800000,
+                'alasan_koreksi' => 'Percobaan koreksi oleh Admin Fakultas',
+            ])
+            ->assertForbidden();
+
+        // Tidak boleh mengubah nominal jika belum Lunas Sah (termasuk oleh Super Admin)
         $pengajuanMenunggu = $this->buatPengajuanPembayaran(
             $this->layananCuti,
             $this->mahasiswaAktif,
@@ -226,24 +236,32 @@ class PembayaranCutiDanEksporTest extends TestCase
             'FRS-CUTI-EDIT-02',
             StatusPersyaratan::Menunggu
         );
-        $this->actingAs($this->adminFakultas)
+        $this->actingAs($this->superAdmin)
             ->post(route('dasbor.admin-fakultas.pembayaran.nominal', $pengajuanMenunggu->id), [
                 'nominal_bayar' => 500000,
+                'alasan_koreksi' => 'Menunggu belum boleh diubah',
             ])
             ->assertForbidden();
 
-        // Kasus A: Status sudah Lunas Sah (misal dari Antrean Verifikasi) namun nominal masih 0 -> isi pertama kali tanpa wajib alasan
-        $this->actingAs($this->adminFakultas)
-            ->post(route('dasbor.admin-fakultas.pembayaran.nominal', $pengajuanCuti->id), [
+        // Kasus A: Transaksi historis tanpa tarif (Aktif Kembali lama) berstatus Lunas Sah dengan nominal 0 -> Super Admin melengkapi
+        $pengajuanAktifLunas = $this->buatPengajuanPembayaran(
+            $this->layananAktif,
+            $this->mahasiswaAktif,
+            'aktif_bukti_bayar_spp',
+            'FRS-AKTIF-EDIT-01',
+            StatusPersyaratan::Sesuai
+        );
+        $this->actingAs($this->superAdmin)
+            ->post(route('dasbor.admin-fakultas.pembayaran.nominal', $pengajuanAktifLunas->id), [
                 'nominal_bayar' => 800000,
                 'catatan_pembayaran' => 'Input susulan sesuai bukti transfer',
             ])
             ->assertRedirect()
             ->assertSessionHas('sukses');
 
-        $this->assertSame(800000, $pengajuanCuti->fresh()->nominal_pembayaran);
+        $this->assertSame(800000, $pengajuanAktifLunas->fresh()->nominal_pembayaran);
 
-        // Kasus B: Mengubah nominal yang sudah terisi (> 0) wajib menyertakan alasan koreksi min 5 karakter
+        // Kasus B: Mengubah nominal yang sudah terisi (> 0) oleh Super Admin wajib menyertakan alasan koreksi min 5 karakter
         $this->actingAs($this->superAdmin)
             ->post(route('dasbor.admin-fakultas.pembayaran.nominal', $pengajuanCuti->id), [
                 'nominal_bayar' => 850000,
@@ -261,7 +279,7 @@ class PembayaranCutiDanEksporTest extends TestCase
 
         $pengajuanCuti->refresh();
         $this->assertSame(850000, $pengajuanCuti->nominal_pembayaran);
-        $this->assertCount(2, $pengajuanCuti->snapshot_data['pembayaran']['riwayat_koreksi'] ?? []);
+        $this->assertCount(1, $pengajuanCuti->snapshot_data['pembayaran']['riwayat_koreksi'] ?? []);
         $this->assertDatabaseHas('audit_log', [
             'aksi' => 'perbarui_nominal_pembayaran',
             'objek_id' => (string) $pengajuanCuti->id,
@@ -290,10 +308,10 @@ class PembayaranCutiDanEksporTest extends TestCase
 
     public function test_ekspor_excel_pembayaran_memuat_pelabelan_sumber_dana_lengkap(): void
     {
-        // Siapkan pengajuan Cuti (Lunas Rp 750.000), Aktif Kembali (Lunas Rp 2.500.000), Remedial (Lunas Rp 450.000), Yudisium (Menunggu Rp 500.000)
+        // Siapkan tarif Cuti Prodi IF sebesar Rp 750.000 lalu verifikasi otomatis tanpa input manual
+        app(PengaturanService::class)->set('cuti_biaya_prodi_'.$this->prodiIf->id, '750000');
         $pengajuanCuti = $this->buatPengajuanPembayaran($this->layananCuti, $this->mahasiswaCuti, 'cuti_bukti_bayar_25', 'FRS-XLS-CUTI');
         $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.pembayaran.verifikasi', $pengajuanCuti->id), [
-            'nominal_bayar' => 750000,
             'catatan_pembayaran' => '25% SPP Cuti Ganjil',
         ]);
 

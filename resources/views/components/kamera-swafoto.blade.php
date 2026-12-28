@@ -62,6 +62,13 @@
                     video: { facingMode: { ideal: this.facing } },
                     audio: false
                 });
+                const trekVideo = this.stream.getVideoTracks()[0];
+                const facingAktual = trekVideo && typeof trekVideo.getSettings === 'function'
+                    ? trekVideo.getSettings().facingMode
+                    : null;
+                if (facingAktual === 'user' || facingAktual === 'environment') {
+                    this.facing = facingAktual;
+                }
                 this.kameraAktif = true;
                 await this.$nextTick();
                 this.$refs.video.srcObject = this.stream;
@@ -247,7 +254,15 @@
             kanvas.width = video.videoWidth;
             kanvas.height = video.videoHeight;
             const ctx = kanvas.getContext('2d');
-            ctx.drawImage(video, 0, 0, kanvas.width, kanvas.height);
+            if (this.facing === 'user') {
+                ctx.save();
+                ctx.translate(kanvas.width, 0);
+                ctx.scale(-1, 1);
+                ctx.drawImage(video, 0, 0, kanvas.width, kanvas.height);
+                ctx.restore();
+            } else {
+                ctx.drawImage(video, 0, 0, kanvas.width, kanvas.height);
+            }
             this.gambarWatermark(ctx, kanvas.width, kanvas.height);
             this.hentikanLokasi();
             kanvas.toBlob((blob) => {

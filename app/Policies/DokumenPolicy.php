@@ -34,9 +34,16 @@ class DokumenPolicy
             return true;
         }
 
-        // Kaprodi prodi pemohon berhak melihat/mengunduh Formulir Pendaftaran Remedial mahasiswa prodi-nya
-        if ($dokumen->isFormulirRemedial() && $user->punyaPeran(PeranKode::Dosen) && $dokumen->pengajuan?->user) {
-            if ($user->apakahKaprodiDari($dokumen->pengajuan->user)) {
+        // Kaprodi atau Dosen PA terkait berhak melihat dokumen formulir/persetujuan mahasiswa bimbingannya
+        if ($user->punyaPeran(PeranKode::Dosen) && $dokumen->pengajuan?->user) {
+            if ($dokumen->isFormulirRemedial() && $user->apakahKaprodiDari($dokumen->pengajuan->user)) {
+                return true;
+            }
+
+            if ($dokumen->pengajuan->butuhAlurTtdLuar() && (
+                $user->apakahKaprodiDari($dokumen->pengajuan->user)
+                || $user->apakahDosenPaDari($dokumen->pengajuan->user)
+            )) {
                 return true;
             }
         }
@@ -61,8 +68,8 @@ class DokumenPolicy
      */
     public function unduh(User $user, Dokumen $dokumen): bool
     {
-        // Dokumen dibatalkan hanya boleh diunduh staf/pimpinan
-        if (! $dokumen->isSah()) {
+        // Dokumen dibatalkan hanya boleh diunduh staf/pimpinan; dokumen Menunggu Pengesahan Luar boleh diunduh pemohon untuk dicetak
+        if (! $dokumen->isAktifAtauMenungguPengesahanLuar()) {
             return $user->punyaPeran([PeranKode::AdminFakultas, PeranKode::Dekan, PeranKode::WakilDekan, PeranKode::SuperAdmin]);
         }
 

@@ -7,33 +7,68 @@
         ? $peminjaman->status
         : StatusPeminjamanRuangan::tryFrom((string) $peminjaman->status);
 
-    $aktif = $status?->langkahStepper();
+    $aktif = $peminjaman->langkahStepper();
     $langkah = [
-        ['nomor' => 1, 'judul' => 'Diajukan', 'deskripsi' => 'Form & berkas'],
-        ['nomor' => 2, 'judul' => 'Disetujui', 'deskripsi' => 'Disposisi terbit'],
-        ['nomor' => 3, 'judul' => 'Verifikasi', 'deskripsi' => 'Swafoto selesai'],
-        ['nomor' => 4, 'judul' => 'Selesai', 'deskripsi' => 'Terverifikasi fisik'],
+        ['nomor' => 1, 'judul' => 'Diajukan'],
+        ['nomor' => 2, 'judul' => 'Dipinjam'],
+        ['nomor' => 3, 'judul' => 'Foto Selesai'],
+        ['nomor' => 4, 'judul' => 'Verifikasi'],
+        ['nomor' => 5, 'judul' => 'Selesai'],
     ];
 
-    $penilaian = is_array($peminjaman->penilaian_berkas) ? $peminjaman->penilaian_berkas : [];
     $revisiSelesai = in_array($status, [StatusPeminjamanRuangan::Disetujui, StatusPeminjamanRuangan::Digunakan], true)
-        && ($penilaian['selfie_selesai']['status'] ?? null) === 'revisi'
-        ? ($penilaian['selfie_selesai']['catatan'] ?? null)
+        ? $peminjaman->catatanRevisiSelfieSelesai()
         : null;
+
+    $pantauLive = $aktif === 2
+        && in_array($status, [StatusPeminjamanRuangan::Disetujui, StatusPeminjamanRuangan::Digunakan], true)
+        && $peminjaman->tanggal_pinjam
+        && $peminjaman->jam_selesai;
+
+    $selesaiMs = $pantauLive ? $peminjaman->waktuSelesai('Asia/Makassar')->getTimestampMs() : null;
 @endphp
 
-<div {{ $attributes->class(['p-4 rounded-2xl bg-white border border-[#C9C5BE] space-y-3']) }}>
+<div
+    {{ $attributes->class(['p-4 rounded-2xl bg-white border border-[#C9C5BE] space-y-3']) }}
+    @if($pantauLive)
+        x-data="{
+            langkah: 2,
+            selesaiMs: {{ $selesaiMs }},
+            timerId: null,
+            init() {
+                const cek = () => {
+                    if (Date.now() > this.selesaiMs) {
+                        this.langkah = 3;
+                        if (this.timerId) {
+                            clearInterval(this.timerId);
+                            this.timerId = null;
+                        }
+                    }
+                };
+                cek();
+                this.timerId = setInterval(cek, 30000);
+            },
+            destroy() {
+                if (this.timerId) clearInterval(this.timerId);
+            }
+        }"
+    @endif
+>
     @if($aktif !== null)
-        <x-stepper :langkah="$langkah" :langkah-aktif="$aktif" />
+        @if($pantauLive)
+            <x-stepper :langkah="$langkah" :langkah-aktif="$aktif" alpine-langkah="langkah" />
+        @else
+            <x-stepper :langkah="$langkah" :langkah-aktif="$aktif" />
+        @endif
 
         @if($status === StatusPeminjamanRuangan::PerluRevisi)
             <div class="p-3 rounded-xl bg-[#FEF7E8] border border-[#F7DCB0] text-xs text-[#945B00]">
                 <span class="font-bold">Perlu Revisi Berkas:</span>
-                <span>{{ $peminjaman->alasan_penolakan ?: 'Silakan perbaiki berkas permohonan dan kirim ulang.' }}</span>
+                <span>{{ $peminjaman->alasan_penolakan ?: 'Perbaiki berkas permohonan dan kirim ulang.' }}</span>
             </div>
         @elseif($revisiSelesai)
             <div class="p-3 rounded-xl bg-[#FEF7E8] border border-[#F7DCB0] text-xs text-[#945B00]">
-                <span class="font-bold">Swafoto Selesai Perlu Diperbaiki:</span>
+                <span class="font-bold">Swafoto Selesai Perlu Diulang:</span>
                 <span>{{ $revisiSelesai }}</span>
             </div>
         @endif

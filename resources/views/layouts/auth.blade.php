@@ -6,7 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
     @php
-        $pageTitle = $title ?? $judul ?? 'Autentikasi';
+        $pageTitle = html_entity_decode((string) ($title ?? $judul ?? 'Autentikasi'), ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $pageTitle = preg_replace('/\s*[-|]\s*(FRS UTS|Administrasi FRS UTS)$/i', '', $pageTitle);
         $finalTitle = trim($pageTitle) . ' | Administrasi FRS UTS';
         $metaDeskripsi = 'Masuk dan Registrasi Portal Administrasi Fakultas Rekayasa Sistem Universitas Teknologi Sumbawa.';

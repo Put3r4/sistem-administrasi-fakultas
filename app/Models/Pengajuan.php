@@ -7,6 +7,7 @@ use App\Enums\PeranKode;
 use App\Enums\StatusPengajuan;
 use App\Enums\TipeKolom;
 use App\Services\NormalisasiService;
+use App\Services\PersetujuanTtdLuarService;
 use Database\Factories\PengajuanFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -51,6 +52,8 @@ class Pengajuan extends Model
         'permohonan_batal',
         'alasan_permohonan_batal',
         'diunduh_pertama_pada',
+        'batas_ttd_luar_pada',
+        'pengingat_ttd_luar_terkirim_pada',
     ];
 
     /**
@@ -66,6 +69,8 @@ class Pengajuan extends Model
             'disetujui_pada' => 'datetime',
             'ditolak_pada' => 'datetime',
             'diunduh_pertama_pada' => 'datetime',
+            'batas_ttd_luar_pada' => 'datetime',
+            'pengingat_ttd_luar_terkirim_pada' => 'datetime',
             'permohonan_batal' => 'boolean',
         ];
     }
@@ -103,10 +108,11 @@ class Pengajuan extends Model
                 $q->whereIn('status', [
                     StatusPengajuan::Diajukan,
                     StatusPengajuan::DalamVerifikasi,
+                    StatusPengajuan::MenungguKonfirmasiAkhir,
                 ])->orWhere(function (Builder $sub) {
                     $sub->where('status', StatusPengajuan::Disetujui)
                         ->whereHas('layanan', fn ($lq) => $lq->where('kerangka_pdf', '!=', 'tanpa_dokumen'))
-                        ->whereDoesntHave('dokumenSah');
+                        ->whereDoesntHave('dokumenTerbitAktif');
                 });
             });
     }
@@ -355,12 +361,36 @@ class Pengajuan extends Model
     }
 
     /**
+     * Dokumen resmi aktif (baik Sah final maupun Menunggu Pengesahan Luar).
+     */
+    public function dokumenTerbitAktif(): HasOne
+    {
+        return $this->hasOne(Dokumen::class, 'pengajuan_id')
+            ->whereIn('status', ['Sah', 'Menunggu Pengesahan Luar'])
+            ->bukanSuratPersetujuanYudisium()
+            ->bukanKwitansiLayanan()
+            ->latestOfMany();
+    }
+
+    /**
      * Seluruh dokumen resmi berstatus Sah milik pengajuan ini (mendukung penerbitan multi-dokumen seperti PP & PIK).
      */
     public function dokumenSahSemua(): HasMany
     {
         return $this->hasMany(Dokumen::class, 'pengajuan_id')
             ->where('status', 'Sah')
+            ->bukanSuratPersetujuanYudisium()
+            ->bukanKwitansiLayanan()
+            ->orderBy('id');
+    }
+
+    /**
+     * Seluruh dokumen resmi aktif (Sah atau Menunggu Pengesahan Luar).
+     */
+    public function dokumenTerbitAktifSemua(): HasMany
+    {
+        return $this->hasMany(Dokumen::class, 'pengajuan_id')
+            ->whereIn('status', ['Sah', 'Menunggu Pengesahan Luar'])
             ->bukanSuratPersetujuanYudisium()
             ->bukanKwitansiLayanan()
             ->orderBy('id');
@@ -897,6 +927,47 @@ class Pengajuan extends Model
     }
 
     /**
+     * Tentukan apakah pengajuan ini merupakan Layanan 12 (Permohonan Pindah Universitas).
+     */
+    public function adalahLayananPindahUniversitas(): bool
+    {
+        return $this->layanan?->kode === '12' || $this->layanan?->slug === 'pindah-universitas';
+    }
+
+    /**
+     * Periksa apakah pengajuan ini menggunakan alur 2-tahap (TTD Dekan -> unggah scan TTD/paraf luar -> Konfirmasi).
+     */
+    public function butuhAlurTtdLuar(): bool
+    {
+        return (bool) $this->layanan?->butuhTtdLuarPascaDekan();
+    }
+
+    /**
+     * Nomor langkah aktif pada Stepper 4 Tahap TTD Luar:
+     * 1 = Isian Formulir, 2 = Unggah Berkas, 3 = Kirim Persetujuan, 4 = Konfirmasi, 5 = Seluruh langkah selesai.
+     * Mengembalikan null jika pengajuan dibatalkan atau ditolak.
+     */
+    public function langkahStepperTtdLuar(): ?int
+    {
+        $status = $this->status instanceof StatusPengajuan
+            ? $this->status
+            : StatusPengajuan::tryFrom((string) $this->status);
+
+        return match ($status) {
+            StatusPengajuan::Draf => 1,
+            StatusPengajuan::PerluRevisi => 2,
+            StatusPengajuan::Diajukan,
+            StatusPengajuan::DalamVerifikasi,
+            StatusPengajuan::Disetujui,
+            StatusPengajuan::MenungguTtdLuar => 3,
+            StatusPengajuan::MenungguKonfirmasiAkhir => 4,
+            StatusPengajuan::Selesai,
+            StatusPengajuan::Diterbitkan => 5,
+            default => null,
+        };
+    }
+
+    /**
      * Tentukan apakah pengajuan ini merupakan Layanan 13 (Cek Plagiasi Turnitin).
      */
     public function adalahLayananTurnitin(): bool
@@ -950,6 +1021,26 @@ class Pengajuan extends Model
      */
     public function badgeStatusTampilan(): array
     {
+        if ($this->butuhAlurTtdLuar()) {
+            $konfigTtdLuar = app(PersetujuanTtdLuarService::class)->konfigurasiAlur($this);
+
+            return match ($this->status) {
+                StatusPengajuan::MenungguTtdLuar => [
+                    'label' => $konfigTtdLuar['label_status_menunggu_ttd'],
+                    'varian' => 'peringatan',
+                ],
+                StatusPengajuan::MenungguKonfirmasiAkhir => [
+                    'label' => 'Menunggu Konfirmasi Akhir',
+                    'varian' => 'info',
+                ],
+                StatusPengajuan::Selesai => [
+                    'label' => 'Selesai · Dokumen Sah Lengkap',
+                    'varian' => 'sukses',
+                ],
+                default => ['label' => null, 'varian' => null],
+            };
+        }
+
         if (! $this->adalahLayananTurnitin()) {
             return ['label' => null, 'varian' => null];
         }

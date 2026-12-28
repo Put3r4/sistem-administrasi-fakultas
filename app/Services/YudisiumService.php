@@ -1587,6 +1587,8 @@ class YudisiumService
 
             $this->tandaiPersyaratanYudisiumSesuai($pengajuan, $admin);
 
+            app(PembayaranLayananService::class)->sinkronkanVerifikasiOtomatisDariPengajuan($pengajuan->fresh(), $admin);
+
             $dokumen = $penerbitanService->terbitkan($pengajuan->fresh(), $admin);
 
             return [

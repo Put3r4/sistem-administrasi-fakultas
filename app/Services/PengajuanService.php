@@ -759,6 +759,11 @@ class PengajuanService
                     continue;
                 }
 
+                // Slot pasca-persetujuan (tahap Kirim Persetujuan setelah TTD Dekan) tidak diunggah pada pengajuan awal
+                if ($syarat->adalahPascaPersetujuan()) {
+                    continue;
+                }
+
                 // Bukti Turnitin yudisium dipilih dari Layanan 13 (opsional), bukan diunggah ulang
                 if ($layanan->kode === '15_16' && $syarat->kode_slot === 'bukti_turnitin') {
                     if ($syarat->wajib && ! $pengajuan->yudisium?->pengajuan_turnitin_id) {
@@ -897,6 +902,7 @@ class PengajuanService
                         'nama_persyaratan' => $s->nama_persyaratan,
                         'deskripsi' => $s->deskripsi,
                         'wajib' => (bool) $s->wajib,
+                        'tahap_unggah' => $s->tahap_unggah instanceof \BackedEnum ? $s->tahap_unggah->value : (string) ($s->tahap_unggah ?? 'awal'),
                         'format_diizinkan' => $s->format_diizinkan,
                         'kelas_berkas' => $s->kelas_berkas instanceof \BackedEnum ? $s->kelas_berkas->value : $s->kelas_berkas,
                         'ukuran_maks_mb' => (int) $s->ukuran_maks_mb,
@@ -948,13 +954,19 @@ class PengajuanService
             if ($layanan->kode === '11') {
                 $cutiSebelumnya = Pengajuan::where('user_id', $pemohon->id)
                     ->whereHas('layanan', fn ($q) => $q->where('kode', '10'))
-                    ->whereIn('status', [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan])
+                    ->whereIn('status', [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan, StatusPengajuan::Selesai])
                     ->latest()
                     ->first();
 
                 if ($cutiSebelumnya && empty($pengajuan->pengajuan_sebelumnya_id)) {
                     $pengajuan->pengajuan_sebelumnya_id = $cutiSebelumnya->id;
                 }
+            }
+
+            // Otomatisasi keterangan riwayat cuti dari sistem untuk Layanan 10 (Cuti Akademik)
+            if ($layanan->kode === '10' || $layanan->slug === 'cuti-akademik') {
+                $snapshotData['riwayat_cuti_sistem'] = app(CutiMahasiswaService::class)
+                    ->ringkasanRiwayatCutiOtomatis($pemohon, $pengajuan->id);
             }
 
             // 6. Alokasi Nomor Tiket Atomik (FRS-{tahun}-{urut 6 digit})
@@ -994,11 +1006,24 @@ class PengajuanService
                     ]
                 );
             } elseif ($layanan->kode === '10' || $layanan->slug === 'cuti-akademik') {
+                $prodiIdCuti = $pemohon->profilMahasiswa?->prodi_id;
+                $durasiCuti = $this->parseDurasiSemesterCuti($dataFormNormalized['durasi_semester'] ?? '1 Semester');
+                $tarifCutiSudahBeku = (int) ($pengajuan->snapshot_data['pembayaran']['tarif_per_semester'] ?? 0);
+                $tarifCutiPerSemester = $tarifCutiSudahBeku > 0
+                    ? $tarifCutiSudahBeku
+                    : $pengaturanBayar->biayaCutiUntukProdi($prodiIdCuti !== null ? (int) $prodiIdCuti : null);
+                $nominalCuti = $tarifCutiPerSemester * $durasiCuti;
+                $nominalPembayaranBeku = $nominalCuti;
                 $snapshotData['pembayaran'] = array_merge(
                     is_array($snapshotData['pembayaran'] ?? null) ? $snapshotData['pembayaran'] : [],
                     [
+                        'nominal_bayar' => $nominalCuti,
+                        'tarif_per_semester' => $tarifCutiPerSemester,
+                        'durasi_semester' => $durasiCuti,
+                        'prodi_id' => $prodiIdCuti,
                         'rekening_tujuan' => $pengaturanBayar->rekeningCutiTeks(),
                         'sumber_dana' => 'Cuti Akademik (25% SPP)',
+                        'tarif_beku' => true,
                     ]
                 );
             }
@@ -1021,6 +1046,11 @@ class PengajuanService
             // Otomatisasi Remedial: terbitkan Formulir Pendaftaran Remedial ber-TTD digital Mahasiswa ke slot formulir
             if ($this->adalahLayananRemedial($layanan)) {
                 app(RemedialService::class)->terbitkanFormulirMahasiswa($pengajuan, $pemohon);
+            }
+
+            // Alur TTD Luar (Layanan 12 Pindah Universitas, dst.): inisialisasi QR otomatis Pemohon & notifikasi PA/Kaprodi
+            if ($layanan->butuhTtdLuarPascaDekan()) {
+                app(PersetujuanTtdLuarService::class)->inisialisasiSaatDiajukan($pengajuan, $pemohon);
             }
 
             // Tandai berkas aktif sebagai pernah diajukan dan pangkas setiap slot maksimal 2 berkas unik
@@ -1175,14 +1205,17 @@ class PengajuanService
                 ->whereIn('status', [
                     StatusPengajuan::Diajukan,
                     StatusPengajuan::DalamVerifikasi,
+                    StatusPengajuan::MenungguTtdLuar,
+                    StatusPengajuan::MenungguKonfirmasiAkhir,
                     StatusPengajuan::Disetujui,
                     StatusPengajuan::Diterbitkan,
+                    StatusPengajuan::Selesai,
                 ])
                 ->get();
 
             foreach ($pengajuanList as $item) {
                 $durasi = $this->parseDurasiSemesterCuti($item->snapshot_data['data_form']['durasi_semester'] ?? '1 Semester');
-                if (in_array($item->status, [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan], true)) {
+                if (in_array($item->status, [StatusPengajuan::Disetujui, StatusPengajuan::Diterbitkan, StatusPengajuan::Selesai], true)) {
                     // Hitung hanya jika belum tercatat di registry (kompatibilitas data lama)
                     if (! in_array($item->id, $pengajuanRegistryIds, true)) {
                         $terpakaiDisetujui += $durasi;

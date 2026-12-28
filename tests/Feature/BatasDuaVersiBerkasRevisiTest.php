@@ -652,6 +652,7 @@ class BatasDuaVersiBerkasRevisiTest extends TestCase
 
         // Selfie selesai ruangan: unggah -> tolak petugas -> unggah pengganti -> ganti lagi sebelum diverifikasi -> maksimal 2
         $pinjamRuang->update(['status' => StatusPeminjamanRuangan::Disetujui]);
+        $this->travelTo($pinjamRuang->waktuMulai('Asia/Makassar')->addMinutes(15));
         $selfie1 = $berkasService->simpanSelfie(UploadedFile::fake()->image('selesai-1.jpg'), $pemohon);
         $ruanganService->selesaiGunakanRuangan($pinjamRuang->fresh(), $pemohon, $selfie1);
         $ruanganService->tolakSwafoto($pinjamRuang->fresh(), $this->adminFakultas, 'selesai', 'Ruangan belum rapi.');
@@ -661,6 +662,7 @@ class BatasDuaVersiBerkasRevisiTest extends TestCase
 
         $selfie3 = $berkasService->simpanSelfie(UploadedFile::fake()->image('selesai-3.jpg'), $pemohon);
         $ruanganService->selesaiGunakanRuangan($pinjamRuang->fresh(), $pemohon, $selfie3);
+        $this->travelBack();
 
         $this->assertDatabaseMissing('berkas', ['id' => $selfie2->id]);
         Storage::disk('local')->assertMissing($selfie2->path_privat);

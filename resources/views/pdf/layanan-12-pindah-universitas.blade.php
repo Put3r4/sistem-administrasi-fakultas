@@ -131,20 +131,37 @@
         }
 
         .qr-box {
-            height: 32.5mm;
-            margin: 4px auto;
+            height: 26mm;
+            margin: 3px auto;
         }
 
         .qr-box img {
-            width: 32.5mm;
-            height: 32.5mm;
+            width: 26mm;
+            height: 26mm;
             display: block;
             margin: 0 auto;
         }
 
         .ruang-ttd-basah {
-            height: 32.5mm;
-            margin: 4px auto;
+            height: 26mm;
+            margin: 3px auto;
+        }
+
+        .qr-clearance {
+            width: 17mm;
+            height: 17mm;
+            display: block;
+            margin: 1px auto 2px auto;
+        }
+
+        .footer-kontrol {
+            margin-top: 6px;
+            padding-top: 4px;
+            border-top: 1px dashed #999999;
+            font-size: 7.5pt;
+            color: #444444;
+            font-family: Helvetica, Arial, sans-serif;
+            display: block;
         }
 
         .nama-pejabat {
@@ -306,6 +323,23 @@
     $tanggalWaktuWita = $waktuTtd->translatedFormat('d F Y, H.i').' WITA';
     $tampilkanQr = ! empty($tampilkan_qr) || (! $isFormulirKosong && ! empty($qr_base64) && empty($isPratinjau) && empty($is_formulir_ttd));
     $tampilkanBlokTtd = empty($sembunyikan_ttd) || ! empty($is_formulir_ttd) || ! empty($isPratinjau) || $isFormulirKosong;
+    $ttdInternal = is_array($ttd_internal ?? null) ? $ttd_internal : [];
+    $dataKaprodi = is_array($ttdInternal['kaprodi'] ?? null) ? $ttdInternal['kaprodi'] : [];
+    $dataPa = is_array($ttdInternal['dosen_pa'] ?? null) ? $ttdInternal['dosen_pa'] : [];
+    $dataPemohonTtd = is_array($ttdInternal['pemohon'] ?? null) ? $ttdInternal['pemohon'] : [];
+    $adaQrKaprodi = $tampilkanQr && ! empty($qr_kaprodi_base64);
+    $adaQrPa = $tampilkanQr && ! empty($qr_pa_base64);
+    $adaQrPemohon = $tampilkanQr && ! empty($qr_pemohon_base64);
+    $formatWaktuSingkat = static function (?string $iso) use ($tanggalWaktuWita): string {
+        if (! filled($iso)) {
+            return $tanggalWaktuWita;
+        }
+        try {
+            return \Carbon\Carbon::parse($iso)->setTimezone('Asia/Makassar')->translatedFormat('d/m/Y H.i').' WITA';
+        } catch (\Throwable) {
+            return $tanggalWaktuWita;
+        }
+    };
 @endphp
     <div class="titimangsa">
         @if($isFormulirKosong)
@@ -332,15 +366,24 @@
                 <div class="nama-pejabat">{{ $nama_pejabat ?? 'Muhamad Hidayat, Ph.D' }}</div>
                 <div>NIDN. {{ $nidn_pejabat ?? '0803097102' }}</div>
                 @if($tampilkanQr && ! empty($qr_base64))
-                    <div style="font-size: 8pt; color: #555555; font-family: Arial, Helvetica, sans-serif; margin-top: 4px;">@if(!empty($keterangan_an)) Ditandatangani secara elektronik {{ $keterangan_an }}. @else Ditandatangani secara elektronik oleh Dekan {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }}. @endif Waktu penandatanganan: {{ $tanggalWaktuWita }}</div>
+                    <div style="font-size: 7pt; color: #555555; font-family: Arial, Helvetica, sans-serif; margin-top: 2px;">@if(!empty($keterangan_an)) Ditandatangani secara elektronik {{ $keterangan_an }}. @else Ditandatangani secara elektronik oleh Dekan {{ $nama_fakultas ?? setting('instansi_nama_fakultas', 'Fakultas Rekayasa Sistem') }}. @endif Waktu penandatanganan: {{ $tanggalWaktuWita }}</div>
                 @endif
             </td>
             <td>
                 Mengetahui :<br>
                 <strong>Ketua Program Studi</strong>
-                <div class="ruang-ttd-basah"></div>
-                <div class="nama-pejabat">( ........................................ )</div>
-                <div>NIDN/NIP Kaprodi</div>
+                @if($adaQrKaprodi)
+                    <div class="qr-box">
+                        <img src="{{ $qr_kaprodi_base64 }}" alt="QR Verifikasi Kaprodi">
+                    </div>
+                    <div class="nama-pejabat">{{ $dataKaprodi['nama'] ?? 'Ketua Program Studi' }}</div>
+                    <div>NIDN. {{ $dataKaprodi['nidn'] ?? '-' }}</div>
+                    <div style="font-size: 7pt; color: #555555; font-family: Arial, Helvetica, sans-serif; margin-top: 2px;">@if(!empty($dataKaprodi['keterangan_an'])) Disahkan elektronik {{ $dataKaprodi['keterangan_an'] }}. @else Disahkan secara elektronik. @endif {{ $formatWaktuSingkat($dataKaprodi['waktu'] ?? null) }}</div>
+                @else
+                    <div class="ruang-ttd-basah"></div>
+                    <div class="nama-pejabat">( ........................................ )</div>
+                    <div>NIDN/NIP Kaprodi</div>
+                @endif
             </td>
             <td>
                 Mengetahui :<br>
@@ -352,13 +395,22 @@
             <td>
                 Hormat saya :<br>
                 <strong>Pemohon,</strong>
-                <div class="ruang-ttd-basah"></div>
+                @if($adaQrPemohon)
+                    <div class="qr-box">
+                        <img src="{{ $qr_pemohon_base64 }}" alt="QR Verifikasi Pemohon">
+                    </div>
+                @else
+                    <div class="ruang-ttd-basah"></div>
+                @endif
                 @if($isFormulirKosong)
                     <div class="nama-pejabat">( ........................................ )</div>
                     <div>NIM. ............................</div>
                 @else
                     <div class="nama-pejabat">{{ $nama_mahasiswa ?? $pemohon['nama'] ?? '-' }}</div>
                     <div>NIM. {{ $nim ?? $pemohon['nim'] ?? '-' }}</div>
+                    @if($adaQrPemohon)
+                        <div style="font-size: 7pt; color: #555555; font-family: Arial, Helvetica, sans-serif; margin-top: 2px;">Ditandatangani secara elektronik oleh Pemohon. {{ $formatWaktuSingkat($dataPemohonTtd['waktu'] ?? null) }}</div>
+                    @endif
                 @endif
             </td>
         </tr>
@@ -376,9 +428,15 @@
                 <th style="width: 25%;">4. Direktur Akademik</th>
             </tr>
             <tr>
-                <td>
-                    <div class="kotak-paraf"></div>
-                    <div style="text-align: left; font-size: 8pt; white-space: nowrap;">Paraf: ......................................</div>
+                <td style="vertical-align: middle;">
+                    @if($adaQrPa)
+                        <img class="qr-clearance" src="{{ $qr_pa_base64 }}" alt="QR Paraf Dosen PA">
+                        <div style="font-size: 7.5pt; font-weight: bold;">{{ $dataPa['nama'] ?? 'Dosen PA' }}</div>
+                        <div style="font-size: 6.5pt; color: #555555; font-family: Arial, Helvetica, sans-serif;">Paraf Elektronik · {{ $formatWaktuSingkat($dataPa['waktu'] ?? null) }}</div>
+                    @else
+                        <div class="kotak-paraf"></div>
+                        <div style="text-align: left; font-size: 8pt; white-space: nowrap;">Paraf: ......................................</div>
+                    @endif
                 </td>
                 <td>
                     <div class="kotak-paraf"></div>
@@ -395,7 +453,11 @@
             </tr>
         </table>
     </div>
-    @if($isFormulirKosong)
+    @if(! $isFormulirKosong && ! empty($kode_kontrol))
+        <div class="footer-kontrol">
+            <strong>Kode Kontrol: {{ $kode_kontrol }}</strong> &bull; Verifikasi keabsahan &amp; status final dokumen melalui pemindaian QR Code. Lembar ini memerlukan TTD/paraf basah pihak eksternal serta konfirmasi akhir Fakultas untuk status Sah Lengkap.
+        </div>
+    @elseif($isFormulirKosong)
         <div style="margin-top: 6px; font-size: 8pt; font-style: italic; color: #555555;">*) Coret yang tidak perlu. Pengesahan Dekan FRS diberikan setelah permohonan diverifikasi dan diterbitkan secara sah.</div>
     @endif
 

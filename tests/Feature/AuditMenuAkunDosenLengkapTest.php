@@ -492,6 +492,7 @@ class AuditMenuAkunDosenLengkapTest extends TestCase
             ->assertStatus(200)
             ->assertSee('Verifikasi Yudisium');
 
+        // Alur verifikasi yudisium lama (form06) telah dinonaktifkan (403) untuk semua peran
         $this->actingAs($this->dosenPa)
             ->post(route('dasbor.dosen.tugas.pa.form06', $pengajuanYud->id), [
                 'keputusan' => 'setujui',
@@ -502,12 +503,7 @@ class AuditMenuAkunDosenLengkapTest extends TestCase
                 'syarat_rekomendasi_kelulusan' => 1,
                 'catatan' => 'Memenuhi syarat akademik.',
             ])
-            ->assertRedirect();
-
-        $this->assertDatabaseHas('pendaftaran_yudisium', [
-            'pengajuan_id' => $pengajuanYud->id,
-            'status_pa' => 'Disetujui',
-        ]);
+            ->assertStatus(403);
     }
 
     public function test_sidebar_dinamis_dan_dasbor_dosen_bebas_403_serta_menyembunyikan_bagian_tanpa_peran_tambahan(): void
@@ -590,6 +586,8 @@ class AuditMenuAkunDosenLengkapTest extends TestCase
             'keperluan' => 'Sidang Proposal',
         ]);
         $peminjaman = $ruanganService->setujui($peminjaman, $this->adminFakultas, 'Disetujui.');
+        $this->travelTo($peminjaman->waktuMulai('Asia/Makassar')->addMinutes(15));
+        $this->flushSession();
 
         $this->actingAs($this->dosenMurni)
             ->get(route('dasbor.dosen.peminjaman-ruangan.show', $peminjaman->id))
@@ -602,6 +600,9 @@ class AuditMenuAkunDosenLengkapTest extends TestCase
                 'foto_selfie' => UploadedFile::fake()->image('selesai.jpg', 400, 400),
             ])
             ->assertRedirect();
+
+        $this->travelBack();
+        $this->flushSession();
 
         $peminjaman->refresh();
         $this->assertSame(StatusPeminjamanRuangan::MenungguVerifikasiSelesai, $peminjaman->status);
@@ -681,7 +682,6 @@ class AuditMenuAkunDosenLengkapTest extends TestCase
             ->get(route('dasbor'))
             ->assertStatus(200)
             ->assertSee('Layanan Saya')
-            ->assertSee('Daftar permohonan surat dan status penanganan administratif aktif.')
             ->assertDontSee('Pengajuan Saya Terbaru')
             ->assertSee('TIK-RINGKAS-01')
             ->assertSee('Dokumen Terbit Terbaru')

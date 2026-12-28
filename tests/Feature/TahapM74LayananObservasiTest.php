@@ -542,4 +542,120 @@ class TahapM74LayananObservasiTest extends TestCase
             $responseAntrean->getContent()
         );
     }
+
+    /**
+     * 11. Uji Dokumen Observasi Kelompok Menampilkan Tanggal Periode Asli di Surat Utama dan Lampiran serta Kolom Prodi Rata Tengah.
+     */
+    public function test_dokumen_observasi_kelompok_menampilkan_periode_asli_di_surat_utama_dan_prodi_rata_tengah(): void
+    {
+        $dataForm = [
+            'jenis_pengajuan' => 'Kelompok',
+            'mata_kuliah' => 'Sistem Terdistribusi',
+            'dosen_pengampu_id' => $this->dosen->id,
+            'judul_tugas' => 'Observasi Server Cloud',
+            'nama_instansi' => 'PT Telkom Sumbawa',
+            'alamat_instansi' => 'Jl. Diponegoro No. 8',
+            'tanggal_mulai' => '2026-12-05',
+            'tanggal_selesai' => '2026-12-20',
+            'data_yang_dihimpun' => 'Topologi dan bandwidth',
+            'anggota_kelompok' => [
+                ['nama' => $this->mahasiswa->name, 'nim' => '2201010045', 'prodi' => 'Teknik Informatika', 'is_ketua' => true],
+                ['nama' => 'Bambang Sudarsono', 'nim' => '2201010048', 'prodi' => 'Teknik Informatika', 'is_ketua' => false],
+                ['nama' => 'Citra Lestari', 'nim' => '2201010049', 'prodi' => 'Teknik Elektro', 'is_ketua' => false],
+            ],
+        ];
+
+        $susunan = app(PenerbitanService::class)->susunPratinjauPemohon($this->mahasiswa, $this->layanan07, $dataForm);
+        $html = view($susunan[0]['view'], $susunan[0]['data'])->render();
+
+        $bagian = explode('<div class="page-break"></div>', $html, 2);
+        $this->assertCount(2, $bagian);
+        [$halamanUtama, $halamanLampiran] = $bagian;
+
+        $this->assertMatchesRegularExpression(
+            '/<td class="label">Periode Observasi<\/td>\s*<td class="titik-dua">:<\/td>\s*<td class="nilai">05 s\.d\. 20 Desember 2026<\/td>/s',
+            $halamanUtama
+        );
+        $this->assertDoesNotMatchRegularExpression(
+            '/<td class="label">Periode Observasi<\/td>\s*<td class="titik-dua">:<\/td>\s*<td class="nilai"><em>Terlampir<\/em><\/td>/s',
+            $halamanUtama
+        );
+        $this->assertMatchesRegularExpression(
+            '/<td class="label"[^>]*>Nama<\/td>\s*<td class="titik-dua">:<\/td>\s*<td class="nilai"><em>Terlampir<\/em><\/td>/s',
+            $halamanUtama
+        );
+
+        $this->assertMatchesRegularExpression(
+            '/<td rowspan="3"[^>]*>05 s\.d\. 20 Desember 2026<\/td>/s',
+            $halamanLampiran
+        );
+        $this->assertSame(2, substr_count($halamanLampiran, '<td style="text-align: center;">Teknik Informatika</td>'));
+        $this->assertSame(1, substr_count($halamanLampiran, '<td style="text-align: center;">Teknik Elektro</td>'));
+        $this->assertStringNotContainsString('<td>Teknik Informatika</td>', $halamanLampiran);
+        $this->assertStringNotContainsString('<td>Teknik Elektro</td>', $halamanLampiran);
+    }
+
+    /**
+     * 12. Uji Pratinjau HTTP Pemohon dan Admin Fakultas untuk Observasi Kelompok Menghasilkan PDF Valid.
+     */
+    public function test_http_pratinjau_pemohon_dan_admin_observasi_kelompok_menghasilkan_pdf_valid(): void
+    {
+        Storage::fake('local');
+
+        $payload = [
+            'jenis_pengajuan' => 'Kelompok',
+            'mata_kuliah' => 'Sistem Terdistribusi',
+            'dosen_pengampu_id' => $this->dosen->id,
+            'judul_tugas' => 'Observasi Server Cloud',
+            'nama_instansi' => 'PT Telkom Sumbawa',
+            'alamat_instansi' => 'Jl. Diponegoro No. 8',
+            'tanggal_mulai' => '2026-12-05',
+            'tanggal_selesai' => '2026-12-20',
+            'data_yang_dihimpun' => 'Topologi dan bandwidth',
+            'anggota_kelompok' => [
+                ['nama' => $this->mahasiswa->name, 'nim' => '2201010045', 'is_ketua' => true],
+                ['nama' => 'Bambang Sudarsono', 'nim' => '2201010048', 'is_ketua' => false],
+            ],
+        ];
+
+        $respPost = $this->actingAs($this->mahasiswa)
+            ->post(route('dasbor.mahasiswa.ajukan.pratinjau', ['layanan' => $this->layanan07->slug]), $payload);
+
+        $respPost->assertStatus(303);
+        $urlTampil = $respPost->headers->get('Location');
+        $this->assertNotNull($urlTampil);
+
+        $respPdfPemohon = $this->actingAs($this->mahasiswa)->get($urlTampil);
+        $respPdfPemohon->assertOk();
+        $this->assertSame('application/pdf', $respPdfPemohon->headers->get('Content-Type'));
+        $this->assertStringStartsWith('%PDF-', (string) $respPdfPemohon->getContent());
+
+        $pengajuan = Pengajuan::create([
+            'user_id' => $this->mahasiswa->id,
+            'layanan_id' => $this->layanan07->id,
+            'nomor_tiket' => 'FRS-202612-0079',
+            'status' => StatusPengajuan::Diajukan,
+            'snapshot_data' => [
+                'pemohon' => [
+                    'nama' => $this->mahasiswa->name,
+                    'nim' => '2201010045',
+                    'prodi' => 'Teknik Informatika',
+                    'semester' => 'V (Lima)',
+                    'kontak_cetak' => '081234567890',
+                ],
+                'data_form' => $payload,
+                'anggota_kelompok' => [
+                    ['nama' => $this->mahasiswa->name, 'nim' => '2201010045', 'prodi' => 'Teknik Informatika', 'is_ketua' => true],
+                    ['nama' => 'Bambang Sudarsono', 'nim' => '2201010048', 'prodi' => 'Teknik Informatika', 'is_ketua' => false],
+                ],
+            ],
+        ]);
+
+        $respPdfAdmin = $this->actingAs($this->adminFakultas)
+            ->get(route('dasbor.admin-fakultas.antrean.pratinjau', $pengajuan->id));
+
+        $respPdfAdmin->assertOk();
+        $this->assertSame('application/pdf', $respPdfAdmin->headers->get('Content-Type'));
+        $this->assertStringStartsWith('%PDF-', (string) $respPdfAdmin->getContent());
+    }
 }

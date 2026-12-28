@@ -18,6 +18,7 @@ use App\Services\CutiMahasiswaService;
 use App\Services\PenerbitanService;
 use App\Services\PengajuanService;
 use App\Services\PengaturanService;
+use App\Services\PersetujuanTtdLuarService;
 use App\Services\RemedialService;
 use App\Services\TemplatePersyaratanService;
 use App\Services\TransisiStatusService;
@@ -548,7 +549,7 @@ class PengajuanMahasiswaController extends Controller
         $status = $request->query('status');
         $cari = $request->query('q');
 
-        $query = Pengajuan::with(['layanan', 'dokumenSahSemua.berkas'])
+        $query = Pengajuan::with(['layanan', 'dokumenSahSemua.berkas', 'dokumenTerbitAktifSemua.berkas'])
             ->where('user_id', $user->id)
             ->latest();
 
@@ -577,7 +578,12 @@ class PengajuanMahasiswaController extends Controller
                 ->count(),
             'berjalan' => Pengajuan::where('user_id', $user->id)
                 ->where(function ($q): void {
-                    $q->whereIn('status', [StatusPengajuan::Diajukan, StatusPengajuan::DalamVerifikasi])
+                    $q->whereIn('status', [
+                        StatusPengajuan::Diajukan,
+                        StatusPengajuan::DalamVerifikasi,
+                        StatusPengajuan::MenungguTtdLuar,
+                        StatusPengajuan::MenungguKonfirmasiAkhir,
+                    ])
                         ->orWhere(function ($sub): void {
                             $sub->where('status', StatusPengajuan::Disetujui)
                                 ->whereHas('layanan', fn ($lq) => $lq->where('kerangka_pdf', '!=', 'tanpa_dokumen'))
@@ -586,7 +592,7 @@ class PengajuanMahasiswaController extends Controller
                 })
                 ->count(),
             'perlu_revisi' => Pengajuan::where('user_id', $user->id)->whereIn('status', [StatusPengajuan::PerluRevisi, StatusPengajuan::Ditolak])->count(),
-            'selesai' => Pengajuan::where('user_id', $user->id)->where('status', StatusPengajuan::Diterbitkan)->count(),
+            'selesai' => Pengajuan::where('user_id', $user->id)->whereIn('status', [StatusPengajuan::Diterbitkan, StatusPengajuan::Selesai])->count(),
         ];
 
         return view('dasbor.mahasiswa.layanan-saya', [
@@ -705,6 +711,23 @@ class PengajuanMahasiswaController extends Controller
             ? $this->pengajuanService->hitungPemeriksaanTurnitinKe($user, $layanan, $pengajuan)
             : null;
 
+        $isCuti = $layanan->kode === '10' || $layanan->slug === 'cuti-akademik';
+        $riwayatCutiOtomatis = $isCuti
+            ? app(CutiMahasiswaService::class)->ringkasanRiwayatCutiOtomatis($user, $pengajuan?->id)
+            : null;
+        $konfigTtdLuar = $layanan->butuhTtdLuarPascaDekan()
+            ? app(PersetujuanTtdLuarService::class)->konfigurasiAlur($layanan)
+            : null;
+        $pengaturanCuti = $isCuti
+            ? [
+                'tarif_per_semester' => app(PengaturanService::class)->biayaCutiUntukProdi(
+                    $user->profilMahasiswa?->prodi_id !== null ? (int) $user->profilMahasiswa->prodi_id : null
+                ),
+                'prodi_nama' => $user->profilMahasiswa?->prodi?->nama ?? '',
+                'rekening' => app(PengaturanService::class)->rekeningCuti(),
+            ]
+            : null;
+
         $isRemedial = $layanan->kode === '17_18' || $layanan->slug === 'remedial';
         $ktmProfilOtomatis = $isRemedial
             ? app(RemedialService::class)->cariBerkasKtmProfil($user)
@@ -731,6 +754,9 @@ class PengajuanMahasiswaController extends Controller
             'riwayatPenolakanRevisi' => $riwayatPenolakanRevisi,
             'kuotaCuti' => $kuotaCuti,
             'buktiCutiOtomatis' => $buktiCutiOtomatis,
+            'riwayatCutiOtomatis' => $riwayatCutiOtomatis,
+            'konfigTtdLuar' => $konfigTtdLuar,
+            'pengaturanCuti' => $pengaturanCuti,
             'ktmProfilOtomatis' => $ktmProfilOtomatis,
             'pengaturanRemedial' => $pengaturanRemedial,
             'pemeriksaanTurnitinKe' => $pemeriksaanTurnitinKe,
@@ -1096,6 +1122,8 @@ class PengajuanMahasiswaController extends Controller
             'linimasa.pelaku',
             'dokumenSah',
             'dokumenSahSemua.berkas',
+            'dokumenTerbitAktif.berkas',
+            'dokumenTerbitAktifSemua.berkas',
             'dokumenFormulirRemedial',
         ]);
 
@@ -1107,12 +1135,20 @@ class PengajuanMahasiswaController extends Controller
             ? $pengajuan->resolusiLaporanTurnitin()
             : ['aktif' => null, 'riwayat' => collect()];
 
+        $ttdLuarService = app(PersetujuanTtdLuarService::class);
+        $butuhTtdLuar = $pengajuan->butuhAlurTtdLuar();
+
         return view('dasbor.mahasiswa.detail-pengajuan', [
             'pengajuan' => $pengajuan,
             'layanan' => $pengajuan->layanan,
             'statusPersyaratan' => $pengajuan->statusPersyaratan->keyBy('persyaratan_id'),
             'berkasAktif' => $pengajuan->berkas->where('aktif', true)->keyBy('persyaratan_id'),
             'laporanTurnitinAktif' => $laporanTurnitin['aktif'],
+            'butuhTtdLuar' => $butuhTtdLuar,
+            'konfigTtdLuar' => $butuhTtdLuar ? $ttdLuarService->konfigurasiAlur($pengajuan) : null,
+            'dataTtdLuar' => $butuhTtdLuar ? $ttdLuarService->dataPengesahan($pengajuan) : [],
+            'syaratScanTtdLuar' => $butuhTtdLuar ? $ttdLuarService->persyaratanPascaPersetujuanUtama($pengajuan) : null,
+            'berkasScanTtdLuar' => $butuhTtdLuar ? $ttdLuarService->berkasScanAktif($pengajuan) : null,
             'riwayatPenolakanRevisi' => $pengajuan->riwayatAlasanRevisiDanPenolakan(),
             'rincianForm' => $pengajuan->rincianFormUntukTampilan([
                 'nama',
@@ -1166,6 +1202,38 @@ class PengajuanMahasiswaController extends Controller
 
         return redirect()->route("{$rutePrefix}.pengajuan.show", $pengajuanDiperbarui->id)
             ->with('status', "Perbaikan pengajuan tiket {$pengajuanDiperbarui->nomor_tiket} berhasil dikirim ulang dan masuk kembali ke antrean verifikasi.");
+    }
+
+    /**
+     * Unggah & kirim scan persetujuan berparaf oleh pemohon pada Tahap Kirim Persetujuan (Langkah 3).
+     */
+    public function kirimPersetujuan(
+        Request $request,
+        Pengajuan $pengajuan,
+        PersetujuanTtdLuarService $ttdLuarService
+    ): RedirectResponse {
+        $user = Auth::user();
+        abort_unless($user && (int) $pengajuan->user_id === (int) $user->id, 403, 'Anda tidak berwenang mengirim scan persetujuan pada pengajuan ini.');
+
+        $request->validate([
+            'berkas' => ['nullable', 'file', 'max:5120'],
+        ], [
+            'berkas.file' => 'Berkas scan persetujuan tidak valid.',
+            'berkas.max' => 'Ukuran berkas scan persetujuan maksimal 5 MB.',
+        ]);
+
+        $pengajuanDiperbarui = $ttdLuarService->kirimScanPersetujuan(
+            pengajuan: $pengajuan,
+            pemohon: $user,
+            file: $request->file('berkas')
+        );
+
+        $rutePrefix = ($this->isKonteksDosen($user) || $pengajuan->layanan?->kelompok === 'dosen')
+            ? 'dasbor.dosen'
+            : 'dasbor.mahasiswa';
+
+        return redirect()->route("{$rutePrefix}.pengajuan.show", $pengajuanDiperbarui->id)
+            ->with('status', "Hasil pindaian persetujuan untuk tiket {$pengajuanDiperbarui->nomor_tiket} berhasil dikirim dan menunggu konfirmasi akhir Admin Fakultas.");
     }
 
     /**

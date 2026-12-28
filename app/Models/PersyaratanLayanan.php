@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\KelasBerkas;
+use App\Enums\TahapUnggahPersyaratan;
 use App\Services\TemplatePersyaratanService;
 use Database\Factories\PersyaratanLayananFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -23,6 +24,7 @@ class PersyaratanLayanan extends Model
         'nama_persyaratan',
         'deskripsi',
         'wajib',
+        'tahap_unggah',
         'format_diizinkan',
         'kelas_berkas',
         'ukuran_maks_mb',
@@ -42,6 +44,7 @@ class PersyaratanLayanan extends Model
     {
         return [
             'wajib' => 'boolean',
+            'tahap_unggah' => TahapUnggahPersyaratan::class,
             'kelas_berkas' => KelasBerkas::class,
             'ukuran_maks_mb' => 'integer',
             'template_varian' => 'array',
@@ -63,6 +66,26 @@ class PersyaratanLayanan extends Model
     public function statusPengajuan(): HasMany
     {
         return $this->hasMany(StatusPersyaratanPengajuan::class, 'persyaratan_id');
+    }
+
+    /**
+     * Periksa apakah persyaratan ini diunggah pada tahap awal (sebelum verifikasi fakultas).
+     */
+    public function adalahTahapAwal(): bool
+    {
+        return ! $this->adalahPascaPersetujuan();
+    }
+
+    /**
+     * Periksa apakah persyaratan ini baru diunggah pada tahap Kirim Persetujuan (pasca TTD Dekan).
+     */
+    public function adalahPascaPersetujuan(): bool
+    {
+        $nilai = $this->tahap_unggah instanceof TahapUnggahPersyaratan
+            ? $this->tahap_unggah->value
+            : (string) ($this->tahap_unggah ?? TahapUnggahPersyaratan::Awal->value);
+
+        return $nilai === TahapUnggahPersyaratan::PascaPersetujuan->value;
     }
 
     /**

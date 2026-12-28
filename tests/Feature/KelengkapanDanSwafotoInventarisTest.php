@@ -174,11 +174,12 @@ class KelengkapanDanSwafotoInventarisTest extends TestCase
         $this->assertCount(2, $kodeList->unique());
     }
 
-    public function test_peminjam_dan_dekan_tidak_dapat_mengelola_kelengkapan_maupun_inventaris(): void
+    public function test_peminjam_dan_wakil_dekan_tidak_dapat_mengelola_kelengkapan_maupun_inventaris(): void
     {
         $payload = ['nama' => 'Remote', 'jumlah' => 1];
+        $wakilDekan = $this->buatPengguna(PeranKode::WakilDekan, 'Wakil Dekan');
 
-        foreach ([$this->mahasiswa, $this->dekan] as $pengguna) {
+        foreach ([$this->mahasiswa, $wakilDekan] as $pengguna) {
             $this->actingAs($pengguna)
                 ->post(route('dasbor.super-admin.master-data.inventaris.kelengkapan.store', $this->lcd), $payload)
                 ->assertForbidden();
@@ -193,6 +194,14 @@ class KelengkapanDanSwafotoInventarisTest extends TestCase
         }
 
         $this->assertSame(0, KelengkapanInventaris::count());
+
+        // Dekan diizinkan mengelola kelengkapan & inventaris (otorisasi Dekan)
+        $this->actingAs($this->dekan)
+            ->post(route('dasbor.super-admin.master-data.inventaris.kelengkapan.store', $this->lcd), $payload)
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(1, KelengkapanInventaris::count());
     }
 
     public function test_admin_fakultas_dapat_menambah_dan_mengelola_inventaris_tanpa_pembatasan(): void
@@ -599,5 +608,50 @@ class KelengkapanDanSwafotoInventarisTest extends TestCase
         ])->render();
 
         $this->assertStringContainsString('Termasuk: Kabel HDMI, Remote, Kabel Power', $html);
+    }
+
+    public function test_pengembalian_menandai_kelengkapan_rusak_dan_hilang_terpisah_dari_stok_unit_utama(): void
+    {
+        $this->tambahKelengkapanLcd();
+        $pinjam = $this->ajukanDanSetujui(1);
+        $this->unggahSwafotoPengembalian($pinjam);
+
+        $this->actingAs($this->adminFakultas)
+            ->get(route('dasbor.sarpras.pemantauan.inventaris', $pinjam))
+            ->assertOk()
+            ->assertSee('Kondisi Unit Utama')
+            ->assertSee('Isi dari daftar rusak/hilang');
+
+        $detail = $pinjam->details()->firstOrFail();
+        $hdmi = $detail->kelengkapan()->where('nama', 'Kabel HDMI')->firstOrFail();
+        $remote = $detail->kelengkapan()->where('nama', 'Remote')->firstOrFail();
+
+        $this->actingAs($this->adminFakultas)
+            ->post(route('dasbor.admin-fakultas.sarpras.inventaris.pengembalian', $pinjam), [
+                'items' => [['detail_id' => $detail->id, 'layak' => 1, 'rusak' => 0, 'hilang' => 0]],
+                'kelengkapan' => [
+                    $hdmi->id => 'rusak',
+                    $remote->id => 'hilang',
+                ],
+                'catatan_pengembalian' => 'LCD Proyektor — Rusak: Kabel HDMI (x1); Hilang: Remote (x1).',
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(StatusPeminjamanInventaris::SelesaiCatatan, $pinjam->fresh()->status);
+        $this->assertSame(5, $this->lcd->fresh()->tersedia);
+        $this->assertSame('Unit utama layak (ada catatan kelengkapan)', $detail->fresh()->kondisi_akhir);
+
+        $this->actingAs($this->adminFakultas)
+            ->get(route('dasbor.sarpras.pemantauan.inventaris', $pinjam))
+            ->assertOk()
+            ->assertSee('Kelengkapan rusak: Kabel HDMI (x1)')
+            ->assertSee('Kelengkapan hilang: Remote (x1)');
+
+        $this->actingAs($this->mahasiswa)
+            ->withSession(['peran_aktif' => 'mahasiswa'])
+            ->get(route('dasbor.mahasiswa.peminjaman-inventaris.show', $pinjam))
+            ->assertOk()
+            ->assertSee('Kelengkapan rusak: Kabel HDMI (x1)')
+            ->assertSee('Kelengkapan hilang: Remote (x1)');
     }
 }

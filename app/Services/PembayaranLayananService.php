@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\KodeSurat;
+use App\Enums\PeranKode;
 use App\Enums\StatusDokumen;
 use App\Enums\StatusPersyaratan;
 use App\Models\AuditLog;
@@ -58,18 +59,37 @@ class PembayaranLayananService
                 'statusPersyaratan.verifikator',
             ])
             ->bukanDrafAtauDibatalkan()
+            ->whereDoesntHave('layanan', function (Builder $l): void {
+                $l->where('kode', '13')
+                    ->orWhere('slug', 'cek-turnitin');
+            })
             ->where(function (Builder $q): void {
                 $q->whereHas('layanan', function (Builder $l): void {
                     $l->whereIn('kode', self::KODE_LAYANAN_FOKUS)
                         ->orWhereIn('slug', self::SLUG_LAYANAN_FOKUS);
                 })->orWhere(function (Builder $legacy): void {
-                    // Pertahankan riwayat transaksi lama yang pernah mencatat pembayaran/bukti bayar aktif
-                    $legacy->where(function (Builder $sub): void {
-                        $sub->where('nominal_pembayaran', '>', 0)
-                            ->orWhereHas('berkas.persyaratan', fn (Builder $p) => $p->where('kode_slot', 'like', '%bayar%'));
-                    });
+                    // Pertahankan riwayat transaksi lama (mis. Aktif Kuliah Kembali lama) yang pernah mencatat pembayaran
+                    $legacy->where('nominal_pembayaran', '>', 0)
+                        ->orWhere(function (Builder $aktifLama): void {
+                            $aktifLama->whereHas('layanan', function (Builder $l): void {
+                                $l->where('kode', '11')
+                                    ->orWhere('slug', 'aktif-kuliah-kembali');
+                            })->whereHas('berkas.persyaratan', fn (Builder $p) => $p->where('kode_slot', 'aktif_bukti_bayar_spp'));
+                        });
                 });
             });
+    }
+
+    /**
+     * Hitung jumlah pengajuan pembayaran layanan yang masih berstatus Menunggu Validasi
+     * (tidak termasuk layanan Cek Turnitin / non-berbayar).
+     */
+    public function hitungMenungguVerifikasi(): int
+    {
+        $query = $this->queryDasar();
+        $this->terapkanFilter($query, ['status' => 'menunggu']);
+
+        return $query->count();
     }
 
     /**
@@ -307,6 +327,11 @@ class PembayaranLayananService
         $kode = $pengajuan->layanan?->kode;
         $slug = $pengajuan->layanan?->slug;
 
+        // Layanan 13 (Cek Turnitin) hanya memeriksa berkas bukti bayar TA (sudah dicatat pada modul Tagihan Skripsi)
+        if ($kode === '13' || $slug === 'cek-turnitin') {
+            return false;
+        }
+
         if (
             ($kode !== null && in_array($kode, self::KODE_LAYANAN_FOKUS, true))
             || ($slug !== null && in_array($slug, self::SLUG_LAYANAN_FOKUS, true))
@@ -321,13 +346,7 @@ class PembayaranLayananService
                 || $this->berkasBayar($pengajuan) !== null;
         }
 
-        if ($this->temukanStatusSyaratBayar($pengajuan) !== null) {
-            return true;
-        }
-
-        return (bool) $pengajuan->layanan?->persyaratan?->contains(
-            fn (PersyaratanLayanan $p): bool => $p->is_active !== false && str_contains((string) ($p->kode_slot ?? ''), 'bayar')
-        );
+        return $pengajuan->nominal_pembayaran !== null && $pengajuan->nominal_pembayaran > 0;
     }
 
     /**
@@ -352,7 +371,10 @@ class PembayaranLayananService
             return $nominalForm;
         }
 
-        $adalahRemedial = $pengajuan->layanan?->kode === '17_18' || $pengajuan->layanan?->slug === 'remedial';
+        $kode = $pengajuan->layanan?->kode;
+        $slug = $pengajuan->layanan?->slug;
+
+        $adalahRemedial = $kode === '17_18' || $slug === 'remedial';
         if ($adalahRemedial) {
             $totalSks = (int) ($dataForm['total_sks'] ?? 0);
             if ($totalSks > 0) {
@@ -360,42 +382,77 @@ class PembayaranLayananService
             }
         }
 
-        if ($pengajuan->layanan?->kode === '15_16' || $pengajuan->layanan?->slug === 'yudisium') {
+        if ($kode === '15_16' || $slug === 'yudisium') {
             return app(PengaturanService::class)->biayaYudisium();
+        }
+
+        if ($kode === '10' || $slug === 'cuti-akademik') {
+            $durasi = $this->durasiSemesterCuti($pengajuan);
+            $tarif = $this->tarifPerSemesterCuti($pengajuan);
+
+            return $tarif * $durasi;
         }
 
         return 0;
     }
 
     /**
-     * Apakah layanan ini mewajibkan input nominal manual saat verifikasi (nominal bawaan 0 / Cuti / Aktif).
+     * Ambil durasi cuti akademik dalam satuan semester (minimal 1).
      */
-    public function wajibInputNominalManual(Pengajuan $pengajuan): bool
+    public function durasiSemesterCuti(Pengajuan $pengajuan): int
     {
-        if ($this->nominalPembayaran($pengajuan) === 0) {
-            return true;
+        $snapshot = is_array($pengajuan->snapshot_data) ? $pengajuan->snapshot_data : [];
+        $durasiSnap = (int) ($snapshot['pembayaran']['durasi_semester'] ?? 0);
+        if ($durasiSnap > 0) {
+            return $durasiSnap;
         }
 
-        $kode = $pengajuan->layanan?->kode;
-        $slug = $pengajuan->layanan?->slug;
+        $durasiForm = $snapshot['data_form']['durasi_semester'] ?? '1 Semester';
 
-        return $kode === '10' || $slug === 'cuti-akademik';
+        return app(PengajuanService::class)->parseDurasiSemesterCuti($durasiForm);
     }
 
     /**
-     * Tentukan apakah parameter nominal_bayar wajib ada dan minimal Rp 1 pada permintaan verifikasi.
+     * Ambil tarif cuti akademik per semester yang berlaku untuk pengajuan ini
+     * (memprioritaskan tarif terbeku pada snapshot, lalu tarif Prodi pemohon, lalu bawaan fakultas).
+     */
+    public function tarifPerSemesterCuti(Pengajuan $pengajuan): int
+    {
+        $snapshot = is_array($pengajuan->snapshot_data) ? $pengajuan->snapshot_data : [];
+        $tarifSnap = (int) ($snapshot['pembayaran']['tarif_per_semester'] ?? 0);
+        if ($tarifSnap > 0) {
+            return $tarifSnap;
+        }
+
+        $prodiId = $snapshot['pembayaran']['prodi_id']
+            ?? $snapshot['pemohon']['prodi_id']
+            ?? $pengajuan->user?->profilMahasiswa?->prodi_id;
+
+        return app(PengaturanService::class)->biayaCutiUntukProdi(
+            $prodiId !== null && (int) $prodiId > 0 ? (int) $prodiId : null
+        );
+    }
+
+    /**
+     * Apakah layanan ini mewajibkan input nominal manual saat verifikasi
+     * (hanya untuk data historis lama yang belum memiliki nominal baku > 0).
+     */
+    public function wajibInputNominalManual(Pengajuan $pengajuan): bool
+    {
+        return $this->nominalPembayaran($pengajuan) <= 0;
+    }
+
+    /**
+     * Tentukan apakah parameter nominal_bayar wajib dikirim pada permintaan verifikasi.
+     * Hanya wajib untuk transaksi historis tanpa tarif baku (nominal bawaan = 0).
      */
     public function apakahNominalWajibPadaVerifikasi(Pengajuan $pengajuan, bool $kunciDikirim): bool
     {
-        if ($kunciDikirim) {
-            return true;
+        if ($this->nominalPembayaran($pengajuan) > 0) {
+            return false;
         }
 
-        $kode = $pengajuan->layanan?->kode;
-        $slug = $pengajuan->layanan?->slug;
-
-        return ! in_array($kode, ['15_16', '17_18'], true)
-            && ! in_array($slug, ['yudisium', 'remedial'], true);
+        return true;
     }
 
     /**
@@ -630,7 +687,7 @@ class PembayaranLayananService
             ])->save();
 
             $nominalFormatted = number_format($nominalFinal, 0, ',', '.');
-            $peranPelaku = $pelaku->perans->first()?->kode ?? 'admin_fakultas';
+            $peranPelaku = $this->kodePeranPelaku($pelaku);
             $tambahanCatatan = $catatanBersih ? " Catatan: {$catatanBersih}." : '';
 
             LinimasaPengajuan::create([
@@ -666,6 +723,74 @@ class PembayaranLayananService
         LencanaMenu::bersihkanStafAdministrasi();
 
         return $nominalFinal;
+    }
+
+    /**
+     * Otomatis catat pelunasan pembayaran & terbitkan kwitansi layanan ketika dokumen pengajuan
+     * disetujui dari Antrean Verifikasi. Bersifat idempoten bila pembayaran telah diverifikasi sebelumnya.
+     */
+    public function sinkronkanVerifikasiOtomatisDariPengajuan(
+        Pengajuan $pengajuan,
+        User $pelaku,
+        ?string $catatan = null
+    ): ?int {
+        $pengajuan->loadMissing([
+            'layanan.persyaratan',
+            'statusPersyaratan.persyaratan',
+            'dokumenKwitansi',
+            'user.profilMahasiswa',
+        ]);
+
+        if (! $this->apakahLayananBerbayar($pengajuan)) {
+            return null;
+        }
+
+        $nominalBaku = $this->nominalPembayaran($pengajuan);
+        if ($nominalBaku <= 0) {
+            return null;
+        }
+
+        $snapshotBayar = is_array($pengajuan->snapshot_data['pembayaran'] ?? null)
+            ? $pengajuan->snapshot_data['pembayaran']
+            : [];
+        $sudahTercatatVerifikasi = ! empty($snapshotBayar['diverifikasi_pada'])
+            && ($pengajuan->nominal_pembayaran ?? 0) > 0;
+        $sudahAdaKwitansiSah = $pengajuan->dokumenKwitansi !== null && $pengajuan->dokumenKwitansi->isSah();
+
+        if ($sudahTercatatVerifikasi && $sudahAdaKwitansiSah) {
+            return (int) $pengajuan->nominal_pembayaran;
+        }
+
+        return $this->verifikasiLunas(
+            pengajuan: $pengajuan,
+            pelaku: $pelaku,
+            nominalInput: $nominalBaku,
+            catatan: $catatan ?? 'Terverifikasi otomatis saat persetujuan dokumen pengajuan.',
+        );
+    }
+
+    /**
+     * Tentukan kode peran pelaku untuk pencatatan linimasa pembayaran.
+     */
+    protected function kodePeranPelaku(User $pelaku): string
+    {
+        if ($pelaku->punyaPeran(PeranKode::SuperAdmin)) {
+            return PeranKode::SuperAdmin->value;
+        }
+
+        if ($pelaku->punyaPeran(PeranKode::AdminFakultas)) {
+            return PeranKode::AdminFakultas->value;
+        }
+
+        if ($pelaku->punyaPeran(PeranKode::Dekan)) {
+            return PeranKode::Dekan->value;
+        }
+
+        if ($pelaku->punyaPeran(PeranKode::WakilDekan)) {
+            return PeranKode::WakilDekan->value;
+        }
+
+        return $pelaku->perans->first()?->kode ?? 'admin_fakultas';
     }
 
     /**

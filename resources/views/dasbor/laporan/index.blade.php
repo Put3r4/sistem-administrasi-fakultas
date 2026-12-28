@@ -199,7 +199,7 @@
                             </p>
                         </td>
                         <td class="px-4 py-3.5 whitespace-nowrap text-xs text-neutral-600 font-mono tabular-nums">
-                            {{ $p->created_at->format('d/m/Y · H.i') }} WITA
+                            {{ $p->created_at->format('d/m/Y Â· H.i') }} WITA
                         </td>
                         @php
                             $statusVal = $p->status instanceof \App\Enums\StatusPengajuan ? $p->status->value : (string) $p->status;

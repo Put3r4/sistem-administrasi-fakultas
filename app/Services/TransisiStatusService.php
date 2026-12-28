@@ -144,7 +144,7 @@ class TransisiStatusService
         ?string $catatanRevisi,
         User $admin
     ): StatusPersyaratanPengajuan {
-        if (! $admin->punyaPeran([PeranKode::AdminFakultas, PeranKode::SuperAdmin])) {
+        if (! $admin->punyaPeran([PeranKode::AdminFakultas, PeranKode::Dekan, PeranKode::WakilDekan, PeranKode::SuperAdmin])) {
             abort(403, 'Anda tidak memiliki wewenang untuk menilai persyaratan berkas.');
         }
 
@@ -211,11 +211,12 @@ class TransisiStatusService
 
     /**
      * Minta perbaikan (Revisi) kepada pemohon.
-     * Prasyarat: Minimal 1 butir persyaratan berstatus Ditolak dan alasan revisi terisi.
+     * Prasyarat: Alasan revisi terisi. Penandaan berkas sebagai Revisi Berkas bersifat opsional
+     * agar verifikator tetap dapat mengembalikan pengajuan untuk revisi non-berkas (mis. isian formulir).
      */
     public function mintaRevisi(Pengajuan $pengajuan, string $alasanRevisi, User $admin): Pengajuan
     {
-        if (! $admin->punyaPeran([PeranKode::AdminFakultas, PeranKode::SuperAdmin])) {
+        if (! $admin->punyaPeran([PeranKode::AdminFakultas, PeranKode::Dekan, PeranKode::WakilDekan, PeranKode::SuperAdmin])) {
             abort(403, 'Anda tidak berwenang meminta revisi pengajuan.');
         }
 
@@ -241,21 +242,6 @@ class TransisiStatusService
                 ]);
             }
 
-            $persyaratanPemohonIds = $locked->layanan?->persyaratan
-                ->reject(fn (PersyaratanLayanan $syarat): bool => $syarat->kelas_berkas === KelasBerkas::Admin)
-                ->pluck('id')
-                ->all() ?? [];
-            if ($persyaratanPemohonIds !== []) {
-                $adaRevisi = $locked->statusPersyaratan
-                    ->contains(fn ($item) => $item->status === StatusPersyaratan::Ditolak
-                        && in_array($item->persyaratan_id, $persyaratanPemohonIds, true));
-                if (! $adaRevisi) {
-                    throw ValidationException::withMessages([
-                        'penilaian_berkas' => 'Tandai minimal satu berkas sebagai Revisi Berkas (dengan catatan) sebelum mengembalikan ke pemohon.',
-                    ]);
-                }
-            }
-
             $statusAwal = $locked->status->value;
             $locked->status = StatusPengajuan::PerluRevisi;
             $locked->langkah_saat_ini = 'verifikasi_admin';
@@ -273,7 +259,7 @@ class TransisiStatusService
                 'status_dari' => $statusAwal,
                 'status_ke' => StatusPengajuan::PerluRevisi->value,
                 'pelaku_id' => $admin->id,
-                'peran_pelaku' => 'admin_fakultas',
+                'peran_pelaku' => $this->kodePeranPelaku($admin),
                 'aksi' => 'Permintaan Revisi',
                 'catatan' => $alasanBersih,
                 'created_at' => now(),
@@ -406,6 +392,15 @@ class TransisiStatusService
                     app(YudisiumService::class)->tandaiPersyaratanYudisiumSesuai($pengajuan, $penyetuju);
                 }
 
+                if ($pengajuan->butuhAlurTtdLuar()) {
+                    $ttdLuarService = app(PersetujuanTtdLuarService::class);
+                    if (! $ttdLuarService->pengesahanInternalLengkap($pengajuan)) {
+                        throw ValidationException::withMessages([
+                            'pengesahan_internal' => 'Pengesahan digital Dosen Pembimbing Akademik (PA) dan Ketua Program Studi wajib dilengkapi terlebih dahulu sebelum menerbitkan Lembar Persetujuan Dekan.',
+                        ]);
+                    }
+                }
+
                 $dokumen = $penerbitanService->terbitkan($pengajuan, $penyetuju);
 
                 return [
@@ -467,8 +462,17 @@ class TransisiStatusService
                 }
             }
 
+            if ($locked->butuhAlurTtdLuar()) {
+                $ttdLuarService = app(PersetujuanTtdLuarService::class);
+                if (! $ttdLuarService->pengesahanInternalLengkap($locked)) {
+                    throw ValidationException::withMessages([
+                        'pengesahan_internal' => 'Pengesahan digital Dosen Pembimbing Akademik (PA) dan Ketua Program Studi wajib dilengkapi terlebih dahulu sebelum menerbitkan Lembar Persetujuan Dekan.',
+                    ]);
+                }
+            }
+
             foreach ($locked->layanan->persyaratan as $syarat) {
-                if ($syarat->kelas_berkas === KelasBerkas::Admin) {
+                if ($syarat->kelas_berkas === KelasBerkas::Admin || $syarat->adalahPascaPersetujuan()) {
                     continue;
                 }
 
@@ -524,13 +528,18 @@ class TransisiStatusService
                 app(OrmawaService::class)->sinkronkanDariPengajuanDisetujui($locked, $penyetuju, $catatan);
             }
 
-            if (in_array($locked->layanan?->kode, ['10'], true) || $locked->layanan?->slug === 'cuti-akademik') {
-                app(CutiMahasiswaService::class)->sinkronkanDariPengajuanCuti($locked, $penyetuju);
+            if (! $locked->butuhAlurTtdLuar()) {
+                if (in_array($locked->layanan?->kode, ['10'], true) || $locked->layanan?->slug === 'cuti-akademik') {
+                    app(CutiMahasiswaService::class)->sinkronkanDariPengajuanCuti($locked, $penyetuju);
+                }
+
+                if (in_array($locked->layanan?->kode, ['11'], true) || $locked->layanan?->slug === 'aktif-kuliah-kembali') {
+                    app(CutiMahasiswaService::class)->sinkronkanDariPengajuanAktifKembali($locked, $penyetuju);
+                }
             }
 
-            if (in_array($locked->layanan?->kode, ['11'], true) || $locked->layanan?->slug === 'aktif-kuliah-kembali') {
-                app(CutiMahasiswaService::class)->sinkronkanDariPengajuanAktifKembali($locked, $penyetuju);
-            }
+            // Otomatis catat dana masuk & terbitkan kwitansi resmi untuk layanan berbayar (Cuti, Remedial, Yudisium)
+            app(PembayaranLayananService::class)->sinkronkanVerifikasiOtomatisDariPengajuan($locked, $penyetuju);
 
             // Beritahu pemohon
             if ($adalahTurnitin) {
@@ -654,5 +663,29 @@ class TransisiStatusService
         );
 
         return $catatan;
+    }
+
+    /**
+     * Tentukan kode peran pelaku aktual untuk pencatatan linimasa.
+     */
+    private function kodePeranPelaku(User $user): string
+    {
+        if ($user->punyaPeran(PeranKode::AdminFakultas)) {
+            return PeranKode::AdminFakultas->value;
+        }
+
+        if ($user->punyaPeran(PeranKode::Dekan)) {
+            return PeranKode::Dekan->value;
+        }
+
+        if ($user->punyaPeran(PeranKode::WakilDekan)) {
+            return PeranKode::WakilDekan->value;
+        }
+
+        if ($user->punyaPeran(PeranKode::SuperAdmin)) {
+            return PeranKode::SuperAdmin->value;
+        }
+
+        return $user->perans->first()?->kode ?? 'pejabat';
     }
 }

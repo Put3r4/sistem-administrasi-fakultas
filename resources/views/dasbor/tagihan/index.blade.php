@@ -10,7 +10,7 @@
 
     <div class="space-y-6">
         <x-judul-halaman
-            judul="Manajemen Tagihan &amp; Rekapan Pembayaran"
+            judul="Manajemen Tagihan & Rekapan Pembayaran"
         >
             <x-slot:aksi>
                 <div class="flex flex-wrap items-center gap-2.5">
@@ -267,10 +267,7 @@
             <!-- Ringkasan Pembayaran Layanan (Cuti, Remedial & Yudisium) di Menu Tagihan -->
             <div class="p-6 rounded-2xl bg-surface border border-slate-warm space-y-4">
                 <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-subtle pb-3">
-                    <div>
-                        <h2 class="text-sm font-bold text-carbon">Rekapan Pembayaran Layanan (Cuti, Remedial &amp; Yudisium)</h2>
-                        <p class="text-xs text-carbon-muted">Seluruh pembayaran layanan mahasiswa beserta kwitansi resminya terangkum bersama tagihan fakultas.</p>
-                    </div>
+                    <h2 class="text-sm font-bold text-carbon">Rekapan Pembayaran Layanan (Cuti, Remedial &amp; Yudisium)</h2>
                     <a
                         href="{{ route('dasbor.tagihan.index', array_merge(request()->query(), ['tab' => 'pembayaran'])) }}"
                         class="min-h-[38px] inline-flex items-center px-3.5 py-1.5 rounded-xl border border-slate-warm bg-surface hover:bg-carrara text-xs font-semibold text-carbon shrink-0"

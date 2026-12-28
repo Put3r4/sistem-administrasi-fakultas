@@ -180,8 +180,22 @@
                                         <td class="p-3 text-neutral-600">
                                             {{ $d->kondisi_awal ?? 'Baik' }}
                                         </td>
-                                        <td class="p-3 text-neutral-600">
-                                            {{ $d->kondisi_akhir ?? 'Menunggu pengembalian' }}
+                                        <td class="p-3 text-neutral-600 space-y-0.5">
+                                            @php
+                                                $kelRusak = $d->kelengkapan->where('kondisi_kembali', 'rusak');
+                                                $kelHilang = $d->kelengkapan->where('kondisi_kembali', 'hilang');
+                                            @endphp
+                                            <div>{{ $d->kondisi_akhir ?? 'Menunggu pengembalian' }}</div>
+                                            @if($kelRusak->isNotEmpty())
+                                                <div class="text-[11px] font-medium text-status-warning">
+                                                    Kelengkapan rusak: {{ $kelRusak->map(fn ($k) => $k->nama.' (x'.$k->jumlah.')')->implode(', ') }}
+                                                </div>
+                                            @endif
+                                            @if($kelHilang->isNotEmpty())
+                                                <div class="text-[11px] font-medium text-milano">
+                                                    Kelengkapan hilang: {{ $kelHilang->map(fn ($k) => $k->nama.' (x'.$k->jumlah.')')->implode(', ') }}
+                                                </div>
+                                            @endif
                                         </td>
                                     </tr>
                                 @endforeach

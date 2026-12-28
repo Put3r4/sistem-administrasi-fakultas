@@ -33,8 +33,7 @@
                         <option value="">Semua Status</option>
                         <option value="diajukan" {{ request('status') === 'diajukan' ? 'selected' : '' }}>Diajukan</option>
                         <option value="perlu_revisi" {{ request('status') === 'perlu_revisi' ? 'selected' : '' }}>Perlu Revisi</option>
-                        <option value="disetujui" {{ request('status') === 'disetujui' ? 'selected' : '' }}>Disetujui</option>
-                        <option value="dipinjam" {{ request('status') === 'dipinjam' ? 'selected' : '' }}>Dipinjam</option>
+                        <option value="dipinjam" {{ in_array(request('status'), ['dipinjam', 'disetujui'], true) ? 'selected' : '' }}>Dipinjam</option>
                         <option value="menunggu_verifikasi_selesai" {{ request('status') === 'menunggu_verifikasi_selesai' ? 'selected' : '' }}>Menunggu Verifikasi Selesai</option>
                         <option value="dikembalikan" {{ request('status') === 'dikembalikan' ? 'selected' : '' }}>Dikembalikan</option>
                         <option value="terlambat" {{ request('status') === 'terlambat' ? 'selected' : '' }}>Terlambat</option>

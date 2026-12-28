@@ -44,8 +44,14 @@
             catatanUmum: '',
             konfirmasi: false,
             valid() {
-                const barangValid = this.items.every(i => (Number(i.layak) + Number(i.rusak) + Number(i.hilang)) === Number(i.jumlah_pinjam)
-                    && ((Number(i.rusak) + Number(i.hilang)) === 0 || String(i.catatan || '').trim().length > 0));
+                const barangValid = this.items.every(i => {
+                    const layak = Number(i.layak || 0);
+                    const rusak = Number(i.rusak || 0);
+                    const hilang = Number(i.hilang || 0);
+                    return layak >= 0 && rusak >= 0 && hilang >= 0
+                        && (layak + rusak + hilang) === Number(i.jumlah_pinjam)
+                        && ((rusak + hilang) === 0 || String(i.catatan || '').trim().length > 0);
+                });
                 const adaKelengkapanBermasalah = this.items.some(i => (i.kelengkapan || []).some(k => k.kondisi !== 'kembali'));
                 return barangValid && (!adaKelengkapanBermasalah || String(this.catatanUmum || '').trim().length > 0);
             }
@@ -89,92 +95,10 @@
             @csrf
 
             <div class="space-y-3">
-                <template x-for="(item, idx) in items" :key="item.detail_id">
-                    <div class="p-3.5 rounded-2xl bg-[#F0EDE8]/50 border border-[#E5E0D8] space-y-2 text-xs">
-                        <div class="flex justify-between font-bold text-[#191919]">
-                            <span x-text="item.nama"></span>
-                            <span class="font-mono text-neutral-600">Dipinjam: <span x-text="item.jumlah_pinjam"></span> unit</span>
-                        </div>
-                        <input type="hidden" :name="'items[' + idx + '][detail_id]'" :value="item.detail_id">
-
-                        <div class="grid grid-cols-3 gap-2">
-                            <div>
-                                <label class="block text-[11px] text-green-700 font-semibold mb-0.5">Layak</label>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    :max="item.jumlah_pinjam"
-                                    :name="'items[' + idx + '][layak]'"
-                                    x-model.number="item.layak"
-                                    class="w-full min-h-[40px] p-2 text-xs font-mono rounded-lg border border-[#C9C5BE] outline-none focus:border-[#BB080B]"
-                                >
-                            </div>
-                            <div>
-                                <label class="block text-[11px] text-amber-700 font-semibold mb-0.5">Rusak</label>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    :max="item.jumlah_pinjam"
-                                    :name="'items[' + idx + '][rusak]'"
-                                    x-model.number="item.rusak"
-                                    class="w-full min-h-[40px] p-2 text-xs font-mono rounded-lg border border-[#C9C5BE] outline-none focus:border-[#BB080B]"
-                                >
-                            </div>
-                            <div>
-                                <label class="block text-[11px] text-red-700 font-semibold mb-0.5">Hilang</label>
-                                <input
-                                    type="number"
-                                    min="0"
-                                    :max="item.jumlah_pinjam"
-                                    :name="'items[' + idx + '][hilang]'"
-                                    x-model.number="item.hilang"
-                                    class="w-full min-h-[40px] p-2 text-xs font-mono rounded-lg border border-[#C9C5BE] outline-none focus:border-[#BB080B]"
-                                >
-                            </div>
-                        </div>
-
-                        <div x-show="(Number(item.rusak) > 0 || Number(item.hilang) > 0)">
-                            <label class="block text-[11px] text-[#BB080B] font-semibold mb-0.5">Catatan Kerusakan/Kehilangan <span class="text-red-600">*</span></label>
-                            <input
-                                type="text"
-                                :name="'items[' + idx + '][catatan]'"
-                                x-model="item.catatan"
-                                placeholder="Kondisi kerusakan..."
-                                class="w-full min-h-[40px] p-2 text-xs rounded-lg border border-red-300 outline-none focus:border-[#BB080B]"
-                            >
-                        </div>
-
-                        <div x-show="(Number(item.layak) + Number(item.rusak) + Number(item.hilang)) !== Number(item.jumlah_pinjam)" class="text-[11px] text-[#BB080B] font-semibold">
-                            Total (<span x-text="Number(item.layak) + Number(item.rusak) + Number(item.hilang)"></span>) belum sama dengan dipinjam (<span x-text="item.jumlah_pinjam"></span>)
-                        </div>
-
-                        <div x-show="item.kelengkapan.length" class="pt-2 border-t border-[#E5E0D8] space-y-1.5">
-                            <span class="block text-[11px] font-semibold text-neutral-700">Kelengkapan (catatan kondisi, tidak mengubah stok)</span>
-                            <template x-for="k in item.kelengkapan" :key="k.id">
-                                <div class="flex items-center justify-between gap-2">
-                                    <span class="text-[11px] text-[#191919]" x-text="k.nama + ' x' + k.jumlah"></span>
-                                    <select :name="'kelengkapan[' + k.id + ']'" x-model="k.kondisi" class="min-h-[36px] px-2 text-[11px] rounded-lg border border-[#C9C5BE] bg-white outline-none focus:border-[#BB080B]">
-                                        <option value="kembali">Kembali</option>
-                                        <option value="rusak">Rusak</option>
-                                        <option value="hilang">Hilang</option>
-                                    </select>
-                                </div>
-                            </template>
-                        </div>
-                    </div>
-                </template>
+                @include('components.partials.inspeksi-pengembalian-item', ['itemsVar' => 'items'])
             </div>
 
-            <div>
-                <label class="block text-xs font-semibold text-neutral-700 mb-1">Catatan Pengembalian Umum</label>
-                <textarea
-                    name="catatan_pengembalian"
-                    x-model="catatanUmum"
-                    rows="2"
-                    class="w-full text-xs p-3 rounded-xl border border-[#C9C5BE] focus:border-[#BB080B] outline-none"
-                    placeholder="Catatan hasil inspeksi akhir..."
-                ></textarea>
-            </div>
+            @include('components.partials.inspeksi-pengembalian-catatan', ['itemsVar' => 'items', 'catatanVar' => 'catatanUmum'])
 
             <div class="flex justify-end">
                 <button

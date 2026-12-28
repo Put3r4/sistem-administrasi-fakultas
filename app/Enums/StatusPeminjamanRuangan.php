@@ -21,7 +21,7 @@ enum StatusPeminjamanRuangan: string
         return match ($this) {
             self::Diajukan => 'Diajukan',
             self::PerluRevisi => 'Perlu Revisi',
-            self::Disetujui => 'Disetujui',
+            self::Disetujui => 'Dipinjam',
             self::Digunakan => 'Sedang Digunakan',
             self::MenungguVerifikasiSelesai => 'Menunggu Verifikasi Selesai',
             self::Ditolak => 'Ditolak',
@@ -45,15 +45,17 @@ enum StatusPeminjamanRuangan: string
     }
 
     /**
-     * Nomor langkah stepper utama (1–4). Null jika di luar alur normal (Ditolak / Dibatalkan).
+     * Nomor langkah stepper utama (1–5). Langkah 3 (Foto Selesai) ditentukan
+     * oleh model PeminjamanRuangan saat melewati jam selesai atau foto perlu diulang.
+     * Null jika di luar alur normal (Ditolak / Dibatalkan).
      */
     public function langkahStepper(): ?int
     {
         return match ($this) {
             self::Diajukan, self::PerluRevisi => 1,
             self::Disetujui, self::Digunakan => 2,
-            self::MenungguVerifikasiSelesai => 3,
-            self::Selesai => 4,
+            self::MenungguVerifikasiSelesai => 4,
+            self::Selesai => 5,
             default => null,
         };
     }

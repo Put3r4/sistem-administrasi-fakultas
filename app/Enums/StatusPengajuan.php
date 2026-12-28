@@ -9,6 +9,8 @@ enum StatusPengajuan: string
     case DalamVerifikasi = 'Dalam Verifikasi';
     case PerluRevisi = 'Perlu Revisi';
     case Disetujui = 'Disetujui';
+    case MenungguTtdLuar = 'Menunggu TTD Luar';
+    case MenungguKonfirmasiAkhir = 'Menunggu Konfirmasi Akhir';
     case Diterbitkan = 'Diterbitkan';
     case Selesai = 'Selesai';
     case Ditolak = 'Ditolak';
@@ -25,6 +27,8 @@ enum StatusPengajuan: string
             self::DalamVerifikasi => 'Sedang Diverifikasi',
             self::PerluRevisi => 'Perlu Revisi Berkas',
             self::Disetujui => 'Disetujui',
+            self::MenungguTtdLuar => 'Menunggu TTD & Paraf Luar',
+            self::MenungguKonfirmasiAkhir => 'Menunggu Konfirmasi Akhir',
             self::Diterbitkan => 'Dokumen Diterbitkan',
             self::Selesai => 'Permohonan Selesai',
             self::Ditolak => 'Permohonan Ditolak',
@@ -77,6 +81,8 @@ enum StatusPengajuan: string
             self::DalamVerifikasi => 'kuning',
             self::PerluRevisi => 'oranye',
             self::Disetujui => 'sukses',
+            self::MenungguTtdLuar => 'kuning',
+            self::MenungguKonfirmasiAkhir => 'biru',
             self::Diterbitkan => 'info',
             self::Selesai => 'sukses',
             self::Ditolak, self::Dibatalkan => 'merah',

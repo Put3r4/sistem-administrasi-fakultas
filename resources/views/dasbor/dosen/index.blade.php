@@ -24,6 +24,7 @@
             ? 'Semua Jabatan'
             : (($user && \App\Support\MenuHelper::validasiTampilan($user, 'Dosen')) ? 'Dosen' : 'Semua Jabatan');
         $peminjamanTerlambatDosen = collect();
+        $ruanganPerluFotoSelesaiDosen = collect();
         $peminjamanSedangDipinjamList = collect();
         $isKepalaLab = false;
         $tugasKalab = [
@@ -57,6 +58,10 @@
             $peminjamanTerlambatDosen = $inventarisSedangDipinjamDosen->filter(
                 fn ($p) => $p->status === \App\Enums\StatusPeminjamanInventaris::Terlambat
             );
+
+            $ruanganPerluFotoSelesaiDosen = $ruanganSedangDipinjamDosen->filter(
+                fn ($p) => $p->fasePenggunaan() === 'perlu_foto_selesai'
+            )->values();
 
             $peminjamanSedangDipinjamList = $ruanganSedangDipinjamDosen
                 ->map(fn ($p) => ['jenis' => 'ruangan', 'model' => $p])
@@ -186,6 +191,35 @@
                 <p class="text-xs text-neutral-700">
                     Mohon segera melakukan konfirmasi pengembalian barang atau penyelesaian pemakaian ruangan kepada pengelola sarpras fakultas.
                 </p>
+            </div>
+        @endif
+
+        <!-- Banner Pengingat Swafoto Selesai Ruangan -->
+        @if(isset($ruanganPerluFotoSelesaiDosen) && $ruanganPerluFotoSelesaiDosen->isNotEmpty())
+            <div class="p-4 rounded-2xl bg-status-warning-bg border border-status-warning-border text-status-warning space-y-2.5">
+                <div class="flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-status-warning animate-pulse shrink-0" aria-hidden="true"></span>
+                    <h3 class="text-xs font-bold uppercase tracking-wide">
+                        {{ $ruanganPerluFotoSelesaiDosen->count() }} Peminjaman Ruangan Perlu Foto Selesai
+                    </h3>
+                </div>
+                <div class="divide-y divide-status-warning-border/60 bg-white/80 rounded-xl border border-status-warning-border overflow-hidden">
+                    @foreach($ruanganPerluFotoSelesaiDosen as $prFoto)
+                        <div class="p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                            <div class="min-w-0">
+                                <span class="font-mono font-bold text-carbon">{{ $prFoto->nomor_peminjaman }}</span>
+                                <span class="text-carbon-body font-semibold ml-1.5">{{ $prFoto->labelRuangan() }}</span>
+                                <span class="block text-[11px] text-carbon-muted">Selesai {{ $prFoto->waktuSelesai('Asia/Makassar')->format('d/m/Y H:i') }} WITA</span>
+                            </div>
+                            <a
+                                href="{{ route('dasbor.dosen.peminjaman-ruangan.show', $prFoto->id) }}#seksi-swafoto-selesai"
+                                class="min-h-[38px] shrink-0 inline-flex items-center px-3.5 py-1.5 rounded-xl bg-milano hover:bg-milano-hover text-white text-xs font-bold transition-colors self-start sm:self-center"
+                            >
+                                Foto Selesai
+                            </a>
+                        </div>
+                    @endforeach
+                </div>
             </div>
         @endif
 
@@ -408,6 +442,7 @@
                         @php
                             $p = $baris['model'];
                             $isRuangan = $baris['jenis'] === 'ruangan';
+                            $faseRuangan = $isRuangan ? $p->fasePenggunaan() : null;
                             if ($isRuangan) {
                                 $namaFasilitas = $p->details->isNotEmpty()
                                     ? $p->details->map(fn ($d) => $d->ruangan?->nama)->filter()->implode(', ')
@@ -428,17 +463,34 @@
                                 <div class="flex flex-wrap items-center gap-2">
                                     <span class="font-mono text-xs font-bold text-[#191919]">{{ $p->nomor_peminjaman }}</span>
                                     <x-lencana-status :status="$p->status" />
+                                    @if($faseRuangan === 'sedang_digunakan')
+                                        <x-badge label="Sedang Digunakan" varian="sukses" ukuran="sm" dot />
+                                    @elseif($faseRuangan === 'perlu_foto_selesai')
+                                        <x-badge label="Perlu Foto Selesai" varian="peringatan" ukuran="sm" dot />
+                                    @elseif($faseRuangan === 'terjadwal')
+                                        <x-badge label="Terjadwal" varian="info" ukuran="sm" />
+                                    @endif
                                     <span class="text-[10px] font-bold uppercase tracking-wider text-neutral-400">{{ $isRuangan ? 'Ruangan' : 'Inventaris' }}</span>
                                 </div>
                                 <p class="text-sm font-semibold text-[#191919] truncate">{{ $namaFasilitas }}</p>
                                 <p class="text-xs text-neutral-500">{{ $jadwal }}</p>
                             </div>
-                            <a
-                                href="{{ $urlDetail }}"
-                                class="min-h-[40px] shrink-0 inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:border-[#BB080B] hover:text-[#BB080B] text-xs font-bold text-[#191919] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
-                            >
-                                Detail
-                            </a>
+                            <div class="flex items-center gap-2 shrink-0">
+                                @if($isRuangan && $p->bisaUnggahSelfieSelesai())
+                                    <a
+                                        href="{{ $urlDetail }}#seksi-swafoto-selesai"
+                                        class="min-h-[40px] inline-flex items-center px-3 py-1.5 rounded-xl {{ $faseRuangan === 'perlu_foto_selesai' ? 'bg-milano hover:bg-milano-hover text-white' : 'border border-milano bg-milano-subtle text-milano hover:bg-milano hover:text-white' }} text-xs font-bold transition-colors"
+                                    >
+                                        Foto Selesai
+                                    </a>
+                                @endif
+                                <a
+                                    href="{{ $urlDetail }}"
+                                    class="min-h-[40px] inline-flex items-center px-3 py-1.5 rounded-xl border border-[#C9C5BE] bg-white hover:border-[#BB080B] hover:text-[#BB080B] text-xs font-bold text-[#191919] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#BB080B]"
+                                >
+                                    Detail
+                                </a>
+                            </div>
                         </div>
                     @endforeach
                 </div>

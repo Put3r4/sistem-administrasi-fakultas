@@ -9,7 +9,6 @@ use App\Enums\StatusAkun;
 use App\Enums\StatusPeminjamanInventaris;
 use App\Enums\StatusPeminjamanRuangan;
 use App\Enums\StatusPengajuan;
-use App\Enums\StatusPersyaratan;
 use App\Enums\StatusPrestasi;
 use App\Enums\StatusRelasi;
 use App\Enums\StatusTagihanMahasiswa;
@@ -24,6 +23,7 @@ use App\Models\RelasiAkademik;
 use App\Models\Ruangan;
 use App\Models\TagihanMahasiswa;
 use App\Models\User;
+use App\Services\PembayaranLayananService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
@@ -463,13 +463,7 @@ class LencanaMenu
 
     private static function hitungPembayaranMenunggu(): int
     {
-        return Pengajuan::query()
-            ->bukanDrafAtauDibatalkan()
-            ->whereHas('statusPersyaratan', function (Builder $sp) {
-                $sp->where('status', StatusPersyaratan::Menunggu->value)
-                    ->whereHas('persyaratan', fn (Builder $p) => $p->where('kode_slot', 'like', '%bayar%'));
-            })
-            ->count();
+        return app(PembayaranLayananService::class)->hitungMenungguVerifikasi();
     }
 
     private static function hitungPeminjamanSarpras(): int

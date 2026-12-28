@@ -1,5 +1,5 @@
 <x-layouts.app>
-    <x-slot:title>Pencatatan &amp; Verifikasi Pembayaran - FRS UTS</x-slot:title>
+    <x-slot:title>Verifikasi Pembayaran - FRS UTS</x-slot:title>
 
     <x-slot:breadcrumbs>
         [
@@ -8,7 +8,7 @@
         ]
     </x-slot:breadcrumbs>
 
-    <x-judul-halaman judul="Pencatatan &amp; Verifikasi Pembayaran Layanan">
+    <x-judul-halaman judul="Verifikasi Pembayaran">
         <x-slot:aksi>
             <div class="flex flex-wrap items-center gap-2">
                 <a
@@ -147,7 +147,9 @@
                 this.catatanBayar = p.catatan || '';
                 this.modalSetujuiBayar = true;
                 this.$nextTick(() => {
-                    this.$refs.inputNominalVerifikasi?.focus();
+                    if (Number(p.nominal || 0) <= 0) {
+                        this.$refs.inputNominalVerifikasi?.focus();
+                    }
                 });
             },
             bukaModalNominal(p) {
@@ -203,16 +205,13 @@
                 :nilai="'Rp ' . number_format($nominalLunasTotal, 0, ',', '.')"
                 keterangan="Penerimaan terverifikasi"
             />
-            <div class="rounded-2xl border border-status-warning-border bg-status-warning-bg/50 p-5 flex flex-col justify-between">
+            <div class="rounded-2xl border border-status-warning-border bg-status-warning-bg/50 p-5 shadow-xs flex flex-col justify-between">
                 <div>
                     <p class="text-xs font-semibold text-status-warning uppercase tracking-wider">Piutang / Belum Dibayar</p>
-                    <p class="mt-2 text-2xl font-extrabold text-carbon tabular-nums tracking-tight">
+                    <p class="mt-2 text-3xl font-extrabold text-carbon tabular-nums tracking-tight">
                         Rp {{ number_format($piutangTotal ?? 0, 0, ',', '.') }}
                     </p>
                 </div>
-                <p class="mt-2 text-xs text-carbon-muted tabular-nums">
-                    {{ $piutangCount ?? 0 }} transaksi &bull; Layanan: Rp {{ number_format($piutangLayananNominal ?? 0, 0, ',', '.') }} &bull; Tagihan: Rp {{ number_format($piutangTagihanNominal ?? 0, 0, ',', '.') }}
-                </p>
             </div>
             <x-kartu-statistik
                 judul="Bukti Bayar Ditolak"
@@ -319,7 +318,7 @@
                                 @change="sinkronForm()"
                                 class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm bg-surface text-sm font-semibold text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
                             >
-                                <option value="cuti">Cuti Akademik</option>
+                                <option value="cuti">Cuti Akademik (Tarif per Prodi)</option>
                                 <option value="yudisium">Yudisium</option>
                                 <option value="remedial">Ujian Remedial (per SKS)</option>
                                 <option value="skripsi">Tagihan Skripsi</option>
@@ -327,7 +326,7 @@
                             </select>
                         </div>
 
-                        <div x-show="jenis !== 'praktikum'">
+                        <div x-show="jenis !== 'praktikum' && jenis !== 'cuti'">
                             <label for="pengaturan_nominal" class="block text-xs font-bold text-carbon mb-1.5" x-text="labelNominal()">Nominal (Rp)</label>
                             <input
                                 type="number"
@@ -337,10 +336,17 @@
                                 step="1"
                                 inputmode="numeric"
                                 x-model="nominal"
-                                :required="jenis !== 'praktikum'"
+                                :disabled="jenis === 'praktikum' || jenis === 'cuti'"
+                                :required="jenis !== 'praktikum' && jenis !== 'cuti'"
                                 placeholder="500000"
                                 class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm bg-surface text-sm font-bold text-carbon tabular-nums focus:outline-none focus:ring-2 focus:ring-milano"
                             >
+                        </div>
+
+                        <div x-show="jenis === 'cuti'" x-cloak class="flex items-end">
+                            <div class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm bg-carrara/60 text-xs text-carbon-body flex items-center">
+                                Nominal Cuti diatur per Program Studi di bawah, sedangkan rekening tujuan menggunakan 1 rekening bersama Fakultas/BAUK.
+                            </div>
                         </div>
 
                         <div x-show="jenis === 'praktikum'" x-cloak>
@@ -350,6 +356,7 @@
                                 name="prodi_id"
                                 x-model="prodiId"
                                 @change="sinkronForm()"
+                                :disabled="jenis !== 'praktikum'"
                                 :required="jenis === 'praktikum'"
                                 class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm bg-surface text-sm font-semibold text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
                             >
@@ -360,42 +367,88 @@
                         </div>
                     </div>
 
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <div>
-                            <label for="pengaturan_nama_bank" class="block text-xs font-bold text-carbon mb-1.5">Nama Bank</label>
-                            <input
-                                type="text"
-                                id="pengaturan_nama_bank"
-                                name="nama_bank"
-                                x-model="namaBank"
-                                required
-                                placeholder="Bank Mandiri"
-                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm bg-surface text-sm text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
-                            >
+                    <!-- Tarif Cuti Akademik per Program Studi (hanya tampil saat jenis = cuti) -->
+                    <div x-show="jenis === 'cuti'" x-cloak class="p-4 rounded-xl bg-carrara/50 border border-slate-warm space-y-3">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                            <h3 class="text-xs font-bold text-carbon">Tarif Biaya Cuti Akademik per Program Studi (per Semester)</h3>
+                            <span class="text-xs text-carbon-muted">Dipakai otomatis untuk Cuti Mandiri &amp; Tagihan Dicutikan Kampus.</span>
                         </div>
-                        <div>
-                            <label for="pengaturan_nomor_rekening" class="block text-xs font-bold text-carbon mb-1.5">Nomor Rekening</label>
-                            <input
-                                type="text"
-                                id="pengaturan_nomor_rekening"
-                                name="nomor_rekening"
-                                x-model="nomorRekening"
-                                required
-                                placeholder="161-00-0766375-5"
-                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm bg-surface text-sm font-mono tabular-nums text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
-                            >
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            @foreach(($daftarProdi ?? collect()) as $prodi)
+                                @php
+                                    $tarifCutiItem = $biayaCutiPerProdi[(string) $prodi->id] ?? null;
+                                    $nominalCutiProdi = (int) old(
+                                        'biaya_cuti_prodi.'.$prodi->id,
+                                        $tarifCutiItem['nominal'] ?? ($pengaturanPembayaran['cuti']['nominal'] ?? 500000)
+                                    );
+                                @endphp
+                                <div class="p-3 rounded-xl bg-surface border border-slate-warm space-y-1.5">
+                                    <label for="biaya_cuti_prodi_{{ $prodi->id }}" class="block text-xs font-bold text-carbon">
+                                        {{ $prodi->nama }}
+                                        @if($prodi->kode)
+                                            <span class="font-mono font-normal text-carbon-muted">({{ $prodi->kode }})</span>
+                                        @endif
+                                    </label>
+                                    <div class="relative">
+                                        <span class="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-carbon-muted">Rp</span>
+                                        <input
+                                            type="number"
+                                            id="biaya_cuti_prodi_{{ $prodi->id }}"
+                                            name="biaya_cuti_prodi[{{ $prodi->id }}]"
+                                            value="{{ $nominalCutiProdi }}"
+                                            min="1"
+                                            step="1"
+                                            inputmode="numeric"
+                                            :disabled="jenis !== 'cuti'"
+                                            :required="jenis === 'cuti'"
+                                            placeholder="500000"
+                                            class="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-xl border border-slate-warm bg-surface text-sm font-bold text-carbon tabular-nums focus:outline-none focus:ring-2 focus:ring-milano"
+                                        >
+                                    </div>
+                                </div>
+                            @endforeach
                         </div>
-                        <div>
-                            <label for="pengaturan_atas_nama" class="block text-xs font-bold text-carbon mb-1.5">Atas Nama Rekening</label>
-                            <input
-                                type="text"
-                                id="pengaturan_atas_nama"
-                                name="atas_nama_rekening"
-                                x-model="atasNama"
-                                required
-                                placeholder="Fakultas Rekayasa Sistem UTS"
-                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm bg-surface text-sm text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
-                            >
+                    </div>
+
+                    <div class="space-y-2">
+                        <p x-show="jenis === 'cuti'" x-cloak class="text-xs font-bold text-carbon">Rekening Tujuan Bersama (Fakultas / BAUK)</p>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            <div>
+                                <label for="pengaturan_nama_bank" class="block text-xs font-bold text-carbon mb-1.5">Nama Bank</label>
+                                <input
+                                    type="text"
+                                    id="pengaturan_nama_bank"
+                                    name="nama_bank"
+                                    x-model="namaBank"
+                                    required
+                                    placeholder="Bank Mandiri"
+                                    class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm bg-surface text-sm text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
+                                >
+                            </div>
+                            <div>
+                                <label for="pengaturan_nomor_rekening" class="block text-xs font-bold text-carbon mb-1.5">Nomor Rekening</label>
+                                <input
+                                    type="text"
+                                    id="pengaturan_nomor_rekening"
+                                    name="nomor_rekening"
+                                    x-model="nomorRekening"
+                                    required
+                                    placeholder="161-00-0766375-5"
+                                    class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm bg-surface text-sm font-mono tabular-nums text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
+                                >
+                            </div>
+                            <div>
+                                <label for="pengaturan_atas_nama" class="block text-xs font-bold text-carbon mb-1.5">Atas Nama Rekening</label>
+                                <input
+                                    type="text"
+                                    id="pengaturan_atas_nama"
+                                    name="atas_nama_rekening"
+                                    x-model="atasNama"
+                                    required
+                                    placeholder="Fakultas Rekayasa Sistem UTS"
+                                    class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm bg-surface text-sm text-carbon focus:outline-none focus:ring-2 focus:ring-milano"
+                                >
+                            </div>
                         </div>
                     </div>
 
@@ -403,7 +456,7 @@
                         <button
                             type="submit"
                             class="min-h-[44px] px-5 py-2.5 rounded-xl bg-milano hover:bg-milano-hover text-surface text-xs font-bold transition-colors cursor-pointer"
-                            x-text="jenis === 'praktikum' ? 'Simpan Rekening Praktikum' : 'Simpan Pengaturan'"
+                            x-text="jenis === 'praktikum' ? 'Simpan Rekening Praktikum' : (jenis === 'cuti' ? 'Simpan Tarif & Rekening Cuti' : 'Simpan Pengaturan')"
                         >
                             Simpan Pengaturan
                         </button>
@@ -484,9 +537,20 @@
                 <!-- Ringkasan Tarif Aktif -->
                 <div class="pt-5 border-t border-slate-subtle grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                     @foreach(($pengaturanPembayaran ?? []) as $kunciRingkas => $itemRingkas)
-                        <div class="p-3.5 rounded-xl bg-carrara/60 border border-slate-warm space-y-1">
+                        <div class="p-3.5 rounded-xl bg-carrara/60 border border-slate-warm space-y-1.5">
                             <p class="font-bold text-carbon">{{ $itemRingkas['label'] }}</p>
-                            <p class="text-sm font-extrabold text-carbon tabular-nums">Rp {{ number_format((int) $itemRingkas['nominal'], 0, ',', '.') }}</p>
+                            @if($kunciRingkas === 'cuti' && ! empty($biayaCutiPerProdi))
+                                <div class="space-y-0.5 text-[11px] tabular-nums">
+                                    @foreach($biayaCutiPerProdi as $itemCutiProdi)
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-carbon-body truncate">{{ $itemCutiProdi['kode'] ?: $itemCutiProdi['nama'] }}</span>
+                                            <span class="font-bold text-carbon shrink-0">Rp {{ number_format((int) $itemCutiProdi['nominal'], 0, ',', '.') }}</span>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @else
+                                <p class="text-sm font-extrabold text-carbon tabular-nums">Rp {{ number_format((int) $itemRingkas['nominal'], 0, ',', '.') }}</p>
+                            @endif
                             <p class="font-mono text-[11px] text-carbon-muted">{{ $itemRingkas['nama_bank'] }} &middot; {{ $itemRingkas['nomor_rekening'] }}</p>
                         </div>
                     @endforeach
@@ -676,12 +740,20 @@
                             $nominal = $pembayaranService->nominalPembayaran($p);
                             $totalSks = $pembayaranService->totalSksRemedial($p);
                             $tarifPerSks = $totalSks > 0 ? $pembayaranService->tarifPerSksRemedial($p) : 0;
+                            $adalahCutiRow = $kodeLayanan === '10' || $slugLayanan === 'cuti-akademik';
+                            $durasiCuti = $adalahCutiRow ? $pembayaranService->durasiSemesterCuti($p) : 0;
+                            $tarifCutiPerSemester = $adalahCutiRow ? $pembayaranService->tarifPerSemesterCuti($p) : 0;
                             $sumberDana = $pembayaranService->labelSumberDana($p);
                             $rekeningTujuan = $pembayaranService->rekeningTujuanTampil($p);
                             $catatanPembayaran = $pembayaranService->catatanPembayaran($p);
                             $wajibInputManual = $pembayaranService->wajibInputNominalManual($p);
                             $berkasUrl = $berkasBayar ? route('berkas.lihat', $berkasBayar->id) : null;
                             $dokKwitansi = $p->dokumenKwitansi?->isSah() ? $p->dokumenKwitansi : null;
+                            $rincianTarifRow = match (true) {
+                                $totalSks > 0 => "{$totalSks} SKS × Rp ".number_format($tarifPerSks, 0, ',', '.'),
+                                $adalahCutiRow => "{$durasiCuti} Semester × Rp ".number_format($tarifCutiPerSemester, 0, ',', '.'),
+                                default => null,
+                            };
 
                             $badgeSumberClass = match (true) {
                                 $kodeLayanan === '10' || $slugLayanan === 'cuti-akademik' => 'bg-status-warning-bg text-status-warning border-status-warning-border',
@@ -710,16 +782,14 @@
                                     </p>
                                     @if($totalSks > 0)
                                         <p class="text-[11px] text-carbon-muted tabular-nums">{{ $totalSks }} SKS (Rp {{ number_format($tarifPerSks, 0, ',', '.') }} / SKS)</p>
-                                    @elseif($kodeLayanan === '10' || $slugLayanan === 'cuti-akademik')
-                                        <p class="text-[11px] text-carbon-muted">Registrasi Cuti 25% SPP</p>
+                                    @elseif($adalahCutiRow)
+                                        <p class="text-[11px] text-carbon-muted tabular-nums">{{ $durasiCuti }} Semester (Rp {{ number_format($tarifCutiPerSemester, 0, ',', '.') }} / semester)</p>
                                     @elseif($kodeLayanan === '11' || $slugLayanan === 'aktif-kuliah-kembali')
                                         <p class="text-[11px] text-carbon-muted">SPP Daftar Ulang</p>
                                     @endif
                                 @else
                                     <p class="font-bold text-xs text-status-warning">Belum diinput</p>
-                                    <p class="text-[11px] text-carbon-muted">
-                                        {{ ($kodeLayanan === '10' || $slugLayanan === 'cuti-akademik') ? '25% SPP · Diisi saat verifikasi' : 'Nominal diisi saat verifikasi' }}
-                                    </p>
+                                    <p class="text-[11px] text-carbon-muted">Transaksi historis tanpa tarif baku</p>
                                 @endif
 
                                 @if($rekeningTujuan)
@@ -790,6 +860,7 @@
                                                 'nama' => $p->user?->nama ?? '-',
                                                 'sumberDana' => $sumberDana,
                                                 'nominal' => $nominal,
+                                                'rincianTarif' => $rincianTarifRow,
                                                 'wajibInputManual' => $wajibInputManual,
                                                 'berkasUrl' => $berkasUrl,
                                                 'catatan' => $catatanPembayaran,
@@ -807,21 +878,23 @@
                                                 Kwitansi PDF
                                             </a>
                                         @endif
-                                        <button
-                                            type="button"
-                                            @click="bukaModalNominal({{ json_encode([
-                                                'id' => $p->id,
-                                                'tiket' => $p->nomor_tiket,
-                                                'nama' => $p->user?->nama ?? '-',
-                                                'sumberDana' => $sumberDana,
-                                                'nominal' => $nominal,
-                                                'berkasUrl' => $berkasUrl,
-                                                'catatan' => $catatanPembayaran,
-                                            ]) }})"
-                                            class="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer {{ $nominal === 0 ? 'border border-status-warning-border bg-status-warning-bg text-status-warning' : 'border border-slate-warm bg-surface text-carbon hover:bg-carrara' }}"
-                                        >
-                                            {{ $nominal === 0 ? 'Input Nominal' : 'Ubah Nominal' }}
-                                        </button>
+                                        @if($adalahSuperAdmin ?? false)
+                                            <button
+                                                type="button"
+                                                @click="bukaModalNominal({{ json_encode([
+                                                    'id' => $p->id,
+                                                    'tiket' => $p->nomor_tiket,
+                                                    'nama' => $p->user?->nama ?? '-',
+                                                    'sumberDana' => $sumberDana,
+                                                    'nominal' => $nominal,
+                                                    'berkasUrl' => $berkasUrl,
+                                                    'catatan' => $catatanPembayaran,
+                                                ]) }})"
+                                                class="min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer {{ $nominal === 0 ? 'border border-status-warning-border bg-status-warning-bg text-status-warning' : 'border border-slate-warm bg-surface text-carbon hover:bg-carrara' }}"
+                                            >
+                                                {{ $nominal === 0 ? 'Input Nominal' : 'Koreksi Nominal' }}
+                                            </button>
+                                        @endif
                                     @endif
                                 </div>
                             </td>
@@ -951,29 +1024,46 @@
                     class="space-y-4"
                 >
                     @csrf
-                    <div class="space-y-1.5">
-                        <label for="nominal_bayar_verifikasi" class="block text-xs font-bold text-carbon">
-                            Nominal Uang Masuk (Rp) <span class="text-milano">*</span>
-                        </label>
-                        <input
-                            x-ref="inputNominalVerifikasi"
-                            type="number"
-                            id="nominal_bayar_verifikasi"
-                            name="nominal_bayar"
-                            min="1"
-                            step="1"
-                            inputmode="numeric"
-                            required
-                            x-model="nominalBayar"
-                            placeholder="Contoh: 750000"
-                            class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm bg-surface text-sm font-bold text-carbon tabular-nums focus:outline-none focus:ring-2 focus:ring-status-success"
-                        >
-                        <span
-                            class="block text-xs"
-                            :class="nominalValid(nominalBayar) ? 'text-status-success font-semibold tabular-nums' : 'text-status-warning font-medium'"
-                            x-text="nominalValid(nominalBayar) ? ('Terbaca: ' + formatRupiah(nominalBayar)) : 'Isi nominal transfer minimal Rp 1.'"
-                        ></span>
-                    </div>
+                    <template x-if="targetSetujuiBayar && Number(targetSetujuiBayar.nominal || 0) > 0">
+                        <div class="p-3.5 rounded-xl bg-status-success-bg/70 border border-status-success-border space-y-1">
+                            <span class="block text-[11px] font-bold uppercase tracking-wider text-status-success">Nominal Dana Masuk (Otomatis dari Tarif Baku)</span>
+                            <p class="text-lg font-extrabold text-carbon tabular-nums" x-text="formatRupiah(targetSetujuiBayar.nominal)"></p>
+                            <p
+                                x-show="targetSetujuiBayar.rincianTarif"
+                                class="text-xs text-carbon-body tabular-nums"
+                                x-text="targetSetujuiBayar.rincianTarif"
+                            ></p>
+                            <p class="text-[11px] text-carbon-muted pt-0.5">
+                                Dana langsung tercatat otomatis sesuai tarif resmi. Jika nominal transfer tidak cocok, tutup modal ini lalu klik <strong>Tolak</strong>.
+                            </p>
+                        </div>
+                    </template>
+
+                    <template x-if="targetSetujuiBayar && Number(targetSetujuiBayar.nominal || 0) <= 0">
+                        <div class="space-y-1.5">
+                            <label for="nominal_bayar_verifikasi" class="block text-xs font-bold text-carbon">
+                                Nominal Uang Masuk — Transaksi Historis (Rp) <span class="text-milano">*</span>
+                            </label>
+                            <input
+                                x-ref="inputNominalVerifikasi"
+                                type="number"
+                                id="nominal_bayar_verifikasi"
+                                name="nominal_bayar"
+                                min="1"
+                                step="1"
+                                inputmode="numeric"
+                                required
+                                x-model="nominalBayar"
+                                placeholder="Contoh: 750000"
+                                class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm bg-surface text-sm font-bold text-carbon tabular-nums focus:outline-none focus:ring-2 focus:ring-status-success"
+                            >
+                            <span
+                                class="block text-xs"
+                                :class="nominalValid(nominalBayar) ? 'text-status-success font-semibold tabular-nums' : 'text-status-warning font-medium'"
+                                x-text="nominalValid(nominalBayar) ? ('Terbaca: ' + formatRupiah(nominalBayar)) : 'Isi nominal transfer minimal Rp 1.'"
+                            ></span>
+                        </div>
+                    </template>
 
                     <div class="space-y-1.5">
                         <label for="catatan_pembayaran_verifikasi" class="block text-xs font-bold text-carbon">
@@ -985,7 +1075,7 @@
                             name="catatan_pembayaran"
                             maxlength="500"
                             x-model="catatanBayar"
-                            placeholder="Contoh: Transfer Mandiri 25% SPP / Kwitansi BAUK"
+                            placeholder="Contoh: Transfer Mandiri terkonfirmasi"
                             class="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-warm bg-surface text-xs text-carbon focus:outline-none focus:ring-2 focus:ring-status-success"
                         >
                     </div>
@@ -996,7 +1086,7 @@
                         </button>
                         <button
                             type="submit"
-                            :disabled="!nominalValid(nominalBayar)"
+                            :disabled="targetSetujuiBayar && Number(targetSetujuiBayar.nominal || 0) <= 0 && !nominalValid(nominalBayar)"
                             class="min-h-[44px] px-5 py-2 text-xs rounded-xl bg-status-success text-surface font-bold hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity cursor-pointer"
                         >
                             Verifikasi Lunas
@@ -1006,7 +1096,8 @@
             </div>
         </div>
 
-        <!-- Modal Input / Perbarui Nominal Pembayaran (Untuk Status Lunas Sah) -->
+        @if($adalahSuperAdmin ?? false)
+        <!-- Modal Koreksi Nominal Pembayaran (Khusus Super Admin untuk Kasus Khusus/Audit) -->
         <div
             x-show="modalUbahNominal"
             x-cloak
@@ -1018,8 +1109,8 @@
             <div @click.away="modalUbahNominal = false" class="bg-surface border border-slate-warm rounded-2xl p-6 max-w-md w-full shadow-xl space-y-4">
                 <div class="flex items-start justify-between gap-3">
                     <div>
-                        <h3 id="judul-modal-ubah-nominal" class="text-base font-bold text-carbon" x-text="targetUbahNominal && Number(targetUbahNominal.nominal || 0) === 0 ? 'Input Nominal Pembayaran' : 'Ubah Nominal Pembayaran'"></h3>
-                        <p class="text-xs text-carbon-muted mt-0.5">Perubahan nominal tercatat pada audit log dan memperbarui kwitansi resmi.</p>
+                        <h3 id="judul-modal-ubah-nominal" class="text-base font-bold text-carbon" x-text="targetUbahNominal && Number(targetUbahNominal.nominal || 0) === 0 ? 'Input Nominal Pembayaran' : 'Koreksi Nominal (Khusus Super Admin)'"></h3>
+                        <p class="text-xs text-carbon-muted mt-0.5">Untuk penyesuaian khusus (dispensasi atau selisih SPP angkatan lama). Perubahan tercatat pada audit log dan otomatis memperbarui kwitansi resmi.</p>
                     </div>
                     <button
                         type="button"
@@ -1115,11 +1206,12 @@
                             :disabled="!nominalValid(nominalUbah) || (targetUbahNominal && Number(targetUbahNominal.nominal || 0) > 0 && alasanKoreksi.trim().length < 5)"
                             class="min-h-[44px] px-5 py-2 text-xs rounded-xl bg-milano text-surface font-bold hover:bg-milano-hover disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
                         >
-                            Simpan Nominal
+                            Simpan Koreksi Nominal
                         </button>
                     </div>
                 </form>
             </div>
         </div>
+        @endif
     </div>
 </x-layouts.app>

@@ -19,6 +19,7 @@ use App\Models\Prodi;
 use App\Models\RelasiAkademik;
 use App\Models\Ruangan;
 use App\Models\User;
+use App\Services\PersetujuanTtdLuarService;
 use App\Services\RemedialService;
 use App\Services\TransisiStatusService;
 use App\Services\YudisiumService;
@@ -390,6 +391,7 @@ class TugasJabatanDosenController extends Controller
             'linimasa.pelaku',
             'catatanInternal.user',
             'dokumenSah',
+            'dokumenTerbitAktif',
             'dokumenFormulirRemedial',
             'yudisium',
             'persetujuanDosenPaYudisium',
@@ -405,6 +407,9 @@ class TugasJabatanDosenController extends Controller
 
         $remedialService = app(RemedialService::class);
         $isRemedial = $pengajuan->adalahLayananRemedial();
+        $ttdLuarService = app(PersetujuanTtdLuarService::class);
+        $butuhTtdLuar = $pengajuan->butuhAlurTtdLuar();
+        $dataTtdLuar = $butuhTtdLuar ? $ttdLuarService->dataPengesahan($pengajuan) : [];
 
         return view('dasbor.dosen.tugas.detail-pengajuan', [
             'pengajuan' => $pengajuan,
@@ -415,6 +420,10 @@ class TugasJabatanDosenController extends Controller
             'isRemedial' => $isRemedial,
             'bisaSahkanRemedial' => $isRemedial && $remedialService->bolehSahkanKaprodi($user, $pengajuan),
             'bisaCabutRemedial' => $isRemedial && $remedialService->bolehCabutPengesahanKaprodi($user, $pengajuan),
+            'butuhTtdLuar' => $butuhTtdLuar,
+            'dataTtdLuar' => $dataTtdLuar,
+            'bisaSahkanPaTtdLuar' => $butuhTtdLuar && $ttdLuarService->bolehSahkanDosenPa($user, $pengajuan),
+            'bisaSahkanKaprodiTtdLuar' => $butuhTtdLuar && $ttdLuarService->bolehSahkanKaprodi($user, $pengajuan),
             'rincianForm' => $pengajuan->rincianFormUntukTampilan(['kontak_simpan', 'whatsapp_simpan']),
         ]);
     }
@@ -460,6 +469,46 @@ class TugasJabatanDosenController extends Controller
         $remedialService->cabutPengesahanKaprodi($pengajuan, $user, $validated['alasan_pencabutan']);
 
         return back()->with('status', 'Pengesahan TTD digital Kaprodi pada Formulir Pendaftaran Remedial telah dicabut.');
+    }
+
+    /**
+     * Sahkan paraf digital Dosen Pembimbing Akademik pada pengajuan ber-alur TTD luar (mis. Pindah Universitas).
+     */
+    public function sahkanPaTtdLuar(
+        Request $request,
+        Pengajuan $pengajuan,
+        PersetujuanTtdLuarService $ttdLuarService
+    ): RedirectResponse {
+        $user = $request->user();
+        abort_unless($user && $user->punyaPeran(PeranKode::Dosen), 403, 'Akses khusus peran Dosen aktif.');
+
+        $validated = $request->validate([
+            'catatan' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $ttdLuarService->sahkanDosenPa($pengajuan, $user, $validated['catatan'] ?? null);
+
+        return back()->with('status', "Paraf digital Dosen PA untuk tiket {$pengajuan->nomor_tiket} berhasil disahkan.");
+    }
+
+    /**
+     * Sahkan TTD digital Ketua Program Studi pada pengajuan ber-alur TTD luar (mis. Pindah Universitas).
+     */
+    public function sahkanKaprodiTtdLuar(
+        Request $request,
+        Pengajuan $pengajuan,
+        PersetujuanTtdLuarService $ttdLuarService
+    ): RedirectResponse {
+        $user = $request->user();
+        abort_unless($user && $user->punyaPeran(PeranKode::Dosen), 403, 'Akses khusus peran Dosen aktif.');
+
+        $validated = $request->validate([
+            'catatan' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $ttdLuarService->sahkanKaprodi($pengajuan, $user, $validated['catatan'] ?? null);
+
+        return back()->with('status', "TTD digital Ketua Program Studi untuk tiket {$pengajuan->nomor_tiket} berhasil disahkan.");
     }
 
     /**

@@ -452,7 +452,7 @@ class PeminjamanInventarisService
     }
 
     /**
-     * Kembalikan peminjaman ke pemohon untuk perbaikan berkas (Perlu Revisi).
+     * Kembalikan peminjaman ke pemohon untuk perbaikan (Perlu Revisi).
      */
     public function mintaRevisi(PeminjamanInventaris $peminjaman, User $petugas, ?string $alasan = null): PeminjamanInventaris
     {
@@ -882,7 +882,18 @@ class PeminjamanInventarisService
                     }
                 }
 
-                $kondisiAkhir = $laporan['catatan'] ?? ($rusak > 0 || $hilang > 0 ? "Rusak: {$rusak}, Hilang: {$hilang}" : 'Kembali baik & lengkap');
+                $adaKelengkapanDetailBermasalah = $detail->kelengkapan->contains(
+                    fn (KelengkapanPeminjamanInventaris $baris): bool => ($kondisiKelengkapan[$baris->id] ?? KelengkapanPeminjamanInventaris::KONDISI_KEMBALI) !== KelengkapanPeminjamanInventaris::KONDISI_KEMBALI
+                );
+
+                $catatanItem = trim((string) ($laporan['catatan'] ?? ''));
+                $kondisiAkhir = $catatanItem !== ''
+                    ? $catatanItem
+                    : ($rusak > 0 || $hilang > 0
+                        ? "Rusak: {$rusak}, Hilang: {$hilang}"
+                        : ($adaKelengkapanDetailBermasalah
+                            ? 'Unit utama layak (ada catatan kelengkapan)'
+                            : 'Kembali baik & lengkap'));
 
                 $detail->update([
                     'jumlah_kembali_layak' => $layak,

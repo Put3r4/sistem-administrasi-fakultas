@@ -96,6 +96,101 @@
             </div>
         @endif
 
+        <!-- Panel Pengesahan Digital Pindah Universitas / Alur TTD Luar (Dosen PA & Kaprodi) -->
+        @if(($butuhTtdLuar ?? false) && (($bisaSahkanPaTtdLuar ?? false) || ($bisaSahkanKaprodiTtdLuar ?? false)))
+            @php
+                $dataTtdDosen = is_array($dataTtdLuar ?? null) ? $dataTtdLuar : [];
+                $paTtdDosen = is_array($dataTtdDosen['dosen_pa'] ?? null) ? $dataTtdDosen['dosen_pa'] : [];
+                $kaprodiTtdDosen = is_array($dataTtdDosen['kaprodi'] ?? null) ? $dataTtdDosen['kaprodi'] : [];
+                $paSudahSah = ($paTtdDosen['status'] ?? null) === 'disahkan';
+                $kaprodiSudahSah = ($kaprodiTtdDosen['status'] ?? null) === 'disahkan';
+            @endphp
+            <div id="seksi-ttd-luar-dosen" class="bg-white p-6 rounded-2xl border-2 border-[#BB080B]/30 shadow-xs space-y-4">
+                <div class="flex flex-wrap items-start justify-between gap-2 border-b border-[#E2DFD9] pb-3">
+                    <div>
+                        <h2 class="text-base font-bold text-[#191919]">Pengesahan Digital Permohonan Pindah Universitas</h2>
+                        <p class="text-xs text-[#66625C] mt-0.5">
+                            Paraf Dosen PA dan TTD Ketua Program Studi diterbitkan dalam bentuk QR Code digital pada lembar formulir sebelum pengesahan Dekan dan clearance pihak eksternal.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                    <!-- Kartu Dosen PA -->
+                    <div class="p-4 rounded-xl border {{ $paSudahSah ? 'border-[#B6DFCA] bg-[#EAF5ED]/50' : 'border-[#C9C5BE] bg-[#F0EDE8]/40' }} space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-bold text-[#191919]">Clearance #1 · Dosen Pembimbing Akademik</span>
+                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {{ $paSudahSah ? 'bg-[#EAF5ED] text-[#1E6B37] border border-[#B6DFCA]' : 'bg-[#FEF7E8] text-[#945B00] border border-[#F7DCB0]' }}">
+                                {{ $paSudahSah ? 'Paraf Digital Sah' : 'Menunggu PA' }}
+                            </span>
+                        </div>
+                        @if($paSudahSah)
+                            <p class="text-[#403E3B]">
+                                Disahkan oleh <strong class="text-[#191919]">{{ $paTtdDosen['nama'] ?? '-' }}</strong>
+                                @if(! empty($paTtdDosen['keterangan_an']))
+                                    ({{ $paTtdDosen['keterangan_an'] }})
+                                @endif
+                            </p>
+                        @elseif($bisaSahkanPaTtdLuar ?? false)
+                            <form method="POST" action="{{ route('dasbor.dosen.tugas.ttd-luar.sahkan-pa', $pengajuan->id) }}" class="space-y-2.5">
+                                @csrf
+                                <input
+                                    type="text"
+                                    name="catatan"
+                                    placeholder="Catatan paraf PA (opsional)..."
+                                    class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919]"
+                                >
+                                <button
+                                    type="submit"
+                                    class="min-h-[44px] px-4 py-2 rounded-xl bg-[#1E6B37] text-white text-xs font-bold hover:bg-[#16532A] transition-colors"
+                                >
+                                    Sahkan Paraf Digital Dosen PA
+                                </button>
+                            </form>
+                        @else
+                            <p class="text-[#66625C]">Menunggu pengesahan Dosen Pembimbing Akademik terkait.</p>
+                        @endif
+                    </div>
+
+                    <!-- Kartu Kaprodi -->
+                    <div class="p-4 rounded-xl border {{ $kaprodiSudahSah ? 'border-[#B6DFCA] bg-[#EAF5ED]/50' : 'border-[#C9C5BE] bg-[#F0EDE8]/40' }} space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="font-bold text-[#191919]">Mengetahui · Ketua Program Studi</span>
+                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold {{ $kaprodiSudahSah ? 'bg-[#EAF5ED] text-[#1E6B37] border border-[#B6DFCA]' : 'bg-[#FEF7E8] text-[#945B00] border border-[#F7DCB0]' }}">
+                                {{ $kaprodiSudahSah ? 'TTD Digital Sah' : 'Menunggu Kaprodi' }}
+                            </span>
+                        </div>
+                        @if($kaprodiSudahSah)
+                            <p class="text-[#403E3B]">
+                                Disahkan oleh <strong class="text-[#191919]">{{ $kaprodiTtdDosen['nama'] ?? '-' }}</strong>
+                                @if(! empty($kaprodiTtdDosen['keterangan_an']))
+                                    ({{ $kaprodiTtdDosen['keterangan_an'] }})
+                                @endif
+                            </p>
+                        @elseif($bisaSahkanKaprodiTtdLuar ?? false)
+                            <form method="POST" action="{{ route('dasbor.dosen.tugas.ttd-luar.sahkan-kaprodi', $pengajuan->id) }}" class="space-y-2.5">
+                                @csrf
+                                <input
+                                    type="text"
+                                    name="catatan"
+                                    placeholder="Catatan pengesahan Kaprodi (opsional)..."
+                                    class="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#C9C5BE] bg-white text-xs text-[#191919]"
+                                >
+                                <button
+                                    type="submit"
+                                    class="min-h-[44px] px-4 py-2 rounded-xl bg-[#1E6B37] text-white text-xs font-bold hover:bg-[#16532A] transition-colors"
+                                >
+                                    Sahkan TTD Digital Kaprodi
+                                </button>
+                            </form>
+                        @else
+                            <p class="text-[#66625C]">Menunggu pengesahan Ketua Program Studi terkait.</p>
+                        @endif
+                    </div>
+                </div>
+            </div>
+        @endif
+
         <!-- Panel Pengesahan Formulir Pendaftaran Remedial (Kaprodi) -->
         @if(($isRemedial ?? false) && (($bisaSahkanRemedial ?? false) || ($bisaCabutRemedial ?? false)))
             @php

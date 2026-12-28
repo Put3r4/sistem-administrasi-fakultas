@@ -9,8 +9,113 @@
         ]
     </x-slot:breadcrumbs>
 
+    @php
+        $fasePenggunaan = $peminjaman->fasePenggunaan();
+        $bisaUnggahSelfie = $peminjaman->bisaUnggahSelfieSelesai();
+        $revisiSelfieSelesai = $peminjaman->catatanRevisiSelfieSelesai();
+        $mulaiWita = $peminjaman->waktuMulai('Asia/Makassar');
+        $selesaiWita = $peminjaman->waktuSelesai('Asia/Makassar');
+        $labelMulaiWita = $mulaiWita->format('d/m/Y H:i').' WITA';
+        $labelSelesaiWita = $selesaiWita->format('d/m/Y H:i').' WITA';
+        $jamSelesaiWita = $selesaiWita->format('H:i').' WITA';
+    @endphp
+
     <div class="space-y-6">
         <x-stepper-peminjaman-ruangan :peminjaman="$peminjaman" />
+
+        @if($fasePenggunaan !== null)
+            <div
+                x-data="{
+                    fase: @js($fasePenggunaan),
+                    revisiFoto: @js((bool) $revisiSelfieSelesai),
+                    mulaiMs: {{ $mulaiWita->getTimestampMs() }},
+                    selesaiMs: {{ $selesaiWita->getTimestampMs() }},
+                    infoWaktu: '',
+                    timerId: null,
+                    formatDurasi(ms) {
+                        const menitTotal = Math.max(1, Math.ceil(ms / 60000));
+                        const jam = Math.floor(menitTotal / 60);
+                        const mnt = menitTotal % 60;
+                        if (jam > 0 && mnt > 0) return jam + ' jam ' + mnt + ' menit';
+                        if (jam > 0) return jam + ' jam';
+                        return mnt + ' menit';
+                    },
+                    perbarui() {
+                        const kini = Date.now();
+                        if (this.revisiFoto) {
+                            this.fase = 'perlu_foto_selesai';
+                            this.infoWaktu = '';
+                            return;
+                        }
+                        if (kini > this.selesaiMs) {
+                            this.fase = 'perlu_foto_selesai';
+                            this.infoWaktu = '';
+                        } else if (kini >= this.mulaiMs) {
+                            this.fase = 'sedang_digunakan';
+                            this.infoWaktu = 'Sisa ' + this.formatDurasi(this.selesaiMs - kini);
+                        } else {
+                            this.fase = 'terjadwal';
+                            const selisih = this.mulaiMs - kini;
+                            this.infoWaktu = selisih <= 86400000 ? this.formatDurasi(selisih) + ' lagi' : '';
+                        }
+                    },
+                    init() {
+                        this.perbarui();
+                        this.timerId = setInterval(() => this.perbarui(), 30000);
+                    },
+                    destroy() {
+                        if (this.timerId) clearInterval(this.timerId);
+                    }
+                }"
+                :class="{
+                    'bg-status-info-bg border-status-info-border text-status-info': fase === 'terjadwal',
+                    'bg-status-success-bg border-status-success-border text-status-success': fase === 'sedang_digunakan',
+                    'bg-status-warning-bg border-status-warning-border text-status-warning': fase === 'perlu_foto_selesai',
+                }"
+                class="p-4 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+            >
+                <div class="flex flex-wrap items-center gap-2 font-semibold">
+                    <span
+                        class="w-2.5 h-2.5 rounded-full shrink-0"
+                        :class="{
+                            'bg-status-info': fase === 'terjadwal',
+                            'bg-status-success animate-pulse': fase === 'sedang_digunakan',
+                            'bg-status-warning animate-pulse': fase === 'perlu_foto_selesai',
+                        }"
+                        aria-hidden="true"
+                    ></span>
+                    <span x-show="fase === 'terjadwal'" @if($fasePenggunaan !== 'terjadwal') x-cloak @endif>
+                        Terjadwal · Mulai {{ $labelMulaiWita }}<span x-show="infoWaktu" x-text="' (' + infoWaktu + ')'"></span>
+                    </span>
+                    <span x-show="fase === 'sedang_digunakan'" @if($fasePenggunaan !== 'sedang_digunakan') x-cloak @endif>
+                        Sedang Digunakan · Berakhir {{ $jamSelesaiWita }}<span x-show="infoWaktu" x-text="' (' + infoWaktu + ')'"></span>
+                    </span>
+                    <span x-show="fase === 'perlu_foto_selesai'" @if($fasePenggunaan !== 'perlu_foto_selesai') x-cloak @endif>
+                        {{ $revisiSelfieSelesai ? 'Foto Selesai Perlu Diulang' : 'Waktu Selesai · Perlu Foto Selesai (Berakhir '.$labelSelesaiWita.')' }}
+                    </span>
+                </div>
+
+                @if($bisaUnggahSelfie)
+                    <a
+                        href="#seksi-swafoto-selesai"
+                        :class="fase === 'perlu_foto_selesai' ? 'bg-milano hover:bg-milano-hover text-white' : 'bg-status-success hover:bg-status-success/90 text-white'"
+                        class="min-h-[38px] shrink-0 inline-flex items-center justify-center px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors self-start sm:self-center"
+                    >
+                        Unggah Foto Selesai
+                    </a>
+                @else
+                    <button
+                        type="button"
+                        x-show="fase !== 'terjadwal'"
+                        x-cloak
+                        @click="window.location.reload()"
+                        class="min-h-[38px] shrink-0 inline-flex items-center justify-center px-3.5 py-1.5 rounded-xl bg-milano hover:bg-milano-hover text-white text-xs font-bold transition-colors self-start sm:self-center"
+                    >
+                        Buka Kamera Swafoto
+                    </button>
+                @endif
+            </div>
+        @endif
 
         <!-- Header -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#C9C5BE] pb-5">
@@ -180,37 +285,75 @@
                     @php
                         $ruteSelfieSelesai = route($peran === 'mahasiswa' ? 'dasbor.mahasiswa.peminjaman-ruangan.selfie-selesai' : 'dasbor.dosen.peminjaman-ruangan.selfie-selesai', $peminjaman->id);
                         $ruteBatalSelfieSelesai = route($peran === 'mahasiswa' ? 'dasbor.mahasiswa.peminjaman-ruangan.selfie-selesai.batal' : 'dasbor.dosen.peminjaman-ruangan.selfie-selesai.batal', $peminjaman->id);
-                        $penilaianSelfie = is_array($peminjaman->penilaian_berkas) ? $peminjaman->penilaian_berkas : [];
-                        $revisiSelfieSelesai = ($penilaianSelfie['selfie_selesai']['status'] ?? null) === 'revisi' ? ($penilaianSelfie['selfie_selesai']['catatan'] ?? null) : null;
                     @endphp
                     <div
-                        class="bg-white rounded-3xl border border-[#C9C5BE] p-6 shadow-xs space-y-4 text-xs"
+                        id="seksi-swafoto-selesai"
+                        class="scroll-mt-24 bg-white rounded-3xl border border-[#C9C5BE] p-6 shadow-xs space-y-4 text-xs"
                         x-data="{ gantiSelesai: false }"
                     >
-                        <div class="border-b border-[#C9C5BE] pb-3 flex items-center justify-between gap-2">
-                            <div>
-                                <h2 class="text-base font-bold text-[#191919]">Verifikasi Swafoto Penggunaan Ruangan</h2>
-                            </div>
-                            <x-badge :status="$peminjaman->status->value" :label="$peminjaman->status->label()" :varian="$peminjaman->status->varianBadge()" ukuran="sm" />
+                        <div class="border-b border-[#C9C5BE] pb-3 flex flex-wrap items-center justify-between gap-2">
+                            <h2 class="text-base font-bold text-[#191919]">Verifikasi Swafoto Penggunaan Ruangan</h2>
+                            @if($fasePenggunaan === 'sedang_digunakan')
+                                <x-badge label="Sedang Digunakan" varian="sukses" ukuran="sm" dot />
+                            @elseif($fasePenggunaan === 'perlu_foto_selesai')
+                                <x-badge label="Perlu Foto Selesai" varian="peringatan" ukuran="sm" dot />
+                            @elseif($fasePenggunaan === 'terjadwal')
+                                <x-badge label="Terjadwal" varian="info" ukuran="sm" />
+                            @else
+                                <x-badge :status="$peminjaman->status->value" :label="$peminjaman->status->label()" :varian="$peminjaman->status->varianBadge()" ukuran="sm" />
+                            @endif
                         </div>
 
                         @if(in_array($peminjaman->status, [\App\Enums\StatusPeminjamanRuangan::Disetujui, \App\Enums\StatusPeminjamanRuangan::Digunakan], true))
                             @if($revisiSelfieSelesai)
                                 <div class="p-3.5 rounded-2xl bg-[#FEF7E8] border border-[#F7DCB0] text-[#945B00] space-y-1">
-                                    <span class="font-bold block">Swafoto Selesai Ditolak Petugas � Mohon Ambil Ulang</span>
+                                    <span class="font-bold block">Swafoto Selesai Ditolak Petugas — Mohon Ambil Ulang</span>
                                     <p>{{ $revisiSelfieSelesai }}</p>
                                 </div>
                             @endif
 
-                            <x-kamera-swafoto
-                                :action="$ruteSelfieSelesai"
-                                tombol="Unggah Swafoto & Selesai Gunakan"
-                                kelas-tombol="bg-[#BB080B] hover:bg-[#990609]"
-                                petunjuk="Ambil swafoto di lokasi ruangan setelah kegiatan selesai."
-                            />
+                            @if($bisaUnggahSelfie)
+                                <x-kamera-swafoto
+                                    :action="$ruteSelfieSelesai"
+                                    tombol="Unggah Swafoto & Selesai Gunakan"
+                                    kelas-tombol="bg-[#BB080B] hover:bg-[#990609]"
+                                    petunjuk=""
+                                />
+                            @else
+                                <div
+                                    class="p-4 rounded-2xl bg-carrara/60 border border-slate-warm text-carbon-body flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                                    x-data="{
+                                        sudahWaktunya: false,
+                                        mulaiMs: {{ $mulaiWita->getTimestampMs() }},
+                                        timerId: null,
+                                        init() {
+                                            const cek = () => {
+                                                if (Date.now() >= this.mulaiMs) {
+                                                    this.sudahWaktunya = true;
+                                                    if (this.timerId) { clearInterval(this.timerId); this.timerId = null; }
+                                                }
+                                            };
+                                            cek();
+                                            this.timerId = setInterval(cek, 30000);
+                                        },
+                                        destroy() { if (this.timerId) clearInterval(this.timerId); }
+                                    }"
+                                >
+                                    <span class="font-semibold text-carbon">Tersedia mulai {{ $labelMulaiWita }}.</span>
+                                    <button
+                                        type="button"
+                                        x-show="sudahWaktunya"
+                                        x-cloak
+                                        @click="window.location.reload()"
+                                        class="min-h-[38px] shrink-0 px-3.5 py-1.5 rounded-xl bg-milano hover:bg-milano-hover text-white text-xs font-bold transition-colors"
+                                    >
+                                        Buka Kamera Swafoto
+                                    </button>
+                                </div>
+                            @endif
                         @elseif($peminjaman->status === \App\Enums\StatusPeminjamanRuangan::MenungguVerifikasiSelesai)
                             <div class="p-3.5 rounded-2xl bg-[#FEF7E8] border border-[#F7DCB0] text-[#945B00]">
-                                Swafoto selesai penggunaan telah berhasil diunggah. Saat ini menunggu verifikasi fisik oleh petugas sarpras atau Kepala Lab. Anda masih dapat mengganti atau membatalkan swafoto selesai sebelum diverifikasi.
+                                Swafoto selesai terunggah · Menunggu verifikasi petugas.
                             </div>
 
                             @if($peminjaman->selfie_selesai_berkas_id)
@@ -271,13 +414,16 @@
                     @else
                         <div class="space-y-4 relative before:absolute before:inset-0 before:left-3.5 before:w-0.5 before:bg-[#C9C5BE]/60">
                             @foreach($riwayatStatus as $r)
+                                @php
+                                    $statusRiwayat = \App\Enums\StatusPeminjamanRuangan::tryFrom((string) $r->ke);
+                                @endphp
                                 <div class="relative flex items-start gap-3 pl-1">
                                     <div class="w-6 h-6 rounded-full bg-[#F0EDE8] border border-[#C9C5BE] flex items-center justify-center shrink-0 z-10 text-[10px] font-bold text-[#BB080B]">
                                         &bull;
                                     </div>
                                     <div class="text-xs space-y-0.5 flex-1 bg-[#F0EDE8]/40 p-3 rounded-xl border border-[#C9C5BE]/50">
                                         <div class="flex flex-wrap items-center justify-between gap-1.5">
-                                            <x-badge :status="$r->ke" ukuran="sm" />
+                                            <x-badge :status="$r->ke" :label="$statusRiwayat?->label()" :varian="$statusRiwayat?->varianBadge()" ukuran="sm" />
                                             <span class="text-[10px] text-neutral-500 font-mono">
                                                 {{ $r->created_at ? $r->created_at->setTimezone('Asia/Makassar')->format('d/m/Y H:i') : '-' }} WITA
                                             </span>

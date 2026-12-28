@@ -140,26 +140,40 @@
                         Pindai kode QR yang tertera pada pojok kanan bawah surat resmi Fakultas Rekayasa Sistem UTS menggunakan kamera ponsel Anda, atau ketik nomor surat/token pada kolom pencarian di atas.
                     </p>
                 </div>
-            @elseif($hasil['status'] === 'sah')
-                <!-- 1. HASIL: DOKUMEN RESMI & SAH -->
-                <div class="bg-white rounded-3xl border-2 border-[#B6DFCA] p-5 sm:p-6 lg:p-8 shadow-xs space-y-6">
+            @elseif(in_array($hasil['status'] ?? '', ['sah', 'menunggu_pengesahan_luar'], true))
+                @php
+                    $isProvisionalTtdLuar = ($hasil['status'] ?? '') === 'menunggu_pengesahan_luar';
+                @endphp
+                <!-- 1. HASIL: DOKUMEN RESMI & SAH (ATAU PROVISIONAL MENUNGGU TTD LUAR) -->
+                <div class="bg-white rounded-3xl border-2 {{ $isProvisionalTtdLuar ? 'border-[#F7DCB0]' : 'border-[#B6DFCA]' }} p-5 sm:p-6 lg:p-8 shadow-xs space-y-6">
                     <!-- Status Banner -->
-                    <div class="p-4 rounded-2xl bg-[#EAF5ED] border border-[#B6DFCA] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="p-4 rounded-2xl {{ $isProvisionalTtdLuar ? 'bg-[#FEF7E8] border border-[#F7DCB0]' : 'bg-[#EAF5ED] border border-[#B6DFCA]' }} flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-xl bg-[#1E6B37] text-white flex items-center justify-center font-bold shrink-0">
-                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                            <div class="w-10 h-10 rounded-xl {{ $isProvisionalTtdLuar ? 'bg-[#945B00]' : 'bg-[#1E6B37]' }} text-white flex items-center justify-center font-bold shrink-0">
+                                @if($isProvisionalTtdLuar)
+                                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                @else
+                                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                                @endif
                             </div>
                             <div>
-                                <span class="text-xs font-bold uppercase tracking-wider text-[#1E6B37] block">Status Verifikasi Arsip</span>
-                                <h3 class="text-sm sm:text-base font-extrabold text-[#1E6B37]">{{ $hasil['status_badge'] }}</h3>
+                                <span class="text-xs font-bold uppercase tracking-wider {{ $isProvisionalTtdLuar ? 'text-[#945B00]' : 'text-[#1E6B37]' }} block">Status Verifikasi Arsip</span>
+                                <h3 class="text-sm sm:text-base font-extrabold {{ $isProvisionalTtdLuar ? 'text-[#945B00]' : 'text-[#1E6B37]' }}">{{ $hasil['status_badge'] }}</h3>
                             </div>
                         </div>
 
                         <div class="text-left sm:text-right text-xs text-[#403E3B]">
                             <span class="block text-[11px] text-[#66625C]">Waktu Verifikasi Sistem:</span>
-                            <span class="font-bold text-[#191919]">{{ $hasil['waktu_verifikasi'] }}</span>
+                            <span class="font-bold text-[#191919] tabular-nums">{{ $hasil['waktu_verifikasi'] }}</span>
                         </div>
                     </div>
+
+                    @if($isProvisionalTtdLuar)
+                        <div class="p-4 rounded-2xl bg-[#FEF7E8]/70 border border-[#F7DCB0] text-xs text-[#403E3B] leading-relaxed">
+                            <strong class="text-[#945B00] block mb-1">Perhatian — Status Tahap Persetujuan Eksternal</strong>
+                            Persetujuan tingkat Fakultas Rekayasa Sistem telah terverifikasi asli sesuai data kanonik di bawah. Namun dokumen ini <strong>belum berstatus selesai final</strong> karena masih menunggu kelengkapan tanda tangan/paraf pihak terkait (Orang Tua/Wali dan unit universitas terkait) serta konfirmasi akhir oleh Fakultas.
+                        </div>
+                    @endif
 
                     <!-- Metadata Rinci Dokumen -->
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6 pt-1">
@@ -219,6 +233,55 @@
                                 <div>
                                     <span class="text-[#66625C] block text-[11px]">Universitas / Institut Tujuan:</span>
                                     <span class="font-semibold text-[#191919]">{{ $hasil['universitas_tujuan'] }}</span>
+                                </div>
+                                @endif
+                                @if(!empty($hasil['kode_kontrol']))
+                                <div>
+                                    <span class="text-[#66625C] block text-[11px]">Kode Kontrol Dokumen:</span>
+                                    <span class="font-mono font-bold text-[#191919]">{{ $hasil['kode_kontrol'] }}</span>
+                                </div>
+                                @endif
+                                @if(!empty($hasil['ttd_luar_ringkasan']))
+                                @php $ringkasanLuar = $hasil['ttd_luar_ringkasan']; @endphp
+                                <div class="p-3 bg-white rounded-xl border border-[#C9C5BE] space-y-1.5 mt-2">
+                                    <span class="text-[11px] font-bold uppercase tracking-wider text-[#66625C] block">Status Pengesahan Berjenjang</span>
+                                    @if(!empty($ringkasanLuar['prodi_tujuan']))
+                                        <div class="text-xs text-[#403E3B]">
+                                            Prodi Tujuan: <strong class="text-[#191919]">{{ $ringkasanLuar['prodi_tujuan'] }}</strong>
+                                        </div>
+                                    @endif
+                                    @if(!empty($ringkasanLuar['kategori_pemohon']))
+                                        <div class="text-xs text-[#403E3B]">
+                                            Kategori Pemohon: <strong class="text-[#191919]">{{ $ringkasanLuar['kategori_pemohon'] }}</strong>
+                                        </div>
+                                    @endif
+                                    @if(!empty($ringkasanLuar['sks_lulus']) || !empty($ringkasanLuar['ipk']))
+                                        <div class="text-xs text-[#403E3B] tabular-nums">
+                                            Akademik: <strong class="text-[#191919]">{{ $ringkasanLuar['sks_lulus'] ?? '-' }} SKS / IPK {{ $ringkasanLuar['ipk'] ?? '-' }}</strong>
+                                        </div>
+                                    @endif
+                                    <div class="text-[11px] text-[#403E3B] space-y-0.5 pt-1 border-t border-[#E2DFD9]">
+                                        <div>&bull; Dekan FRS: <strong class="text-[#1E6B37]">Sah Digital</strong> ({{ $ringkasanLuar['dekan_nama'] ?? '-' }})</div>
+                                        @if(!empty($ringkasanLuar['butuh_pa_kaprodi']) && (!empty($ringkasanLuar['kaprodi_nama']) || $ringkasanLuar['kaprodi_sah']))
+                                            <div>&bull; Ketua Program Studi: <strong class="{{ $ringkasanLuar['kaprodi_sah'] ? 'text-[#1E6B37]' : 'text-[#945B00]' }}">{{ $ringkasanLuar['kaprodi_sah'] ? 'Sah Digital' : 'Menunggu' }}</strong>{{ !empty($ringkasanLuar['kaprodi_nama']) ? ' ('.$ringkasanLuar['kaprodi_nama'].')' : '' }}</div>
+                                        @endif
+                                        @if(!empty($ringkasanLuar['butuh_pa_kaprodi']) && (!empty($ringkasanLuar['pa_nama']) || $ringkasanLuar['pa_sah']))
+                                            <div>&bull; Dosen PA (Clearance #1): <strong class="{{ $ringkasanLuar['pa_sah'] ? 'text-[#1E6B37]' : 'text-[#945B00]' }}">{{ $ringkasanLuar['pa_sah'] ? 'Paraf Digital Sah' : 'Menunggu' }}</strong>{{ !empty($ringkasanLuar['pa_nama']) ? ' ('.$ringkasanLuar['pa_nama'].')' : '' }}</div>
+                                        @endif
+                                        @if(!empty($ringkasanLuar['pemohon_sah']))
+                                            <div>&bull; Pemohon: <strong class="text-[#1E6B37]">Sah Digital (QR Otomatis)</strong></div>
+                                        @endif
+                                        <div>&bull; Kelengkapan TTD Pihak Luar ({{ $ringkasanLuar['pihak_eksternal_teks'] ?? 'Pihak Terkait' }}) &amp; Konfirmasi Akhir:
+                                            @if($ringkasanLuar['status_final'])
+                                                <strong class="text-[#1E6B37]">Terkonfirmasi Lengkap</strong>
+                                                @if(!empty($ringkasanLuar['konfirmasi_waktu']))
+                                                    <span class="text-[#66625C] tabular-nums">({{ $ringkasanLuar['konfirmasi_waktu'] }})</span>
+                                                @endif
+                                            @else
+                                                <strong class="text-[#945B00]">Menunggu Pengembalian Scan &amp; Konfirmasi</strong>
+                                            @endif
+                                        </div>
+                                    </div>
                                 </div>
                                 @endif
                                 @if(!empty($hasil['yudisium_ringkasan']))

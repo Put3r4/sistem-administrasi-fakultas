@@ -213,14 +213,14 @@ class TahapM54StatusAkademikTest extends TestCase
         $this->layanan11->update(['is_active' => true]);
         $this->layanan12->update(['is_active' => true]);
 
-        // A. Layanan 10: Permohonan Cuti Akademik
+        // A. Layanan 10: Permohonan Cuti Akademik (Alur 2-Tahap TTD Orang Tua/Wali)
         $pengajuan10 = Pengajuan::create([
             'user_id' => $this->mahasiswa->id,
             'layanan_id' => $this->layanan10->id,
             'status' => StatusPengajuan::Draf,
         ]);
 
-        foreach ($this->layanan10->persyaratan()->where('wajib', true)->get() as $syarat) {
+        foreach ($this->layanan10->persyaratan()->where('wajib', true)->where('tahap_unggah', 'awal')->get() as $syarat) {
             $this->actingAs($this->mahasiswa)->post(route('berkas.unggah', [
                 'persyaratan' => $syarat->id,
                 'pengajuan' => $pengajuan10->id,
@@ -242,29 +242,44 @@ class TahapM54StatusAkademikTest extends TestCase
         $pengajuan10->refresh();
         $this->assertEquals(StatusPengajuan::Diajukan, $pengajuan10->status);
 
-        // Admin menilai seluruh berkas Sesuai
-        foreach ($this->layanan10->persyaratan()->where('wajib', true)->get() as $syarat) {
+        // Admin menilai seluruh berkas awal Sesuai
+        foreach ($this->layanan10->persyaratan()->where('wajib', true)->where('tahap_unggah', 'awal')->get() as $syarat) {
             $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.nilai', [
                 'pengajuan' => $pengajuan10->id,
                 'persyaratan' => $syarat->id,
             ]), ['status' => 'Sesuai']);
         }
 
-        // Dekan menyetujui langsung menerbitkan dokumen (1 langkah)
-        $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan10->id));
+        // Dekan menyetujui -> terbit Formulir Cuti ber-TTD Dekan (Menunggu TTD Orang Tua/Wali)
+        $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan10->id))->assertSessionHasNoErrors();
         $pengajuan10->refresh();
-        $this->assertEquals(StatusPengajuan::Diterbitkan, $pengajuan10->status);
+        $this->assertEquals(StatusPengajuan::MenungguTtdLuar, $pengajuan10->status);
+        $this->assertNotNull($pengajuan10->dokumenTerbitAktif);
+        $this->assertTrue(Storage::disk('local')->exists($pengajuan10->dokumenTerbitAktif->path_berkas));
+
+        // Mahasiswa unggah scan TTD Orang Tua/Wali lalu Admin konfirmasi selesai -> Selesai & Sah final
+        $this->actingAs($this->mahasiswa)->post(route('dasbor.mahasiswa.pengajuan.kirim-persetujuan', $pengajuan10->id), [
+            'berkas' => UploadedFile::fake()->create('cuti_formulir_ttd.pdf', 250, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.ttd-luar.konfirmasi-selesai', $pengajuan10->id), [
+            'cek_kode_kontrol' => 1,
+            'cek_data_identitas' => 1,
+            'cek_paraf_lengkap' => 1,
+            'cek_keterbacaan' => 1,
+        ])->assertSessionHasNoErrors();
+        $pengajuan10->refresh();
+        $this->assertEquals(StatusPengajuan::Selesai, $pengajuan10->status);
         $this->assertNotNull($pengajuan10->dokumenSah);
         $this->assertTrue(Storage::disk('local')->exists($pengajuan10->dokumenSah->path_berkas));
 
-        // B. Layanan 11: Permohonan Aktif Kuliah Kembali
+        // B. Layanan 11: Permohonan Aktif Kuliah Kembali (Alur 2-Tahap TTD Orang Tua/Wali)
         $pengajuan11 = Pengajuan::create([
             'user_id' => $this->mahasiswa->id,
             'layanan_id' => $this->layanan11->id,
             'status' => StatusPengajuan::Draf,
         ]);
 
-        foreach ($this->layanan11->persyaratan()->where('wajib', true)->get() as $syarat) {
+        foreach ($this->layanan11->persyaratan()->where('wajib', true)->where('tahap_unggah', 'awal')->get() as $syarat) {
             $this->actingAs($this->mahasiswa)->post(route('berkas.unggah', [
                 'persyaratan' => $syarat->id,
                 'pengajuan' => $pengajuan11->id,
@@ -285,26 +300,39 @@ class TahapM54StatusAkademikTest extends TestCase
         $pengajuan11->refresh();
         $this->assertEquals(StatusPengajuan::Diajukan, $pengajuan11->status);
 
-        foreach ($this->layanan11->persyaratan()->where('wajib', true)->get() as $syarat) {
+        foreach ($this->layanan11->persyaratan()->where('wajib', true)->where('tahap_unggah', 'awal')->get() as $syarat) {
             $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.nilai', [
                 'pengajuan' => $pengajuan11->id,
                 'persyaratan' => $syarat->id,
             ]), ['status' => 'Sesuai']);
         }
 
-        $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan11->id));
+        $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan11->id))->assertSessionHasNoErrors();
         $pengajuan11->refresh();
-        $this->assertEquals(StatusPengajuan::Diterbitkan, $pengajuan11->status);
+        $this->assertEquals(StatusPengajuan::MenungguTtdLuar, $pengajuan11->status);
+        $this->assertNotNull($pengajuan11->dokumenTerbitAktif);
+
+        $this->actingAs($this->mahasiswa)->post(route('dasbor.mahasiswa.pengajuan.kirim-persetujuan', $pengajuan11->id), [
+            'berkas' => UploadedFile::fake()->create('aktif_formulir_ttd.pdf', 250, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.ttd-luar.konfirmasi-selesai', $pengajuan11->id), [
+            'cek_kode_kontrol' => 1,
+            'cek_data_identitas' => 1,
+            'cek_paraf_lengkap' => 1,
+            'cek_keterbacaan' => 1,
+        ])->assertSessionHasNoErrors();
+        $pengajuan11->refresh();
+        $this->assertEquals(StatusPengajuan::Selesai, $pengajuan11->status);
         $this->assertNotNull($pengajuan11->dokumenSah);
 
-        // C. Layanan 12: Permohonan Pindah Universitas
+        // C. Layanan 12: Permohonan Pindah Universitas (Alur 2-Tahap TTD Luar + TTD Digital PA & Kaprodi)
         $pengajuan12 = Pengajuan::create([
             'user_id' => $this->mahasiswa->id,
             'layanan_id' => $this->layanan12->id,
             'status' => StatusPengajuan::Draf,
         ]);
 
-        foreach ($this->layanan12->persyaratan()->where('wajib', true)->get() as $syarat) {
+        foreach ($this->layanan12->persyaratan()->where('wajib', true)->where('tahap_unggah', 'awal')->get() as $syarat) {
             $this->actingAs($this->mahasiswa)->post(route('berkas.unggah', [
                 'persyaratan' => $syarat->id,
                 'pengajuan' => $pengajuan12->id,
@@ -327,16 +355,28 @@ class TahapM54StatusAkademikTest extends TestCase
         $pengajuan12->refresh();
         $this->assertEquals(StatusPengajuan::Diajukan, $pengajuan12->status);
 
-        foreach ($this->layanan12->persyaratan()->where('wajib', true)->get() as $syarat) {
-            $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.nilai', [
-                'pengajuan' => $pengajuan12->id,
-                'persyaratan' => $syarat->id,
-            ]), ['status' => 'Sesuai']);
-        }
+        // Sahkan TTD digital internal (a.n. PA & a.n. Kaprodi) lalu Dekan terbitkan Lembar Persetujuan
+        $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.ttd-luar.sahkan-pa', $pengajuan12->id))->assertSessionHasNoErrors();
+        $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.ttd-luar.sahkan-kaprodi', $pengajuan12->id))->assertSessionHasNoErrors();
 
-        $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan12->id));
+        $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan12->id))->assertSessionHasNoErrors();
         $pengajuan12->refresh();
-        $this->assertEquals(StatusPengajuan::Diterbitkan, $pengajuan12->status);
+        $this->assertEquals(StatusPengajuan::MenungguTtdLuar, $pengajuan12->status);
+        $this->assertNotNull($pengajuan12->dokumenTerbitAktif);
+        $this->assertStringContainsString('/UTS/FRS/SPP/', $pengajuan12->dokumenTerbitAktif->nomor_surat);
+
+        // Mahasiswa unggah scan berparaf lengkap lalu Admin konfirmasi selesai -> dokumen Sah final
+        $this->actingAs($this->mahasiswa)->post(route('dasbor.mahasiswa.pengajuan.kirim-persetujuan', $pengajuan12->id), [
+            'berkas' => UploadedFile::fake()->create('pindah_formulir_paraf.pdf', 300, 'application/pdf'),
+        ])->assertSessionHasNoErrors();
+        $this->actingAs($this->adminFakultas)->post(route('dasbor.admin-fakultas.antrean.ttd-luar.konfirmasi-selesai', $pengajuan12->id), [
+            'cek_kode_kontrol' => 1,
+            'cek_data_identitas' => 1,
+            'cek_paraf_lengkap' => 1,
+            'cek_keterbacaan' => 1,
+        ])->assertSessionHasNoErrors();
+        $pengajuan12->refresh();
+        $this->assertEquals(StatusPengajuan::Selesai, $pengajuan12->status);
         $this->assertNotNull($pengajuan12->dokumenSah);
         $this->assertStringContainsString('/UTS/FRS/SPP/', $pengajuan12->dokumenSah->nomor_surat);
     }
@@ -354,7 +394,7 @@ class TahapM54StatusAkademikTest extends TestCase
             'status' => StatusPengajuan::Draf,
         ]);
 
-        $syaratWajibList = $this->layanan10->persyaratan()->where('wajib', true)->get();
+        $syaratWajibList = $this->layanan10->persyaratan()->where('wajib', true)->where('tahap_unggah', 'awal')->get();
         foreach ($syaratWajibList as $syarat) {
             $this->actingAs($this->mahasiswa)->post(route('berkas.unggah', [
                 'persyaratan' => $syarat->id,
@@ -419,11 +459,11 @@ class TahapM54StatusAkademikTest extends TestCase
             ]), ['status' => 'Menunggu']);
         }
 
-        // Dekan menyetujui menandai semua berkas Sesuai otomatis lalu menerbitkan dokumen resmi
+        // Dekan menyetujui menandai semua berkas awal Sesuai otomatis lalu menerbitkan formulir ber-TTD Dekan (Menunggu TTD Luar)
         $respSetujuiSukses = $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.setujui', $pengajuan->id));
         $respSetujuiSukses->assertSessionHasNoErrors();
         $pengajuan->refresh();
-        $this->assertEquals(StatusPengajuan::Diterbitkan, $pengajuan->status);
+        $this->assertEquals(StatusPengajuan::MenungguTtdLuar, $pengajuan->status);
     }
 
     /**
@@ -592,7 +632,7 @@ class TahapM54StatusAkademikTest extends TestCase
             ],
         ]);
         $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.terbitkan', $pengajuan10->id));
-        $dokumen10 = $pengajuan10->fresh()->dokumenSah;
+        $dokumen10 = $pengajuan10->fresh()->dokumenTerbitAktif;
 
         $resp10 = $this->get(route('verifikasi', ['token' => $dokumen10->token_qr]));
         $resp10->assertStatus(200);
@@ -624,7 +664,7 @@ class TahapM54StatusAkademikTest extends TestCase
             ],
         ]);
         $this->actingAs($this->dekan)->post(route('dasbor.admin-fakultas.antrean.terbitkan', $pengajuan12->id));
-        $dokumen12 = $pengajuan12->fresh()->dokumenSah;
+        $dokumen12 = $pengajuan12->fresh()->dokumenTerbitAktif;
 
         $resp12 = $this->get(route('verifikasi', ['token' => $dokumen12->token_qr]));
         $resp12->assertStatus(200);
@@ -776,7 +816,7 @@ class TahapM54StatusAkademikTest extends TestCase
             ->post(route('dasbor.admin-fakultas.antrean.terbitkan', $pengajuan->id));
         $respAdmin->assertSessionHasNoErrors();
 
-        $dokumen = $pengajuan->fresh()->dokumenSah;
+        $dokumen = $pengajuan->fresh()->dokumenTerbitAktif;
         $this->assertNotNull($dokumen);
 
         // Snapshot tanda tangan PejabatLangsung tidak mencantumkan klausul a.n.

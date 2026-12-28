@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Enums\PeranKode;
+use App\Enums\StatusPeminjamanRuangan;
 use App\Models\PeminjamanInventaris;
 use App\Models\PeminjamanRuangan;
 use App\Models\Ruangan;
@@ -60,7 +61,14 @@ class PemantauanPeminjamanController extends Controller
         }
 
         if ($filterStatus) {
-            $queryRuangan->where('status', $filterStatus);
+            if ($filterStatus === 'dipinjam') {
+                $queryRuangan->whereIn('status', [
+                    StatusPeminjamanRuangan::Disetujui->value,
+                    StatusPeminjamanRuangan::Digunakan->value,
+                ]);
+            } else {
+                $queryRuangan->where('status', $filterStatus);
+            }
         }
 
         if ($filterRuanganId) {

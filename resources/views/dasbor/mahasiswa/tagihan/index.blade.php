@@ -10,7 +10,7 @@
 
     <div class="space-y-6">
         <x-judul-halaman
-            judul="Tagihan &amp; Rekapan Pembayaran Mahasiswa"
+            judul="Tagihan & Rekapan Pembayaran Mahasiswa"
         />
 
         @if(session('status'))

@@ -40,6 +40,7 @@ class Dokumen extends Model
         'tahun',
         'tahun_akademik',
         'token_qr',
+        'kode_kontrol',
         'hash_sha256',
         'path_berkas',
         'ukuran_bita',
@@ -52,6 +53,7 @@ class Dokumen extends Model
         'dibatalkan_oleh',
         'dibatalkan_pada',
         'alasan_pembatalan',
+        'berkas_dihapus_retensi_pada',
         'menggantikan_dokumen_id',
         'dokumen_pengganti_id',
         'versi_skema_qr',
@@ -70,6 +72,7 @@ class Dokumen extends Model
             'tembusan' => 'array',
             'diterbitkan_pada' => 'datetime',
             'dibatalkan_pada' => 'datetime',
+            'berkas_dihapus_retensi_pada' => 'datetime',
             'nomor_urut' => 'integer',
             'tahun' => 'integer',
             'tahun_akademik' => 'integer',
@@ -177,6 +180,22 @@ class Dokumen extends Model
     public function isSah(): bool
     {
         return $this->status === StatusDokumen::Sah;
+    }
+
+    /**
+     * Cek apakah dokumen berstatus provisional (persetujuan fakultas terbit, menunggu kelengkapan TTD/paraf luar).
+     */
+    public function isMenungguPengesahanLuar(): bool
+    {
+        return $this->status === StatusDokumen::MenungguPengesahanLuar;
+    }
+
+    /**
+     * Cek apakah dokumen sedang aktif (baik final Sah maupun menunggu kelengkapan TTD/paraf luar).
+     */
+    public function isAktifAtauMenungguPengesahanLuar(): bool
+    {
+        return in_array($this->status, [StatusDokumen::Sah, StatusDokumen::MenungguPengesahanLuar], true);
     }
 
     /**
@@ -333,6 +352,10 @@ class Dokumen extends Model
      */
     public function punyaBerkasFisik(): bool
     {
+        if ($this->berkas_dihapus_retensi_pada !== null) {
+            return false;
+        }
+
         return filled($this->path_berkas) || $this->berkas !== null;
     }
 
